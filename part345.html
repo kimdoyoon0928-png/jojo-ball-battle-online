@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>🌟 죠죠 공 배틀 · 죠타로 / DIO / 죠르노 / 죠스케</title>
+<title>🌟 죠죠 공 배틀 · 쿠죠 죠타로 / DIO / 죠르노 죠바나 / 히가시카타 죠스케</title>
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{
@@ -142,6 +142,13 @@
   }
   #mClose.hide{display:none;}
   .mnote{font-size:11px;color:#6f6194;text-align:center;margin-top:9px;line-height:1.5;word-break:keep-all;}
+  /* 이름이 길어져도(쿠죠 죠타로 · 죠르노 죠바나 · 히가시카타 죠스케) 카드 밖으로 넘치지 않게 */
+  #mTitle{word-break:keep-all;line-height:1.22;}
+  #ovTitle{word-break:keep-all;line-height:1.15;}
+  #ovScore{word-break:keep-all;line-height:1.45;}
+  .mch{line-height:1.18;}
+  /* 수동 조작 중 이름표가 길면(히가시카타 죠스케) 버튼 줄 위에 한 줄로 따로 놓는다 */
+  #btnMode.wide{order:-1;flex:0 0 100%;text-align:center;}
   /* ---------------- 수동 조작 (조이스틱 · 스킬 버튼) ---------------- */
   #stick{
     position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom, 0px) + 62px);
@@ -217,7 +224,7 @@
 <div id="ui">
   <div id="predictRow" class="row">
     <span class="label">누가 이길까?</span>
-    <button id="pickL" class="pick pj">죠타로</button>
+    <button id="pickL" class="pick pj">쿠죠 죠타로</button>
     <button id="pickR" class="pick pd">DIO</button>
   </div>
   <div class="row">
@@ -241,9 +248,9 @@
 <div id="overlay" class="hide">
   <div class="card">
     <img id="ovFace" alt="">
-    <div id="ovTitle">죠타로 승리!</div>
+    <div id="ovTitle">쿠죠 죠타로 승리!</div>
     <div id="ovSub"></div>
-    <div id="ovScore">죠타로 0 : 0 DIO</div>
+    <div id="ovScore">쿠죠 죠타로 0 : 0 DIO</div>
     <button id="again">다시 하기</button>
     <button id="btnRematch" class="pill" style="margin-top:9px;width:100%;">🎭 매치업 바꾸기</button>
     <div class="tiny">화면을 밀면 직접 조종할 수 있어요</div>
@@ -257,22 +264,22 @@
     <div class="mtable">
       <div class="mcol">
         <div class="cap">왼쪽</div>
-        <button class="mch" id="mLjotaro" data-side="left" data-ch="jotaro"><span class="dot" style="color:#b98cff;background:#b98cff"></span>죠타로</button>
+        <button class="mch" id="mLjotaro" data-side="left" data-ch="jotaro"><span class="dot" style="color:#b98cff;background:#b98cff"></span>쿠죠 죠타로</button>
         <button class="mch" id="mLdio" data-side="left" data-ch="dio"><span class="dot" style="color:#ffcf5c;background:#ffcf5c"></span>DIO</button>
-        <button class="mch" id="mLgiorno" data-side="left" data-ch="giorno"><span class="dot" style="color:#ff8fc8;background:#ff8fc8"></span>죠르노</button>
-        <button class="mch" id="mLjosuke" data-side="left" data-ch="josuke"><span class="dot" style="color:#6ff0dc;background:#6ff0dc"></span>죠스케</button>
+        <button class="mch" id="mLgiorno" data-side="left" data-ch="giorno"><span class="dot" style="color:#ff8fc8;background:#ff8fc8"></span>죠르노 죠바나</button>
+        <button class="mch" id="mLjosuke" data-side="left" data-ch="josuke"><span class="dot" style="color:#6ff0dc;background:#6ff0dc"></span>히가시카타 죠스케</button>
       </div>
       <div class="mcol">
         <div class="cap">오른쪽</div>
-        <button class="mch" id="mRjotaro" data-side="right" data-ch="jotaro"><span class="dot" style="color:#b98cff;background:#b98cff"></span>죠타로</button>
+        <button class="mch" id="mRjotaro" data-side="right" data-ch="jotaro"><span class="dot" style="color:#b98cff;background:#b98cff"></span>쿠죠 죠타로</button>
         <button class="mch" id="mRdio" data-side="right" data-ch="dio"><span class="dot" style="color:#ffcf5c;background:#ffcf5c"></span>DIO</button>
-        <button class="mch" id="mRgiorno" data-side="right" data-ch="giorno"><span class="dot" style="color:#ff8fc8;background:#ff8fc8"></span>죠르노</button>
-        <button class="mch" id="mRjosuke" data-side="right" data-ch="josuke"><span class="dot" style="color:#6ff0dc;background:#6ff0dc"></span>죠스케</button>
+        <button class="mch" id="mRgiorno" data-side="right" data-ch="giorno"><span class="dot" style="color:#ff8fc8;background:#ff8fc8"></span>죠르노 죠바나</button>
+        <button class="mch" id="mRjosuke" data-side="right" data-ch="josuke"><span class="dot" style="color:#6ff0dc;background:#6ff0dc"></span>히가시카타 죠스케</button>
       </div>
     </div>
     <button id="mStart">싸움 시작!</button>
     <button id="mClose" class="hide">닫기</button>
-    <div class="mnote">필살기: 죠타로는 체력 30 이하에서 <b>스타 플래티나 더 월드</b>(3초 정지),<br>DIO는 25 이하에서 <b>로드롤러</b>. 죠르노는 <b>무다러쉬·감각 폭주 강펀치</b>,<br>죠스케는 <b>도라라라라 러쉬·유리병 투척 수복 강타</b>로 싸운다.</div>
+    <div class="mnote">필살기: 쿠죠 죠타로는 체력 30 이하에서 <b>스타 플래티나 더 월드</b>(3초&nbsp;정지), DIO는 25 이하에서 <b>로드롤러</b>, 죠르노 죠바나와 히가시카타 죠스케는 <b>감각 폭주 강펀치</b>와 <b>유리병 수복 강타</b>로 싸운다.</div>
   </div>
 </div>
 
@@ -281,15 +288,15 @@
 'use strict';
 
 /* =====================================================================
-   죠죠 공 배틀 · 죠타로 / DIO / 죠르노 / 죠스케
-   - 죠타로: 스타 플래티나 (오라러쉬 · 스타핑거)
+   죠죠 공 배틀 · 쿠죠 죠타로 / DIO / 죠르노 죠바나 / 히가시카타 죠스케
+   - 쿠죠 죠타로: 스타 플래티나 (오라러쉬 · 스타핑거)
              필살기(HP 30↓) 스타 플래티나 더 월드 → 3초 시간정지
    - DIO   : 더 월드 (무다러쉬 · 시간정지)
              필살기(HP 25↓) 로드롤러 → 시간을 멈추고 30 데미지
-   - 죠르노: 골드 익스피리언스 (무다러쉬 · 감각 폭주 강펀치)
+   - 죠르노 죠바나: 골드 익스피리언스 (무다러쉬 · 감각 폭주 강펀치)
              필살기 없음. 강펀치가 맞으면 상대 본체는 멈춰 서고 영혼이 빠져나가
              돌아다니다 돌아온 뒤 정확히 12 데미지
-   - 죠스케: 크레이지 다이아몬드 (도라라라라 러쉬 · 유리병 수복 강타)
+   - 히가시카타 죠스케: 크레이지 다이아몬드 (도라라라라 러쉬 · 유리병 수복 강타)
              필살기 없음. 유리병을 던져 파편을 박고(작은 피해), 그 파편을 수복하면
              적이 끌려와 "도라!" 강타(11~14)를 맞는다. 빗나가면 쿨다운만 돈다.
    ===================================================================== */
@@ -306,7 +313,7 @@ var FONT = '"Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", sans-seri
 /* --------------------------- Characters -------------------------- */
 var CHARS = {
   jotaro: {
-    key: 'jotaro', name: '죠타로', stand: '스타 플래티나',
+    key: 'jotaro', name: '쿠죠 죠타로', stand: '스타 플래티나',
     voice: 'ora', rushWord: '오라', rushPop: '오라오라!', rushPop2: '오라오라오라!',
     hex: '#d5b6ff', rimHex: '#c9a4ff', core: '190,140,255', pop: '#c9a0ff',
     halo: 'rgba(150,90,255,0.42)',
@@ -332,7 +339,7 @@ var CHARS = {
     rushCd: 4.2, skillCd: 12.5, rushDmg: 2.1
   },
   giorno: {
-    key: 'giorno', name: '죠르노', stand: '골드 익스피리언스',
+    key: 'giorno', name: '죠르노 죠바나', stand: '골드 익스피리언스',
     voice: 'giorno_muda', rushWord: '무다', rushPop: '무다무다!', rushPop2: '무다무다무다!',
     hex: '#ffc2e2', rimHex: '#ff9ad4', core: '255,150,205', pop: '#ff9fd2',
     halo: 'rgba(255,120,190,0.42)',
@@ -347,7 +354,7 @@ var CHARS = {
     rushCd: 4.4, skillCd: 6.8, rushDmg: 1.92
   },
   josuke: {
-    key: 'josuke', name: '죠스케', stand: '크레이지 다이아몬드',
+    key: 'josuke', name: '히가시카타 죠스케', stand: '크레이지 다이아몬드',
     voice: 'josuke_dora_rush', rushWord: '도라', rushPop: '도라라라!', rushPop2: '도라라라라라!',
     hex: '#9df8e8', rimHex: '#6ff0dc', core: '110,240,220', pop: '#a9fbf0',
     halo: 'rgba(60,220,200,0.42)',
@@ -376,15 +383,15 @@ var PART_CHARS = {
 var PART_META = {
   '3': {
     cap: '3부 · 스타더스트 크루세이더즈',
-    note: '필살기: 죠타로는 체력 30 이하에서 <b>스타 플래티나 더 월드</b>(3초 정지),<br>DIO는 25 이하에서 <b>로드롤러</b>(시간을 멈추고 30 데미지)로 싸운다.'
+    note: '필살기: 쿠죠 죠타로는 체력 30 이하에서 <b>스타 플래티나 더 월드</b>(3초 정지),<br>DIO는 25 이하에서 <b>로드롤러</b>(시간을 멈추고 30 데미지)로 싸운다.'
   },
   '4': {
     cap: '4부 · 다이아몬드는 부서지지 않는다',
-    note: '필살기: 죠스케는 <b>도라라라라 러쉬·유리병 투척 수복 강타</b>로,<br>죠타로는 체력 30 이하에서 <b>스타 플래티나 더 월드</b>(3초 정지)로 싸운다.'
+    note: '필살기: 히가시카타 죠스케는 <b>도라라라라 러쉬·유리병 투척 수복 강타</b>로,<br>쿠죠 죠타로는 체력 30 이하에서 <b>스타 플래티나 더 월드</b>(3초 정지)로 싸운다.'
   },
   '5': {
     cap: '5부 · 황금의 바람',
-    note: '필살기: 죠르노는 <b>무다러쉬·감각 폭주 강펀치</b>로 싸운다.<br>같은 죠르노끼리 붙는 미러 매치.'
+    note: '필살기: 죠르노 죠바나는 <b>무다러쉬·감각 폭주 강펀치</b>로 싸운다.<br>같은 죠르노 죠바나끼리 붙는 미러 매치.'
   }
 };
 var PART = null;
@@ -3632,6 +3639,18 @@ function drawBottle(){
   }
 }
 
+/* HUD 이름표: 이름이 길어도(쿠죠 죠타로 / 히가시카타 죠스케) 체력 숫자와 겹치지 않게
+   남는 폭에 맞춰 글자 크기를 줄인다. ctx.font 를 직접 세팅하므로 반환값은 무시해도 된다. */
+function fitCanvasFont(text, maxW, maxPx, minPx){
+  var px = maxPx;
+  ctx.font = '900 ' + px + 'px ' + FONT;
+  while(px > minPx && ctx.measureText(text).width > maxW){
+    px -= 1;
+    ctx.font = '900 ' + px + 'px ' + FONT;
+  }
+  return px;
+}
+
 function drawHUD(){
   var A = ARENA;
   var L = balls.left, R = balls.right;
@@ -3646,8 +3665,14 @@ function drawHUD(){
 
   var cy = 46;
 
+  // 체력 숫자가 들어갈 폭을 빼고 이름표가 쓸 수 있는 폭을 구한다
+  ctx.font = '900 14px ' + FONT;
+  var hpW = Math.max(ctx.measureText(String(Math.ceil(L.hp))).width,
+                     ctx.measureText(String(Math.ceil(R.hp))).width);
+  var nameMaxW = barW - hpW - 10;
+
   ctx.textAlign = 'left';
-  ctx.font = '900 16px ' + FONT;
+  fitCanvasFont(lc.name, nameMaxW, 16, 11);
   ctx.fillStyle = lc.hex;
   ctx.fillText(lc.name, pad, cy + 11);
   ctx.textAlign = 'right';
@@ -3656,7 +3681,7 @@ function drawHUD(){
   ctx.fillText(String(Math.ceil(L.hp)), pad + barW, cy + 11);
 
   ctx.textAlign = 'right';
-  ctx.font = '900 16px ' + FONT;
+  fitCanvasFont(rc.name, nameMaxW, 16, 11);
   ctx.fillStyle = rc.hex;
   ctx.fillText(rc.name, W - pad, cy + 11);
   ctx.textAlign = 'left';
@@ -3894,6 +3919,8 @@ function showResult(){
 
   ovScore.textContent = C(balls.left).name + ' ' + G.score.left + ' : ' + G.score.right + ' ' + C(balls.right).name;
   overlayEl.classList.remove('hide');
+  fitElText(ovTitle, 25, 15);
+  fitElText(ovScore, 14, 11);
   updatePredictUI();
 }
 
@@ -3907,6 +3934,7 @@ function updatePredictUI(){
   pickL.className = 'pick ' + lc.pick;
   pickR.textContent = rc.name;
   pickR.className = 'pick ' + rc.pick;
+  fitPickRow();
 }
 
 function setPrediction(side){
@@ -3923,12 +3951,63 @@ function openMatchup(){
   syncMatchupUI();
   matchupEl.classList.remove('hide');
   layout();
+  fitMatchupButtons();
+  fitElText(mTitle, 19, 12);
 }
 
 function closeMatchup(){
   G.paused = false;
   matchupEl.classList.add('hide');
   layout();
+}
+
+/* ---------- 긴 이름이 UI 밖으로 넘치지 않게 폭에 맞춰 글자를 줄이는 도우미 ---------- */
+function fitElText(el, maxPx, minPx){
+  if(!el || typeof el.clientWidth !== 'number') return;
+  var prev = el.style.whiteSpace;
+  var px = maxPx;
+  el.style.whiteSpace = 'nowrap';        // 줄바꿈으로 숨기지 말고 한 줄 폭으로 재서 줄인다
+  el.style.fontSize = px + 'px';
+  if(el.clientWidth < 10){ el.style.whiteSpace = prev; return; }   // 아직 숨김 상태면 보일 때 다시 맞춘다
+  while(px > minPx && el.scrollWidth > el.clientWidth + 1){
+    px -= 1;
+    el.style.fontSize = px + 'px';
+  }
+  el.style.whiteSpace = prev;
+}
+
+/* 예측 버튼 두 개 + 라벨이 한 줄에 들어가도록 글자를 줄인다 */
+function fitPickRow(){
+  var lab = predictRow.querySelector ? predictRow.querySelector('.label') : null;
+  if(typeof pickL.offsetWidth !== 'number' || typeof predictRow.clientWidth !== 'number') return;
+  if(!predictRow.clientWidth) return;
+  var px = 13.5;
+  pickL.style.fontSize = px + 'px';
+  pickR.style.fontSize = px + 'px';
+  function need(){
+    return pickL.offsetWidth + pickR.offsetWidth + (lab ? lab.offsetWidth : 0) + 20;
+  }
+  while(px > 10 && need() > predictRow.clientWidth + 1){
+    px -= 0.5;
+    pickL.style.fontSize = px + 'px';
+    pickR.style.fontSize = px + 'px';
+  }
+}
+
+/* 매치업 선택 버튼 네 개씩, 긴 이름이 버튼 밖으로 나가지 않게 */
+function fitMatchupButtons(){
+  var k, el, px;
+  for(k in MCH_BTN){
+    if(!MCH_BTN.hasOwnProperty(k)) continue;
+    el = MCH_BTN[k];
+    if(!el || typeof el.clientWidth !== 'number' || el.clientWidth < 10) continue;
+    px = 13;
+    el.style.fontSize = px + 'px';
+    while(px > 10 && el.scrollWidth > el.clientWidth + 1){
+      px -= 0.5;
+      el.style.fontSize = px + 'px';
+    }
+  }
 }
 
 function setPart(part, l, r){
@@ -3967,6 +4046,8 @@ function syncMatchupUI(){
     }
   }
   mTitle.textContent = CHARS[G.pick.left].name + '  vs  ' + CHARS[G.pick.right].name;
+  fitElText(mTitle, 19, 12);
+  if(typeof updateModeUI === 'function') updateModeUI();
 }
 
 function chooseChar(side, ch){
@@ -4201,7 +4282,7 @@ btnMode.addEventListener('click', function(){
 });
 
 function updateModeUI(){
-  btnMode.classList.remove('on', 'gold', 'pink', 'teal');
+  btnMode.classList.remove('on', 'gold', 'pink', 'teal', 'wide');
   if(G.manual === 0){
     btnMode.textContent = '🤖 AUTO';
     btnMode.classList.add('on');
@@ -4209,6 +4290,7 @@ function updateModeUI(){
   }
   var c = CHARS[G.pick[G.manual === 1 ? 'left' : 'right']];
   btnMode.textContent = '🎮 수동 · ' + c.name;
+  btnMode.classList.toggle('wide', c.name.length > 5);
   var cls = c.pill.split(' ');
   for(var i = 0; i < cls.length; i++) btnMode.classList.add(cls[i]);
 }
