@@ -11047,6 +11047,13 @@ var P345 = (function () {
       if (PARTS[m[1]].soon) { try { history.replaceState(null, '', hashFor('1')); } catch (e) {} }
       else openPart(m[1]);
     }
+
+    // 주소의 #partN 이 바뀌면 그 부로 따라간다 (직접 고치거나 남이 보낸 링크)
+    window.addEventListener('hashchange', function () {
+      var h = /^#part([1-6])$/.exec(location.hash || '');
+      if (!h || !PARTS[h[1]] || PARTS[h[1]].soon) return;
+      openPart(h[1]);
+    });
   }
 
   /* 다른 모듈이 쓰는 통로 */
