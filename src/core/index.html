@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#150a1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>죠죠 1부 · 공 싸움</title>
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+
+  <!-- ===== SELECT SCREEN ===== -->
+  <section id="scr-select" class="screen active">
+    <div class="sel-wrap">
+      <header class="sel-head">
+        <div class="kana k1">ゴゴゴ</div>
+        <div class="kana k2">ゴゴゴ</div>
+        <h1 class="sel-title"><span class="t1">죠죠 1부</span><span class="t2">공 싸움</span></h1>
+        <p class="sel-sub">파문술사와 흡혈귀, 12인이 공이 되어 부딪힌다</p>
+        <p class="sel-tip"><b>🛡 방어</b> 누르고 있으면 피해 75% 경감 · 맞기 직전 0.25초에 올리면 <b>저스트 가드</b> — 피해 0, 투사체 반사 · 너무 많이 막으면 <b>가드 브레이크</b></p>
+      </header>
+
+      <div class="sec-label"><span>캐릭터 선택</span><i>3인 해금 — 죠나단 · 체페리 · 디오</i></div>
+      <div id="char-grid" class="char-grid"></div>
+      <div id="detail" class="detail"></div>
+
+      <div class="sec-label"><span>대전 방식</span><i>1:1 · 난투 · 연습 더미</i></div>
+      <div id="mode-row" class="mode-row">
+        <button class="mode-btn active" data-mode="1v1">
+          <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
+        </button>
+        <button class="mode-btn" data-mode="ffa">
+          <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
+        </button>
+        <button class="mode-btn" data-mode="ffa12">
+          <b>12인 대난투</b><span>전원 참전 · 진짜 난장판</span>
+        </button>
+        <button class="mode-btn" data-mode="dummy">
+          <b>🎯 연습 더미</b><span>스킬 자유 테스트</span>
+        </button>
+      </div>
+      <div id="opp-wrap" class="opp-wrap"></div>
+      <div class="sel-pad"></div>
+    </div>
+    <div class="start-bar">
+      <label class="auto-toggle" for="auto-check">
+        <input type="checkbox" id="auto-check">
+        <span class="tick"></span>
+        <span>관전(오토)</span>
+      </label>
+      <label class="auto-toggle talk-tg" for="talk-check" title="말풍선 켜기/끄기">
+        <input type="checkbox" id="talk-check" checked>
+        <span class="tick"></span>
+        <span>말풍선</span>
+      </label>
+      <button id="btn-start" class="btn-start">배틀 시작</button>
+    </div>
+  </section>
+
+  <!-- ===== BATTLE HUD ===== -->
+  <div id="hud" class="hud hidden">
+    <div class="topbar">
+      <div class="ptag">
+        <div class="pav" id="hud-av"></div>
+        <div class="pmeta">
+          <span id="hud-name">—</span>
+          <div class="hpwrap"><div class="hp"><i id="hud-hp"></i></div><span id="hud-hptext">0</span></div>
+          <div class="gdwrap" title="가드 게이지"><div class="gd"><i id="hud-guard"></i></div></div>
+          <div class="hmrow" id="hud-hamon" title="파문 호흡 게이지"><span>파문</span><div class="hmbar"><i id="hud-hamon-bar"></i></div></div>
+        </div>
+      </div>
+      <div class="timer" id="hud-time">0:00</div>
+      <div class="topbtns">
+        <button id="btn-auto" class="mini" title="관전 모드">AUTO</button>
+        <button id="btn-talk" class="mini" title="말풍선 켜기/끄기">💬</button>
+        <button id="btn-sound" class="mini" title="소리">♪</button>
+        <button id="btn-quit" class="mini" title="나가기">✕</button>
+      </div>
+    </div>
+    <div id="hud-enemies" class="enemies"></div>
+    <!-- 연습 더미 모드 전용 패널 -->
+    <div id="dummy-panel" class="dummy-panel hidden">
+      <div class="dp-head"><span class="dp-ico">🎯</span><b>연습 더미</b><i id="dp-mode">고정</i></div>
+      <div class="dp-modes">
+        <button class="dp-mode on" data-dmode="idle">고정</button>
+        <button class="dp-mode" data-dmode="guard">가드</button>
+        <button class="dp-mode" data-dmode="shoot">탄 발사</button>
+      </div>
+      <button id="dp-reset" class="dp-reset">⚡ 쿨초기화</button>
+      <div id="dp-stat" class="dp-stat">콤보 <b>0</b>타 · 누적 <b>0</b></div>
+    </div>
+    <div id="banner" class="banner"></div>
+    <div id="hint" class="hint">드래그로 이동 · 오른쪽 버튼으로 스킬 · 🛡 길게 눌러 방어</div>
+    <div id="stick" class="stick"><div class="stick-base"></div><div class="stick-knob"></div></div>
+    <div class="actions">
+      <button class="act" id="act-s1" aria-label="스킬1 (길게 눌러 조준)"><span class="ico">☀</span><span class="lbl">스킬1</span><i class="cool"></i><b class="cdn"></b><i class="chg"></i><i class="aimring"></i><i class="aimknob"></i></button>
+      <button class="act" id="act-s2" aria-label="스킬2 (길게 눌러 조준)"><span class="ico">⚔</span><span class="lbl">스킬2</span><i class="cool"></i><b class="cdn"></b><b class="rc">재시전!</b><i class="aimring"></i><i class="aimknob"></i></button>
+      <button class="act ult" id="act-ult" aria-label="궁극기 (길게 눌러 조준)"><span class="ico">✧</span><span class="lbl">궁극</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
+      <button class="act basic" id="act-basic" aria-label="기본 공격 (누르고 끌어 조준 · 4연타)"><i class="m1pip"><b></b><b></b><b></b><b></b></i><span class="ico">👊</span><span class="lbl">공격</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
+      <button class="act sp" id="act-sp" aria-label="특별 능력 (10초 지속)"><span class="ico">✦</span><span class="lbl">특별</span><i class="dur"></i><i class="cool"></i><b class="cdn"></b><b class="soon">준비중</b></button>
+      <button class="act guard" id="act-guard" aria-label="방어 (길게 눌러 가드)"><span class="gauge"></span><span class="ico">🛡</span><span class="lbl">방어</span><b class="gbrk">붕괴</b></button>
+    </div>
+  </div>
+
+  <!-- ===== RESULT ===== -->
+  <div id="scr-result" class="result hidden">
+    <div class="res-card">
+      <div class="res-kana">ゴゴゴゴ</div>
+      <h2 id="res-title">승리!</h2>
+      <p id="res-sub"></p>
+      <div id="res-quote" class="res-quote hidden"></div>
+      <div id="res-ranks" class="res-ranks"></div>
+      <div class="res-btns">
+        <button id="btn-rematch" class="btn-start small">다시 대전</button>
+        <button id="btn-toselect" class="btn-ghost">캐릭터 선택</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+{{AVATARS}}
+{{MANGA}}
+{{JS}}
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+  <!-- ===== ONLINE LOGIN / SIGNUP ===== -->
+  <section id="scr-auth" class="screen auth">
+    <div class="sub-wrap">
+      <div class="sub-head">
+        <button id="auth-back" class="back-btn">← 돌아가기</button>
+        <h2 class="sub-title">온라인 대전<em>ACCOUNT</em></h2>
+      </div>
+      <div class="auth-card">
+        <div class="auth-kana">ゴゴゴ</div>
+        <h2 class="auth-title">죠죠 공 싸움 <em>ONLINE</em></h2>
+        <p class="auth-sub">아이디와 비밀번호만 있으면 됩니다. 이메일 주소는 필요 없어요.</p>
+
+        <div id="auth-me" class="hidden">
+          <div id="auth-me-card"></div>
+          <button id="auth-tolobby" class="auth-go">온라인 대전 하러 가기</button>
+          <button id="auth-signout" class="auth-offline">로그아웃</button>
+        </div>
+
+        <div id="auth-form">
+          <div class="auth-tabs">
+            <button class="auth-tab active" data-atab="login">로그인</button>
+            <button class="auth-tab" data-atab="signup">회원가입</button>
+          </div>
+          <label class="afield"><span>아이디</span>
+            <input id="auth-id" type="text" autocomplete="username" placeholder="예: gildong" maxlength="24" spellcheck="false">
+          </label>
+          <label class="afield"><span>비밀번호</span>
+            <input id="auth-pw" type="password" autocomplete="current-password" placeholder="6자 이상" maxlength="64">
+          </label>
+          <button id="auth-submit" class="auth-go">로그인</button>
+          <p id="auth-msg" class="auth-msg"></p>
+        </div>
+
+        <p id="auth-config" class="auth-config hidden"></p>
+        <button id="auth-offline" class="auth-offline">로그인 없이 오프라인으로 플레이</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== ONLINE LOBBY ===== -->
+  <section id="scr-lobby" class="screen lobby">
+    <div class="sub-wrap">
+      <div class="sub-head">
+        <button id="lob-back" class="back-btn">← 돌아가기</button>
+        <h2 class="sub-title">온라인 대전<em>LOBBY</em></h2>
+        <div id="lob-acct" class="lob-acct"><span>로그인 필요</span></div>
+      </div>
+
+      <div id="lob-rooms">
+        <p id="lob-note" class="lob-note hidden"></p>
+        <div id="lob-main" class="lob-card">
+          <button id="lob-create" class="lob-big">
+            <b>방 만들기</b><span>4자리 코드가 만들어지고 친구를 기다립니다</span>
+          </button>
+          <div class="join-row">
+            <input id="lob-code" class="lob-input" maxlength="4" placeholder="코드 4자리"
+                   inputmode="latin" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button id="lob-join" class="lob-join">방 코드로 입장</button>
+          </div>
+          <p id="lob-msg" class="lob-msg"></p>
+        </div>
+        <div id="lob-guest" class="lob-card hidden">
+          <p class="lob-msg" style="margin-top:0">온라인 대전은 로그인 후 이용할 수 있습니다. 아이디와 비밀번호만 있으면 됩니다.</p>
+          <button id="lob-login" class="auth-go" style="margin-top:10px">로그인 / 회원가입</button>
+        </div>
+      </div>
+
+      <div id="lob-room" class="hidden">
+        <div class="room-head">
+          <span class="room-label">방 코드</span>
+          <b id="room-code" class="room-code">----</b>
+          <button id="room-copy" class="room-copy">복사</button>
+          <button id="room-leave" class="room-leave">나가기</button>
+        </div>
+        <div class="slots" id="slots-box"></div>
+        <div class="pick-label">캐릭터 선택 <i>3인 해금 · 나머지는 잠김</i></div>
+        <div id="pick-grid" class="pick-grid"></div>
+        <button id="ready-btn" class="ready-btn">준비 완료</button>
+        <p id="room-msg" class="lob-msg"></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="online-tag" class="online-tag">ONLINE 1:1</div>
+  <div id="net-toast" class="net-toast"></div>
+

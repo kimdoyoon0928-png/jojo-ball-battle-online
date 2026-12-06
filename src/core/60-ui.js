@@ -1,0 +1,981 @@
+/* ============================================================
+   UI — screens, controls, HUD, loop
+   ============================================================ */
+const UI = {
+  el: {},
+  emyEls: [],
+  _bt: 0,
+  oppId: null,
+
+  init() {
+    const $ = id => document.getElementById(id);
+    this.el = {
+      select: $('scr-select'), grid: $('char-grid'), detail: $('detail'),
+      modeRow: $('mode-row'), oppWrap: $('opp-wrap'), startBtn: $('btn-start'),
+      autoCheck: $('auto-check'), talkCheck: $('talk-check'),
+      hud: $('hud'), hudAv: $('hud-av'), hudName: $('hud-name'), hudHp: $('hud-hp'),
+      hudHpText: $('hud-hptext'), hudTime: $('hud-time'), hudEnemies: $('hud-enemies'),
+      stick: $('stick'), stickBase: document.querySelector('.stick-base'),
+      stickKnob: document.querySelector('.stick-knob'),
+      banner: $('banner'), hint: $('hint'), result: $('scr-result'), resTitle: $('res-title'),
+      resSub: $('res-sub'), resRanks: $('res-ranks'), resQuote: $('res-quote'),
+      btnAuto: $('btn-auto'), btnSound: $('btn-sound'), btnQuit: $('btn-quit'), btnTalk: $('btn-talk'),
+      btnRematch: $('btn-rematch'), btnToSelect: $('btn-toselect'),
+      s1: $('act-s1'), s2: $('act-s2'), ult: $('act-ult'), guard: $('act-guard'), basic: $('act-basic'), sp: $('act-sp'),
+      m1pips: [...document.querySelectorAll('#act-basic .m1pip b')],
+      hudGuard: $('hud-guard'), gdWrap: document.querySelector('.gdwrap'),
+      hamon: $('hud-hamon'), hamonBar: $('hud-hamon-bar'),
+      dpPanel: $('dummy-panel'), dpMode: $('dp-mode'), dpStat: $('dp-stat'), dpReset: $('dp-reset'),
+      dpBtns: [...document.querySelectorAll('.dp-mode')]
+    };
+    GS.cv = document.getElementById('cv');
+    GS.ctx = GS.cv.getContext('2d');
+
+    this.buildSelect();
+    this.bind();
+    this.resize();
+    // 말풍선 설정 복원 (기본 켜짐)
+    try { if (localStorage.getItem('jojo_bubbles') === '0') GS.bubbles = false; } catch (e) {}
+    this.syncTalk();
+    // 첫 터치/클릭에서 오디오를 확실히 깨운다
+    const unlock = () => SFX.unlock();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('touchstart', unlock, { once: true, passive: true });
+    window.addEventListener('click', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    window.addEventListener('resize', () => this.resize());
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', () => this.resize());
+
+    GS.lastT = performance.now();
+    requestAnimationFrame(t => this.loop(t));
+  },
+
+  /* ---------------- select screen ---------------- */
+  buildSelect() {
+    const grid = this.el.grid;
+    grid.innerHTML = '';
+    CHARS.forEach(c => {
+      const btn = document.createElement('button');
+      const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
+      btn.className = 'card' + (locked ? ' locked' : '');
+      btn.dataset.id = c.id;
+      btn.style.setProperty('--c', c.color);
+      btn.title = locked ? c.name + ' — 잠김' : c.name;
+      btn.innerHTML =
+        `<span class="rolechip">${c.role}</span>` +
+        `<span class="ring"><img alt="${c.name}" src="${AVATARS[c.id]}"></span>` +
+        `<span class="nm">${c.short || c.name}</span><span class="tt">${c.title}</span>` +
+        (locked ? `<span class="lockbadge">🔒</span><span class="locklb">잠김</span>` : '');
+      if (locked) {
+        btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+      } else {
+        btn.addEventListener('click', () => { SFX.play('select'); this.selectChar(c.id); });
+      }
+      grid.appendChild(btn);
+    });
+    this.syncModeLabels();
+    this.selectChar((typeof isUnlocked === 'function' && !isUnlocked(GS.playerId)) ? 'jonathan' : GS.playerId);
+  },
+
+  /* 해금된 캐릭터 수에 맞춰 난투 버튼 설명을 바꿔 준다 */
+  syncModeLabels() {
+    const n = (typeof UNLOCKED_CHARS === 'function') ? UNLOCKED_CHARS().length : CHARS.length;
+    const fa = document.querySelector('.mode-btn[data-mode="ffa"]');
+    if (fa) {
+      const b = fa.querySelector('b'), s = fa.querySelector('span');
+      if (b) b.textContent = n + '인 난투';
+      if (s) s.textContent = '해금 로스터 배틀로얄 · 최후의 1인';
+    }
+    const fb = document.querySelector('.mode-btn[data-mode="ffa12"]');
+    if (fb) {
+      const b = fb.querySelector('b'), s = fb.querySelector('span');
+      if (b) b.textContent = n + '인 대난투';
+      if (s) s.textContent = '해금된 캐릭터 전원 참전';
+    }
+  },
+
+  selectChar(id) {
+    if ((typeof isUnlocked === 'function') && !isUnlocked(id)) return;   // 잠긴 캐릭터는 선택되지 않는다
+    GS.playerId = id;
+    const c = CHAR_BY_ID[id];
+    [...this.el.grid.children].forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+
+    const d = this.el.detail;
+    d.style.setProperty('--c', c.color);
+    d.innerHTML =
+      `<div class="d-head">
+         <div class="d-face"><img alt="${c.name}" src="${AVATARS[c.id]}"></div>
+         <div class="d-id">
+           <h3 class="d-name">${c.name}<small>${c.en}</small></h3>
+           <p class="d-quote">${c.quote}</p>
+         </div>
+       </div>
+       <div class="stats">
+         ${Object.keys(c.stats).map(k =>
+           `<div class="stat"><b>${k}</b><div class="bar"><i style="width:${c.stats[k] * 20}%"></i></div></div>`).join('')}
+       </div>
+       <ul class="skills">
+         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.') : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.'}</p></span></li>
+         ${c.passive ?
+           `<li class="passive"><span class="kk">${c.passive.ico}</span><span class="tx"><b>${c.passive.name}<em>패시브</em></b><p>${c.passive.desc}</p></span></li>` : ''}
+         ${specialOf(c.id) ?
+           `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>특별 버튼 · ${specialOf(c.id).dur}초 지속 · ${specialOf(c.id).cd}초 쿨</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
+         ${c.skills.map(s =>
+           `<li><span class="kk">${s.ico}</span><span class="tx"><b>${s.name}<em>${s.k} · ${s.cd}초${s.hold ? ' · 길게 눌러 충전' : ''}</em></b><p>${s.desc}</p></span></li>`).join('')}
+         <li class="ult"><span class="kk">${c.ult.ico}</span><span class="tx"><b>${c.ult.name}<em>${c.ult.tag || '비트다운'} · ${c.ult.cd}초</em></b><p>${c.ult.desc}</p>${c.ult.cry ? `<p class="cry">“${c.ult.cry}”</p>` : ''}</span></li>
+       </ul>`;
+    this.buildOpponents();
+  },
+
+  buildOpponents() {
+    const wrap = this.el.oppWrap;
+    if (GS.mode !== '1v1') { wrap.classList.remove('on'); wrap.innerHTML = ''; return; }
+    wrap.classList.add('on');
+    const others = CHARS.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
+    if (!this.oppId || this.oppId === GS.playerId || !others.some(c => c.id === this.oppId)) this.oppId = others[0].id;
+
+    wrap.innerHTML = `<p class="opp-title">상대 선택</p><div class="opp-grid">
+      ${others.map(c => `<button class="opp ${c.id === this.oppId ? 'active' : ''}" data-id="${c.id}" style="--c:${c.color}">
+          <img alt="${c.name}" src="${AVATARS[c.id]}"><span>${c.short || c.name}</span></button>`).join('')}
+      <button class="opp rand ${this.oppId === 'random' ? 'active' : ''}" data-id="random" style="--c:#f2c230">
+        <span class="q">?</span><span>랜덤</span></button>
+    </div>`;
+    wrap.querySelectorAll('.opp').forEach(el => {
+      el.addEventListener('click', () => {
+        this.oppId = el.dataset.id;
+        SFX.play('ui');
+        wrap.querySelectorAll('.opp').forEach(x => x.classList.toggle('active', x === el));
+      });
+    });
+  },
+
+  setMode(mode) {
+    GS.mode = mode;
+    [...this.el.modeRow.children].forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    this.buildOpponents();
+  },
+
+  /* ---------------- battle start ---------------- */
+  startBattle() {
+    let opp = this.oppId;
+    if (!opp || opp === 'random' || ((typeof isUnlocked === 'function') && !isUnlocked(opp))) {
+      const others = CHARS.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
+      opp = others[Math.floor(Math.random() * others.length)].id;
+    }
+    GS.auto = this.el.autoCheck.checked;
+    INPUT.guard = false;
+    AIM.active = false; AIM.dir = null; AIM.pid = null; AIM.slot = null;
+    this.el.select.classList.remove('active');
+    this.el.select.style.display = 'none';
+    this.el.result.classList.add('hidden');
+    this.el.hud.classList.remove('hidden');
+
+    GS.B = newBattle(GS.mode, GS.playerId, opp);
+    GS.screen = 'battle';
+    VOICE.stopAll();
+    GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
+    for (const b of GS.B.balls) b.r = b.char.r * GS.S;
+    placeBalls(GS.B);
+    buildArenaBg();
+    this.setupHud();
+    SFX.unlock();
+    SFX.play('ui');
+  },
+
+  setupHud() {
+    const B = GS.B, p = B.player;
+    this.el.hudName.textContent = p.char.name;
+    this.el.hudAv.style.setProperty('--c', p.char.color);
+    this.el.hudAv.innerHTML = `<img alt="" src="${AVATARS[p.char.id]}">`;
+    this.el.btnAuto.classList.toggle('on', GS.auto);
+
+    // 연습 더미 전용 패널
+    const isDummy = B.mode === 'dummy';
+    this.el.dpPanel.classList.toggle('hidden', !isDummy);
+    this.el.dpPanel.classList.remove('cine');
+    if (isDummy) {
+      B.dummyMode = 'idle';
+      B.dummyState = { total: 0, combo: 0, comboMax: 0, lastHitT: -9, lastDmg: 0, fireT: 1.2 };
+      this.syncDummyPanel();
+      this.el.dpStat.innerHTML = '최근 콤보 <b>0</b>타<br>누적 피해 <b>0</b>';
+    }
+    this.el.dpReset.disabled = false;
+
+    const labels = SKILL_LABELS[p.char.id] || ['스킬1', '스킬2'];
+    const bc = basicOf(p.char.id);
+    this.el.s1.querySelector('.ico').textContent = p.char.skills[0].ico;
+    this.el.s2.querySelector('.ico').textContent = p.char.skills[1].ico;
+    this.el.ult.querySelector('.ico').textContent = p.char.ult.ico;
+    this.el.s1.querySelector('.lbl').textContent = labels[0];
+    this.el.s2.querySelector('.lbl').textContent = labels[1];
+    this.el.ult.querySelector('.lbl').textContent = '궁극';
+    this.el.basic.querySelector('.ico').textContent = bc.ico;
+    this.el.basic.querySelector('.lbl').textContent = bc.label;
+    this.el.basic.style.setProperty('--c', p.char.color);
+    [this.el.s1, this.el.s2, this.el.ult, this.el.basic].forEach(el => {
+      el.style.setProperty('--c', p.char.color);
+      el.querySelector('.cool').style.opacity = '0';
+      el.querySelector('.cdn').textContent = '';
+    });
+    this.el.guard.classList.remove('on', 'broken');
+    this.el.guard.style.setProperty('--gg', '100');
+    // 파문 게이지 (죠나단 전용)
+    const hmOn = p.char.id === 'jonathan';
+    this.el.hamon.classList.toggle('on', hmOn);
+    this.el.hamon.classList.remove('max');
+    this.el.hamonBar.style.width = '0%';
+    this.el.s1.classList.remove('charging', 'recast');
+    this.el.s2.classList.remove('recast');
+    this.el.s1.style.setProperty('--chg', '0');
+
+    // enemy chips
+    this.el.hudEnemies.innerHTML = '';
+    this.el.hudEnemies.classList.toggle('many', B.balls.length > 9);
+    this.emyEls = B.balls.filter(b => b !== p).map(b => {
+      const el = document.createElement('div');
+      el.className = 'emy';
+      el.style.setProperty('--c', b.char.color);
+      el.innerHTML = `<img alt="" src="${AVATARS[b.char.id]}"><div class="eb"><i></i></div>`;
+      this.el.hudEnemies.appendChild(el);
+      return { el, bar: el.querySelector('.eb i'), ball: b };
+    });
+    this.el.result.classList.add('hidden');
+    this.banner('', 1);
+    if (isDummy) {
+      // 연습 모드: 안내는 HUD 패널이 대신한다 (아레나를 가리지 않게)
+      clearTimeout(this._ht);
+      this.el.hint.textContent = '';
+      this.el.hint.classList.remove('on');
+    } else {
+      this.el.hint.textContent = p.char.id === 'jonathan'
+        ? '👊 기본 공격 · ☀ 누르고 끌면 파문 조준(놓으면 돌진) · 🛡 길게 = 방어'
+        : p.char.id === 'zeppeli'
+        ? '✊ 줌 펀치 · 버튼을 누르고 끌면 궤적이 보이고, 놓으면 발동 · 🛡 길게 = 방어'
+        : '👊 기본 공격 · 버튼을 누르고 끌면 조준, 놓으면 발동 · 🛡 길게 = 방어';
+      this.el.hint.classList.remove('on');
+      clearTimeout(this._ht);
+      this._ht = setTimeout(() => {
+        if (GS.B && GS.B.ultPage) return;   // 궁극기 만화 페이지 중에는 안내를 띄우지 않는다
+        this.el.hint.classList.add('on');
+      }, 3400);
+      setTimeout(() => this.el.hint.classList.remove('on'), 9000);
+    }
+  },
+
+  syncDummyPanel() {
+    const m = (GS.B && GS.B.dummyMode) || 'idle';
+    this.el.dpBtns.forEach(b => b.classList.toggle('active', b.dataset.dmode === m));
+    if (this.el.dpMode) this.el.dpMode.textContent = m === 'guard' ? '가드' : m === 'shoot' ? '탄 발사' : '고정';
+  },
+
+  /* ⚡ 쿨초기화 — S1·S2·궁극기 쿨다운 0, 파문 세팅, 가드 회복 */
+  resetCooldowns() {
+    const B = GS.B;
+    if (!B || !B.player) return;
+    const p = B.player;
+    p.cd.s1 = 0; p.cd.s2 = 0; p.cd.ult = 0; p.cd.basic = 0;
+    p.specialCd = 0;
+    p.charge = null;
+    p.stun = 0;
+    p.guardG = GUARD_MAX; p.guardCd = 0; p.guardBrokenT = 0; p.guardRegenDelay = 0;
+    if (isHamon(p)) { p.hamon = HAMON.max; p.hamonIdle = 0; }
+    [this.el.s1, this.el.s2, this.el.ult, this.el.basic].forEach(el => {
+      el.classList.remove('used'); el.classList.add('ready');
+      el.querySelector('.cool').style.opacity = '0';
+      const cdn = el.querySelector('.cdn'); if (cdn) cdn.textContent = '';
+      this.pulse(el === this.el.ult ? 'ult' : el === this.el.s2 ? 's2' : 's1');
+    });
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 3.2, life: .45, dur: .45, color: '#8fe9ff', w: 3 * GS.S });
+    if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 22 * GS.S, vx: 0, vy: -54, life: .9, max: .9, text: '쿨초기화', color: '#8fe9ff', size: 13 });
+    this.banner('⚡ 쿨초기화', 650);
+    SFX.play('buff');
+  },
+
+  banner(text, ms) {
+    const el = this.el.banner;
+    if (!text) { el.classList.remove('on'); return; }
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(this._bt);
+    this._bt = setTimeout(() => el.classList.remove('on'), ms || 600);
+  },
+
+  /* ---------------- controls ---------------- */
+  /* 버튼 하나를 "누르고 끌어 조준 · 놓으면 발동" 패드로 만든다.
+     포인터를 버튼 단위로 잡으므로 왼쪽 이동 조이스틱과 동시에 쓸 수 있다. */
+  bindAimButton(el, slot) {
+    if (!el) return;
+    const DEAD = 9;      // 이보다 적게 움직이면 "짧은 탭" (자동 조준)
+    const PULL = 16;     // 버튼 안 조준 스틱이 움직이는 최대 거리(px)
+    const knob = el.querySelector('.aimknob');
+    let pid = null, ox = 0, oy = 0, dir = null, charging = false;
+
+    const knobTo = (dx, dy) => {
+      if (knob) knob.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+    };
+
+    el.addEventListener('pointerdown', ev => {
+      if (GS.screen !== 'battle' || !GS.B) return;
+      const p = GS.B.player;
+      if (!p || p.dead || GS.B.over) return;
+      ev.preventDefault();
+      if (pid !== null) return;                 // 이 버튼은 한 손가락만
+      SFX.unlock();
+      pid = ev.pointerId;
+      ox = ev.clientX; oy = ev.clientY;
+      dir = null; charging = false;
+      try { el.setPointerCapture(pid); } catch (err) {}
+      el.classList.add('aiming');
+      knobTo(0, 0);
+      AIM.active = true; AIM.pid = pid; AIM.slot = slot; AIM.dir = null;
+      AIM.ox = ox; AIM.oy = oy;
+      // 죠나단 S1 — 누르는 순간부터 파문을 모으고, 놓을 때 조준 방향으로 돌진
+      if (slot === 's1' && p.char.id === 'jonathan' && !GS.auto) {
+        if (beginHamonCharge(GS.B, p)) { charging = true; el.classList.add('charging'); }
+      }
+    });
+
+    el.addEventListener('pointermove', ev => {
+      if (pid === null || ev.pointerId !== pid) return;
+      const dx = ev.clientX - ox, dy = ev.clientY - oy;
+      const d = Math.hypot(dx, dy);
+      if (d > DEAD) {
+        dir = { x: dx / d, y: dy / d };
+        AIM.dir = dir;
+      } else {
+        dir = null; AIM.dir = null;
+      }
+      const k = Math.min(PULL, d);
+      knobTo(d > .01 ? dx / d * k : 0, d > .01 ? dy / d * k : 0);
+    });
+
+    const finish = (ev, cancel) => {
+      if (pid === null || (ev && ev.pointerId !== pid)) return;
+      const usedDir = dir, wasCharging = charging;
+      pid = null; charging = false; dir = null;
+      el.classList.remove('aiming', 'charging');
+      knobTo(0, 0);
+      AIM.active = false; AIM.pid = null; AIM.slot = null; AIM.dir = null;
+
+      if (!GS.B || GS.screen !== 'battle') return;
+      const p = GS.B.player;
+      if (!p || p.dead) { if (p && p.charge) p.charge = null; return; }
+      if (cancel) {
+        if (wasCharging && p.charge) { p.charge = null; }
+        return;
+      }
+      const aimDir = usedDir || this.autoAimDir(p);
+      if (wasCharging) {
+        if (aimDir) { p.aim = { x: aimDir.x, y: aimDir.y }; p.forcedAimT = .32; }
+        releaseHamonCharge(GS.B, p, aimDir);
+        this.pulse('s1');
+        return;
+      }
+      castSkill(GS.B, p, slot, { dir: aimDir });
+      if (p.cd[slot] > 0) this.pulse(slot);
+    };
+
+    el.addEventListener('pointerup', ev => finish(ev, false));
+    el.addEventListener('pointercancel', ev => finish(ev, true));
+    el.addEventListener('lostpointercapture', ev => finish(ev, true));
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    // 포인터 캡처가 안 걸린 환경에서도 버튼 밖에서 손을 떼면 반드시 발동/정리된다
+    window.addEventListener('pointerup', ev => { if (pid !== null && ev.pointerId === pid) finish(ev, false); });
+    window.addEventListener('pointercancel', ev => { if (pid !== null && ev.pointerId === pid) finish(ev, true); });
+  },
+
+  /* 짧은 탭이면 가장 가까운 적을 향해 (없으면 보던 방향으로) */
+  autoAimDir(p) {
+    const B = GS.B;
+    let best = null, bd = Infinity;
+    if (B) {
+      for (const o of B.balls) {
+        if (o.dead || o.team === p.team) continue;
+        const d = dist2(p.x, p.y, o.x, o.y);
+        if (d < bd) { bd = d; best = o; }
+      }
+    }
+    if (best) { const n = norm(best.x - p.x, best.y - p.y); return { x: n.x, y: n.y }; }
+    const a = norm(p.aim.x || 0, p.aim.y || -1);
+    return { x: a.x, y: a.y };
+  },
+
+  bind() {
+    this.el.modeRow.querySelectorAll('.mode-btn').forEach(b => {
+      b.addEventListener('click', () => { SFX.play('ui'); this.setMode(b.dataset.mode); });
+    });
+
+    // 연습 더미 패널 — 고정 / 가드 / 탄 발사 · ⚡ 쿨초기화
+    this.el.dpBtns.forEach(b => {
+      b.addEventListener('click', () => {
+        if (!GS.B || GS.B.mode !== 'dummy') return;
+        SFX.play('ui');
+        GS.B.dummyMode = b.dataset.dmode;
+        if (GS.B.dummyMode === 'guard') {
+          const d = GS.B.balls.find(x => x.isDummy);
+          if (d) { d.guardCd = 0; d.guardG = GUARD_MAX; }
+        }
+        this.syncDummyPanel();
+      });
+    });
+    this.el.dpReset.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      if (!GS.B || GS.B.mode !== 'dummy') return;
+      this.resetCooldowns();
+    });
+    this.el.startBtn.addEventListener('click', () => { SFX.unlock(); this.startBattle(); });    this.el.btnRematch.addEventListener('click', () => { SFX.play('ui'); if (typeof netRematchClick === 'function' && netRematchClick()) return; this.startBattle(); });
+    this.el.btnToSelect.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
+    this.el.btnQuit.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
+    this.el.btnAuto.addEventListener('click', () => {
+      GS.auto = !GS.auto;
+      this.el.autoCheck.checked = GS.auto;
+      this.el.btnAuto.classList.toggle('on', GS.auto);
+      SFX.play('ui');
+    });
+    this.el.btnSound.addEventListener('click', () => {
+      const m = SFX.toggle();
+      this.el.btnSound.classList.toggle('off', m);
+    });
+    this.el.btnTalk.addEventListener('click', () => {
+      GS.bubbles = GS.bubbles === false;
+      if (!GS.bubbles && GS.B) GS.B.bubbles.length = 0;
+      this.syncTalk();
+      SFX.play('ui');
+      try { localStorage.setItem('jojo_bubbles', GS.bubbles ? '1' : '0'); } catch (e) {}
+    });
+
+    this.el.talkCheck.addEventListener('change', () => {
+      GS.bubbles = !!this.el.talkCheck.checked;
+      if (!GS.bubbles && GS.B) GS.B.bubbles.length = 0;
+      this.syncTalk();
+      try { localStorage.setItem('jojo_bubbles', GS.bubbles ? '1' : '0'); } catch (e) {}
+    });
+    // 기본·S1·S2·궁극 = 누르고 끌면 조준, 놓으면 그 방향으로 발동 (짧게 탭하면 자동 조준)
+    this.bindAimButton(this.el.basic, 'basic');
+    this.bindAimButton(this.el.s1, 's1');
+    this.bindAimButton(this.el.s2, 's2');
+    this.bindAimButton(this.el.ult, 'ult');
+
+    // 특별 — 누르면 10초 지속 (죠나단만 능력이 있고 나머지는 준비중)
+    const spEl = this.el.sp;
+    spEl.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      if (GS.screen !== 'battle' || !GS.B) return;
+      SFX.unlock();
+      const p = GS.B.player;
+      const sp = specialOf(p.char.id);
+      if (!sp) {          // 준비중 — 아무 것도 발동하지 않고 짧은 피드백만
+        spEl.classList.add('nope');
+        setTimeout(() => spEl.classList.remove('nope'), 220);
+        castSpecial(GS.B, p);
+        return;
+      }
+      if (castSpecial(GS.B, p)) spEl.classList.add('on');
+    });
+    spEl.addEventListener('contextmenu', e => e.preventDefault());
+
+    // 방어 — 누르고 있는 동안 가드
+    const gEl = this.el.guard;
+    const gDown = ev => {
+      ev.preventDefault();
+      if (GS.screen !== 'battle' || !GS.B) return;
+      SFX.unlock();
+      INPUT.guard = true;
+      gEl.classList.add('on');
+      try { gEl.setPointerCapture(ev.pointerId); } catch (err) {}
+    };
+    const gUp = ev => {
+      INPUT.guard = false;
+      gEl.classList.remove('on');
+    };
+    gEl.addEventListener('pointerdown', gDown);
+    gEl.addEventListener('pointerup', gUp);
+    gEl.addEventListener('pointercancel', gUp);
+    gEl.addEventListener('lostpointercapture', gUp);
+    gEl.addEventListener('contextmenu', e => e.preventDefault());
+
+    // joystick
+    const st = this.el.stick;
+    let pid = null, cx = 0, cy = 0, tStart = 0, moved = false;
+    const R = 46;
+    const start = e => {
+      if (GS.screen !== 'battle') return;
+      SFX.unlock();
+      pid = e.pointerId;
+      cx = e.clientX; cy = e.clientY;
+      tStart = performance.now(); moved = false;
+      st.classList.add('active');
+      this.el.stickBase.style.left = cx + 'px';
+      this.el.stickBase.style.top = cy + 'px';
+      this.el.stickKnob.style.left = cx + 'px';
+      this.el.stickKnob.style.top = cy + 'px';
+      INPUT.active = true; INPUT.x = 0; INPUT.y = 0;
+      try { st.setPointerCapture(pid); } catch (err) {}
+    };
+    const move = e => {
+      if (pid === null || e.pointerId !== pid) return;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > 16) moved = true;
+      if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+      INPUT.x = dx / R; INPUT.y = dy / R;
+      if (Math.hypot(INPUT.x, INPUT.y) < .14) { INPUT.x = 0; INPUT.y = 0; }
+      this.el.stickKnob.style.left = (cx + dx) + 'px';
+      this.el.stickKnob.style.top = (cy + dy) + 'px';
+    };
+    const end = e => {
+      if (pid === null || (e && e.pointerId !== pid)) return;
+      const quick = performance.now() - tStart < 280;
+      const wasMoved = moved;
+      pid = null;
+      INPUT.x = 0; INPUT.y = 0; INPUT.active = false;
+      st.classList.remove('active');
+      // quick tap on the arena = flick dash toward that point
+      if (quick && !wasMoved && GS.B && GS.B.started && !GS.auto)
+        this.tapDash(cx, cy);
+    };
+    st.addEventListener('pointerdown', start);
+    st.addEventListener('pointermove', move);
+    st.addEventListener('pointerup', end);
+    st.addEventListener('pointercancel', end);
+    st.addEventListener('lostpointercapture', end);
+
+    // keyboard (desktop)
+    const keys = {};
+    const applyKeys = () => {
+      let x = 0, y = 0;
+      if (keys['a'] || keys['arrowleft']) x -= 1;
+      if (keys['d'] || keys['arrowright']) x += 1;
+      if (keys['w'] || keys['arrowup']) y -= 1;
+      if (keys['s'] || keys['arrowdown']) y += 1;
+      const l = Math.hypot(x, y);
+      INPUT.x = l ? x / l : 0; INPUT.y = l ? y / l : 0;
+      INPUT.active = !!(l || INPUT.active);
+    };
+    window.addEventListener('keydown', e => {
+      if (e.repeat) return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        if (GS.screen === 'battle') { keys[k] = true; applyKeys(); e.preventDefault(); }
+      } else if (k === 'j' || k === '1') {
+        if (GS.B && GS.screen === 'battle') {
+          const p = GS.B.player;
+          if (p.char.id === 'jonathan' && !GS.auto && beginHamonCharge(GS.B, p)) {
+            this.el.s1.classList.add('charging');
+          } else {
+            castSkill(GS.B, p, 's1');
+          }
+        }
+      } else if (k === ' ' || k === 'shift' || k === 'u') {
+        if (GS.B && GS.screen === 'battle') { INPUT.guard = true; this.el.guard.classList.add('on'); e.preventDefault(); }
+      } else if (k === 'z' || k === 'f') {
+        if (GS.B && GS.screen === 'battle') castSkill(GS.B, GS.B.player, 'basic');
+      } else if (k === 'k' || k === '2') {
+        if (GS.B && GS.screen === 'battle') castSkill(GS.B, GS.B.player, 's2');
+      } else if (k === 'l' || k === '3') {
+        if (GS.B && GS.screen === 'battle') castSkill(GS.B, GS.B.player, 'ult');
+      } else if (k === 'x' || k === '4') {
+        if (GS.B && GS.screen === 'battle') castSpecial(GS.B, GS.B.player);
+      } else if (k === 'm') {
+        const m = SFX.toggle();
+        this.el.btnSound.classList.toggle('off', m);
+      } else if (k === 'enter' && GS.screen === 'select') {
+        this.startBattle();
+      }
+    });
+    window.addEventListener('keyup', e => {
+      const k = e.key.toLowerCase();
+      if (keys[k] !== undefined) { keys[k] = false; applyKeys(); }
+      if (k === ' ' || k === 'shift' || k === 'u') { INPUT.guard = false; this.el.guard.classList.remove('on'); }
+      if (k === 'j' || k === '1') {
+        this.el.s1.classList.remove('charging');
+        if (GS.B && GS.screen === 'battle' && GS.B.player.charge) releaseHamonCharge(GS.B, GS.B.player);
+      }
+    });
+
+    // prevent scroll bounce on battle
+    document.addEventListener('gesturestart', e => e.preventDefault());
+  },
+
+  syncTalk() {
+    const on = GS.bubbles !== false;
+    this.el.btnTalk.classList.toggle('off', !on);
+    this.el.btnTalk.setAttribute('aria-pressed', on ? 'true' : 'false');
+    this.el.btnTalk.title = on ? '말풍선 끄기' : '말풍선 켜기';
+    if (this.el.talkCheck) this.el.talkCheck.checked = on;
+  },
+
+  tapDash(sx, sy) {
+    const B = GS.B, p = B.player;
+    if (p && p.netGuest && typeof netGuestTap === 'function') { netGuestTap(p, sx, sy); return; }
+    if (!p || p.dead || p.stun > 0) return;
+    if (p.guard) return;
+    if ((p.tapCd || 0) > 0) return;
+    const dir = norm(sx - p.x, sy - p.y);
+    p.vx = dir.x * 880 * GS.S;
+    p.vy = dir.y * 880 * GS.S;
+    p.tapCd = 1.15;
+    p.squash = .16;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .6, r2: p.r * 2.6, life: .32, dur: .32, color: p.char.color, w: 3 * GS.S });
+    addFx(B, { t: 'trail', x: p.x, y: p.y, r: p.r * .9, life: .25, dur: .25, color: p.char.color });
+    SFX.play('hamon');
+  },
+
+  pulse(slot) {
+    const el = this.el[slot === 's1' ? 's1' : slot === 's2' ? 's2' : 'ult'];
+    if (!el) return;
+    el.animate([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
+  },
+
+  toSelect() {
+    GS.screen = 'select';
+    GS.B = null;
+    GS.auto = false;
+    this.el.autoCheck.checked = false;
+    this.el.btnAuto.classList.remove('on');
+    this.el.hud.classList.add('hidden');
+    this.el.result.classList.add('hidden');
+    this.el.select.style.display = '';
+    this.el.select.classList.add('active');
+    this.el.select.scrollTop = 0;
+    INPUT.x = 0; INPUT.y = 0; INPUT.active = false; INPUT.guard = false;
+    AIM.active = false; AIM.dir = null; AIM.pid = null; AIM.slot = null;
+    this.el.guard.classList.remove('on', 'broken');
+  },
+
+  /* ---------------- HUD refresh ---------------- */
+  updateHud() {
+    const B = GS.B;
+    if (!B) return;
+    const p = B.player;
+
+    const pct = clamp(p.hp / p.maxHp, 0, 1) * 100;
+    this.el.hudHp.style.width = pct + '%';
+    const hpCol = pct > 55 ? '' : pct > 28 ? 'linear-gradient(90deg,#e8cf4a,#ffb03a)' : 'linear-gradient(90deg,#ff5d5d,#ff8a3a)';
+    this.el.hudHp.style.background = hpCol || 'linear-gradient(90deg,#59e08a,#d8f06a 60%,#f2c230)';
+    this.el.hudHpText.textContent = Math.max(0, Math.ceil(p.hp));
+
+    // 가드 게이지 (HUD 바 + 버튼 링)
+    const gf = clamp(p.guardG / GUARD_MAX, 0, 1);
+    this.el.hudGuard.style.width = (gf * 100).toFixed(1) + '%';
+    const broken = p.guardCd > .25 && p.guardG <= .5;
+    if (this.el.gdWrap) {
+      this.el.gdWrap.classList.toggle('low', gf < .32 && !broken);
+      this.el.gdWrap.classList.toggle('brk', broken);
+    }
+    this.el.guard.style.setProperty('--gg', (gf * 100).toFixed(1));
+    this.el.guard.classList.toggle('on', !!p.guard);
+    this.el.guard.classList.toggle('broken', broken);
+
+    const t = Math.floor(B.t);
+    this.el.hudTime.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+
+    for (const it of this.emyEls) {
+      const f = clamp(it.ball.hp / it.ball.maxHp, 0, 1) * 100;
+      it.bar.style.width = f + '%';
+      it.el.classList.toggle('dead', it.ball.dead);
+    }
+
+    // 파문 호흡 · 충전 · 재시전 표시
+    const labels = SKILL_LABELS[p.char.id] || ['스킬1', '스킬2'];
+    if (p.char.id === 'jonathan') {
+      const hf = clamp(p.hamon / HAMON.max, 0, 1) * 100;
+      this.el.hamonBar.style.width = hf.toFixed(1) + '%';
+      this.el.hamon.classList.toggle('max', hf >= 99.5);
+      const chg = p.charge ? clamp(p.charge.t / HAMON_S1.maxHold, 0, 1) * 100 : 0;
+      this.el.s1.style.setProperty('--chg', chg.toFixed(1));
+      this.el.s1.classList.toggle('charging', !!p.charge);
+      const st = p.charge ? hamonStageOf(p.charge.t) : 0;
+      const s1lbl = this.el.s1.querySelector('.lbl');
+      const wantLbl = p.charge ? st + '단' : labels[0];
+      if (s1lbl.textContent !== wantLbl) s1lbl.textContent = wantLbl;
+    } else if (this.el.s1.querySelector('.lbl').textContent !== labels[0]) {
+      this.el.s1.querySelector('.lbl').textContent = labels[0];
+    }
+    const rcOn = !!p.recast && !p.dead;
+    this.el.s2.classList.toggle('recast', rcOn);
+
+    /* 기본 공격 4연타 — 콤보 피프 · 타수 라벨 */
+    {
+      const stepN = p.m1Step || 0, live = p.m1T > 0 && stepN > 0;
+      const fin = live && stepN >= 4;
+      this.el.basic.classList.toggle('combo', live);
+      this.el.basic.classList.toggle('fin', fin);
+      this.el.m1pips.forEach((d, i) => d.classList.toggle('on', live && i < stepN));
+      const blbl = this.el.basic.querySelector('.lbl');
+      const wantB = fin ? '막타!' : live ? stepN + '타' : '공격';
+      if (blbl.textContent !== wantB) blbl.textContent = wantB;
+    }
+
+    if (B.mode === 'dummy' && this.el.dpStat) {
+      const st = B.dummyState || { combo: 0, total: 0 };
+      this.el.dpStat.innerHTML = `최근 콤보 <b>${st.combo || 0}</b>타<br>누적 피해 <b>${Math.round(st.total || 0).toLocaleString('ko-KR')}</b>`;
+    }
+
+    this.cdVisual(this.el.s1, p.cd.s1, p.char.skills[0].cd);
+    this.cdVisual(this.el.s2, rcOn ? 0 : p.cd.s2, p.char.skills[1].cd);
+    this.cdVisual(this.el.ult, p.cd.ult, p.char.ult.cd);
+    this.cdVisual(this.el.basic, p.cd.basic, basicOf(p.char.id).cd);
+
+    /* ---- 특별 버튼 ---- */
+    const spMeta = specialOf(p.char.id);
+    const spEl = this.el.sp;
+    if (!spMeta) {
+      spEl.classList.add('soon');
+      spEl.classList.remove('on', 'used', 'ready');
+      const l0 = spEl.querySelector('.lbl');
+      if (l0.textContent !== '특별') l0.textContent = '특별';
+      spEl.querySelector('.dur').style.opacity = '0';
+      spEl.querySelector('.cool').style.opacity = '0';
+      spEl.querySelector('.cdn').textContent = '';
+    } else {
+      spEl.classList.remove('soon');
+      const active = p.specialT > 0;
+      spEl.classList.toggle('on', active);
+      const durEl = spEl.querySelector('.dur');
+      if (active) {
+        durEl.style.setProperty('--dur', (clamp(p.specialT / spMeta.dur, 0, 1) * 100).toFixed(1));
+        durEl.style.opacity = '1';
+        spEl.querySelector('.cdn').textContent = Math.ceil(p.specialT) + '';
+        spEl.classList.remove('used');
+        spEl.querySelector('.cool').style.opacity = '0';
+        const l1 = spEl.querySelector('.lbl');
+        if (l1.textContent !== spMeta.punchName) l1.textContent = spMeta.punchName;
+      } else {
+        durEl.style.opacity = '0';
+        const l1 = spEl.querySelector('.lbl');
+        if (l1.textContent !== spMeta.label) l1.textContent = spMeta.label;
+        this.cdVisual(spEl, p.specialCd, spMeta.cd);
+      }
+    }
+  },
+
+  cdVisual(el, cd, max) {
+    const cool = el.querySelector('.cool');
+    const txt = el.querySelector('.cdn');
+    if (cd > 0.05) {
+      const frac = clamp(cd / max, 0, 1);
+      el.classList.add('used'); el.classList.remove('ready');
+      cool.style.opacity = '1';
+      cool.style.background = `conic-gradient(rgba(0,0,0,.62) ${frac * 360}deg, rgba(0,0,0,0) 0deg)`;
+      txt.textContent = cd >= 1 ? Math.ceil(cd) : cd.toFixed(1);
+    } else {
+      el.classList.remove('used');
+      if (!el.classList.contains('ready')) el.classList.add('ready');
+      cool.style.opacity = '0';
+      txt.textContent = '';
+    }
+  },
+
+  /* ---------------- result ---------------- */
+  showResult(B) {
+    const R = B.result;
+    if (!R) return;
+    VOICE.stopAll();
+    const win = R.win;
+    this.el.resTitle.textContent = win ? '승리!' : '패배…';
+    this.el.resTitle.className = win ? 'win' : 'lose';
+    const me = R.ranks.find(r => r.isPlayer);
+    this.el.resSub.textContent = win
+      ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : '상대를 K.O.했다.')
+      : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : '상대에게 K.O.당했다.');
+    this.el.resRanks.innerHTML = R.ranks.map((r, i) =>
+      `<div class="rr ${r.isPlayer ? 'me' : ''}" style="--c:${r.char.color}">
+        <span class="rk">${i + 1}</span>
+        <img alt="" src="${AVATARS[r.char.id]}">
+        <span class="rn">${r.char.name}${r.isPlayer ? ' (나)' : ''}</span>
+        <span class="rd">${r.dmg} DMG${r.kills ? ` · ${r.kills} K.O.` : ''}</span>
+      </div>`).join('');
+    // 우승자(패배 시에는 나를 이긴 상대)의 승리 대사
+    const champ = R.ranks[0];
+    const q = champ && ((champ.char.lines && champ.char.lines.win) || champ.char.quote);
+    if (champ && q) {
+      this.el.resQuote.style.setProperty('--c', champ.char.color);
+      this.el.resQuote.innerHTML =
+        `<img alt="" src="${AVATARS[champ.char.id]}">` +
+        `<span class="rq-tx"><b>${champ.char.name}${champ.isPlayer ? ' (나)' : ''} · 승리</b>` +
+        `<em>“${q}”</em></span>`;
+      this.el.resQuote.classList.remove('hidden');
+    } else {
+      this.el.resQuote.classList.add('hidden');
+      this.el.resQuote.innerHTML = '';
+    }
+    if (B.bubbles) B.bubbles.length = 0;
+    this.el.result.classList.remove('hidden');
+    this.el.hud.classList.add('hidden');
+    GS.screen = 'result';
+  },
+
+  /* ---------------- sizing ---------------- */
+  resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = window.innerWidth, H = window.innerHeight;
+    GS.dpr = dpr; GS.W = W; GS.H = H;
+    const cv = GS.cv;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px';
+    cv.style.height = H + 'px';
+
+    if (GS.B) {
+      const old = GS.B.bounds;
+      const oldS = GS.S;
+      GS.S = clamp(Math.min(W, H) / 430, .82, 1.5);
+      const ratio = GS.S / (oldS || GS.S);
+      const nb = computeBounds();
+      if (old && old.w > 10 && old.h > 10) {
+        for (const b of GS.B.balls) {
+          b.x = nb.x + (b.x - old.x) / old.w * nb.w;
+          b.y = nb.y + (b.y - old.y) / old.h * nb.h;
+          b.r = b.char.r * GS.S;
+        }
+        for (const p of GS.B.projs) {
+          p.x = nb.x + (p.x - old.x) / old.w * nb.w;
+          p.y = nb.y + (p.y - old.y) / old.h * nb.h;
+          p.r = p.r * ratio;
+        }
+      }
+      GS.B.bounds = nb;
+      buildArenaBg();
+    }
+  },
+
+  loop(ts) {
+    const dt = Math.min(.05, Math.max(0, (ts - GS.lastT) / 1000)) || .016;
+    GS.lastT = ts;
+    if (GS.screen === 'battle' && GS.B) {
+      let rem = dt;
+      let guard = 0;
+      while (rem > 0.0001 && guard++ < 5) {
+        const s = Math.min(rem, 1 / 60);
+        if (GS.B.netGuest && typeof netGuestStep === 'function') netGuestStep(GS.B, s);
+        else updateBattle(GS.B, s);
+        rem -= s;
+      }
+      this.updateHud();
+    }
+    render();
+    requestAnimationFrame(t => this.loop(t));
+  }
+};
+
+/* debug / test hook */
+window.__game = {
+  GS, UI, CHARS,
+  start(mode, player, opp) {
+    GS.playerId = player || 'jonathan';
+    if ((typeof isUnlocked === 'function') && !isUnlocked(GS.playerId)) GS.playerId = 'jonathan';
+    GS.mode = mode || '1v1';
+    UI.oppId = opp || null;
+    if (!UI.oppId) {
+      const others = CHARS.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
+      UI.oppId = others[0].id;
+    }
+    UI.startBattle();
+    return this.state();
+  },
+  cast(slot) { if (GS.B) castSkill(GS.B, GS.B.player, slot); },
+  castStage(stage) { if (GS.B) castSkill(GS.B, GS.B.player, 's1', { stage }); },
+  chargeStart() { return !!(GS.B && beginHamonCharge(GS.B, GS.B.player)); },
+  chargeRelease() { return !!(GS.B && releaseHamonCharge(GS.B, GS.B.player)); },
+  setHamon(v) {
+    const b = GS.B && GS.B.balls.find(x => x.char.id === 'jonathan');
+    if (!b) return null;
+    b.hamon = v;
+    return b.hamon;
+  },
+  hamon() {
+    const b = GS.B && GS.B.balls.find(x => x.char.id === 'jonathan' && !x.dead);
+    if (!b) return null;
+    return {
+      v: +b.hamon.toFixed(1), emp: +b.empower.toFixed(2),
+      charge: b.charge ? +b.charge.t.toFixed(2) : null,
+      recast: b.recast ? +b.recast.t.toFixed(2) : null,
+      domain: b.domain ? +b.domain.t.toFixed(2) : null,
+      mark: b.swordMark ? +b.swordMark.t.toFixed(2) : null
+    };
+  },
+  cutin() { return GS.B && GS.B.cutin ? { t: +GS.B.cutin.t.toFixed(2) } : null; },
+  guard(on) { INPUT.guard = !!on; return INPUT.guard; },
+  dummyMode(m) {
+    if (GS.B && GS.B.mode === 'dummy') { GS.B.dummyMode = m; UI.syncDummyPanel(); }
+    return GS.B ? GS.B.dummyMode : null;
+  },
+  resetCd() { UI.resetCooldowns(); return this.state(); },
+  setGuardFor(id, on) {
+    const B = GS.B; if (!B) return false;
+    const b = B.balls.find(x => x.char.id === id && !x.dead);
+    if (!b) return false;
+    if (on) raiseGuard(B, b); else lowerGuard(b);
+    return true;
+  },
+  castFor(id, slot) {
+    const b = GS.B && GS.B.balls.find(x => x.char.id === id && !x.dead);
+    if (b) castSkill(GS.B, b, slot);
+  },
+  special() {
+    const B = GS.B; if (!B) return null;
+    const p = B.player;
+    return {
+      id: p.char.id, has: !!specialOf(p.char.id), t: +p.specialT.toFixed(2), cd: +p.specialCd.toFixed(2),
+      active: p.specialT > 0, buttonOn: UI.el.sp ? UI.el.sp.classList.contains('on') : null,
+      buttonSoon: UI.el.sp ? UI.el.sp.classList.contains('soon') : null,
+      label: UI.el.sp ? UI.el.sp.querySelector('.lbl').textContent : null,
+      healT: +(p.healHoT ? p.healHoT.t : 0).toFixed(2),
+      hp: Math.round(p.hp), max: p.maxHp,
+      guard: { on: !!p.guard, g: +p.guardG.toFixed(1) },
+      m1Mul: +specialM1Mul(p).toFixed(2), skillMul: +spSkillMul(p).toFixed(2)
+    };
+  },
+  roster() { return { unlocked: (typeof UNLOCKED_IDS !== 'undefined' ? UNLOCKED_IDS.slice() : []), locked: (typeof LOCKED_IDS !== 'undefined' ? LOCKED_IDS.slice() : []) }; },
+  pressSpecial() { return GS.B ? castSpecial(GS.B, GS.B.player) : false; },
+  bd() { const b = GS.B; return b && b.bd ? { a: b.bd.a.char.id, v: b.bd.v.char.id, phase: b.bd.phase, i: b.bd.i, n: b.bd.n } : null; },
+  bubbles() {
+    const B = GS.B;
+    if (!B) return [];
+    return B.bubbles.map(x => ({
+      id: x.b.char.id, player: !!x.b.isPlayer, text: x.text, pri: x.pri,
+      life: +x.life.toFixed(2), x: Math.round(x.rx || 0), y: Math.round(x.ry || 0),
+      w: Math.round(x.rw || 0), h: Math.round(x.rh || 0)
+    }));
+  },
+  talk(id, text) {
+    const b = GS.B && GS.B.balls.find(x => x.char.id === id);
+    if (!b) return false;
+    say(GS.B, b, text, { force: true, pri: 99 });
+    return true;
+  },
+  state() {
+    const B = GS.B;
+    if (!B) return { screen: GS.screen, battle: null };
+    return {
+      screen: GS.screen, mode: B.mode, started: B.started, over: B.over,
+      t: +B.t.toFixed(2), countdown: +B.countdown.toFixed(2),
+      player: { id: B.player.char.id, hp: Math.round(B.player.hp), max: B.player.maxHp, cd: { ...B.player.cd },
+        hamon: +B.player.hamon.toFixed(1), empower: +B.player.empower.toFixed(2),
+        healT: +(B.player.healHoT ? B.player.healHoT.t : 0).toFixed(2),
+        tornado: B.player.tornado ? +B.player.tornado.t.toFixed(2) : 0,
+        charge: B.player.charge ? +B.player.charge.t.toFixed(2) : null,
+        m1Step: B.player.m1Step || 0, m1T: +(B.player.m1T || 0).toFixed(2),
+        specialT: +(B.player.specialT || 0).toFixed(2), specialCd: +(B.player.specialCd || 0).toFixed(2),
+        recast: B.player.recast ? +B.player.recast.t.toFixed(2) : null,
+        domain: B.player.domain ? +B.player.domain.t.toFixed(2) : null,
+        stun: +(B.player.stun || 0).toFixed(2),
+        guard: { on: !!B.player.guard, g: +B.player.guardG.toFixed(1), t: +B.player.guardT.toFixed(2), cd: +B.player.guardCd.toFixed(2) } },
+      balls: B.balls.map(b => ({ id: b.char.id, hp: Math.round(b.hp), dead: b.dead, x: Math.round(b.x), y: Math.round(b.y), dmg: Math.round(b.dmgDealt),
+        guard: !!b.guard, g: Math.round(b.guardG), mark: b.swordMark ? +b.swordMark.t.toFixed(2) : 0, dot: b.dot ? +b.dot.t.toFixed(2) : 0, dummy: !!b.isDummy,
+        stun: +(b.stun || 0).toFixed(2), gb: +(b.guardBrokenT || 0).toFixed(2),
+        healT: +(b.dummyRegenDelay || 0).toFixed(2) })),
+      projs: B.projs.length, fx: B.fx.length, result: B.result,
+      dummy: B.mode === 'dummy' ? { mode: B.dummyMode, ...(B.dummyState || {}) } : null,
+      bd: B.bd ? { a: B.bd.a.char.id, v: B.bd.v.char.id, phase: B.bd.phase, combo: B.bd.i, n: B.bd.n } : null
+    };
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadImages().then(() => {
+    UI.init();
+  });
+});

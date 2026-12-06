@@ -1,0 +1,1027 @@
+/* ============================================================
+   ONLINE — Supabase Auth + Realtime
+   · 호스트(P1)가 물리·판정·HP·파문·가드·벽꿍·궁극·승패를 담당하고
+     상태 스냅샷(≈20Hz)과 이펙트/효과음/컷인 이벤트를 방송한다.
+   · 게스트(P2)는 이동·조준·기술 입력을 보내고 화면을 부드럽게 그린다.
+   ============================================================ */
+
+/* ▼▼ 여기에 Supabase 프로젝트 값을 넣으세요 (Project Settings → API) ▼▼ */
+const SUPABASE_URL = 'https://btgsoqirklllwpkcbzht.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_-rdl0eRbq03zj2IScRCjjQ_jC5vSjO7';
+/* ▲▲ 값이 비어 있으면 오프라인 모드는 그대로 동작하고, 온라인 화면에는 안내가 뜹니다 ▲▲ */
+
+const NET_DOMAIN = '@jojo.battle';
+const NET_CFG = { snapHz: 20, inputHz: 20, joinWait: 3500, rematchWait: 6000 };
+
+const NET = {
+  sb: null, cdnOk: false, booted: false,
+  user: null, id: '', name: '', wins: 0, losses: 0,
+  role: null, ch: null, code: '', myKey: '',
+  live: false, guestReady: false, hostSeen: false,
+  room: {
+    myChar: null, myReady: false, oppChar: null, oppReady: false, oppName: '',
+    oppKey: null, joined: false, members: 0
+  },
+  fxQ: [], sparkQ: [], sfxQ: [], voQ: [],
+  snapT: 0, inT: 0, tick: 0, joinTimer: 0, rematchTimer: 0,
+  resultSent: false, statsDone: false, lastGuard: false, startedAnnounced: false,
+  /* 상태 동기화·자동 복구용 */
+  trackSig: '', trackAt: 0, trackTimer: 0, hbTimer: 0, watchTimer: 0,
+  peerSeen: 0, peerWelcomeKey: null,
+  startPack: null, startTimer: 0, guestAck: false,
+  reopening: false, reopenAt: 0,
+  code_: ''
+};
+
+/* ------------------------------------------------------------
+   준비 / 계정
+   ------------------------------------------------------------ */
+function netConfigured() { return !!(SUPABASE_URL && SUPABASE_ANON_KEY); }
+
+function netEmailOf(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.indexOf('@') >= 0) return s.toLowerCase();
+  const safe = s.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  return safe ? safe + NET_DOMAIN : '';
+}
+
+function netBoot() {
+  if (NET.booted) return netConfigured();
+  NET.booted = true;
+  NET.cdnOk = !!(window.supabase && window.supabase.createClient);
+  if (!netConfigured() || !NET.cdnOk) return false;
+  try {
+    NET.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    });
+  } catch (e) { NET.sb = null; return false; }
+  NET.sb.auth.getSession().then(({ data }) => {
+    if (data && data.session && data.session.user) netSignedIn(data.session.user);
+    else if (typeof NETUI !== 'undefined') NETUI.syncAccount();
+  }).catch(() => {});
+  NET.sb.auth.onAuthStateChange((ev, session) => {
+    if (session && session.user) netSignedIn(session.user);
+    else { netSignedOut(); }
+  });
+  return true;
+}
+
+function netSignedIn(user) {
+  NET.user = user;
+  const meta = user.user_metadata || {};
+  NET.id = meta.username || (user.email || '').split('@')[0] || 'player';
+  NET.name = meta.username || NET.id;
+  NET.wins = meta.wins | 0;
+  NET.losses = meta.losses | 0;
+  if (NET.room && !NET.room.myChar) NET.room.myChar = ((typeof isUnlocked === 'function' && !isUnlocked(GS.playerId)) ? 'jonathan' : (GS.playerId || 'jonathan'));
+  if (typeof NETUI !== 'undefined') {
+    NETUI.syncAccount();
+    if (NETUI.el && NETUI.el.authMsg) { NETUI.el.authMsg.textContent = ''; }
+  }
+  if (NET.ch) netTrack();
+}
+
+function netSignedOut() {
+  NET.user = null; NET.id = ''; NET.name = ''; NET.wins = 0; NET.losses = 0;
+  if (NET.ch) { try { NET.ch.untrack(); } catch (e) {} }
+  if (typeof NETUI !== 'undefined') NETUI.syncAccount();
+}
+
+function netErrText(e) {
+  const m = (e && (e.message || e.error_description || e.error)) || '';
+  if (/invalid login credentials/i.test(m)) return '아이디 또는 비밀번호가 맞지 않습니다.';
+  if (/already registered|user already exists/i.test(m)) return '이미 있는 아이디입니다. 로그인해 주세요.';
+  if (/email_address_invalid|email address .*is invalid/i.test(m)) return '가입 확인 메일을 보낼 수 없는 주소라 거부되었습니다. Supabase → Authentication → Providers → Email 에서 "Confirm email"을 끄면 메일 없이 바로 가입·로그인됩니다.';
+  if (/over_email_send_rate_limit|email rate limit/i.test(m)) return '확인 메일 발송 한도에 걸렸습니다. Supabase → Authentication → Providers → Email 에서 "Confirm email"을 끄면 메일 없이 바로 가입됩니다.';
+  if (/email not confirmed/i.test(m)) return '이메일 확인이 켜져 있어 로그인할 수 없습니다. Supabase → Authentication → Providers → Email 에서 "Confirm email"을 끄면 바로 됩니다.';
+  if (/password should be|at least 6|weak password/i.test(m)) return '비밀번호는 6자 이상으로 해주세요.';
+  if (/rate limit|too many|over_email_send/i.test(m)) return '시도가 너무 잦습니다. 잠시 후 다시 시도해 주세요.';
+  if (/invalid api key|no api key/i.test(m)) return 'Supabase 키가 올바르지 않습니다. anon public 키를 확인해 주세요.';
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+  return m || '연결에 실패했습니다.';
+}
+
+async function netAuth(mode, rawId, pw) {
+  if (!netBoot()) {
+    return { ok: false, msg: '온라인 서버(Supabase) 설정이 비어 있습니다. 아래 안내를 확인해 주세요.' };
+  }
+  const email = netEmailOf(rawId);
+  if (!email) return { ok: false, msg: '아이디를 입력해 주세요.' };
+  if (email.indexOf(NET_DOMAIN) < 0 && email.indexOf('@') < 0) return { ok: false, msg: '아이디 형식이 올바르지 않습니다.' };
+  if ((pw || '').length < 6) return { ok: false, msg: '비밀번호는 6자 이상으로 해주세요.' };
+  try {
+    if (mode === 'signup') {
+      const { data, error } = await NET.sb.auth.signUp({
+        email, password: pw, options: { data: { username: String(rawId).trim().toLowerCase() } }
+      });
+      if (error) return { ok: false, msg: netErrText(error) };
+      if (data && data.session) { netSignedIn(data.session.user); return { ok: true, msg: '가입 완료! 온라인 대전을 시작합니다.' }; }
+      /* 이메일 확인이 켜져 있으면 세션이 없다 → 바로 로그인 재시도 */
+      const r = await NET.sb.auth.signInWithPassword({ email, password: pw });
+      if (r.error) return { ok: false, msg: netErrText(r.error) };
+      if (r.data && r.data.user) netSignedIn(r.data.user);
+      return { ok: true, msg: '가입 완료!' };
+    }
+    const { data, error } = await NET.sb.auth.signInWithPassword({ email, password: pw });
+    if (error) return { ok: false, msg: netErrText(error) };
+    if (data && data.user) netSignedIn(data.user);
+    return { ok: true, msg: '로그인되었습니다.' };
+  } catch (e) {
+    return { ok: false, msg: netErrText(e) };
+  }
+}
+
+async function netSignOut() {
+  netLeaveRoom(true);
+  if (NET.sb) { try { await NET.sb.auth.signOut(); } catch (e) {} }
+  netSignedOut();
+}
+
+async function netRecordResult(won) {
+  if (!NET.user || !NET.sb) return;
+  const meta = NET.user.user_metadata || {};
+  const wins = (meta.wins | 0) + (won ? 1 : 0);
+  const losses = (meta.losses | 0) + (won ? 0 : 1);
+  NET.wins = wins; NET.losses = losses;
+  try {
+    const { data } = await NET.sb.auth.updateUser({ data: { wins, losses } });
+    if (data && data.user) NET.user = data.user;
+  } catch (e) {}
+  if (typeof NETUI !== 'undefined') { NETUI.syncAccount(); NETUI.flashMine(); }
+}
+
+/* ------------------------------------------------------------
+   채널 / 방
+   ------------------------------------------------------------ */
+function netMyKey() {
+  if (!NET.myKey) NET.myKey = 'p' + Math.random().toString(36).slice(2, 9);
+  return NET.myKey;
+}
+
+function netMakeCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
+  return s;
+}
+
+function netSend(event, payload) {
+  if (NET.capture) { try { NET.capture(event, payload); } catch (e) {} }
+  if (!NET.ch) return;
+  try {
+    const p = NET.ch.send({ type: 'broadcast', event, payload: payload || {} });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+/* Presence 는 서버가 초당 몇 회로 제한한다. 너무 자주 보내면
+   "Client presence rate limit exceeded" 로 채널이 닫혀 매치 시작이 끊긴다.
+   → 같은 값은 다시 보내지 않고, 최소 550ms 간격을 지킨다. */
+function netTrack(force) {
+  if (!NET.ch || !NET.ch.track) return;
+  const r = NET.room;
+  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0].join('|');
+  const now = Date.now();
+  if (!force) {
+    if (sig === NET.trackSig && now - (NET.trackAt || 0) < 8000) return;
+    if (now - (NET.trackAt || 0) < 600) {
+      clearTimeout(NET.trackTimer);
+      NET.trackTimer = setTimeout(() => netTrack(true), 620);
+      return;
+    }
+  }
+  NET.trackSig = sig; NET.trackAt = now;
+  try {
+    const p = NET.ch.track({
+      role: NET.role || 'guest',
+      host: NET.role === 'host',
+      name: NET.name || '플레이어',
+      char: r.myChar || null,
+      ready: !!r.myReady
+    });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
+
+/* 지금 방 상태(캐릭터·준비)를 방송으로도 알린다 — Presence 가 끊겨도 서로 맞춘다 */
+function netPingState() {
+  if (!NET.ch || !NET.room.joined) return;
+  netSend('pick', {
+    char: NET.room.myChar || null, name: NET.name || '플레이어',
+    ready: !!NET.room.myReady, from: netMyKey(), host: NET.role === 'host'
+  });
+}
+
+async function netOpenRoom(code, isHost) {
+  if (!netBoot()) return false;
+  netCloseChannel();
+  NET.code = code; NET.role = isHost ? 'host' : 'guest';
+  NET.live = false; NET.hostSeen = false; NET.guestReady = false;
+  NET.room = {
+    myChar: NET.room.myChar || GS.playerId || 'jonathan',
+    myReady: false, oppChar: null, oppReady: false, oppName: '', oppKey: null, joined: false, members: 0
+  };
+  NET.peerSeen = 0; NET.peerWelcomeKey = null; NET.startPack = null; NET.guestAck = false;
+  NET.trackSig = ''; NET.trackAt = 0;
+  const ok = await netBindChannel(code);
+  if (!ok) {
+    NET.code = '';
+    netCloseChannel();
+    return false;
+  }
+  netTrack(true);
+  netStartHeartbeat();
+  netStartWatchdog();
+  return true;
+}
+
+/* 채널을 만들고 모든 이벤트를 연결한다 (최초 접속·자동 복구 공용) */
+async function netBindChannel(code) {
+  const ch = NET.sb.channel('jojoball:' + code, {
+    config: { broadcast: { self: true, ack: false }, presence: { key: netMyKey() } }
+  });
+  NET.ch = ch;
+  ch.on('presence', { event: 'sync' }, () => netPresence());
+  ch.on('presence', { event: 'join' }, () => netPresence());
+  ch.on('presence', { event: 'leave' }, () => { NET.peerSeen = 0; netPresence(); });
+  ch.on('broadcast', { event: 'hello' }, ({ payload }) => netOnHello(payload));
+  ch.on('broadcast', { event: 'welcome' }, ({ payload }) => netOnWelcome(payload));
+  ch.on('broadcast', { event: 'pick' }, ({ payload }) => netOnPick(payload));
+  ch.on('broadcast', { event: 'start' }, ({ payload }) => netOnStart(payload));
+  ch.on('broadcast', { event: 'go' }, () => { NET.guestAck = true; });
+  ch.on('broadcast', { event: 'i' }, ({ payload }) => netOnInput(payload));
+  ch.on('broadcast', { event: 'a' }, ({ payload }) => netOnAction(payload));
+  ch.on('broadcast', { event: 's' }, ({ payload }) => netOnState(payload));
+  ch.on('broadcast', { event: 'end' }, ({ payload }) => netOnEnd(payload));
+  ch.on('broadcast', { event: 'rematch' }, ({ payload }) => netOnRematch(payload));
+  ch.on('broadcast', { event: 'bye' }, ({ payload }) => netOnBye(payload));
+  /* 서버가 채널을 닫으면(예: presence rate limit) 스스로 다시 붙는다 */
+  try {
+    ch.on('system', {}, msg => {
+      const st = msg && (msg.status || (msg.payload && msg.payload.status));
+      if (st === 'error' || st === 'closed') netKickRecover();
+    });
+  } catch (e) {}
+  return await new Promise(res => {
+    let done = false;
+    const t = setTimeout(() => { if (!done) { done = true; res(false); } }, 6000);
+    try {
+      ch.subscribe(status => {
+        if (!done && (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')) {
+          done = true; clearTimeout(t); res(status === 'SUBSCRIBED');
+        }
+      });
+    } catch (e) { done = true; clearTimeout(t); res(false); }
+  });
+}
+
+/* 방 상태 하트비트 — 1.3초마다 캐릭터/준비 상태를 방송해 서로 놓치지 않게 */
+function netStartHeartbeat() {
+  clearInterval(NET.hbTimer);
+  NET.hbTimer = setInterval(() => {
+    if (!NET.room.joined || !NET.ch) return;
+    if (NET.ch.state && NET.ch.state !== 'joined') return;
+    if (NET.live) return;                 // 대전 중에는 스냅샷이 흐른다
+    netPingState();
+  }, 1300);
+}
+
+/* 채널 감시 — 닫혔으면 3초 안에 다시 붙인다 */
+function netStartWatchdog() {
+  clearInterval(NET.watchTimer);
+  NET.watchTimer = setInterval(() => {
+    if (!NET.code || !NET.sb) return;
+    if (NET.reopening) return;
+    const bad = !NET.ch || (NET.ch.state && NET.ch.state !== 'joined');
+    if (bad) netKickRecover();
+  }, 1800);
+}
+
+function netKickRecover() {
+  if (NET.reopening || !NET.code || !NET.sb) return;
+  if (Date.now() - (NET.reopenAt || 0) < 1500) return;
+  netReopenChannel();
+}
+
+async function netReopenChannel() {
+  if (NET.reopening || !NET.code || !NET.sb) return false;
+  NET.reopening = true; NET.reopenAt = Date.now();
+  const old = NET.ch;
+  NET.ch = null;
+  try { if (old) { try { old.unsubscribe(); } catch (e) {} try { NET.sb.removeChannel(old); } catch (e) {} } } catch (e) {}
+  let ok = false;
+  try { ok = await netBindChannel(NET.code); } catch (e) { ok = false; }
+  NET.reopening = false;
+  if (!ok) return false;
+  netTrack(true);
+  if (NET.room.joined) netPingState();
+  if (NET.role === 'guest' && NET.room.joined) netSend('hello', { name: NET.name });
+  /* 방장이 이미 대전 중인데 게스트가 못 들어왔다면 시작 패킷을 다시 보낸다 */
+  if (NET.live && NET.role === 'host' && NET.startPack && !NET.guestAck) netSend('start', NET.startPack);
+  return true;
+}
+
+function netCloseChannel() {
+  clearInterval(NET.tick);
+  NET.tick = 0;
+  clearTimeout(NET.joinTimer); clearTimeout(NET.rematchTimer);
+  clearTimeout(NET.trackTimer); clearInterval(NET.hbTimer); clearInterval(NET.watchTimer);
+  clearInterval(NET.startTimer); NET.startTimer = 0; NET.startPack = null; NET.guestAck = false;
+  NET.hbTimer = 0; NET.watchTimer = 0; NET.trackSig = ''; NET.trackAt = 0;
+  NET.peerSeen = 0; NET.peerWelcomeKey = null; NET.reopening = false;
+  const ch = NET.ch;
+  NET.ch = null;
+  if (ch) {
+    try { ch.untrack(); } catch (e) {}
+    try { ch.unsubscribe(); } catch (e) {}
+    try { if (NET.sb) NET.sb.removeChannel(ch); } catch (e) {}
+  }
+  NET.live = false;
+}
+
+function netCreateRoom() {
+  if (!NET.user) return Promise.resolve({ ok: false, msg: '먼저 로그인해 주세요.' });
+  if (!netConfigured()) return Promise.resolve({ ok: false, msg: 'Supabase 설정이 비어 있습니다.' });
+  let code = netMakeCode(), tries = 0;
+  NET.code = code;
+  return { ok: true, code };
+}
+
+async function netHostRoom() {
+  const r = netCreateRoom();
+  if (!r.ok) return r;
+  const ok = await netOpenRoom(r.code, true);
+  if (!ok) return { ok: false, msg: '방을 열지 못했습니다. 네트워크를 확인해 주세요.' };
+  NET.room.joined = true;
+  return { ok: true, code: r.code };
+}
+
+async function netJoinRoom(code) {
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  if (code.length !== 4) return { ok: false, msg: '4자리 방 코드를 입력해 주세요.' };
+  if (!NET.user) return { ok: false, msg: '먼저 로그인해 주세요.' };
+  const ok = await netOpenRoom(code, false);
+  if (!ok) return { ok: false, msg: '방에 접속하지 못했습니다. 네트워크를 확인해 주세요.' };
+  netSend('hello', { name: NET.name });
+  return new Promise(res => {
+    NET.joinTimer = setTimeout(() => {
+      if (NET.room.joined) return;
+      netCloseChannel();
+      res({ ok: false, msg: '그 코드의 방을 찾지 못했습니다. 코드를 확인하거나 방장에게 다시 물어봐 주세요.' });
+    }, NET_CFG.joinWait);
+    NET._joinResolve = res;
+  });
+}
+
+function netLeaveRoom(silent) {
+  if (NET.ch && !silent) netSend('bye', { name: NET.name });
+  netCloseChannel();
+  NET.room.joined = false; NET.room.myReady = false; NET.room.oppReady = false;
+  NET.room.oppChar = null; NET.room.oppName = ''; NET.room.oppKey = null; NET.room.members = 0;
+  NET.live = false; NET.guestReady = false; NET.hostSeen = false;
+  NET.code = '';
+  if (GS.B && GS.B.online) { GS.B = null; }
+  if (typeof NETUI !== 'undefined') NETUI.syncRoom();
+}
+
+/* ---- 채널 이벤트 ---- */
+function netPresence() {
+  const ch = NET.ch;
+  if (!ch || !ch.presenceState) return;
+  let state = {};
+  try { state = ch.presenceState() || {}; } catch (e) { state = {}; }
+  const all = [];
+  Object.keys(state).forEach(k => {
+    (state[k] || []).forEach(p => all.push({ key: k, meta: p }));
+  });
+  NET.room.members = all.length;
+  const myKey = netMyKey();
+  const host = all.find(p => p.key !== myKey && (p.meta.host || p.meta.role === 'host'));
+  const guest = all.find(p => p.key !== myKey && (p.meta.role === 'guest'));
+  const other = host || guest;
+  if (other) {
+    NET.room.oppKey = other.key;
+    NET.room.oppName = other.meta.name || '상대';
+    NET.room.oppChar = other.meta.char || NET.room.oppChar;
+    /* 상대가 이미 준비 완료였는데 presence 가 늦게 도착해도 준비 상태를 되돌리지 않는다 */
+    if (typeof other.meta.ready === 'boolean') NET.room.oppReady = !!other.meta.ready;
+    NET.room.members = all.length;
+    NET.peerSeen = Date.now();
+    /* 새로 들어온 상대에게만 welcome — 매 sync 마다 보내면 rate limit 에 걸린다 */
+    if (NET.role === 'host' && !NET.live && NET.peerWelcomeKey !== other.key) {
+      NET.peerWelcomeKey = other.key;
+      netSend('welcome', { name: NET.name, char: NET.room.myChar });
+      netPingState();
+    }
+  } else if (!NET.live) {
+    /* 잠깐 사라진 것(presence 지연)과 진짜 나간 것을 구분 — 6초 유예 */
+    if (!NET.peerSeen || Date.now() - NET.peerSeen > 6000) {
+      NET.room.oppKey = null; NET.room.oppName = ''; NET.room.oppChar = null; NET.room.oppReady = false;
+    }
+  }
+  if (typeof NETUI !== 'undefined') NETUI.syncRoom();
+  netMaybeStart();
+}
+
+function netOnHello(p) {
+  if (NET.role !== 'host') return;
+  if (!NET.room.joined) NET.room.joined = true;
+  NET.room.oppName = (p && p.name) || NET.room.oppName || '상대';
+  NET.peerSeen = Date.now();
+  netSend('welcome', { name: NET.name, char: NET.room.myChar });
+  netPingState();
+  netTrack();
+  if (typeof NETUI !== 'undefined') NETUI.toast(NET.room.oppName + '님이 입장했습니다');
+}
+
+function netOnWelcome(p) {
+  if (NET.role !== 'guest') return;
+  if (NET.room.joined) { netPingState(); return; }
+  NET.room.joined = true;
+  NET.room.oppName = (p && p.name) || '방장';
+  NET.room.oppChar = (p && p.char) || NET.room.oppChar;
+  NET.peerSeen = Date.now();
+  NET.peerWelcomeKey = 'host';
+  clearTimeout(NET.joinTimer);
+  netTrack();
+  netSend('pick', { char: NET.room.myChar, name: NET.name, from: netMyKey() });
+  if (NET._joinResolve) { const r = NET._joinResolve; NET._joinResolve = null; r({ ok: true, code: NET.code }); }
+  if (typeof NETUI !== 'undefined') { NETUI.showRoom(); NETUI.toast('방에 입장했습니다 · 코드 ' + NET.code); }
+}
+
+function netOnPick(p) {
+  if (!p) return;
+  if (p.from && p.from === netMyKey()) return;    // 내가 보낸 것(self 브로드캐스트)은 무시
+  NET.room.oppChar = p.char || NET.room.oppChar;
+  if (p.name) NET.room.oppName = p.name;
+  /* 준비 상태도 방송으로 받는다 — presence 가 끊겨도 "대기"로 남지 않게 */
+  if (typeof p.ready === 'boolean') NET.room.oppReady = p.ready;
+  NET.peerSeen = Date.now();
+  if (typeof NETUI !== 'undefined') NETUI.syncRoom();
+  if (NET.live && NET.role === 'host' && NET.startPack && !NET.guestAck) {
+    netSend('start', NET.startPack);    // 게스트가 아직 못 들어왔다 → 다시 알린다
+    return;
+  }
+  netMaybeStart();
+}
+
+function netMaybeStart() {
+  if (NET.role !== 'host' || NET.live) return;
+  const r = NET.room;
+  if (!r.joined && !r.oppKey) return;
+  if (!r.myReady || !r.oppReady) return;
+  if (!r.myChar || !r.oppChar) return;
+  if (NET.startTimer) return;               // 이미 시작 패킷을 돌리고 있다
+  netStartMatch();
+}
+
+function netStartMatch(rematch) {
+  if (NET.role !== 'host') return;
+  const h = NET.room.myChar, g = NET.room.oppChar;
+  if (!h || !g) return;
+  if (NET.live && !rematch) return;
+  const pack = { host: h, guest: g, hostName: NET.name, guestName: NET.room.oppName };
+  NET.startPack = pack; NET.guestAck = false;
+  clearInterval(NET.startTimer);
+  let tries = 0;
+  const sendStart = () => { if (NET.startPack && NET.ch) netSend('start', NET.startPack); };
+  sendStart();
+  /* 게스트가 'go' 로 응답할 때까지 다시 보낸다 (놓친 방송 자동 복구) */
+  NET.startTimer = setInterval(() => {
+    tries++;
+    if (NET.guestAck || tries > 90) { clearInterval(NET.startTimer); NET.startTimer = 0; return; }
+    if (!NET.startPack) { clearInterval(NET.startTimer); NET.startTimer = 0; return; }
+    if (NET.ch && NET.ch.state === 'joined') sendStart();
+  }, tries < 10 ? 350 : 1200);
+  netStartHost(h, g);
+}
+
+/* ------------------------------------------------------------
+   매치 시작 (양쪽)
+   ------------------------------------------------------------ */
+function netStartHost(hc, gc) {
+  if (typeof isUnlocked === 'function') { if (!isUnlocked(hc)) hc = 'jonathan'; if (!isUnlocked(gc)) gc = 'dio'; }
+  GS.playerId = hc; GS.oppId = gc; UI.oppId = gc; GS.auto = false;
+  GS.mode = '1v1';
+  UI.el.autoCheck.checked = false;
+  UI.startBattle();
+  const B = GS.B;
+  if (!B) return;
+  B.online = true; B.host = true;
+  NET.role = 'host';
+  const guest = B.balls[1];
+  if (guest) {
+    guest.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
+    guest.isPlayer = false;
+    guest.char = guest.char;
+  }
+  NET.live = true; NET.resultSent = false; NET.statsDone = false;
+  NET.startedAnnounced = false;
+  NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = []; NET.sentNums = new Set();
+  if (typeof NETUI !== 'undefined') { NETUI.hideScreens(); NETUI.onlineTag(true); }
+  clearInterval(NET.tick);
+  NET.tick = setInterval(netHostTick, 1000 / NET_CFG.snapHz);
+}
+
+function netStartGuest(p) {
+  if (!p) return;
+  if (NET.live) return;                     // 중복 start 패킷 무시
+  if (typeof isUnlocked === 'function') { if (!isUnlocked(p.host)) p.host = 'jonathan'; if (!isUnlocked(p.guest)) p.guest = 'dio'; }
+  GS.playerId = p.host; GS.oppId = p.guest; UI.oppId = p.guest; GS.auto = false;
+  GS.mode = '1v1';
+  NET.room.oppReady = true;                 // 시작했다면 상대도 준비 완료였다
+  UI.el.autoCheck.checked = false;
+  UI.startBattle();
+  const B = GS.B;
+  if (!B) return;
+  B.online = true; B.netGuest = true;
+  NET.role = 'guest';
+  const hostBall = B.balls[0], me = B.balls[1];
+  if (me && hostBall) {
+    me.isPlayer = true; me.netGuest = true;
+    hostBall.isPlayer = false;
+    B.player = me;
+  }
+  NET.live = true; NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
+  if (typeof NETUI !== 'undefined') {
+    NETUI.hideScreens();
+    UI.setupHud();
+    NETUI.onlineTag(true);
+  }
+  clearInterval(NET.tick);
+  NET.tick = setInterval(netGuestInputTick, 1000 / NET_CFG.inputHz);
+  /* 호스트에게 "들어왔다"고 알려 start 재전송을 멈추게 한다 */
+  netSend('go', { name: NET.name });
+}
+
+/* ------------------------------------------------------------
+   호스트 → 게스트 : 스냅샷 / 이펙트 / 효과음 / 음성
+   ------------------------------------------------------------ */
+const NR = v => Math.round(v * 10) / 10;
+const NR2 = v => Math.round(v * 100) / 100;
+
+function netSnapshot(B) {
+  const pack = b => ({
+    x: NR(b.x), y: NR(b.y), vx: NR(b.vx), vy: NR(b.vy), r: NR(b.r),
+    hp: Math.round(b.hp), fd: b.dead ? 1 : 0, ko: NR2(b.koT || 0),
+    g: b.guard ? 1 : 0, gg: Math.round(b.guardG), gc: NR2(b.guardCd),
+    st: NR2(b.stun), fc: NR2(b.face), hs: Math.round(b.hamon || 0),
+    sp: NR2(b.specialT || 0), sc: NR2(b.specialCd || 0),
+    ch: b.charge ? NR2(b.charge.t) : -1, m1: b.m1Step || 0, m1t: NR2(b.m1T || 0),
+    tw: (b.tornado || b.tornadoView) ? 1 : 0,
+    bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
+    df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0)
+  });
+  const s = {
+    t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
+    /* 호스트 아레나 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그리기 위해 보낸다 */
+    bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
+    b: B.balls.map(pack),
+    pr: (B.projs || []).map(p => ({
+      x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
+      k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1)
+    })),
+    bd: B.bd ? {
+      ph: B.bd.phase, t: NR2(B.bd.t || 0), i: B.bd.i | 0, n: B.bd.n | 0,
+      nx: NR2(B.bd.next || 0), sh: NR2(B.bd.shakeT || 0), po: NR2(B.bd.pop || 0),
+      an: NR(B.bd.ang || 0), ln: B.bd.launched ? 1 : 0,
+      a: B.balls.indexOf(B.bd.a), v: B.balls.indexOf(B.bd.v)
+    } : null,
+    cu: B.cutin ? { t: NR2(B.cutin.t), d: NR2(B.cutin.dur), ci: B.cutin.charId || '' } : null
+  };
+  /* 피해 숫자 — 아직 안 보낸 것만 */
+  if (!NET.sentNums) NET.sentNums = new Set();
+  const fresh = B.nums.filter(n => !NET.sentNums.has(n));
+  if (fresh.length) {
+    fresh.forEach(n => NET.sentNums.add(n));
+    if (NET.sentNums.size > 400) NET.sentNums = new Set(B.nums);
+    s.nm = fresh.slice(-8).map(n => ({ x: NR(n.x), y: NR(n.y), vx: NR(n.vx), vy: NR(n.vy),
+      li: NR2(n.life), mx: NR2(n.max), tx: n.text, c: n.color, sz: n.size }));
+  }
+  if (B.comboDmg && B.comboDmg.t > 0) {
+    s.cmb = { t: NR2(B.comboDmg.t), h: B.comboDmg.hits | 0, to: B.comboDmg.total | 0,
+      de: B.comboDmg.delta | 0, pop: NR2(B.comboDmg.pop || 0) };
+  }
+  const fx = NET.fxQ.concat(NET.sparkQ);
+  if (fx.length) s.fx = fx;
+  if (NET.sfxQ.length) s.sf = NET.sfxQ.slice(0, 10);
+  if (NET.voQ.length) s.vo = NET.voQ.slice(0, 4);
+  NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = [];
+  return s;
+}
+
+function netHostTick() {
+  const B = GS.B;
+  if (!B || !B.online || NET.role !== 'host' || !NET.ch) return;
+  if (GS.screen !== 'battle' && GS.screen !== 'result') return;
+  netSend('s', netSnapshot(B));
+  if (B.over && B.result && !NET.resultSent) {
+    NET.resultSent = true;
+    const ranks = B.result.ranks.map(r => ({
+      id: r.char.id, dmg: r.dmg, kills: r.kills, hp: r.hp,
+      idx: B.balls.findIndex(b => b.char === r.char)
+    }));
+    netSend('end', { ranks, win: !!B.result.win });
+    if (!NET.statsDone) { NET.statsDone = true; netRecordResult(!!B.result.win); }
+  }
+}
+
+/* 이펙트 — 호스트에서 생성된 것만 큐에 담아 게스트에 보낸다 */
+function netFxNote(B, o) {
+  if (!NET.live || NET.role !== 'host' || !NET.ch || !B || !B.online) return;
+  if (o.t === 'trail' || o.t === 'hamonmote') return;
+  const c = {};
+  for (const k in o) {
+    const v = o[k];
+    if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') c[k] = v;
+  }
+  if (o.t === 'spark') { if (NET.sparkQ.length < 14) NET.sparkQ.push(c); return; }
+  if (NET.fxQ.length < 24) NET.fxQ.push(c);
+}
+
+/* ------------------------------------------------------------
+   게스트 : 입력 → 호스트
+   ------------------------------------------------------------ */
+function netGuestAim(B, p) {
+  let ax = 0, ay = 0;
+  if (AIM.active && AIM.dir) { ax = AIM.dir.x; ay = AIM.dir.y; }
+  else if (Math.hypot(INPUT.x, INPUT.y) > .3) { const n = norm(INPUT.x, INPUT.y); ax = n.x; ay = n.y; }
+  else {
+    const q = UI.autoAimDir ? UI.autoAimDir(p) : null;
+    if (q) { ax = q.x; ay = q.y; }
+    else { ax = Math.cos(p.face); ay = Math.sin(p.face); }
+  }
+  return { ax: NR2(ax), ay: NR2(ay) };
+}
+
+function netGuestInputTick() {
+  if (NET.role !== 'guest' || !NET.live || !NET.ch) return;
+  const B = GS.B;
+  if (!B || !B.netGuest) return;
+  const p = B.player;
+  if (!p) return;
+  if (GS.screen === 'result') return;
+  const a = netGuestAim(B, p);
+  netSend('i', {
+    x: NR2(INPUT.x), y: NR2(INPUT.y), g: INPUT.guard ? 1 : 0, ax: a.ax, ay: a.ay
+  });
+  NET.lastGuard = !!INPUT.guard;
+}
+
+/* UI 가 부르는 기술 → 게스트는 판정 없이 입력만 보낸다 */
+function netGuestCast(b, slot, o) {
+  if (!NET.live) return false;
+  const dir = (o && o.dir) ? { x: NR2(o.dir.x), y: NR2(o.dir.y) } : null;
+  if (slot === 'special') { netSend('a', { a: 'sp' }); return false; }
+  if (slot === 's1') {
+    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT) });
+    else netSend('a', { a: 's1', d: dir });
+    return false;
+  }
+  netSend('a', { a: slot, d: dir });
+  if (slot === 'basic') UI.pulse('s1');
+  else UI.pulse(slot);
+  return false;
+}
+
+function netGuestCharge(b, on, dir) {
+  if (!NET.live) return false;
+  if (on) { netSend('a', { a: 'chg' }); return true; }
+  netSend('a', { a: 's1rel', d: dir ? { x: NR2(dir.x), y: NR2(dir.y) } : null });
+  return true;
+}
+
+function netGuestTap(p, sx, sy) {
+  if (!NET.live) return;
+  const d = norm(sx - p.x, sy - p.y);
+  netSend('a', { a: 'tap', d: { x: NR2(d.x), y: NR2(d.y) } });
+}
+
+/* ------------------------------------------------------------
+   호스트 : 게스트 입력 적용
+   ------------------------------------------------------------ */
+function netOnInput(p) {
+  const B = GS.B;
+  if (!B || !B.online || NET.role !== 'host' || !p) return;
+  const g = B.balls[1];
+  if (!g) return;
+  if (!g.netCtl) g.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
+  g.netCtl.x = clamp(+p.x || 0, -1, 1);
+  g.netCtl.y = clamp(+p.y || 0, -1, 1);
+  g.netCtl.guard = !!p.g;
+  if (typeof p.ax === 'number' && typeof p.ay === 'number' && Math.hypot(p.ax, p.ay) > .05) {
+    const n = norm(p.ax, p.ay);
+    g.netCtl.ax = n.x; g.netCtl.ay = n.y;
+  }
+}
+
+function netOnAction(p) {
+  const B = GS.B;
+  if (!B || !B.online || NET.role !== 'host' || !p) return;
+  const g = B.balls[1];
+  if (!g || g.dead) return;
+  const dir = (p.d && typeof p.d.x === 'number') ? { x: p.d.x, y: p.d.y } : null;
+  if (dir) { g.aim = { x: dir.x, y: dir.y }; g.forcedAimT = .45; }
+  const S = GS.S;
+  try {
+    switch (p.a) {
+      case 'basic': castBasic(B, g, dir ? { dir } : null); break;
+      case 's1': castSkill(B, g, 's1', dir ? { dir } : null); break;
+      case 's1rel':
+        if (g.charge) releaseHamonCharge(B, g, dir);
+        else castSkill(B, g, 's1', { stage: p.h ? hamonStageOf(+p.h) : 1, holdT: +p.h || 0, dir: dir || null });
+        break;
+      case 'chg': beginHamonCharge(B, g); break;
+      case 's2': castSkill(B, g, 's2', dir ? { dir } : null); break;
+      case 'ult': castSkill(B, g, 'ult', dir ? { dir } : null); break;
+      case 'sp': castSpecial(B, g); break;
+      case 'tap': {
+        if (g.stun > 0 || g.guard || (g.tapCd || 0) > 0) break;
+        const n = dir ? norm(dir.x, dir.y) : { x: Math.cos(g.face), y: Math.sin(g.face) };
+        g.vx = n.x * 880 * S; g.vy = n.y * 880 * S; g.tapCd = 1.15; g.squash = .16;
+        addFx(B, { t: 'ring', x: g.x, y: g.y, r: g.r * .6, r2: g.r * 2.6, life: .32, dur: .32, color: g.char.color, w: 3 * S });
+        SFX.play('hamon');
+        break;
+      }
+    }
+  } catch (e) {}
+}
+
+/* ------------------------------------------------------------
+   게스트 : 스냅샷 적용 + 렌더 보간
+   ------------------------------------------------------------ */
+function netApplyState(B, s) {
+  if (!B || !s) return;
+  /* 좌표 변환 — 호스트 아레나 → 게스트 아레나 */
+  const gb = B.bounds;
+  const hb = s.bx || gb;
+  const kx = hb.w > 10 ? gb.w / hb.w : 1;
+  const ky = hb.h > 10 ? gb.h / hb.h : 1;
+  const km = (kx + ky) / 2;
+  const MX = x => gb.x + (x - hb.x) * kx;
+  const MY = y => gb.y + (y - hb.y) * ky;
+  if (typeof s.t === 'number') B.t = s.t;
+  if (typeof s.cd === 'number') B.countdown = s.cd;
+  if (typeof s.st === 'number') {
+    const was = B.started;
+    B.started = !!s.st;
+    if (B.started && !was && !NET.startedAnnounced) {
+      NET.startedAnnounced = true;
+      UI.banner('파문!', 560); SFX.play('go');
+      B.shake = Math.max(B.shake, 8 * GS.S);
+    }
+  }
+  if (typeof s.ov === 'number') B.over = !!s.ov;
+  (s.b || []).forEach((p, i) => {
+    const b = B.balls[i];
+    if (!b) return;
+    p = Object.assign({}, p, { x: MX(p.x), y: MY(p.y), vx: (p.vx || 0) * kx, vy: (p.vy || 0) * ky, r: (p.r || b.r) * km });
+    b.tgt = p;
+    b.r = p.r;
+    b.hp = p.hp; b.dead = !!p.fd; b.koT = p.ko || 0;
+    b.guard = !!p.g; b.guardG = p.gg; b.guardCd = p.gc;
+    b.stun = p.st || 0; b.face = p.fc;
+    b.hamon = p.hs || 0; b.specialT = p.sp || 0; b.specialCd = p.sc || 0;
+    b.charge = p.ch >= 0 ? { t: p.ch } : null;
+    b.m1Step = p.m1 || 0; b.m1T = p.m1t || 0;
+    b.tornadoView = !!p.tw;   // 게스트 화면의 회오리 연출용
+    b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
+    b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
+    b.maxHp = b.maxHp || b.char.hp;
+    if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
+    b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);
+  });
+  if (Array.isArray(s.pr)) {
+    B.projs = s.pr.map(p => ({
+      x: MX(p.x), y: MY(p.y), r: p.r * km, color: p.c, kind: p.k, rot: p.a, life: p.li,
+      vx: 0, vy: 0, dmg: 0, pierce: 0
+    }));
+  }
+  if (s.bd) {
+    if (!B.bd) B.bd = {};
+    const bd = B.bd;
+    bd.phase = s.bd.ph; bd.t = s.bd.t; bd.i = s.bd.i; bd.n = s.bd.n;
+    bd.next = s.bd.nx; bd.shakeT = s.bd.sh; bd.pop = s.bd.po;
+    bd.ang = s.bd.an; bd.launched = !!s.bd.ln;
+    bd.a = B.balls[s.bd.a] || null; bd.v = B.balls[s.bd.v] || null;
+    if (!bd.a || !bd.v) B.bd = null;
+  } else if (B.bd) B.bd = null;
+  if (s.cu) {
+    if (!B.cutin) B.cutin = { t: s.cu.t, dur: s.cu.d || .8 };
+    B.cutin.t = s.cu.t; B.cutin.dur = s.cu.d || B.cutin.dur || .8;
+    if (s.cu.ci) B.cutin.charId = s.cu.ci;
+  } else if (B.cutin) B.cutin = null;
+  if (Array.isArray(s.sf)) for (const n of s.sf) { try { SFX.play(n); } catch (e) {} }
+  if (Array.isArray(s.vo)) for (const v of s.vo) { try { v ? VOICE.play(v) : VOICE.stopAll(); } catch (e) {} }
+  if (Array.isArray(s.fx)) {
+    NET.fxIn = (NET.fxIn || 0) + s.fx.length;
+    for (const f of s.fx) {
+      try {
+        const o = Object.assign({}, f);
+        if (typeof o.x === 'number') o.x = MX(o.x);
+        if (typeof o.y === 'number') o.y = MY(o.y);
+        for (const k of ['r', 'r2', 'len', 'sr', 'w', 'size']) if (typeof o[k] === 'number') o[k] *= km;
+        addFx(B, o);
+      } catch (e) {}
+    }
+  }
+  if (Array.isArray(s.nm)) {
+    for (const n of s.nm) {
+      B.nums.push({ x: MX(n.x), y: MY(n.y), vx: (n.vx || 0) * kx, vy: (n.vy || 0) * ky,
+        life: n.li, max: n.mx, text: n.tx, color: n.c, size: (n.sz || 16) * km });
+    }
+    if (B.nums.length > 26) B.nums.splice(0, B.nums.length - 26);
+  }
+  if (s.cmb) {
+    if (!B.comboDmg) B.comboDmg = { t: 0, hits: 0, total: 0, delta: 0, pop: 0, targetId: null };
+    B.comboDmg.t = s.cmb.t; B.comboDmg.hits = s.cmb.h;
+    B.comboDmg.total = s.cmb.to; B.comboDmg.delta = s.cmb.de; B.comboDmg.pop = s.cmb.pop;
+  } else if (B.comboDmg) {
+    B.comboDmg.t = 0; B.comboDmg.total = 0; B.comboDmg.hits = 0; B.comboDmg.delta = 0;
+  }
+}
+
+function netOnState(payload) {
+  /* 게스트가 start 방송을 놓쳤는데 대전은 이미 돌고 있다 → 스냅샷을 보고 바로 입장 */
+  if (NET.role === 'guest' && !NET.live) {
+    const s = payload && payload.s ? payload.s : payload;
+    if (s && (s.st === 1 || (typeof s.cd === 'number' && s.cd > .15))) {
+      const h = NET.room.oppChar, g = NET.room.myChar;
+      if (h && g) { netStartGuest({ host: h, guest: g, hostName: NET.room.oppName, guestName: NET.name }); return; }
+    }
+  }
+  if (NET.role !== 'guest' || !NET.live) return;
+  const B = GS.B;
+  if (!B || !B.netGuest) return;
+  netApplyState(B, payload && payload.s ? payload.s : payload);
+}
+
+function netGuestStep(B, dt) {
+  B.now += dt;
+  const me = B.player;
+  for (const b of B.balls) {
+    const t = b.tgt;
+    if (!t) continue;
+    const predict = (b === me && NET.predict !== false && !b.stun && !b.dead && !b.guard && B.started && !B.over);
+    if (predict) {
+      const spdMul = b.spdMul || 1;
+      b.vx += INPUT.x * ACC * GS.S * spdMul * dt;
+      b.vy += INPUT.y * ACC * GS.S * spdMul * dt;
+      const damp = Math.exp(-DRAG * dt);
+      b.vx *= damp; b.vy *= damp;
+      const sp = Math.hypot(b.vx, b.vy), mx = MAXV * GS.S * spdMul;
+      if (sp > mx) { b.vx *= mx / sp; b.vy *= mx / sp; }
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      const bx = B.bounds;
+      b.x = clamp(b.x, bx.x + b.r, bx.x + bx.w - b.r);
+      b.y = clamp(b.y, bx.y + b.r, bx.y + bx.h - b.r);
+      const k = Math.min(1, dt * 4.5);
+      b.x = lerp(b.x, t.x, k); b.y = lerp(b.y, t.y, k);
+    } else {
+      const k = Math.min(1, dt * 14);
+      b.x = lerp(b.x, t.x + (t.vx || 0) * .03, k);
+      b.y = lerp(b.y, t.y + (t.vy || 0) * .03, k);
+      b.vx = t.vx || 0; b.vy = t.vy || 0;
+    }
+    if (Math.abs(b.vx) + Math.abs(b.vy) > 40 * GS.S) {
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 8) b.trail.shift();
+    }
+  }
+  if (B.cutin) {
+    B.cutin.t = Math.max(0, B.cutin.t - dt);
+    if (B.cutin.t <= 0) B.cutin = null;
+  }
+  if (B.bd) {
+    B.bd.t += dt;
+    if (B.bd.shakeT > 0) B.bd.shakeT = Math.max(0, B.bd.shakeT - dt);
+    if (B.bd.pop > 0) B.bd.pop = Math.max(0, B.bd.pop - dt * 4.5);
+  }
+  updateVisuals(B, dt);
+}
+
+/* ------------------------------------------------------------
+   매치 종료 / 재대전 / 퇴장
+   ------------------------------------------------------------ */
+function netOnEnd(p) {
+  if (NET.role !== 'guest' || !NET.live || !p) return;
+  const B = GS.B;
+  if (!B) return;
+  const ranks = (p.ranks || []).map(r => ({
+    char: CHAR_BY_ID[r.id], dmg: r.dmg, kills: r.kills, hp: r.hp,
+    isPlayer: r.idx === 1
+  })).filter(r => r.char);
+  const guestWon = !p.win;
+  B.over = true;
+  B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks };
+  B.shown = true;
+  UI.showResult(B);
+  if (!NET.statsDone) { NET.statsDone = true; netRecordResult(guestWon); }
+}
+
+function netOnRematch() {
+  if (NET.role !== 'host') return;
+  if (NET.room.myChar && NET.room.oppChar) netStartMatch();
+}
+
+function netOnStart(p) {
+  if (NET.role !== 'guest' || !p) return;
+  if (NET.live) { netSend('go', {}); return; }      // 이미 들어옴 → 확인만 다시
+  if (typeof NETUI !== 'undefined') NETUI.hideScreens();
+  netStartGuest(p);
+}
+
+function netOnBye(p) {
+  if (!NET.ch) return;
+  const nm = (p && p.name) || '상대';
+  netLeaveRoom(true);
+  if (GS.B && GS.B.online) { GS.B = null; }
+  if (typeof NETUI !== 'undefined') {
+    NETUI.endBattleUI();
+    NETUI.toast(nm + '님이 나갔습니다');
+  }
+  GS.screen = 'lobby';
+}
+
+/* 결과 화면 버튼 — 온라인에서는 재대전/로비로 동작 */
+function netRematchClick() {
+  if (!NET.live) return false;
+  if (NET.role === 'host') netStartMatch();
+  else if (typeof NETUI !== 'undefined') NETUI.toast('방장에게 재대전을 요청했습니다…');
+  return true;
+}
+
+function netExitMatch() {
+  if (!NET.live) return false;
+  netLeaveRoom(false);
+  if (typeof NETUI !== 'undefined') NETUI.endBattleUI();
+  return true;
+}
+
+/* ------------------------------------------------------------
+   효과음·애니 음성도 호스트 → 게스트로
+   ------------------------------------------------------------ */
+(function hookSoundStreaming() {
+  try {
+    const _sfx = SFX.play;
+    SFX.play = function (n) {
+      const r = _sfx.call(SFX, n);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.sfxQ.length < 12) NET.sfxQ.push(n);
+      return r;
+    };
+  } catch (e) {}
+  try {
+    const _vo = VOICE.play;
+    VOICE.play = function (k, v) {
+      const r = _vo.call(VOICE, k, v);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push(k);
+      return r;
+    };
+    const _stop = VOICE.stopAll;
+    VOICE.stopAll = function () {
+      const r = _stop.call(VOICE);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
+      return r;
+    };
+  } catch (e) {}
+})();
+
+/* ------------------------------------------------------------
+   테스트 훅
+   ------------------------------------------------------------ */
+window.__net = {
+  NET,
+  configured: netConfigured,
+  snapshot: () => (GS.B ? netSnapshot(GS.B) : null),
+  applyState: s => (GS.B ? netApplyState(GS.B, s) : null),
+  startHost: (a, b) => { netStartHost(a || 'jonathan', b || 'dio'); return true; },
+  startGuest: p => { netStartGuest(p || { host: 'jonathan', guest: 'dio' }); return true; },
+  action: p => netOnAction(p),
+  input: p => netOnInput(p),
+  end: p => netOnEnd(p),
+  state: p => netOnState(p),
+  started: (h, g) => netStartGuest({ host: h || 'jonathan', guest: g || 'dio' }),
+  endPayload: () => {
+    const B = GS.B;
+    if (!B || !B.result) return null;
+    return {
+      ranks: B.result.ranks.map(r => ({ id: r.char.id, dmg: r.dmg, kills: r.kills, hp: r.hp, idx: B.balls.findIndex(b => b.char === r.char) })),
+      win: !!B.result.win
+    };
+  },
+  fakeRoom(code) {
+    NET.code = code || '7K2P';
+    NET.role = 'host';
+    NET.room.joined = true;
+    NET.room.myChar = GS.playerId || 'jonathan';
+    NET.room.myReady = true;
+    NET.room.oppChar = 'dio';
+    NET.room.oppReady = true;
+    NET.room.oppName = '죠타로';
+    NET.room.members = 2;
+    NET.live = false;
+    if (typeof NETUI !== 'undefined') { NETUI.showRoom(); NETUI.syncRoom(); }
+    return true;
+  }
+};
