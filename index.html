@@ -5478,7 +5478,7 @@ function drawBall(c, B, b) {
     c.globalAlpha = 1;
   }
 
-  if (b.tornado) drawTornadoBody(c, b);
+  if (b.tornado || b.tornadoView) drawTornadoBody(c, b);
 
   c.save();
   c.globalAlpha = alpha;
@@ -5529,7 +5529,7 @@ function drawBall(c, B, b) {
   }
   c.restore();
 
-  if (b.tornado) drawTornadoFront(c, b);
+  if (b.tornado || b.tornadoView) drawTornadoFront(c, b);
 
   /* 특별 — 공 둘레를 도는 황금 파문 고리 */
   if (spOn) {
@@ -9536,6 +9536,7 @@ function netSnapshot(B) {
     st: NR2(b.stun), fc: NR2(b.face), hs: Math.round(b.hamon || 0),
     sp: NR2(b.specialT || 0), sc: NR2(b.specialCd || 0),
     ch: b.charge ? NR2(b.charge.t) : -1, m1: b.m1Step || 0, m1t: NR2(b.m1T || 0),
+    tw: (b.tornado || b.tornadoView) ? 1 : 0,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0)
   });
@@ -9751,6 +9752,7 @@ function netApplyState(B, s) {
     b.hamon = p.hs || 0; b.specialT = p.sp || 0; b.specialCd = p.sc || 0;
     b.charge = p.ch >= 0 ? { t: p.ch } : null;
     b.m1Step = p.m1 || 0; b.m1T = p.m1t || 0;
+    b.tornadoView = !!p.tw;   // 게스트 화면의 회오리 연출용
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
     b.maxHp = b.maxHp || b.char.hp;
