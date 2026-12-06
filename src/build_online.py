@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""죠죠 공 싸움 ONLINE — 1부 게임 part1.html 빌드 스크립트.
+"""죠죠 공 싸움 — 메인 화면(index.html) 빌드 스크립트.
 
-src/core/ · src/online/ · src/assets/ 를 읽어서 저장소 루트의 part1.html 한 파일로
-합친다. 게임 코드·이미지·음성이 전부 HTML 안에 base64 로 들어가므로, 결과물은
-인터넷 없이도 열리고 GitHub Pages 에 그대로 올라간다.
+src/core/ · src/online/ · src/parts/ · src/assets/ 를 읽어서 저장소 루트의
+index.html 한 파일로 합친다. 게임 코드·이미지·음성이 전부 HTML 안에 base64 로
+들어가므로, 결과물은 인터넷 없이도 열리고 GitHub Pages 에 그대로 올라간다.
 
-저장소 루트의 index.html 은 1~6부 선택 허브이고, 그 허브가 이 part1.html 을
-iframe 으로 불러온다. 그래서 이 스크립트는 index.html 을 건드리지 않는다.
+이 index.html 이 곧 메인 화면이다.
+  - 1부(죠나단·체페리·디오 + 온라인 1:1)가 첫 화면이고,
+  - 그 안의 부 선택 바(1·2·3·4·5·6부)에서 3·4·5부를 고르면 part345.html 이
+    화면 전체에 덮여서 열린다.
+(예전처럼 1~6부를 고르는 허브 화면은 없다. part1.html 은 index.html 로 보내는
+안내 페이지로만 남겨 둔다.)
 
 쓰는 법 (어느 쪽이든 결과는 같다):
     저장소 루트에서   python3 src/build_online.py
@@ -17,6 +21,7 @@ iframe 으로 불러온다. 그래서 이 스크립트는 index.html 을 건드�
     전투 엔진           →  src/core/30-engine.js
     화면 그리기         →  src/core/50-render.js
     화면·버튼·팝업      →  src/core/60-ui.js
+    부 선택 바(1~6부)   →  src/core/65-parts.js · src/parts/
     온라인(로그인·대전)  →  src/online/70-online.js, src/online/80-online-ui.js
     색·레이아웃          →  src/core/style.css, src/online/online.css
     이미지·음성          →  src/assets/
@@ -31,11 +36,49 @@ SRC = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SRC)
 CORE = os.path.join(SRC, 'core')
 ONLINE = os.path.join(SRC, 'online')
+PARTS = os.path.join(SRC, 'parts')
 ASSETS = os.path.join(SRC, 'assets')
-DST = os.path.join(ROOT, 'part1.html')
+DST = os.path.join(ROOT, 'index.html')
+OLD_PART1 = os.path.join(ROOT, 'part1.html')
 
-SHARED_JS = ['10-data.js', '20-audio.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js']
+SHARED_JS = ['10-data.js', '20-audio.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '65-parts.js']
 ONLINE_JS = ['70-online.js', '80-online-ui.js']
+
+# 예전에 공유된 part1.html 주소를 새 메인(index.html)으로 넘기는 안내 페이지
+PART1_REDIRECT = """<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#150a1e">
+<title>죠죠 공 싸움</title>
+<link rel="canonical" href="./">
+<meta http-equiv="refresh" content="0; url=./">
+<script>
+/* 예전 주소(part1.html)로 공유된 링크를 메인 화면(index.html)으로 넘긴다.
+   ?hub=1 같은 옛 파라미터는 지우고, #part3 같은 부 지정은 그대로 살린다. */
+(function(){
+  var q = location.search.replace(/[?&]hub=1(?=&|$)/, '').replace(/^&/, '?').replace(/[?&]$/, '');
+  var to = './' + q + (location.hash || '');
+  try{ location.replace(to); }catch(e){ location.href = to; }
+})();
+</script>
+<style>
+html,body{margin:0;height:100%;background:#0a0510;color:#f6ecd8;
+  font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
+.box{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
+.box b{color:#f2c230;font-size:15px}
+.box a{color:#ffe380;font-size:13px;font-weight:800}
+</style>
+</head>
+<body>
+<div class="box">
+  <b>죠죠 공 싸움으로 이동 중…</b>
+  <a href="./">바로 가기</a>
+</div>
+</body>
+</html>
+"""
 
 
 def read(p):
@@ -107,7 +150,8 @@ def main():
     zfist_js = 'const ZEPFIST_SRC = ' + json.dumps(zfist, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     # ---- HTML 합치기 ----
-    bar = read(need(os.path.join(ONLINE, 'select-bar.html')))
+    bar = read(need(os.path.join(PARTS, 'bar.html')))        # 1~6부 선택 바
+    frame = read(need(os.path.join(PARTS, 'frame.html')))    # 3·4·5부 오버레이
     screens = read(need(os.path.join(ONLINE, 'screens.html')))
 
     # 파비콘 — 없으면 브라우저가 /favicon.ico 를 찾아 404 콘솔 오류를 남긴다
@@ -116,7 +160,8 @@ def main():
     if '<link rel="icon"' not in html:
         html = html.replace('<meta name="theme-color"', fav + '\n<meta name="theme-color"', 1)
 
-    anchor_cards = '      <div class="sec-label"><span>캐릭터 선택</span>'
+    # 부 선택 바 — 방어 팁 배너 바로 아래, 캐릭터 선택 라벨 위
+    anchor_cards = '      <div class="sec-label"><span>1부 캐릭터 선택</span>'
     if anchor_cards not in html:
         sys.exit('합칠 위치를 찾지 못했습니다 (core/index.html 의 캐릭터 선택 라벨)')
     html = html.replace(anchor_cards, bar + anchor_cards, 1)
@@ -124,7 +169,7 @@ def main():
     anchor_end = '</div>\n<script>'
     if anchor_end not in html:
         sys.exit('합칠 위치를 찾지 못했습니다 (core/index.html 의 app div 끝)')
-    html = html.replace(anchor_end, screens + '</div>\n'
+    html = html.replace(anchor_end, screens + frame + '</div>\n'
                          '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n'
                          '<script>', 1)
 
@@ -144,7 +189,13 @@ def main():
 
     with open(DST, 'w', encoding='utf-8') as f:
         f.write(out)
+
+    # 예전 part1.html 주소 → 메인 화면
+    with open(OLD_PART1, 'w', encoding='utf-8') as f:
+        f.write(PART1_REDIRECT)
+
     print('wrote', os.path.relpath(DST, ROOT), len(out.encode('utf-8')), 'bytes')
+    print('wrote', os.path.relpath(OLD_PART1, ROOT), '→', 'index.html 로 넘기는 안내 페이지')
     print('supabase cdn script:', 'cdn.jsdelivr.net/npm/@supabase/supabase-js' in out)
     print('online parts:', ONLINE_JS)
 

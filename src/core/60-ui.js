@@ -430,19 +430,6 @@ const UI = {
     this.el.btnToSelect.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
     this.el.btnQuit.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
 
-    /* 1~6부 허브(?hub=1)에서 열렸을 때만 보이는 "← 1~6부" — 허브에 돌아가 달라고 알린다 */
-    const hubHome = document.getElementById('btn-hub-home');
-    if (hubHome) {
-      let inHub = false;
-      try { inHub = new URLSearchParams(location.search).get('hub') === '1' && window.parent !== window; } catch (e) {}
-      if (inHub) {
-        document.body.classList.add('in-hub');
-        hubHome.addEventListener('click', () => {
-          SFX.play('ui');
-          try { window.parent.postMessage({ type: 'jojo-hub-home' }, '*'); } catch (e) {}
-        });
-      }
-    }
     this.el.btnAuto.addEventListener('click', () => {
       GS.auto = !GS.auto;
       this.el.autoCheck.checked = GS.auto;
