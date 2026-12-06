@@ -205,7 +205,7 @@ const CHARS = [
       {k:'S1', ico:'❄', name:'기화냉동법', cd:6,
        desc:'피부에 닿는 순간 체액을 얼려 붙잡습니다. 18 피해 + 3초간 이동 60% 감소.'},
       {k:'S2', ico:'👁', name:'공열안자경', cd:5.2,
-       desc:'눈에서 압축 체액 광선을 발사. 관통 26 피해, 사거리 540.'}
+       desc:'"위요잉~" 하고 1.2초 차징한 뒤 "삐용!" 눈에서 진한 빨간 광선 두 줄기를 발사. 관통 26 피해, 사거리 540. 레이저 경로에 닿은 적 탄환은 그 자리에서 사라진다.'}
     ],
     ult:{ico:'✧', name:'무다무다 러시 · 비트다운', cd:16,
       desc:'적을 붙잡아 무다무다 12연타, 공열안자경으로 마무리하는 비트다운 궁극기.',
@@ -406,7 +406,8 @@ const BASIC_INFO = {
   dire:      {ico:'🗡', name:'파문 찌르기', label:'찌르기', kind:'melee', dmg:9,  cd:.42, reach:120, halfW:26, knock:220},
   straizo:   {ico:'✳',  name:'파문 파편',   label:'파편',   kind:'shot',  dmg:7,  cd:.46, proj:'needle',  speed:820, r:7,  life:.95},
   tonpetty:  {ico:'✴',  name:'파문 구슬',   label:'구슬',   kind:'shot',  dmg:7,  cd:.5,  proj:'cutter',  speed:640, r:10, life:1.15},
-  dio:       {ico:'❄',  name:'빙결 파편',   label:'빙편',   kind:'shot',  dmg:7,  cd:.44, proj:'needle',  speed:820, r:7,  life:.95},
+  /* 디오 평타 — 나이프 3자루를 부채꼴로 던진다. 쿨은 WRYYYYYY 외침(2.72초)이 끝날 때까지 */
+  dio:       {ico:'🔪', name:'나이프 투척', label:'나이프', kind:'shot',  dmg:14, cd:2.72, proj:'knife',   speed:780, r:9,  life:1.05},
   bruford:   {ico:'🩸', name:'흑기 찌르기', label:'흑기',   kind:'melee', dmg:9,  cd:.44, reach:126, halfW:30, knock:240},
   tarkus:    {ico:'✊', name:'철권',        label:'철권',   kind:'melee', dmg:11, cd:.56, reach:112, halfW:38, knock:300},
   jack:      {ico:'🔪', name:'메스 투척',   label:'메스',   kind:'shot',  dmg:8,  cd:.44, proj:'scalpel', speed:860, r:8,  life:.9},

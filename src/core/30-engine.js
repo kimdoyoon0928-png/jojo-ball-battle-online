@@ -53,6 +53,8 @@ function newBattle(mode, playerId, oppId) {
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
+    iceFields: [],        /* 기화냉동법 냉기 결장 */
+    beamFields: [],       /* 공열안자경 소거 경로 */
     dummyMode: 'idle', dummyState: null
   };
   GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
@@ -108,7 +110,7 @@ function spawnBall(B, charId, opt) {
     dmgDealt: 0, kills: 0, hitCd: {}, ramCd: {}, move: { x: 0, y: 0 },
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
-    forcedAimT: 0, atkAnimT: 0,
+    forcedAimT: 0, atkAnimT: 0, dioS2: null,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
     ai: {
@@ -790,6 +792,25 @@ function castBasic(B, b, o) {
         if (b.isPlayer) callout(B, '막타!', '#ffe38a', '');
       } else SFX.play('impact');
     } else SFX.play('whiff');
+  } else if (b.char.id === 'dio') {
+    /* ---- 디오 평타 — 나이프 3자루를 부채꼴로 던진다 ----
+       던지는 그 프레임에 WRYYYYYY! 가 바로 터지고,
+       쿨타임은 그 외침이 끝날 때까지(2.72초)다. */
+    b.m1Step = 0; b.m1T = 0;
+    const hx = b.x + a.x * (b.r + 8), hy = b.y + a.y * (b.r + 8);
+    [-1, 0, 1].forEach(k => {
+      const aa = ang + k * .14;
+      addProj(B, {
+        kind: 'knife', x: hx, y: hy,
+        vx: Math.cos(aa) * (cfg.speed || 780) * S, vy: Math.sin(aa) * (cfg.speed || 780) * S,
+        dmg: cfg.dmg, owner: b, color: '#e6eef8', life: cfg.life || 1.05,
+        r: (cfg.r || 9) * S, pierce: 0, bounces: 0, knock: 130, spin: aa
+      });
+    });
+    addFx(B, { t: 'ring', x: hx, y: hy, r: 3, r2: 22 * S, life: .18, dur: .18, color: '#e6eef8', w: 2.2 * S });
+    sparks(B, hx, hy, 6, '#dfe9f5', .85);
+    SFX.play('shoot');
+    DIOVOICE.play('basic', .95);       /* WRYYYYYY — 누른 그 프레임에 0ms 로 */
   } else {
     b.m1Step = 0; b.m1T = 0;
     addProj(B, {
@@ -844,7 +865,7 @@ function castSkill(B, b, slot, opts) {
   const LN = b.char.lines || {};
   if (slot === 'ult') {
     if (!meta.cry) callout(B, meta.name, b.char.color, b.char.name);
-    SFX.play('ult');
+    if (b.char.id !== 'dio') SFX.play('ult');   /* 디오는 명중할 때 러시 음원으로 대신한다 */
     say(B, b, meta.cry || LN.fin || meta.name, { pri: PRI.ultCry, dur: 1.5 });
   } else {
     if (b.isPlayer) callout(B, meta.name, '#fff', '');
@@ -995,7 +1016,7 @@ function beatdownUlt(B, b) {
   addFx(B, { t:'ring', x:b.x, y:b.y, r:b.r * .8, r2:b.r * 4.6, life:.55, dur:.55, color:b.char.color, w:5 * GS.S });
   addFx(B, { t:'aura', x:b.x, y:b.y, r:b.r * 2.3, life:.5, dur:.5, color:b.char.color });
   B.shake = Math.max(B.shake, 9 * GS.S);
-  SFX.play('bdstart');
+  if (!b.silentBdStart) SFX.play('bdstart');
 }
 
 function updateSeek(B, b, dt) {
@@ -1019,7 +1040,7 @@ function updateSeek(B, b, dt) {
       if (guardGrab(B, b, s.target)) beginBeatdown(B, b, s.target);
       return;
     }
-    b.bdSeek = null; b.bdLock = false;
+    b.bdSeek = null; b.bdLock = false; b.dioUltPending = false;
     addFx(B, { t:'ring', x:b.x, y:b.y, r:b.r * .6, r2:b.r * 2.4, life:.3, dur:.3, color:'#fff', w:2 * GS.S });
     B.nums.push({ x:b.x, y:b.y - b.r - 10, vx:0, vy:-50, life:.7, max:.7, text:'빗나감', color:'#cbb8de', size:13 });
     SFX.play('whiff');
@@ -1032,7 +1053,7 @@ function guardGrab(B, b, o) {
   if (isJustGuard(o)) {
     justGuardFx(B, o, b);
     o.gKnockMul = 1;
-    b.bdSeek = null; b.bdLock = false;
+    b.bdSeek = null; b.bdLock = false; b.dioUltPending = false;
     b.stun = Math.max(b.stun, .9);
     const n = norm(b.x - o.x, b.y - o.y);
     b.vx = n.x * 900 * GS.S; b.vy = n.y * 900 * GS.S;
@@ -1066,6 +1087,24 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
   B.bubbles.length = 0;
   say(B, v, (v.char.lines || {}).hurt, { pri: PRI.hurt, dur: 1.2, cd: .2, force: true, allowInBd: true });
   SFX.play('bdgrab');
+  /* 디오 무다러시 — 잡았다. 첫 주먹이 실제로 들어가는 프레임에 음원을 켠다(updateBeatdown) */
+  if (a.char.id === 'dio' && a.dioUltPending) {
+    a.dioUltPending = false;
+    B.bd.gap = DIO_ULT_SYNC.gap;
+    B.bd.sync = {
+      t0: 0, flurryAt: 0, finAt: DIO_ULT_SYNC.finAt, endAt: DIO_ULT_SYNC.endAt,
+      dio: true, caps: [], gap: DIO_ULT_SYNC.gap, soundOn: false
+    };
+  }
+}
+
+/* 디오 러시 음원 — 히트스톱이 풀리고 첫 타격이 들어가는 순간에 맞춰 시작한다 */
+function dioRushStart(bd) {
+  if (!bd || !bd.sync || !bd.sync.dio || bd.sync.soundOn) return;
+  bd.sync.soundOn = true;
+  bd.a.ultT0 = performance.now();
+  bd.sync.t0 = bd.a.ultT0;
+  DIOVOICE.play('ult', .95, { offset: DIO_ULT_SYNC.offset });
 }
 
 function bdHit(B, bd) {
@@ -1128,6 +1167,13 @@ function updateBeatdown(B, dt) {
   }
 
   if (bd.phase === 'intro') {
+    /* 디오 — 잡은 자리에서 곧바로 때리지 않고, 무대 가운데로 당겨 오는 짧은 틈을 준다 */
+    if (bd.sync && bd.sync.dio && bd.t < DIO_ULT_SYNC.warm) {
+      const k0 = Math.min(1, dt * 8);
+      a.x = lerp(a.x, bd.a0x + bd.shiftX, k0);
+      a.y = lerp(a.y, bd.a0y + bd.shiftY, k0);
+      return;
+    }
     // 공격자를 무대 중앙 쪽으로 미끄러뜨린다
     const k = Math.min(1, dt * 8);
     a.x = lerp(a.x, bd.a0x + bd.shiftX, k);
@@ -1141,6 +1187,8 @@ function updateBeatdown(B, dt) {
     return;
   }
   if (bd.phase === 'hits') {
+    /* 디오 — 첫 주먹이 들어가는 이 프레임에 러시 음원을 켠다 */
+    dioRushStart(bd);
     /* 음성 동기화 — 애니 음성의 실제 시간으로 타격 수를 맞춘다 (히트스톱·프레임 드랍에도 밀리지 않음) */
     if (bd.sync) {
       const t = ultNow(a);
@@ -1178,7 +1226,7 @@ function endBeatdown(B) {
   if (bd.a) {
     bd.a.bdLock = false; bd.a.invulnT = Math.max(bd.a.invulnT, .25);
     bd.a.ultPhase = null; bd.a.ultWind = false; bd.a.ultT0 = 0;
-    if (bd.sync) VOICE.stop('ult');
+    if (bd.sync) { if (bd.sync.dio) DIOVOICE.stop('ult', .12); else VOICE.stop('ult'); }
   }
   if (bd.v) {
     bd.v.bdLock = false;
@@ -1450,13 +1498,17 @@ const ULT_SYNC = {
 };
 const ultNow = b => (b && b.ultT0 ? (performance.now() - b.ultT0) / 1000 : 0);
 
+/* 디오 무다무다 러시 음원 시간표 — gap 간격으로 12연타, finAt 마무리, endAt 카메라 복귀
+   offset 만큼 건너뛰고 재생하므로 타격·마무리 시각도 그만큼 당긴다 */
+const DIO_ULT_SYNC = { gap: .14, finAt: 1.638, endAt: 1.808, offset: .042, dur: 1.808, warm: .12 };
+
 /* 컷인 배너 글씨 — 음성 클립의 대사 자막 시간표를 따라간다 */
 function ultCaptionFor(a, bd) {
   const cfg = a.char.ult;
   if (bd && bd.sync) {
     const at = ultNow(a);
     let txt = null;
-    for (const k of ULT_SYNC.caps) {
+    for (const k of (bd.sync.caps || ULT_SYNC.caps)) {
       if (at >= k.t) txt = k.fin ? (((a.char.lines || {}).fin) || k.text) : k.text;
     }
     if (txt) return txt;
@@ -1997,6 +2049,77 @@ function goldenGrandSlash(B, a, d) {
   SFX.play('bdfin');
 }
 
+/* ============================================================
+   공열안자경(S2) — "위요잉~"(차징) → "삐용!"(발사)
+     dio_s2 음원(2.12초)을 파형·RMS·스펙트로그램으로 재어 보면
+       0.12초 ~ 1.11초 : "위요잉~" — 목소리가 올라가며 차징하는 구간
+       1.12초 ~ 1.32초 : 숨이 빠지는 짧은 틈
+       1.33초 ~        : "삐용!" — 레이저가 터지는 어택(5~8kHz 대역이 확 올라간다)
+     재생은 앞 무음 0.119초를 건너뛰고(SKIP) 시작하므로,
+     버튼을 누른 순간부터 1.211초( = 1.330 - 0.119 ) 뒤가 "삐용!" 시각이다.
+   ============================================================ */
+const DIO_S2_SYNC = {
+  skip: .119,        /* makeVoice 의 SKIP.s2 와 같은 값 */
+  fireAt: 1.330,     /* 음원 안에서 "삐용!" 이 시작되는 시각(초) */
+  dur: 1.211         /* 버튼을 누른 뒤 발사까지 = fireAt - skip */
+};
+
+/* 실제 레이저 발사 — 진한 빨간 레이저 두 줄기 · 피해 26 · 관통 · 적 탄환/원거리 무기 소멸 */
+function dioS2Fire(B, b) {
+  const S = GS.S;
+  const a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 540 * S;
+  const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+  [-1, 1].forEach(sg => {
+    const ox = b.x + px * 13 * S * sg + a.x * b.r * .55;
+    const oy = b.y + py * 13 * S * sg + a.y * b.r * .55;
+    addFx(B, {
+      t: 'laser', x: ox, y: oy, ang: ang + .075 * sg, len: L,
+      life: .42, dur: .42, w: 7 * S,
+      color: '#c4000e', core: '#ff4a24', glow: '#5a0006'
+    });
+    /* 눈에서 터지는 작은 섬광 */
+    addFx(B, { t: 'spark', x: ox, y: oy, vx: 0, vy: 0, size: 15 * S, life: .2, dur: .2, color: '#ff6a3c' });
+    addFx(B, { t: 'ring', x: ox, y: oy, r: 4 * S, r2: 30 * S, life: .24, dur: .24, color: '#ff4a24', w: 2.6 * S });
+  });
+  sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 10, '#ff9a6a', 1.2);
+  lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 30 * S, 26, { knock: 280, pierce: 1 });
+  /* 레이저 경로에 닿는 원거리 무기·탄환은 그 자리에서 사라진다 (관통 포함) */
+  B.beamFields.push({
+    x1: b.x - a.x * 26 * S, y1: b.y - a.y * 26 * S,
+    x2: b.x + a.x * L, y2: b.y + a.y * L,
+    halfW: 34 * S, t: .5, owner: b
+  });
+  B.shake = Math.max(B.shake, 12 * S); B.flash = Math.max(B.flash, .2); B.flashColor = '#e0000e';
+  SFX.play('zap');
+}
+
+/* 차징 진행 — 히트스톱·컷인과 상관없이 실제 시간으로 흐른다.
+   소리가 재생 중이면 음원 위치(초)를 그대로 재어 "삐용!" 어택에 정확히 맞추고,
+   소리를 못 내는 상태(음소거·디코딩 전·오디오 미지원)면 경과 시간으로 대신한다. */
+function updateDioS2(B, dt) {
+  for (const b of B.balls) {
+    const st = b.dioS2;
+    if (!st || st.fired) continue;
+    if (b.dead || B.over) {                     /* 죽거나 라운드가 끝나면 깔끔히 취소 */
+      b.dioS2 = null;
+      if (b.char.id === 'dio') DIOVOICE.stop('s2', 90);
+      continue;
+    }
+    st.el += dt;
+    const at = DIOVOICE.isPlaying('s2') ? DIOVOICE.time('s2') : -1;
+    const due = at >= 0 ? at >= DIO_S2_SYNC.fireAt : st.el >= DIO_S2_SYNC.dur;
+    if (due || st.el >= DIO_S2_SYNC.dur + .35) {
+      st.fired = true;
+      b.dioS2 = null;
+      /* 차징 중 다른 소리에 밀려 음원이 끊겼으면 "삐용!" 부분만 다시 얻는다 */
+      if (at < 0 || at < DIO_S2_SYNC.fireAt - .30) {
+        try { DIOVOICE.play('s2', .95, { offset: DIO_S2_SYNC.fireAt }); } catch (e) {}
+      }
+      dioS2Fire(B, b);
+    }
+  }
+}
+
 const SKILLS = {
   /* ---------------- JONATHAN ---------------- */
   jonathan: {
@@ -2155,28 +2278,62 @@ const SKILLS = {
   /* ================= 흡혈귀 · 좀비 ================= */
   /* ---------------- DIO ---------------- */
   dio: {
+    /* S1 기화냉동법 — 하늘색 냉기 + 눈 결정이 위에서 내려온다 */
     s1(B, b) {
-      const R = 150 * GS.S;
+      const R = 150 * GS.S, S = GS.S;
       ringHit(B, b, R, 18, { slow: 3, knock: 170 });
-      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: R * 1.1, life: .5, dur: .5, color: '#bff0ff', w: 4.5 * GS.S });
-      addFx(B, { t: 'ice', x: b.x, y: b.y, r: b.r, r2: R, life: .7, dur: .7, color: '#9fe8ff' });
-      for (const t of enemiesOf(B, b)) {
-        if (dist(t.x, t.y, b.x, b.y) < R + t.r) addFx(B, { t: 'ice', x: t.x, y: t.y, r: t.r * 1.05, life: .8, dur: .8, color: '#d8f6ff' });
+      /* 발밑에서 퍼지는 하늘색 냉기 링 */
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: R * 1.1, life: .55, dur: .55, color: '#6cc9ff', w: 5 * S });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .4, r2: R * .86, life: .42, dur: .42, color: '#cdefff', w: 3 * S });
+      addFx(B, { t: 'ice', x: b.x, y: b.y, r: b.r, r2: R, life: .8, dur: .8, color: '#7fd6ff' });
+      /* 눈 모양(눈 결정)이 하늘색으로 위에서 아래로 내려온다 */
+      addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 3.2, life: .55, dur: .55, color: '#59b8ff' });
+      B.flash = Math.max(B.flash, .12); B.flashColor = '#8fd8ff';
+      for (let i = 0; i < 44; i++) {
+        const a0 = Math.random() * TAU, rr = Math.sqrt(Math.random()) * R * 1.3;
+        const lf = rnd(1.0, 1.5);
+        addFx(B, {
+          t: 'snow', x: b.x + Math.cos(a0) * rr, y: b.y - b.r * .4 - rnd(25, 210) * S,
+          vy: rnd(100, 200) * S, sway: rnd(.8, 2.1), ph: Math.random() * TAU,
+          size: rnd(6, 13) * S, rot: Math.random() * TAU, spin: rnd(-2.4, 2.4),
+          life: lf, dur: lf, color: i % 3 ? '#6fd0ff' : '#c8ecff'
+        });
       }
-      B.shake = Math.max(B.shake, 6 * GS.S);
-      SFX.play('freeze');
+      for (const t of enemiesOf(B, b)) {
+        if (dist(t.x, t.y, b.x, b.y) < R + t.r) {
+          addFx(B, { t: 'ice', x: t.x, y: t.y, r: t.r * 1.05, life: .85, dur: .85, color: '#bdeaff' });
+          for (let i = 0; i < 7; i++) {
+            addFx(B, { t: 'snow', x: t.x + rnd(-t.r, t.r), y: t.y - t.r - rnd(10, 60) * S,
+              vy: rnd(70, 140) * S, sway: rnd(.8, 2), ph: Math.random() * TAU,
+              size: rnd(4, 8) * S, rot: Math.random() * TAU, spin: rnd(-2, 2),
+              life: 1.1, dur: 1.1, color: '#9fe0ff' });
+          }
+        }
+      }
+      B.shake = Math.max(B.shake, 6 * S);
+      /* 냉기 결장 — 지금 가까이 날아오는 탄환과, 앞으로 1.1초 동안 들어오는 탄환을 얼린다 */
+      B.iceFields.push({ x: b.x, y: b.y, r: R * 1.05, t: 1.1, owner: b });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: R * 1.03, r2: R * 1.07, life: 1.1, dur: 1.1, color: '#7fd6ff', w: 1.7 * S });
+      DIOVOICE.play('s1');
     },
+    /* S2 공열안자경 — 누른 그 프레임에 "위요잉~" 이 시작되고 차징에 들어간다.
+       "삐용!"(음원 1.330초)이 들리는 순간 updateDioS2 가 레이저를 쏜다. */
     s2(B, b) {
-      const a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 540 * GS.S;
-      const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
-      [-11, 11].forEach(off => {
-        addFx(B, { t: 'beam', x: b.x + px * off * GS.S, y: b.y + py * off * GS.S, ang, len: L, life: .34, dur: .34, color: '#d79bff' });
-      });
-      lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 30 * GS.S, 26, { knock: 280, pierce: 1 });
-      B.shake = Math.max(B.shake, 11 * GS.S); B.flash = Math.max(B.flash, .18); B.flashColor = '#d79bff';
-      SFX.play('beam');
+      if (b.dioS2) return false;                 /* 이미 차징 중이면 쿨다운을 쓰지 않는다 */
+      b.dioS2 = { el: 0, fired: false };
+      DIOVOICE.play('s2');                       /* 0ms — 차징 소리부터 */
+      const S = GS.S;
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 1.7, life: .32, dur: .32, color: '#c4000e', w: 2.2 * S });
     },
-    ult(B, b) { beatdownUlt(B, b); }
+    /* ULT 무다무다 러시 — 첫 타격이 들어간 순간부터 소리가 난다 (헛치면 무음) */
+    ult(B, b) {
+      if (B.bd) return;
+      b.silentBdStart = true;              /* 기본 비트다운 시작음을 끄고 러시 음원을 쓴다 */
+      b.dioUltPending = true;              /* 명중해야 소리를 켠다 */
+      try { beatdownUlt(B, b); } finally { b.silentBdStart = false; }
+      /* 잡지 못하고 끝났을 때를 대비한 안전장치 — 1.2초 뒤에는 무장 해제 */
+      schedule(B, 1.2, () => { b.dioUltPending = false; });
+    }
   },
   /* ---------------- BRUFORD ---------------- */
   bruford: {
@@ -2444,6 +2601,8 @@ function updateBattle(B, dt) {
   B.now += dt;
   // 궁극기 음성 동기화 — 히트스톱·컷인 중에도 실제 시간으로 단계를 넘긴다
   updateUltSeq(B);
+  // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
+  updateDioS2(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -2525,6 +2684,11 @@ function updateVisuals(B, dt) {
     } else if (f.t === 'hamonmote') {
       f.x += f.vx * dt; f.y += f.vy * dt;
       f.vx *= .98; f.vy *= .995;
+    } else if (f.t === 'snow') {
+      /* 위에서 아래로 내려오며 좌우로 살랑인다 */
+      f.y += (f.vy || 0) * dt;
+      f.x += Math.sin((f.ph || 0) + B.t * (f.sway || 1)) * 42 * GS.S * dt;
+      f.rot = (f.rot || 0) + (f.spin || 0) * dt;
     }
   }
   for (let i = B.nums.length - 1; i >= 0; i--) {
@@ -2935,10 +3099,85 @@ function dashCheck(B, b, px, py) {
   }
 }
 
+/* ============================================================
+   원거리 대응 — 기화냉동법(냉기 결장) · 공열안자경(광선 소거)
+     B.iceFields  : 잠시 남는 냉기 결장. 안에 들어온 적 탄환을 얼려 멈춘다
+     B.beamFields : 레이저 경로. 지나가는 적 탄환·원거리 무기를 태워 없앤다
+   ============================================================ */
+function freezeProj(B, p) {
+  if (!p || p.frozen) return;
+  const S = GS.S;
+  p.frozen = true;
+  p.frozenT = 2.2;                 /* 2.2초 얼어붙은 뒤 깨져 사라진다 */
+  p.vx = 0; p.vy = 0;
+  addFx(B, { t: 'ice', x: p.x, y: p.y, r: p.r * 1.2, r2: p.r * 1.6, life: .8, dur: .8, color: '#bdeaff' });
+  addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 3.4, life: .45, dur: .45, color: '#8fe4ff', w: 2.4 * S });
+  sparks(B, p.x, p.y, 6, '#dff6ff', .9);
+  SFX.play('icebreak');
+}
+
+function shatterProj(B, p) {
+  const S = GS.S;
+  sparks(B, p.x, p.y, 10, '#cdefff', 1.1);
+  addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 3.2, life: .3, dur: .3, color: '#9fe8ff', w: 2 * S });
+  addFx(B, { t: 'ice', x: p.x, y: p.y, r: p.r * 1.4, r2: p.r * 1.9, life: .38, dur: .38, color: '#e6fbff' });
+  SFX.play('icebreak');
+}
+
+function eraseProj(B, p) {
+  const S = GS.S;
+  sparks(B, p.x, p.y, 11, '#ffb08a', 1.4);
+  sparks(B, p.x, p.y, 5, '#efefef', 1.1);
+  addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 5.6, life: .34, dur: .34, color: '#ff5a2e', w: 3 * S });
+  addFx(B, { t: 'spark', x: p.x, y: p.y, vx: 0, vy: 0, size: 20 * S, life: .26, dur: .26, color: '#ffd0a8' });
+  addFx(B, { t: 'impact', x: p.x, y: p.y, r: p.r * 2.1, life: .22, dur: .22, color: '#ff6a3c' });
+}
+
+function updateProjFields(B, dt) {
+  /* 기화냉동법 — 결장 안의 적 탄환·원거리 무기는 그 자리에서 얼어붙는다 */
+  const ice = B.iceFields;
+  if (ice && ice.length) {
+    for (let i = ice.length - 1; i >= 0; i--) {
+      const f = ice[i];
+      f.t -= dt;
+      if (f.t <= 0) { ice.splice(i, 1); continue; }
+      for (const p of B.projs) {
+        if (p.frozen) continue;
+        if (p.owner && f.owner && p.owner.team === f.owner.team) continue;
+        if (dist(p.x, p.y, f.x, f.y) > f.r + p.r) continue;
+        freezeProj(B, p);
+      }
+    }
+  }
+  /* 공열안자경 — 레이저 경로에 닿은 적 탄환·원거리 무기는 사라진다 */
+  const beams = B.beamFields;
+  if (beams && beams.length) {
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const f = beams[i];
+      f.t -= dt;
+      if (f.t <= 0) { beams.splice(i, 1); continue; }
+      for (let j = B.projs.length - 1; j >= 0; j--) {
+        const p = B.projs[j];
+        if (p.owner && f.owner && p.owner.team === f.owner.team) continue;
+        if (distToSegment(p.x, p.y, f.x1, f.y1, f.x2, f.y2) > f.halfW + p.r) continue;
+        eraseProj(B, p);
+        B.projs.splice(j, 1);
+        SFX.play('zap');
+      }
+    }
+  }
+}
+
 function updateProjs(B, dt) {
   const bx = B.bounds;
+  updateProjFields(B, dt);
   for (let i = B.projs.length - 1; i >= 0; i--) {
     const p = B.projs[i];
+    if (p.frozen) {                        /* 얼어붙은 탄환 — 속도 0, 그 자리에 멈춘다 */
+      p.frozenT -= dt;
+      if (p.frozenT <= 0) { shatterProj(B, p); B.projs.splice(i, 1); }
+      continue;
+    }
     p.life -= dt; p.t += dt; p.spin += dt * 16;
     if (p.pluckReflectT > 0) p.pluckReflectT = Math.max(0, p.pluckReflectT - dt);
     if (p.life <= 0) { B.projs.splice(i, 1); continue; }

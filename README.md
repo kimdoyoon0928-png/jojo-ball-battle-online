@@ -140,6 +140,16 @@ online parts: ['70-online.js', '80-online-ui.js']
   4. 빌드
 - **해금(자물쇠):** `10-data.js` 맨 아래 `UNLOCKED_IDS = ['jonathan', 'zeppeli', 'dio'];` — 지금은 이 3명만 선택할 수 있고 나머지는 🔒 잠김입니다. 전원 해금하려면 12명 id를 모두 넣으세요.
 
+### 디오 브란도 — 나이프 3자루 · 공열안자경 차징
+민준 님 커밋 `3592dd2`의 디오 변경을 `src/` 쪽으로 옮겨 담았습니다.
+
+- **기본 공격 `나이프 투척`** (`BASIC_INFO.dio`): 나이프 3자루를 ±0.14rad 부채꼴로 던집니다. 던지는 프레임에 WRYYYYYY 음성이 바로 나고, 쿨 2.72초는 그 외침 길이입니다. 조준 가이드는 세 갈래 통로와 함께 덮이는 부채꼴을 그립니다.
+- **S2 `공열안자경`** (`SKILLS.dio.s2` → `updateDioS2` → `dioS2Fire`): 누른 순간 "위요잉~" 차징이 시작되고, 음원의 "삐용!"(1.330초) 시각에 진한 빨간 레이저 두 줄기가 나갑니다. 음소거·디코딩 전이면 경과 시간(1.211초)으로 대신합니다. 레이저 경로(`B.beamFields`)에 닿은 적 탄환은 사라집니다.
+- **S1 `기화냉동법`**: 눈 결정이 쏟아지고 1.1초짜리 냉기 결장(`B.iceFields`)이 남습니다. 결장 안에 들어온 적 탄환은 얼어붙어(frozen) 2.2초 뒤 깨집니다.
+- **궁극기**: 잡은 뒤 첫 주먹이 들어가는 프레임에 러시 음원(`DIO_ULT_SYNC`)을 켭니다. 헛치면 소리가 나지 않습니다.
+- 음성 재생은 `20-audio.js`의 `AUDIO_ENGINE`(decodeAudioData) + `makeVoice`를 씁니다. `DIOVOICE`가 디오 음원, `VOICE`는 기존 죠나단 음성입니다.
+- 검증 훅: 콘솔에서 `__game.dioS2()`, `__game.fields()`, `__game.projs()`, `__game.dioVoice()`로 차징·레이저·결장·나이프 상태를 확인할 수 있습니다.
+
 ## 6. 그림·음성 교체 (1부)
 
 | 파일 | 쓰이는 곳 |
@@ -149,6 +159,7 @@ online parts: ['70-online.js', '80-online-ui.js']
 | `assets/p1_heart.jpg`, `p2_heat.jpg`, `p3_beat.jpg` | 컷인에서 화면을 덮는 3단 패널(하트·히트·비트) |
 | `assets/ref_fists/*.png` | 체페리 줌 펀치 등에 쓰는 위에서 본 주먹 |
 | `assets/vo/vo_s1.m4a`, `vo_s2.m4a`, `vo_ult.m4a` | 실제 애니 음성(스칼렛 오버드라이브·PLUCK·선라이트 옐로우 오버드라이브) |
+| `assets/vo/dio_s1.m4a`, `dio_s2.m4a`, `dio_ult.m4a`, `dio_basic.m4a` | 디오 스킬 음성(기화냉동법·공열안자경·무다무다 러시·WRYYYYYY). 공열안자경 차징은 이 음원에 맞춰 발사 시각을 잡습니다 |
 
 파일을 같은 이름으로 바꿔치기하면 빌드할 때 자동으로 HTML 안에 다시 심깁니다. 파일 이름을 바꿨다면 `src/build_online.py`의 해당 부분(예: `('s1', 'vo_s1.m4a')`)도 같이 고쳐 주세요.
 
@@ -175,7 +186,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_…';
 3. **`part1.html`에서 충돌이 나면 고민하지 말고 그냥 버리세요.** 소스를 합친 뒤 다시 빌드하면 올바른 `part1.html`이 나옵니다.
 4. **`index.html`(허브)은 손으로 고치는 파일입니다.** 1부 빌드가 이 파일을 덮어쓰지 않으니, 허브 문구는 여기서 직접 바꾸면 됩니다.
 5. 커밋에는 `src/` 변경과 다시 빌드한 `part1.html`을 **둘 다** 넣습니다. `part1.html`만 올리면 다음 사람이 빌드할 때 되돌아갑니다.
-6. `main`에 올리면 GitHub Pages가 1~2분 안에 자동 반영합니다: https://kimdoyoon0928-png.github.io/jojo-ball-battle-online/
+6. **`jojo-all-parts.html`은 옛 주소를 허브로 보내는 안내 페이지입니다.** 이 파일을 1~6부 통합본으로 통째로 덮어쓰지 마세요(허브가 두 개가 됩니다). 1부를 고치려면 `src/`를 고치고 빌드하고, 3·4·5부는 `part345.html`을 고칩니다.
+7. `main`에 올리면 GitHub Pages가 1~2분 안에 자동 반영합니다: https://kimdoyoon0928-png.github.io/jojo-ball-battle-online/
 
 ## 9. 빌드 확인
 

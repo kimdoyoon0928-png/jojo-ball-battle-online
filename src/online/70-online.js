@@ -570,6 +570,7 @@ function netSnapshot(B) {
     sp: NR2(b.specialT || 0), sc: NR2(b.specialCd || 0),
     ch: b.charge ? NR2(b.charge.t) : -1, m1: b.m1Step || 0, m1t: NR2(b.m1T || 0),
     tw: (b.tornado || b.tornadoView) ? 1 : 0,
+    d2: b.dioS2 ? NR2(b.dioS2.el) : -1,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0)
   });
@@ -580,7 +581,8 @@ function netSnapshot(B) {
     b: B.balls.map(pack),
     pr: (B.projs || []).map(p => ({
       x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
-      k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1)
+      k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1),
+      fz: p.frozen ? 1 : 0
     })),
     bd: B.bd ? {
       ph: B.bd.phase, t: NR2(B.bd.t || 0), i: B.bd.i | 0, n: B.bd.n | 0,
@@ -786,6 +788,7 @@ function netApplyState(B, s) {
     b.charge = p.ch >= 0 ? { t: p.ch } : null;
     b.m1Step = p.m1 || 0; b.m1T = p.m1t || 0;
     b.tornadoView = !!p.tw;   // 게스트 화면의 회오리 연출용
+    b.dioS2 = (typeof p.d2 === 'number' && p.d2 >= 0) ? { el: p.d2, fired: false } : null;
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
     b.maxHp = b.maxHp || b.char.hp;
@@ -795,7 +798,8 @@ function netApplyState(B, s) {
   if (Array.isArray(s.pr)) {
     B.projs = s.pr.map(p => ({
       x: MX(p.x), y: MY(p.y), r: p.r * km, color: p.c, kind: p.k, rot: p.a, life: p.li,
-      vx: 0, vy: 0, dmg: 0, pierce: 0
+      vx: 0, vy: 0, dmg: 0, pierce: 0,
+      frozen: !!p.fz, frozenT: p.fz ? 1 : 0
     }));
   }
   if (s.bd) {
@@ -813,7 +817,7 @@ function netApplyState(B, s) {
     if (s.cu.ci) B.cutin.charId = s.cu.ci;
   } else if (B.cutin) B.cutin = null;
   if (Array.isArray(s.sf)) for (const n of s.sf) { try { SFX.play(n); } catch (e) {} }
-  if (Array.isArray(s.vo)) for (const v of s.vo) { try { v ? VOICE.play(v) : VOICE.stopAll(); } catch (e) {} }
+  if (Array.isArray(s.vo)) for (const v of s.vo) { try { v ? (v.indexOf('d:') === 0 ? DIOVOICE.play(v.slice(2)) : VOICE.play(v)) : VOICE.stopAll(); } catch (e) {} }
   if (Array.isArray(s.fx)) {
     NET.fxIn = (NET.fxIn || 0) + s.fx.length;
     for (const f of s.fx) {
@@ -981,6 +985,21 @@ function netExitMatch() {
     const _stop = VOICE.stopAll;
     VOICE.stopAll = function () {
       const r = _stop.call(VOICE);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
+      return r;
+    };
+  } catch (e) {}
+  /* 디오 스킬 음성도 호스트에서 게스트로 — 'd:' 접두사로 구분한다 */
+  try {
+    const _dp = DIOVOICE.play;
+    DIOVOICE.play = function (k, v, o) {
+      const r = _dp.call(DIOVOICE, k, v, o);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('d:' + k);
+      return r;
+    };
+    const _ds = DIOVOICE.stopAll;
+    DIOVOICE.stopAll = function () {
+      const r = _ds.call(DIOVOICE);
       if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
       return r;
     };

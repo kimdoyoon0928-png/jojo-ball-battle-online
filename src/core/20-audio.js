@@ -4,7 +4,7 @@
 const SFX = (() => {
   let ac = null, master = null, noiseBuf = null, muted = false;
   const lastAt = {};
-  const LIMIT = { bounce:.035, hit:.028, slash:.04, zap:.05, shoot:.05, heal:.15, bdhit:.015, bdhit2:.015, guardHit:.05, guardUp:.05, justGuard:.06, guardBreak:.15, guardCrush:.15, impact:.035, clash:.05, m1a:.02, m1b:.02, m1c:.025, m1f:.05, crunch:.07, whirl:.3 };
+  const LIMIT = { bounce:.035, hit:.028, slash:.04, zap:.05, shoot:.05, heal:.15, bdhit:.015, bdhit2:.015, guardHit:.05, guardUp:.05, justGuard:.06, guardBreak:.15, guardCrush:.15, impact:.035, clash:.05, m1a:.02, m1b:.02, m1c:.025, m1f:.05, crunch:.07, whirl:.3, icebreak:.12 };
 
   function ctx() {
     try {
@@ -83,6 +83,7 @@ const SFX = (() => {
     bdfin()   { noise(.55, .32, 420, 50, 0, .6); tone(150, 28, .6, 'sawtooth', .24); tone(70, 35, .7, 'sine', .2); tone(1200, 200, .3, 'square', .08); },
     whiff()   { noise(.14, .1, 1400, 500, 0, .8); },
     freeze()  { noise(.3, .14, 5200, 2400, 0, 1.4); tone(1600, 700, .26, 'sine', .08); tone(2400, 1200, .3, 'triangle', .05, .05); },
+    icebreak(){ noise(.16, .2, 6400, 2200, 0, 2.4); tone(2400, 760, .18, 'triangle', .07); tone(3900, 1400, .1, 'sine', .05, .02); },
     whip()    { noise(.12, .14, 4800, 1200, 0, 1.7); tone(900, 250, .1, 'sawtooth', .05); },
     chain()   { noise(.16, .18, 2600, 400, 0, 1.3); tone(320, 110, .16, 'square', .1); tone(1700, 900, .1, 'sawtooth', .05, .03); },
     hiss()    { noise(.26, .1, 5200, 3000, 0, 1.6); tone(300, 520, .2, 'sine', .04); },
@@ -122,17 +123,120 @@ const SFX = (() => {
 })();
 
 /* ============================================================
-   VOICE — 실제 애니 원본 음성 (mp4에서 오디오만 뽑아 base64로 심음)
-   · s1  : 스칼렛 오버드라이브   (2.63초)
-   · s2  : 성검 PLUCK — 검에 파문을 담는 장면 (1.03초)
-   · ult : 선라이트 옐로우 오버드라이브 (16.24초)
-   재생은 <audio> 엘리먼트(data URI) — 모바일에서도 사용자 터치 뒤에 바로 재생된다.
+   AUDIO_ENGINE — 게임 소리 공용 엔진
+   · AudioContext 는 첫 터치(pointerdown/touchstart/click/keydown)에서 만들고 잠금을 푼다
+   · VOICE·DIOVOICE 가 심어 둔 base64 음원을 decodeAudioData 로 미리 풀어
+     AudioBuffer 로 들고 있다가, 스킬을 누른 그 프레임에 start(0) 로 바로 재생한다
+     (오디오 엘리먼트처럼 매번 로드·버퍼링을 기다리지 않아 모바일에서도 지연이 없다)
    ============================================================ */
-const VOICE = (() => {
-  const SRC = (typeof VO_SRC !== 'undefined' && VO_SRC) ? VO_SRC : {};
-  const els = {};
-  let cur = null, curKey = null, primed = false;
+const AUDIO_ENGINE = (() => {
+  let ac = null;
+  const want = {}, bufs = {}, busy = {};
+  const queue = [];
+  let draining = false, warmed = false;
 
+  function Ctor() { return window.AudioContext || window.webkitAudioContext; }
+
+  function makeCtx() {
+    if (ac) return ac;
+    const C = Ctor();
+    if (!C) return null;
+    try { ac = new C({ latencyHint: 'interactive' }); }
+    catch (e) { try { ac = new C(); } catch (e2) { ac = null; } }
+    return ac;
+  }
+
+  function ctx() {
+    const c = makeCtx();
+    if (!c) return null;
+    if (c.state === 'suspended') {
+      try { const p = c.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+    return c;
+  }
+
+  function toArrayBuffer(src) {
+    const i = src.indexOf('base64,');
+    const bin = atob(i >= 0 ? src.slice(i + 7) : src);
+    const n = bin.length, u = new Uint8Array(n);
+    for (let j = 0; j < n; j++) u[j] = bin.charCodeAt(j);
+    return u.buffer;
+  }
+
+  function decode(key) {
+    if (!want[key] || bufs[key] || busy[key]) return;
+    const c = makeCtx();
+    if (!c || !c.decodeAudioData) return;
+    busy[key] = 1;
+    let ab;
+    try { ab = toArrayBuffer(want[key]); } catch (e) { busy[key] = 0; return; }
+    const ok = b => { busy[key] = 0; if (b && !bufs[key]) bufs[key] = b; };
+    const no = () => { busy[key] = 0; };
+    try {
+      const p = c.decodeAudioData(ab, ok, no);
+      if (p && p.then) p.then(ok).catch(no);
+    } catch (e) { no(); }
+  }
+
+  /* 한 번에 다 풀면 첫 터치가 버벅이므로 한 개씩 조금씩 푼다 */
+  function drain() {
+    if (draining) return;
+    draining = true;
+    const step = () => {
+      const key = queue.shift();
+      if (key === undefined) { draining = false; return; }
+      decode(key);
+      setTimeout(step, 6);
+    };
+    setTimeout(step, 0);
+  }
+
+  /* 첫 사용자 제스처 — 컨텍스트를 깨우고 음원 디코딩을 시작한다 */
+  function unlock() {
+    const c = ctx();
+    if (!c) return;
+    if (!warmed) {
+      warmed = true;
+      try {                                  /* 무음 1샘플로 확실히 깨운다 */
+        const s = c.createBufferSource();
+        s.buffer = c.createBuffer(1, 1, 22050);
+        s.connect(c.destination);
+        s.start(0);
+        s.onended = () => { try { s.disconnect(); } catch (e) {} };
+      } catch (e) {}
+    }
+    drain();
+  }
+
+  return {
+    register(key, src) { if (src && !want[key]) { want[key] = src; queue.push(key); } },
+    unlock, ctx, decode, drain,
+    buffer(key) { return bufs[key] || null; },
+    ready(key) { return !!bufs[key]; },
+    state() { return ac ? ac.state : 'none'; },
+    info() {
+      const o = {};
+      for (const k in want) o[k] = bufs[k] ? +bufs[k].duration.toFixed(3) : (busy[k] ? 'decoding' : 'waiting');
+      return o;
+    }
+  };
+})();
+
+/* ============================================================
+   makeVoice — base64 음원 한 벌을 0ms 지연으로 재생하는 플레이어
+   · SKIP[k] : 음원 앞의 무음(디코더 프라이밍 포함)을 건너뛰는 초
+               → 재생 호출 즉시 첫 소리가 터져 나온다
+   · AudioBuffer 가 아직 없거나 AudioContext 가 없는 브라우저는 <audio> 로 폴백
+   ============================================================ */
+function makeVoice(prefix, SRC, defVol, SKIP) {
+  SKIP = SKIP || {};
+  const els = {}, live = {}, pend = {}, keys = [];
+  let curKey = null, primed = false;
+  const last = { key: null, src: null, skip: 0, at: 0, ctxT: 0, state: 'none' };
+
+  for (const k in SRC) { keys.push(k); AUDIO_ENGINE.register(prefix + k, SRC[k]); }
+
+  /* 폴백용 <audio> — 실제로 필요할 때만 만든다 */
   function el(k) {
     if (els[k]) return els[k];
     const src = SRC[k];
@@ -147,59 +251,195 @@ const VOICE = (() => {
     return a;
   }
 
-  /* 첫 터치/키 입력에서 소리 없이 한 번 재생해 모바일 자동재생 잠금을 푼다 */
+  function stopKey(k, ms) {
+    if (pend[k]) { pend[k].cancelled = true; delete pend[k]; }
+    const L = live[k];
+    if (!L) return;
+    delete live[k];
+    if (curKey === k) curKey = null;
+    const c = AUDIO_ENGINE.ctx();
+    try {
+      L.node.onended = () => { try { L.gain.disconnect(); } catch (e) {} };
+      if (c && ms > 0) {
+        const g = L.gain.gain, now = c.currentTime, end = now + ms / 1000;
+        try { g.cancelScheduledValues(now); } catch (e) {}
+        try { g.setValueAtTime(Math.max(L.vol, .0001), now); } catch (e) {}
+        try { g.exponentialRampToValueAtTime(.0001, end); } catch (e) {}
+        try { L.node.stop(end + .03); } catch (e) {}
+      } else {
+        try { L.node.stop(0); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+
+  /* 첫 터치/키 입력에서 오디오 잠금을 푼다 */
   function prime() {
     if (primed) return;
     primed = true;
-    for (const k in SRC) {
+    AUDIO_ENGINE.unlock();
+    if (AUDIO_ENGINE.ctx()) return;        /* WebAudio 로 재생 — 엘리먼트 프라임이 필요 없다 */
+    for (const k of keys) {                /* AudioContext 가 없는 브라우저만 예전 방식 */
       const a = el(k);
       if (!a) continue;
       try {
         a.volume = 0;
         const p = a.play();
-        const back = () => { try { a.pause(); a.currentTime = 0; } catch (e) {} try { a.volume = 1; } catch (e) {} };
-        if (p && p.then) p.then(back).catch(() => { try { a.volume = 1; } catch (e) {} });
+        const back = () => { try { a.pause(); a.currentTime = 0; } catch (e) {} try { a.volume = defVol; } catch (e) {} };
+        if (p && p.then) p.then(back).catch(() => { try { a.volume = defVol; } catch (e) {} });
         else back();
-      } catch (e) { try { a.volume = 1; } catch (e2) {} }
+      } catch (e) { try { a.volume = defVol; } catch (e2) {} }
     }
   }
 
-  return {
-    prime,
-    /* 같은 음성은 처음부터 다시, 다른 음성은 끊고 재생 */
-    play(k, vol) {
-      if (SFX && SFX.muted) return null;
-      const a = el(k);
-      if (!a) return null;
+  /* 같은 소리는 처음부터, 다른 소리는 끊고 재생. opt.offset = 시작 지점(초) */
+  function play(k, vol, opt) {
+    if (typeof SFX !== 'undefined' && SFX && SFX.muted) return null;
+    opt = opt || {};
+    const key = prefix + k;
+    const v = vol == null ? defVol : vol;
+    const rate = opt.rate || 1;
+    const skip = Math.max(0, opt.offset != null ? opt.offset : (SKIP[k] || 0));
+    const c = AUDIO_ENGINE.ctx();
+    const b = AUDIO_ENGINE.buffer(key);
+
+    if (c && b && c.createBufferSource) {
+      if (curKey && curKey !== k) stopKey(curKey, 0);
+      stopKey(k, 0);
+      let node = null, g = null;
       try {
-        if (cur && cur !== a) this.stop();
-        try { a.pause(); a.currentTime = 0; } catch (e) {}
-        a.volume = vol == null ? 1 : vol;
-        const p = a.play();
-        if (p && p.catch) p.catch(() => {});
-        cur = a; curKey = k;
-        return a;
-      } catch (e) { return null; }
+        node = c.createBufferSource();
+        node.buffer = b;
+        if (rate !== 1) node.playbackRate.value = rate;
+        g = c.createGain();
+        g.gain.value = v;
+        node.connect(g); g.connect(c.destination);
+        const off = Math.min(skip, Math.max(0, b.duration - .01));
+        curKey = k;
+        node.onended = () => {
+          try { g.disconnect(); } catch (e) {}
+          if (live[k] && live[k].node === node) delete live[k];
+        };
+        /* start(0) = 지금 이 프레임에 즉시. 앱을 내렸다 올려 컨텍스트가 잠들어 있으면
+           resume 이 끝나기를 기다렸다가 시작한다(잠든 채로 start 하면 소리가 밀린다) */
+        let started = false;
+        const rec = { cancelled: false };
+        if (pend[k]) pend[k].cancelled = true;      /* 아직 시작 못한 같은 소리는 취소 */
+        pend[k] = rec;
+        const begin = () => {
+          if (started || rec.cancelled) return;
+          started = true;
+          if (pend[k] === rec) delete pend[k];
+          try {
+            node.start(0, off);
+            live[k] = { node, gain: g, vol: v, t0: c.currentTime, off, rate, dur: b.duration };
+            last.key = k; last.src = 'buffer'; last.skip = off;
+            last.at = performance.now(); last.ctxT = c.currentTime; last.state = c.state;
+          } catch (e) {}
+        };
+        if (c.state === 'suspended') {
+          const p = c.resume();
+          if (p && p.then) { p.then(begin).catch(begin); setTimeout(begin, 120); }
+          else begin();
+        } else begin();
+        return node;
+      } catch (e) {
+        try { if (node) node.disconnect(); } catch (e2) {}
+        try { if (g) g.disconnect(); } catch (e2) {}
+      }
+    }
+
+    /* 폴백 — 디코딩이 끝나기 전이거나 AudioContext 가 없는 브라우저 */
+    AUDIO_ENGINE.decode(key);
+    const a = el(k);
+    if (!a) return null;
+    try {
+      if (curKey && curKey !== k) stopKey(curKey, 0);
+      try { a.pause(); } catch (e) {}
+      try { a.currentTime = 0; } catch (e) {}
+      try { a.playbackRate = rate; } catch (e) {}
+      a.volume = v;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+      curKey = k;
+      last.key = k; last.src = 'element'; last.skip = 0;
+      last.at = performance.now(); last.ctxT = 0; last.state = AUDIO_ENGINE.state();
+      return a;
+    } catch (e) { return null; }
+  }
+
+  /* 정지 — ms 를 주면 그 시간 동안 볼륨을 줄여 끊는다 */
+  function stop(k, ms) {
+    const key = k || curKey;
+    if (!key) return;
+    stopKey(key, ms);
+    const a = els[key];
+    if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+  }
+
+  function stopAll() {
+    const ks = Object.keys(live);
+    for (const k of ks) stopKey(k, 0);
+    for (const k of keys) {
+      const a = els[k];
+      if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+    }
+    curKey = null;
+  }
+
+  /* 재생 중이면 현재 위치(초), 아니면 0 */
+  function time(k) {
+    const L = live[k];
+    const c = L ? AUDIO_ENGINE.ctx() : null;
+    if (L && c) {
+      const t = (c.currentTime - L.t0) * L.rate + L.off;
+      return t < L.dur ? t : 0;
+    }
+    const a = els[k];
+    if (a && !a.paused) return a.currentTime || 0;
+    return 0;
+  }
+
+  function isPlaying(k) {
+    const L = live[k];
+    const c = L ? AUDIO_ENGINE.ctx() : null;
+    if (L && c) {
+      const t = (c.currentTime - L.t0) * L.rate + L.off;
+      return t >= 0 && t < L.dur;
+    }
+    const a = els[k];
+    return !!(a && !a.paused && a.currentTime > 0);
+  }
+
+  return {
+    prime, play, stop, stopAll, time, isPlaying,
+    ready(k) { return AUDIO_ENGINE.ready(prefix + k) || (els[k] ? els[k].readyState >= 2 : false); },
+    duration(k) {
+      const b = AUDIO_ENGINE.buffer(prefix + k);
+      if (b) return +b.duration.toFixed(3);
+      const a = els[k];
+      return a ? +(a.duration || 0) : 0;
     },
-    stop(k) {
-      const a = k ? els[k] : cur;
-      if (!a) return;
-      try { a.pause(); a.currentTime = 0; } catch (e) {}
-      if (a === cur) { cur = null; curKey = null; }
-    },
-    stopAll() {
-      for (const k in els) { try { els[k].pause(); els[k].currentTime = 0; } catch (e) {} }
-      cur = null; curKey = null;
-    },
-    /* 재생 중이면 현재 재생 위치(초), 아니면 null */
-    time(k) {
-      const a = k ? els[k] : cur;
-      if (!a || a.paused) return null;
-      return a.currentTime || 0;
+    volumeOf(k) { const L = live[k]; return L ? L.vol : 0; },
+    /* 검증용 — 마지막 재생이 버퍼(start)인지 엘리먼트인지, 몇 초를 건너뛰었는지 */
+    lastStart() {
+      return { key: last.key, src: last.src, skip: +last.skip.toFixed(4),
+               at: +last.at.toFixed(1), ctxT: +last.ctxT.toFixed(3), state: last.state };
     },
     get playing() { return curKey; }
   };
-})();
+}
+
+/* ============================================================
+   VOICE — 실제 애니 원본 음성 (mp4에서 오디오만 뽑아 base64로 심음)
+   · s1  : 스칼렛 오버드라이브   (2.63초)
+   · s2  : 성검 PLUCK — 검에 파문을 담는 장면 (1.03초)
+   · ult : 선라이트 옐로우 오버드라이브 (16.24초)
+   ============================================================ */
+const VOICE = makeVoice('vo_', (typeof VO_SRC !== 'undefined' && VO_SRC) ? VO_SRC : {}, 1, {
+  s1: .042,      /* 앞 42ms 무음 — 바로 첫 소리부터 */
+  s2: 0,         /* 앞 0.16초 무음은 0.12초 뒤 검 광택에 맞춘 의도된 여백이라 그대로 둔다 */
+  ult: 0         /* 16초 연출 시간표가 이 음원에 맞춰져 있어 건드리지 않는다 */
+});
 
 /* 소리 끄기(♪) 를 누르면 애니 음성도 즉시 멈춘다 */
 if (typeof SFX !== 'undefined' && SFX) {
@@ -211,10 +451,49 @@ if (typeof SFX !== 'undefined' && SFX) {
   };
 }
 (function () {
-  const p = () => { try { VOICE.prime(); } catch (e) {} };
+  /* 터치할 때마다 한 번 더 깨워 둔다 — 스킬 버튼은 pointerup 에서 발동하므로
+     pointerdown 에서 미리 resume 해 두면 그때는 이미 running 이다 */
+  const p = () => { try { VOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
   try {
-    window.addEventListener('pointerdown', p, { once: true, passive: true });
-    window.addEventListener('touchstart', p, { once: true, passive: true });
-    window.addEventListener('keydown', p, { once: true });
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
   } catch (e) {}
 })();
+
+/* ============================================================
+   DIOVOICE — 디오 브란도 스킬 소리
+   민준 님이 보낸 음원에서 오디오만 뽑아 base64로 심었다.
+   · s1    : 기화냉동법        (1.47초) — 새로 보내 준 영상의 소리.
+             앞 무음 10ms 를 자르고 -16 LUFS 로 정규화했다.
+   · s2    : 공열안자경        (2.12초)
+   · ult   : 무다무다 러시 — 5.02초 원본의 1.10~2.95초 구간을 1.85초로 잘라 씀
+   · basic : WRYYYYYY! — 2.95초 원본에서 앞 무음만 자른 2.72초 전체
+   ============================================================ */
+const DIOVOICE = makeVoice('dio_', (typeof DIO_SRC !== 'undefined' && DIO_SRC) ? DIO_SRC : {}, .95, {
+  s1: .030,      /* 새 음원의 디코더 프라이밍 30ms */
+  s2: .119,      /* 앞 0.12초 무음 — 누르면 "위요잉~"(차징)부터 바로 들린다 */
+  basic: .010,   /* 앞 10ms 무음 */
+  ult: .042      /* DIO_ULT_SYNC.offset 과 같은 값 */
+});
+
+/* 소리 끄기(♪) 를 누르면 디오 스킬 소리도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _dioToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _dioToggle.call(SFX);
+    if (m) DIOVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { DIOVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+

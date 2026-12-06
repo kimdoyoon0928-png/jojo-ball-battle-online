@@ -218,6 +218,7 @@ function render() {
   if (bgCache) c.drawImage(bgCache, 0, 0, GS.W, GS.H);
   else { c.fillStyle = '#12081c'; c.fillRect(0, 0, GS.W, GS.H); }
   drawDomains(c, B);
+  drawIceFields(c, B);
   drawWallCracks(c, B);
   drawAimGuide(c, B);
   drawProjectiles(c, B);
@@ -454,6 +455,74 @@ function drawBalls(c, B) {
   for (const b of B.balls) { if (b.dead && b.koT > 1.1) continue; drawBall(c, B, b); }
 }
 
+/* 공열안자경 차징 — 눈에 진한 빨간 빛이 모이고, 조준 방향 예고선이 뻗는다 */
+function drawDioS2Charge(c, B, b) {
+  const st = b.dioS2;
+  if (!st || st.fired) return;
+  const S = GS.S;
+  const a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 540 * S;
+  const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+  const k = clamp(st.el / DIO_S2_SYNC.dur, 0, 1);
+  const pulse = .78 + .22 * Math.sin(B.now * 22);
+  const bd = B.bounds;
+  c.save();
+  c.beginPath(); c.rect(bd.x, bd.y, bd.w, bd.h); c.clip();
+
+  /* 1) 조준 방향 예고선 — 아직 나가지 않은 빛의 길 */
+  c.globalAlpha = .18 + .40 * k;
+  c.strokeStyle = '#ff3a2a';
+  c.lineWidth = (1.4 + 1.2 * k) * S;
+  c.setLineDash([15 * S, 12 * S]);
+  c.lineDashOffset = -B.now * 130 * S;
+  [-1, 1].forEach(sg => {
+    const ox = b.x + px * 13 * S * sg + a.x * b.r * .55;
+    const oy = b.y + py * 13 * S * sg + a.y * b.r * .55;
+    const aa = ang + .075 * sg;
+    c.beginPath(); c.moveTo(ox, oy); c.lineTo(ox + Math.cos(aa) * L, oy + Math.sin(aa) * L); c.stroke();
+  });
+  c.setLineDash([]);
+
+  /* 2) 공 둘레로 빨려드는 진한 빨간 기운 (얼굴은 가리지 않게 가운데를 비운다) */
+  c.globalAlpha = 1;
+  const R = b.r * (1.45 + .55 * k) * 2.1;
+  const g = c.createRadialGradient(b.x, b.y, b.r * .8, b.x, b.y, R);
+  g.addColorStop(0, 'rgba(196,0,14,0)');
+  g.addColorStop(.42, 'rgba(196,0,14,' + (.34 * pulse).toFixed(3) + ')');
+  g.addColorStop(.68, 'rgba(255,58,30,' + (.5 * pulse).toFixed(3) + ')');
+  g.addColorStop(1, 'rgba(90,0,6,0)');
+  c.fillStyle = g;
+  c.beginPath(); c.arc(b.x, b.y, R, 0, TAU); c.fill();
+
+  /* 3) 눈마다 맺히는 빛 + 빨려드는 빛줄기 */
+  [-1, 1].forEach(sg => {
+    const ox = b.x + px * 13 * S * sg + a.x * b.r * .55;
+    const oy = b.y + py * 13 * S * sg + a.y * b.r * .55;
+    const rr = (2.8 + 4.6 * k) * S;
+    c.globalAlpha = .95 * pulse;
+    c.shadowColor = '#ff2a12'; c.shadowBlur = 24 * S;
+    c.fillStyle = 'rgba(255,228,216,.98)';
+    c.beginPath(); c.arc(ox, oy, rr, 0, TAU); c.fill();
+    c.shadowBlur = 0;
+    c.globalAlpha = .38 * pulse;
+    c.fillStyle = '#ff3a14';
+    c.beginPath(); c.arc(ox, oy, rr * 1.9, 0, TAU); c.fill();
+    c.globalAlpha = .6 * pulse;
+    c.strokeStyle = '#ff5a2a'; c.lineWidth = 1.9 * S;
+    c.beginPath(); c.arc(ox, oy, rr * 2.2, 0, TAU); c.stroke();
+    c.globalAlpha = .24 + .42 * k;
+    c.strokeStyle = 'rgba(255,96,64,1)'; c.lineWidth = 1.6 * S;
+    for (let i = 0; i < 8; i++) {
+      const aa = i / 8 * TAU + B.now * (1.1 + (i % 3) * .35) * sg;
+      const r0 = b.r * (2.9 - 1.5 * k), r1 = b.r * 1.03;
+      c.beginPath();
+      c.moveTo(ox + Math.cos(aa) * r0, oy + Math.sin(aa) * r0);
+      c.lineTo(ox + Math.cos(aa) * r1, oy + Math.sin(aa) * r1);
+      c.stroke();
+    }
+  });
+  c.restore();
+}
+
 function drawBall(c, B, b) {
   const S = GS.S, col = b.char.color;
   const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
@@ -571,6 +640,8 @@ function drawBall(c, B, b) {
   }
 
   if (b.dead) return;
+
+  if (b.dioS2) drawDioS2Charge(c, B, b);
 
   // ---- 가드 게이지 링 ----
   const gfrac = clamp(b.guardG / GUARD_MAX, 0, 1);
@@ -1296,6 +1367,44 @@ function drawAimGuide(c, B) {
         { margin: 0, bounces: 0, phase: phase * 150, arrow: true });
       aimTag(c, B, p.x, p.y + p.r + 26 * S,
         step >= 4 ? '4타 막타 · 강제 날리기' : step + '타 / 4', step >= 4 ? '#ffb03a' : '#ffe38a', S);
+    } else if (p.char.id === 'dio') {
+      /* 디오 평타 — 나이프 3자루가 ±0.14rad 부채꼴로 날아간다.
+         실제 판정(반지름 r·속도·수명) 그대로 세 갈래 통로를 그리고,
+         세 갈래가 함께 덮는 전체 범위를 부채꼴로 보여 준다. */
+      const halfW = (cfg.r || 9) * S;
+      const start = p.r + 8 * S;
+      const len = (cfg.speed || 780) * (cfg.life || 1.05) * S;
+      const spread = .14;
+      let mid = null;
+      [-1, 0, 1].forEach(kk => {
+        const a2 = ang + kk * spread;
+        const path = drawAimCorridor(c, B, p, a2, start, len, halfW, col, S,
+          { margin: halfW, bounces: 0, phase: phase * 220, arrow: true, alpha: kk === 0 ? 1 : .82 });
+        if (kk === 0) mid = path;
+      });
+      /* 3자루가 함께 깔리는 부채꼴 — 벽에 닿으면 그 지점까지 */
+      const reach = mid ? Math.hypot(mid.x - p.x, mid.y - p.y) : start + len;
+      const R = Math.max(48 * S, Math.min(start + len, reach));
+      c.save();
+      c.globalAlpha = .11;
+      c.fillStyle = col;
+      c.beginPath(); c.moveTo(p.x, p.y);
+      c.arc(p.x, p.y, R, ang - spread, ang + spread);
+      c.closePath(); c.fill();
+      c.globalAlpha = .6;
+      c.strokeStyle = col; c.lineWidth = 1.8 * S;
+      c.setLineDash([11 * S, 9 * S]); c.lineDashOffset = -phase * 40 * S;
+      c.beginPath(); c.arc(p.x, p.y, R, ang - spread, ang + spread); c.stroke();
+      /* 세 갈래가 벌어지는 경계선 */
+      c.globalAlpha = .4; c.lineWidth = 1.3 * S; c.setLineDash([]);
+      [-1, 1].forEach(kk => {
+        const a2 = ang + kk * spread;
+        c.beginPath(); c.moveTo(p.x + Math.cos(a2) * R * .28, p.y + Math.sin(a2) * R * .28);
+        c.lineTo(p.x + Math.cos(a2) * R, p.y + Math.sin(a2) * R); c.stroke();
+      });
+      c.restore();
+      aimTag(c, B, p.x, p.y + p.r + 26 * S,
+        '나이프 3자루 · 사거리 ' + Math.round((cfg.speed || 780) * (cfg.life || 1.05)), col, S);
     } else {
       const halfW = (cfg.r || 8) * S;
       const len = (cfg.speed || 760) * (cfg.life || 1.05) * S;
@@ -1380,9 +1489,88 @@ function drawAimGuide(c, B) {
   c.restore();
 }
 
+/* 얼어붙은 탄환 — 그 자리에 멈춘 채 하늘색 얼음에 갇혀 있다 */
+function drawFrozenProj(c, p, S) {
+  const t = GS.B ? GS.B.now : 0;
+  const r = p.r * 1.95;
+  c.save();
+  c.translate(p.x, p.y);
+  /* 얼음 덩어리 */
+  c.globalAlpha = .95;
+  c.shadowColor = '#8fe4ff'; c.shadowBlur = 14 * S;
+  c.fillStyle = 'rgba(120,205,255,.52)';
+  c.strokeStyle = 'rgba(224,248,255,1)';
+  c.lineWidth = 1.9 * S;
+  c.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * TAU + .22, rr = r * (i % 2 ? 1 : .8);
+    const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+    if (i) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+  c.closePath(); c.fill(); c.stroke();
+  /* 얼음 속에 갇힌 탄환 실루엣 */
+  c.globalAlpha = .55;
+  c.fillStyle = p.color;
+  c.beginPath(); c.arc(0, 0, p.r * .82, 0, TAU); c.fill();
+  /* 결정 가시 */
+  c.globalAlpha = .8;
+  c.strokeStyle = '#dff6ff';
+  c.lineWidth = 1.1 * S;
+  for (let i = 0; i < 3; i++) {
+    const a = t * .7 + i * TAU / 3;
+    c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3); c.stroke();
+  }
+  c.restore();
+}
+
+/* 기화냉동법 냉기 결장 — 남아 있는 1.1초 동안 옅은 얼음 원과 눈결정 테두리 */
+function drawIceFields(c, B) {
+  const list = B.iceFields;
+  if (!list || !list.length) return;
+  const S = GS.S, t = B.now;
+  for (const f of list) {
+    const a = Math.min(1, f.t / .5) * .55;
+    if (a <= .02) continue;
+    c.save();
+    const g = c.createRadialGradient(f.x, f.y, f.r * .15, f.x, f.y, f.r);
+    g.addColorStop(0, 'rgba(120,206,255,.05)');
+    g.addColorStop(.72, 'rgba(150,226,255,.12)');
+    g.addColorStop(1, 'rgba(180,238,255,.30)');
+    c.globalAlpha = a;
+    c.fillStyle = g;
+    c.beginPath(); c.arc(f.x, f.y, f.r, 0, TAU); c.fill();
+    /* 육각 눈결정 테두리 */
+    c.globalAlpha = Math.min(1, a * 1.7);
+    c.strokeStyle = 'rgba(205,243,255,.85)';
+    c.lineWidth = 1.6 * S;
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const ang = t * .35 + i / 6 * TAU;
+      const x = f.x + Math.cos(ang) * f.r, y = f.y + Math.sin(ang) * f.r;
+      if (i) c.lineTo(x, y); else c.moveTo(x, y);
+    }
+    c.closePath(); c.stroke();
+    /* 테두리에 붙은 작은 눈결정 */
+    c.globalAlpha = Math.min(1, a * 1.4);
+    c.strokeStyle = 'rgba(224,248,255,.9)';
+    c.lineWidth = 1.1 * S;
+    for (let i = 0; i < 6; i++) {
+      const ang = -t * .5 + i / 6 * TAU;
+      const x = f.x + Math.cos(ang) * f.r, y = f.y + Math.sin(ang) * f.r;
+      for (let k = 0; k < 3; k++) {
+        const a2 = ang + k / 3 * TAU + .5;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a2) * 5.5 * S, y + Math.sin(a2) * 5.5 * S); c.stroke();
+      }
+    }
+    c.restore();
+  }
+  c.globalAlpha = 1;
+}
+
 function drawProjectiles(c, B) {
   const S = GS.S;
   for (const p of B.projs) {
+    if (p.frozen) { drawFrozenProj(c, p, S); continue; }
     c.save();
     c.translate(p.x, p.y);
     c.shadowBlur = 12 * S;
@@ -1488,6 +1676,41 @@ function drawProjectiles(c, B) {
       c.beginPath(); c.arc(p.r * .22, p.r * .26, p.r * .16, 0, TAU); c.fill();
       c.strokeStyle = '#ff5d9a'; c.lineWidth = 1.4 * S;
       c.beginPath(); c.moveTo(p.r * 1.05, 0); c.lineTo(p.r * 1.55, 0); c.stroke();
+    } else if (p.kind === 'knife') {
+      /* 디오가 던진 나이프 — 은색 날 + 검은 손잡이, 날을 따라 도는 잔상 */
+      c.rotate(Math.atan2(p.vy, p.vx));
+      const L = p.r * 2.5, W = p.r * .48;
+      c.globalAlpha = .22;
+      c.strokeStyle = '#cfe4ff'; c.lineWidth = p.r * .5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-L * 1.1, 0); c.lineTo(-L * .45, 0); c.stroke();
+      c.globalAlpha = 1; c.lineCap = 'butt';
+      /* 날 */
+      const kg = c.createLinearGradient(-L * .5, -W, L, W);
+      kg.addColorStop(0, '#7f96ad'); kg.addColorStop(.4, '#eef6ff'); kg.addColorStop(1, '#ffffff');
+      c.shadowColor = '#dbe9ff'; c.shadowBlur = 9 * S;
+      c.fillStyle = kg;
+      c.beginPath();
+      c.moveTo(L, 0);
+      c.lineTo(-L * .16, -W);
+      c.lineTo(-L * .5, -W * .8);
+      c.lineTo(-L * .5, W * .8);
+      c.lineTo(-L * .16, W);
+      c.closePath(); c.fill();
+      /* 진한 테두리 — 밝은 바탕에서도 나이프 윤곽이 살아나게 */
+      c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(22,30,44,.85)'; c.lineWidth = 1.3 * S; c.stroke();
+      /* 능선 */
+      c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = .9 * S;
+      c.beginPath(); c.moveTo(L * .9, 0); c.lineTo(-L * .14, 0); c.stroke();
+      /* 손잡이 · 가드 */
+      c.fillStyle = '#c9d3e0';
+      c.fillRect(-L * .56, -W * 1.2, W * .34, W * 2.4);
+      c.fillStyle = '#2b2230';
+      c.fillRect(-L * .92, -W * .6, L * .38, W * 1.2);
+      c.strokeStyle = 'rgba(12,14,20,.9)'; c.lineWidth = 1 * S;
+      c.strokeRect(-L * .92, -W * .6, L * .38, W * 1.2);
+      c.fillStyle = '#6b5b76';
+      c.fillRect(-L * .92, -W * .6, L * .38, W * .26);
     } else if (p.kind === 'test') {
       // 연습 더미의 느린 시험용 탄
       c.shadowColor = p.color;
@@ -1785,6 +2008,56 @@ function drawFx(c, B) {
       c.closePath(); c.fill();
       c.fillStyle = 'rgba(255,255,255,.9)';
       c.fillRect(0, -w * .18, f.len * .96, w * .36);
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'laser') {
+      /* 진한 빨간 레이저 — 바깥 번짐 + 아주 밝은 코어 */
+      const w = (f.w || 8 * S) * (.55 + k * .45);
+      c.save();
+      c.translate(f.x, f.y); c.rotate(f.ang);
+      c.globalAlpha = Math.min(1, k * 1.6);
+      const g = c.createLinearGradient(0, 0, f.len, 0);
+      g.addColorStop(0, f.core || '#ff5a2e');
+      g.addColorStop(.07, f.color);
+      g.addColorStop(.62, f.color);
+      g.addColorStop(1, 'rgba(70,0,4,0)');
+      c.shadowColor = f.color; c.shadowBlur = 30 * S;
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(0, -w * 1.6); c.lineTo(f.len, -w * .16);
+      c.lineTo(f.len, w * .16); c.lineTo(0, w * 1.6);
+      c.closePath(); c.fill();
+      /* 코어 — 굵지 않은 밝은 심 */
+      c.shadowBlur = 14 * S;
+      c.fillStyle = 'rgba(255,224,210,.92)';
+      c.fillRect(0, -w * .18, f.len * .97, w * .36);
+      /* 눈에서 터지는 시작 섬광 */
+      const gg = c.createRadialGradient(0, 0, 0, 0, 0, w * 3.6);
+      gg.addColorStop(0, 'rgba(255,255,255,.95)');
+      gg.addColorStop(.35, f.core || '#ff5a2e');
+      gg.addColorStop(1, 'rgba(110,0,8,0)');
+      c.fillStyle = gg;
+      c.beginPath(); c.arc(0, 0, w * 3.6, 0, TAU); c.fill();
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'snow') {
+      /* 눈 결정(눈 모양) — 여섯 갈래 가지 */
+      const sz = (f.size || 7 * S) * (.7 + k * .3);
+      c.save();
+      c.translate(f.x, f.y); c.rotate(f.rot || 0);
+      c.globalAlpha = Math.min(1, k * 1.6) * .95;
+      c.strokeStyle = f.color; c.shadowColor = f.color; c.shadowBlur = 12 * S;
+      c.lineWidth = Math.max(1, 1.7 * S); c.lineCap = 'round';
+      c.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a2 = i / 6 * TAU;
+        const ex = Math.cos(a2) * sz, ey = Math.sin(a2) * sz;
+        c.moveTo(0, 0); c.lineTo(ex, ey);
+        const b1 = a2 + .6, b2 = a2 - .6, bl = sz * .42;
+        c.moveTo(ex * .58, ey * .58); c.lineTo(ex * .58 + Math.cos(b1) * bl, ey * .58 + Math.sin(b1) * bl);
+        c.moveTo(ex * .58, ey * .58); c.lineTo(ex * .58 + Math.cos(b2) * bl, ey * .58 + Math.sin(b2) * bl);
+      }
+      c.stroke();
+      c.fillStyle = 'rgba(244,253,255,.92)';
+      c.beginPath(); c.arc(0, 0, sz * .16, 0, TAU); c.fill();
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
     } else if (f.t === 'bigslash') {
       c.save();
@@ -3094,7 +3367,7 @@ function drawBeatdownUI(c, B) {
   // 컷인 배너
   const inK = clamp(t / .22, 0, 1);
   /* 음성 동기화 ULT 는 마무리 대사까지 배너를 잡아 두었다가 천천히 걱어낸다 */
-  const bandOut = bd.sync ? clamp((ultNow(a) - (ULT_SYNC.finAt + .50)) / .60, 0, 1) : outroK;
+  const bandOut = bd.sync ? clamp((ultNow(a) - ((bd.sync.finAt || ULT_SYNC.finAt) + .50)) / .60, 0, 1) : outroK;
   const alpha = inK * (1 - bandOut);
   if (alpha > .01) {
     const bandY = barH + Math.min(58, H * .075) * S;

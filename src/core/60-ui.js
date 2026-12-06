@@ -116,7 +116,7 @@ const UI = {
            `<div class="stat"><b>${k}</b><div class="bar"><i style="width:${c.stats[k] * 20}%"></i></div></div>`).join('')}
        </div>
        <ul class="skills">
-         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.') : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.'}</p></span></li>
+         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.') : (c.id === 'dio' ? '나이프 3자루를 부채꼴로 던진다. 던지는 순간 WRYYYYYY! — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보인다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
          ${c.passive ?
            `<li class="passive"><span class="kk">${c.passive.ico}</span><span class="tx"><b>${c.passive.name}<em>패시브</em></b><p>${c.passive.desc}</p></span></li>` : ''}
          ${specialOf(c.id) ?
@@ -252,6 +252,8 @@ const UI = {
         ? '👊 기본 공격 · ☀ 누르고 끌면 파문 조준(놓으면 돌진) · 🛡 길게 = 방어'
         : p.char.id === 'zeppeli'
         ? '✊ 줌 펀치 · 버튼을 누르고 끌면 궤적이 보이고, 놓으면 발동 · 🛡 길게 = 방어'
+        : p.char.id === 'dio'
+        ? '🔪 나이프 3자루 · 👁 공열안자경은 1.2초 차징 뒤 발사 · 🛡 길게 = 방어'
         : '👊 기본 공격 · 버튼을 누르고 끌면 조준, 놓으면 발동 · 🛡 길게 = 방어';
       this.el.hint.classList.remove('on');
       clearTimeout(this._ht);
@@ -718,7 +720,9 @@ const UI = {
       this.el.basic.classList.toggle('fin', fin);
       this.el.m1pips.forEach((d, i) => d.classList.toggle('on', live && i < stepN));
       const blbl = this.el.basic.querySelector('.lbl');
-      const wantB = fin ? '막타!' : live ? stepN + '타' : '공격';
+      const bcfg = basicOf(p.char.id);
+      const idleLbl = bcfg.kind === 'melee' ? '공격' : (bcfg.label || '공격');
+      const wantB = fin ? '막타!' : live ? stepN + '타' : idleLbl;
       if (blbl.textContent !== wantB) blbl.textContent = wantB;
     }
 
@@ -928,6 +932,41 @@ window.__game = {
     const b = GS.B && GS.B.balls.find(x => x.char.id === id && !x.dead);
     if (b) castSkill(GS.B, b, slot);
   },
+  /* 디오 검증 — 냉기 결장·광선 소거 경로, 얼어붙은 탄환, 나이프 평타 */
+  fields() { const B = GS.B; return B ? { ice: (B.iceFields || []).length, beam: (B.beamFields || []).length } : null; },
+  projs() {
+    const B = GS.B; if (!B) return [];
+    return B.projs.map(p => ({ kind: p.kind, x: Math.round(p.x), y: Math.round(p.y),
+      vx: Math.round(p.vx), vy: Math.round(p.vy), frozen: !!p.frozen,
+      ft: +(p.frozenT || 0).toFixed(2), team: p.owner ? p.owner.team : null }));
+  },
+  /* 공열안자경 차징 상태 — 차징 중인지, 음원 어디쯤인지, 레이저가 나갔는지 */
+  dioS2() {
+    const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'dio');
+    const st = b && b.dioS2;
+    return { charging: !!st, el: st ? +st.el.toFixed(3) : null,
+             dur: DIO_S2_SYNC.dur, fireAt: DIO_S2_SYNC.fireAt,
+             playing: DIOVOICE.isPlaying('s2'), at: +DIOVOICE.time('s2').toFixed(3),
+             lasers: B ? B.fx.filter(f => f.t === 'laser').length : 0,
+             beams: B ? (B.beamFields || []).length : 0 };
+  },
+  dioVoice() {
+    const b = GS.B && GS.B.balls.find(x => x.char.id === 'dio');
+    return { pending: !!(b && b.dioUltPending), playing: DIOVOICE.isPlaying('ult'),
+      t: +DIOVOICE.time('ult').toFixed(2), dur: +DIOVOICE.duration('ult').toFixed(2),
+      basicDur: +DIOVOICE.duration('basic').toFixed(2) };
+  },
+  audio() {
+    return {
+      state: AUDIO_ENGINE.state(),
+      bufs: AUDIO_ENGINE.info(),
+      voice: VOICE.lastStart(), dio: DIOVOICE.lastStart(),
+      durs: { s1: DIOVOICE.duration('s1'), s2: DIOVOICE.duration('s2'),
+              basic: DIOVOICE.duration('basic'), ult: DIOVOICE.duration('ult') }
+    };
+  },
+  basicInfo(id) { const c = basicOf(id); return { name: c.name, dmg: c.dmg, cd: c.cd, proj: c.proj || null, kind: c.kind }; },
+  basicCd() { const b = GS.B && GS.B.player; return b ? +b.cd.basic.toFixed(2) : null; },
   special() {
     const B = GS.B; if (!B) return null;
     const p = B.player;
@@ -944,7 +983,8 @@ window.__game = {
   },
   roster() { return { unlocked: (typeof UNLOCKED_IDS !== 'undefined' ? UNLOCKED_IDS.slice() : []), locked: (typeof LOCKED_IDS !== 'undefined' ? LOCKED_IDS.slice() : []) }; },
   pressSpecial() { return GS.B ? castSpecial(GS.B, GS.B.player) : false; },
-  bd() { const b = GS.B; return b && b.bd ? { a: b.bd.a.char.id, v: b.bd.v.char.id, phase: b.bd.phase, i: b.bd.i, n: b.bd.n } : null; },
+  bd() { const b = GS.B; return b && b.bd ? { a: b.bd.a.char.id, v: b.bd.v.char.id, phase: b.bd.phase, i: b.bd.i, n: b.bd.n,
+    sync: b.bd.sync ? { flurryAt: b.bd.sync.flurryAt, finAt: b.bd.sync.finAt, endAt: b.bd.sync.endAt, dio: !!b.bd.sync.dio, gap: b.bd.gap } : null } : null; },
   bubbles() {
     const B = GS.B;
     if (!B) return [];
