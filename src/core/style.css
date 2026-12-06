@@ -505,3 +505,16 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 #hud.page-cine .actions,
 #hud.page-cine #stick{ opacity:.22; pointer-events:none; transition:opacity .16s ease; }
 #hud.page-cine .hint{ opacity:0; }
+
+/* ===== 1~6부 허브에서 열렸을 때만 보이는 "1~6부" 돌아가기 (허브가 ?hub=1 로 열어 준다) ===== */
+.hub-home{display:none}
+body.in-hub .hub-home{
+  position:fixed;z-index:9;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;
+  display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 11px 0 8px;
+  border-radius:999px;cursor:pointer;font-family:var(--ui);font-size:11px;font-weight:900;
+  letter-spacing:-.01em;color:var(--gold2);background:rgba(14,7,22,.72);
+  border:1px solid rgba(242,194,48,.42);box-shadow:0 4px 14px rgba(0,0,0,.5);
+  backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);opacity:.86;
+}
+body.in-hub .hub-home:active{transform:scale(.95);opacity:1}
+body.in-hub .hub-home span{color:var(--gold);font-size:13px;line-height:1}

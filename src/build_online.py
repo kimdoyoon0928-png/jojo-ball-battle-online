@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""죠죠 공 싸움 ONLINE — 단일 index.html 빌드 스크립트.
+"""죠죠 공 싸움 ONLINE — 1부 게임 part1.html 빌드 스크립트.
 
-src/core/ · src/online/ · src/assets/ 를 읽어서 저장소 루트의 index.html 한 파일로
+src/core/ · src/online/ · src/assets/ 를 읽어서 저장소 루트의 part1.html 한 파일로
 합친다. 게임 코드·이미지·음성이 전부 HTML 안에 base64 로 들어가므로, 결과물은
 인터넷 없이도 열리고 GitHub Pages 에 그대로 올라간다.
+
+저장소 루트의 index.html 은 1~6부 선택 허브이고, 그 허브가 이 part1.html 을
+iframe 으로 불러온다. 그래서 이 스크립트는 index.html 을 건드리지 않는다.
 
 쓰는 법 (어느 쪽이든 결과는 같다):
     저장소 루트에서   python3 src/build_online.py
@@ -29,7 +32,7 @@ ROOT = os.path.dirname(SRC)
 CORE = os.path.join(SRC, 'core')
 ONLINE = os.path.join(SRC, 'online')
 ASSETS = os.path.join(SRC, 'assets')
-DST = os.path.join(ROOT, 'index.html')
+DST = os.path.join(ROOT, 'part1.html')
 
 SHARED_JS = ['10-data.js', '20-audio.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js']
 ONLINE_JS = ['70-online.js', '80-online-ui.js']
