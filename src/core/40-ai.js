@@ -13,7 +13,11 @@ const AI_PREF = {
   tarkus   : { near: 50,  far: 250 },
   jack     : { near: 40,  far: 260 },
   wangchan : { near: 150, far: 340 },
-  doobie   : { near: 110, far: 320 }
+  doobie   : { near: 110, far: 320 },
+  jotaro   : { near: 70,  far: 250 },
+  dio3     : { near: 100, far: 290 },
+  josuke   : { near: 80,  far: 260 },
+  giorno   : { near: 70,  far: 260 }
 };
 const AI_RANGE = {
   jonathan : { s1: [0, 300], s2: [0, 210], ult: [0, 430] },
@@ -27,7 +31,11 @@ const AI_RANGE = {
   tarkus   : { s1: [60, 430], s2: [0, 195], ult: [0, 420] },
   jack     : { s1: [110, 520], s2: [30, 400], ult: [0, 430] },
   wangchan : { s1: [110, 540], s2: [0, 300], ult: [0, 420] },
-  doobie   : { s1: [110, 560], s2: [40, 310], ult: [0, 430] }
+  doobie   : { s1: [110, 560], s2: [40, 310], ult: [0, 430] },
+  jotaro   : { s1: [0, 190], s2: [80, 600], ult: [0, 430] },
+  dio3     : { s1: [0, 190], s2: [40, 620], ult: [0, 430] },
+  josuke   : { s1: [0, 190], s2: [40, 520], ult: [0, 430] },
+  giorno   : { s1: [0, 190], s2: [0, 230], ult: [0, 430] }
 };
 
 function aiControl(B, b, dt) {

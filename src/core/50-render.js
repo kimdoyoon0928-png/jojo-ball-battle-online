@@ -26,10 +26,24 @@ if (typeof ZEPFIST_SRC !== 'undefined' && ZEPFIST_SRC) {
   }
 }
 
+/* 3·4·5부 스탠드 그림 — 공 뒤에 떠서 같이 싸운다 (part345.html 에서 꺼낸 스프라이트) */
+const STAND_IMG = {};
+if (typeof P345_STANDS !== 'undefined' && P345_STANDS) {
+  for (const key in P345_STANDS) {
+    if (!P345_STANDS[key]) continue;
+    const im = new Image(); im.src = P345_STANDS[key]; STAND_IMG[key] = im;
+  }
+}
+/* DIO 필살기 로드롤러 */
+const ROLLER_IMG = (typeof P345_ROLLER === 'string' && P345_ROLLER) ? new Image() : null;
+if (ROLLER_IMG) ROLLER_IMG.src = P345_ROLLER;
+
 function loadImages() {
   return new Promise(resolve => {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + fistImgs.length;
+    const standImgs = Object.values(STAND_IMG);
+    const extra = (ROLLER_IMG ? 1 : 0);
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -37,6 +51,8 @@ function loadImages() {
       im.src = AVATARS[c.id];
       IMG[c.id] = im;
     });
+    standImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    if (ROLLER_IMG) { if (ROLLER_IMG.complete) done(); else ROLLER_IMG.onload = ROLLER_IMG.onerror = done; }
     if (MANGA_IMG) {
       if (MANGA_IMG.complete) done();
       else MANGA_IMG.onload = MANGA_IMG.onerror = done;
@@ -221,6 +237,7 @@ function render() {
   drawIceFields(c, B);
   drawWallCracks(c, B);
   drawAimGuide(c, B);
+  drawStands(c, B);
   drawProjectiles(c, B);
   drawBalls(c, B);
   drawBeatdownWorld(c, B);
@@ -236,6 +253,7 @@ function render() {
   drawCountdown(c, B);
   drawBeatdownUI(c, B);
   drawCutin(c, B);
+  drawTimeStop(c, B);
 
   if (B.flash > 0) {
     c.globalAlpha = Math.min(.55, B.flash);
@@ -436,6 +454,72 @@ function drawUltPage(c, B) {
 
   c.restore();
   c.globalAlpha = 1;
+}
+
+/* ---------- 스탠드 — 3·4·5부 공 뒤에 떠 있는 스탠드 그림 ---------- */
+function drawStands(c, B) {
+  const S = GS.S;
+  const bd = B.bounds;
+  c.save();
+  /* 아레나 밖(HUD 위)으로 스탠드가 삐져나오지 않게 */
+  c.beginPath(); c.rect(bd.x, bd.y, bd.w, bd.h); c.clip();
+  for (const b of B.balls) {
+    const ch = b.char;
+    if (!ch || !ch.stand) continue;
+    const im = STAND_IMG[ch.stand];
+    if (!im || !im.complete || !im.naturalWidth) continue;
+    if (b.dead && b.koT > .55) continue;
+    const h = b.r * 3.9;
+    const w = h * (im.naturalWidth / im.naturalHeight);
+    const a = aimOf(b);
+    const lunge = (b.castFlash > 0 ? .5 : (b.dash ? .3 : 0)) * b.r;
+    const bob = Math.sin(B.t * 2.1 + b.id * 1.7) * h * .03;
+    const flip = a.x < -.12 ? -1 : 1;
+    const fade = (b.dead ? Math.max(0, 1 - b.koT / .9) : 1) * (b.spawnT > 0 ? clamp(1 - b.spawnT / .55, 0, 1) : 1);
+    c.save();
+    c.globalAlpha = fade;
+    c.translate(b.x + a.x * lunge, b.y - b.r * .15 + a.y * lunge * .45 + bob);
+    c.scale(flip, 1);
+    c.shadowColor = ch.color; c.shadowBlur = 16 * S;
+    c.drawImage(im, -w / 2, -h, w, h);
+    c.shadowBlur = 0;
+    c.restore();
+  }
+  c.restore();
+}
+
+/* ---------- 시간 정지 — 화면이 푸른빛으로 굳는다 ---------- */
+function drawTimeStop(c, B) {
+  const ts = B.ts;
+  if (!ts) return;
+  const k = clamp(ts.t / ts.dur, 0, 1), S = GS.S;
+  c.save();
+  c.globalAlpha = .14 + .06 * Math.sin(B.t * 7);
+  c.fillStyle = '#bfe4ff';
+  c.fillRect(0, 0, GS.W, GS.H);
+  /* 가장자리 은은한 비네트 */
+  const g = c.createRadialGradient(GS.W / 2, GS.H / 2, Math.min(GS.W, GS.H) * .22, GS.W / 2, GS.H / 2, Math.max(GS.W, GS.H) * .72);
+  g.addColorStop(0, 'rgba(200,235,255,0)');
+  g.addColorStop(1, 'rgba(120,190,255,.36)');
+  c.globalAlpha = .55 + .2 * Math.sin(B.t * 4);
+  c.fillStyle = g;
+  c.fillRect(0, 0, GS.W, GS.H);
+  /* 멈춘 세계의 결 */
+  c.globalAlpha = .1;
+  c.strokeStyle = '#eaf6ff'; c.lineWidth = 1;
+  for (let i = 0; i < 26; i++) {
+    const y = (i / 26) * GS.H + (B.t * 14) % (GS.H / 26);
+    c.beginPath(); c.moveTo(0, y); c.lineTo(GS.W, y); c.stroke();
+  }
+  c.globalAlpha = .9;
+  c.textAlign = 'center';
+  c.font = `900 ${Math.round(28 * S)}px ${BUB_FONT}`;
+  c.lineWidth = 5 * S; c.strokeStyle = 'rgba(8,20,40,.7)';
+  c.strokeText('시간 정지', GS.W / 2, GS.H * .185);
+  c.fillStyle = 'rgba(238,250,255,.95)';
+  c.fillText('시간 정지', GS.W / 2, GS.H * .185);
+  c.globalAlpha = 1;
+  c.restore();
 }
 
 /* ---------- balls ---------- */
@@ -1711,6 +1795,45 @@ function drawProjectiles(c, B) {
       c.strokeRect(-L * .92, -W * .6, L * .38, W * 1.2);
       c.fillStyle = '#6b5b76';
       c.fillRect(-L * .92, -W * .6, L * .38, W * .26);
+    } else if (p.kind === 'finger') {
+      /* 스타 핑거 — 손끝에서 뻗은 보랏빛 파문 침 */
+      c.rotate(Math.atan2(p.vy, p.vx));
+      c.globalAlpha = .3;
+      c.fillStyle = p.color;
+      c.beginPath(); c.ellipse(-p.r * 1.4, 0, p.r * 2.2, p.r * .5, 0, 0, TAU); c.fill();
+      c.globalAlpha = 1;
+      c.shadowColor = p.color; c.shadowBlur = 18 * S;
+      const fg = c.createLinearGradient(-p.r * 2.2, 0, p.r * 1.8, 0);
+      fg.addColorStop(0, 'rgba(180,140,255,0)');
+      fg.addColorStop(.55, p.color);
+      fg.addColorStop(1, '#ffffff');
+      c.fillStyle = fg;
+      c.beginPath();
+      c.moveTo(p.r * 2.0, 0);
+      c.lineTo(-p.r * 1.1, -p.r * .62);
+      c.lineTo(-p.r * .5, 0);
+      c.lineTo(-p.r * 1.1, p.r * .62);
+      c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.95)';
+      c.beginPath(); c.arc(p.r * .55, 0, p.r * .34, 0, TAU); c.fill();
+    } else if (p.kind === 'bottle') {
+      /* 죠스케 유리병 — 청록빛 유리 + 수복의 분홍 테두리 */
+      c.rotate(p.spin * 2.2);
+      c.shadowColor = p.color; c.shadowBlur = 14 * S;
+      c.fillStyle = 'rgba(140,255,235,.9)';
+      c.beginPath();
+      c.moveTo(-p.r * .38, -p.r * .95);
+      c.lineTo(p.r * .38, -p.r * .95);
+      c.lineTo(p.r * .38, -p.r * .5);
+      c.lineTo(p.r * .78, p.r * .15);
+      c.lineTo(p.r * .78, p.r * .95);
+      c.lineTo(-p.r * .78, p.r * .95);
+      c.lineTo(-p.r * .78, p.r * .15);
+      c.lineTo(-p.r * .38, -p.r * .5);
+      c.closePath(); c.fill();
+      c.strokeStyle = '#ff9fd2'; c.lineWidth = 1.6 * S; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.75)';
+      c.fillRect(-p.r * .3, -p.r * .8, p.r * .18, p.r * 1.3);
     } else if (p.kind === 'test') {
       // 연습 더미의 느린 시험용 탄
       c.shadowColor = p.color;
@@ -2729,6 +2852,46 @@ function drawFx(c, B) {
         c.moveTo(-R * .4, Math.sin(a) * R * .3);
         c.lineTo(R * (1.1 - Math.abs(i) * .08), Math.sin(a) * R * .55);
         c.stroke();
+      }
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'timestopwave') {
+      /* 시간 정지가 퍼지는 파형 — 푸른 기둥 + 빙글 도는 잔상 */
+      c.save();
+      c.globalAlpha = k * .75;
+      c.strokeStyle = f.color; c.lineWidth = (2 + 6 * k) * S;
+      c.shadowColor = '#dff4ff'; c.shadowBlur = 24 * S;
+      const R1 = f.r * (2 + (1 - k) * 26);
+      c.beginPath(); c.arc(f.x, f.y, R1, 0, TAU); c.stroke();
+      c.globalAlpha = k * .38;
+      c.lineWidth = 1.6 * S;
+      for (let i = 0; i < 3; i++) {
+        c.beginPath(); c.arc(f.x, f.y, R1 * (1.0 + i * .16), 0, TAU); c.stroke();
+      }
+      c.globalAlpha = k * .5;
+      const g2 = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, R1 * .9);
+      g2.addColorStop(0, 'rgba(235,250,255,.5)');
+      g2.addColorStop(1, 'rgba(150,210,255,0)');
+      c.fillStyle = g2;
+      c.beginPath(); c.arc(f.x, f.y, R1 * .9, 0, TAU); c.fill();
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'roller') {
+      /* DIO 필살기 — 하늘에서 떨어지는 로드롤러 */
+      const im = ROLLER_IMG;
+      const fall = k;                       // 1 → 0 으로 떨어짐
+      const y = f.y - fall * 560 * S;
+      c.save();
+      c.globalAlpha = Math.min(1, (1 - k) * 6 + .35);
+      if (im && im.complete && im.naturalWidth) {
+        const w = f.r * 1.75, h = w * (im.naturalHeight / im.naturalWidth);
+        c.translate(f.x, y);
+        c.rotate((1 - k) * 1.6);
+        c.shadowColor = '#ffd35c'; c.shadowBlur = 26 * S;
+        c.drawImage(im, -w / 2, -h / 2, w, h);
+      } else {
+        c.translate(f.x, y);
+        c.fillStyle = '#c9912a';
+        c.beginPath(); c.arc(0, 0, f.r * .7, 0, TAU); c.fill();
+        c.strokeStyle = '#ffe9a8'; c.lineWidth = 4 * S; c.stroke();
       }
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
     }

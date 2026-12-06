@@ -41,7 +41,7 @@ ASSETS = os.path.join(SRC, 'assets')
 DST = os.path.join(ROOT, 'index.html')
 OLD_PART1 = os.path.join(ROOT, 'part1.html')
 
-SHARED_JS = ['10-data.js', '20-audio.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '65-parts.js']
+SHARED_JS = ['10-data.js', '20-audio.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '64-part345.js', '65-parts.js']
 ONLINE_JS = ['70-online.js', '80-online-ui.js']
 
 # 예전에 공유된 part1.html 주소를 새 메인(index.html)으로 넘기는 안내 페이지
@@ -149,6 +149,30 @@ def main():
             zfist[key] = data_uri(p_, 'image/png')
     zfist_js = 'const ZEPFIST_SRC = ' + json.dumps(zfist, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 3·4·5부 캐릭터 초상 (part345.html 에서 꺼낸 원형 얼굴) — 통일 그리드 카드에 쓴다
+    p345av = {}
+    for key in ('jotaro', 'dio', 'giorno', 'josuke'):
+        p_ = os.path.join(ASSETS, 'p345', key + '.jpg')
+        if os.path.exists(p_):
+            p345av[key] = data_uri(p_, 'image/jpeg')
+    # dio3 는 1부 디오와 다른 캐릭터(3부 DIO)라 같은 초상을 따로 넣는다
+    if 'dio' in p345av:
+        p345av['dio3'] = p345av['dio']
+
+    # 3·4·5부 스탠드 그림 + 로드롤러 — 전투 무대에 함께 그린다
+    stands = {}
+    for key, fn in (('sp', 'stand_sp.webp'), ('tw', 'stand_tw.webp'),
+                    ('ge', 'stand_ge.webp'), ('cd', 'stand_cd.webp')):
+        p_ = os.path.join(ASSETS, 'p345', fn)
+        if os.path.exists(p_):
+            stands[key] = data_uri(p_, 'image/webp')
+    roller = os.path.join(ASSETS, 'p345', 'roller.webp')
+    roller_uri = data_uri(roller, 'image/webp') if os.path.exists(roller) else ''
+
+    p345av_js = ('const P345_AVATARS = ' + json.dumps(p345av, ensure_ascii=False, separators=(',', ':')) + ';\n'
+                 + 'const P345_STANDS = ' + json.dumps(stands, ensure_ascii=False, separators=(',', ':')) + ';\n'
+                 + 'const P345_ROLLER = ' + json.dumps(roller_uri) + ';\n')
+
     # ---- HTML 합치기 ----
     bar = read(need(os.path.join(PARTS, 'bar.html')))        # 1~6부 선택 바
     frame = read(need(os.path.join(PARTS, 'frame.html')))    # 3·4·5부 오버레이
@@ -161,7 +185,7 @@ def main():
         html = html.replace('<meta name="theme-color"', fav + '\n<meta name="theme-color"', 1)
 
     # 부 선택 바 — 방어 팁 배너 바로 아래, 캐릭터 선택 라벨 위
-    anchor_cards = '      <div class="sec-label"><span>1부 캐릭터 선택</span>'
+    anchor_cards = '      <div class="sec-label" id="sec-chars"><span>1부 캐릭터 선택</span>'
     if anchor_cards not in html:
         sys.exit('합칠 위치를 찾지 못했습니다 (core/index.html 의 캐릭터 선택 라벨)')
     html = html.replace(anchor_cards, bar + anchor_cards, 1)
@@ -176,7 +200,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + panel_js + fist_js + zfist_js + cutin_js + '\n'.join(
+    js = vo_js + dvo_js + panel_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

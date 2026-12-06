@@ -1,26 +1,25 @@
 /* ============================================================
    PART BAR — 1 · 2 · 3 · 4 · 5 · 6부 선택
-   - 1부는 이 화면(공 싸움) 그대로. 누르면 그냥 1부로 돌아온다.
-   - 3 · 4 · 5부는 part345.html?part=3|4|5 를 화면 전체에 덮어서 연다.
-     왼쪽 위 "← 돌아가기" 를 누르면 이 화면으로 바로 돌아온다.
+   - 1부는 이 화면(공 싸움) 그대로.
+   - 3·4·5부는 이 화면 안에서 1부와 똑같은 캐릭터 그리드/디테일 카드로
+     바뀐다(64-part345.js 의 P345). 그 캐릭터들도 같은 전투 무대(이 엔진)에서 싸운다.
    - 2부 · 6부는 아직 비어 있어서 "준비 중" 만 알려 준다.
    ============================================================ */
 (function () {
   'use strict';
 
   var PARTS = {
-    '1': { name: '1부 · 팬텀 블러드', src: null },
-    '2': { name: '2부 · 전투조류', src: null, soon: '2부(전투조류)는 준비 중이에요!' },
-    '3': { name: '3부 · 스타더스트 크루세이더즈', src: 'part345.html?part=3&l=jotaro&r=dio' },
-    '4': { name: '4부 · 다이아몬드는 부서지지 않는다', src: 'part345.html?part=4&l=josuke&r=jotaro' },
-    '5': { name: '5부 · 황금의 바람', src: 'part345.html?part=5&l=giorno&r=giorno' },
-    '6': { name: '6부 · 스톤 오션', src: null, soon: '6부(스톤 오션)는 준비 중이에요!' }
+    '1': { name: '1부 · 팬텀 블러드' },
+    '2': { name: '2부 · 전투조류', soon: '2부(전투조류)는 준비 중이에요!' },
+    '3': { name: '3부 · 스타더스트 크루세이더즈', grid: true },
+    '4': { name: '4부 · 다이아몬드는 부서지지 않는다', grid: true },
+    '5': { name: '5부 · 황금의 바람', grid: true },
+    '6': { name: '6부 · 스톤 오션', soon: '6부(스톤 오션)는 준비 중이에요!' }
   };
 
-  var bar, ov, frame, load, back, toastEl;
-  var cur = '1';          // 지금 골라 둔 부
-  var openKey = null;     // 오버레이로 열려 있는 부 (없으면 null)
-  var toastT = 0, loadT = 0;
+  var bar, toastEl;
+  var cur = '1';
+  var toastT = 0;
 
   function $(id) { return document.getElementById(id); }
 
@@ -42,53 +41,27 @@
     toastT = setTimeout(function () { toastEl.classList.remove('on'); }, 1900);
   }
 
-  function showLoad(on) {
-    if (!load) return;
-    clearTimeout(loadT);
-    if (on) {
-      load.classList.remove('hidden');
-      // 오래 걸려도 로딩 화면에 갇히지 않게
-      loadT = setTimeout(function () { load.classList.add('hidden'); }, 8000);
-    } else {
-      load.classList.add('hidden');
-    }
+  function hashFor(k) {
+    return location.pathname + location.search + (k && k !== '1' ? '#part' + k : '');
   }
 
+  /* 부를 고른다 — 1부는 원래 화면, 3·4·5부는 이 화면 안의 통일 그리드 */
   function openPart(k) {
     var p = PARTS[k];
     if (!p) return;
     if (p.soon) { toast(p.soon); return; }
-    if (!p.src) { showMain(); return; }        // 1부 = 이 화면
-    openKey = k;
-    setActive(k);
-    if (!ov || !frame) return;
-    showLoad(true);
-    ov.classList.remove('hidden');
-    ov.setAttribute('aria-hidden', 'false');
-    frame.src = p.src;
-    try { history.pushState({ part: k }, '', '#part' + k); } catch (e) {}
-  }
-
-  /* 오버레이를 닫고 1부(공 싸움) 화면으로 돌아온다.
-     fromHistory: 뒤로가기(popstate)로 이미 주소가 바뀐 경우 */
-  function closePart(fromHistory) {
-    if (!ov || openKey === null) return;
-    openKey = null;
-    ov.classList.add('hidden');
-    ov.setAttribute('aria-hidden', 'true');
-    try { frame.src = 'about:blank'; } catch (e) {}
-    showLoad(false);
-    setActive('1');
-    if (!fromHistory) {
-      try {
-        if (history.state && history.state.part) history.back();
-        else history.replaceState(null, '', location.pathname + location.search);
-      } catch (e) {}
+    if (k === '1') { showMain(); return; }
+    if (p.grid && typeof P345 !== 'undefined' && P345) {
+      setActive(k);
+      P345.show(k);
+      try { history.replaceState(null, '', hashFor(k)); } catch (e) {}
     }
   }
 
   function showMain() {
+    if (typeof P345 !== 'undefined' && P345) P345.hide();
     setActive('1');
+    try { history.replaceState(null, '', hashFor('1')); } catch (e) {}
     var scr = $('scr-select');
     if (scr) { try { scr.scrollTop = 0; } catch (e) {} }
     if (typeof NETUI !== 'undefined' && NETUI && typeof NETUI.show === 'function') {
@@ -98,10 +71,6 @@
 
   function bind() {
     bar = $('part-bar');
-    ov = $('part-ov');
-    frame = $('part-frame');
-    load = $('part-load');
-    back = $('part-back');
     toastEl = $('pb-toast');
 
     if (bar) {
@@ -112,27 +81,21 @@
         openPart(b.getAttribute('data-part'));
       });
     }
-    if (back) back.addEventListener('click', function () {
-      if (typeof SFX !== 'undefined' && SFX && SFX.play) { try { SFX.play('ui'); } catch (e) {} }
-      closePart(false);
-    });
-    if (frame) frame.addEventListener('load', function () {
-      if (frame.src && frame.src !== 'about:blank') showLoad(false);
-    });
-    window.addEventListener('popstate', function () {
-      if (openKey !== null) closePart(true);
-    });
-    window.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && openKey !== null) closePart(false);
-    });
 
-    // 주소에 #part3 처럼 남아 있으면 그 부를 바로 열어 준다
+    // 주소에 #part3 처럼 남아 있으면 그 부를 바로 보여 준다
     var m = /^#part([1-6])$/.exec(location.hash || '');
-    if (m && PARTS[m[1]] && PARTS[m[1]].src) {
-      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-      openPart(m[1]);
+    if (m && PARTS[m[1]]) {
+      if (PARTS[m[1]].soon) { try { history.replaceState(null, '', hashFor('1')); } catch (e) {} }
+      else openPart(m[1]);
     }
   }
+
+  /* 다른 모듈이 쓰는 통로 */
+  window.PARTUI = {
+    openPart: openPart,
+    backToMain: showMain,
+    current: function () { return cur; }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();

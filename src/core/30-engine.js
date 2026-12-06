@@ -711,6 +711,8 @@ function m1SwingFx(B, b, ang, step, L, S, pow) {
   const col = b.char.color;
   if (b.char.id === 'jonathan') { m1FistFx(B, b, ang, step, L, S, pow || 0); return; }
   if (b.char.id === 'zeppeli') { m1ZoomFx(B, b, ang, step, L, S, pow || 0); return; }
+  /* 3·4·5부 스탠드 주먹 — 스탠드가 대신 주먹을 내지른다 */
+  if (b.char.stand) { m1FistFx(B, b, ang, step, L, S, 0); return; }
   if (step === 1) {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang - .5, len: L * .82, life: .15, dur: .15, color: col });
     SFX.play('m1a');
@@ -2120,6 +2122,169 @@ function updateDioS2(B, dt) {
   }
 }
 
+/* ============================================================
+   3·4·5부 — 스탠드 사수 공용 동작
+   (part345.html 의 기술을 이 엔진의 판정·연출로 옮긴 것)
+   ============================================================ */
+
+/* 러시(오라/무다/도라) — 앞으로 붙어서 9연타를 퍼붓는다 */
+function standRush(B, b, opt) {
+  const S = GS.S, o = opt || {};
+  const t0 = nearestEnemy(B, b, 300 * S);
+  const a0 = (b.forcedAimT > 0 || !t0) ? aimOf(b) : norm(t0.x - b.x, t0.y - b.y);
+  const startAng = Math.atan2(a0.y, a0.x);
+  b.face = startAng;
+  b.castFlash = Math.max(b.castFlash, .24);
+  const L = (o.reach || 150) * S;
+  const hits = o.hits || 9, gap = o.gap || .07;
+  const dmg = o.dmg || 2.4;
+  if (t0) {
+    const d0 = dist(b.x, b.y, t0.x, t0.y);
+    if (d0 > L * .8) { b.vx += Math.cos(startAng) * 520 * S; b.vy += Math.sin(startAng) * 520 * S; }
+  }
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 2.7, life: .34, dur: .34, color: b.char.color, w: 3.4 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 1.9, life: .3, dur: .3, color: b.char.color });
+  sparks(B, b.x + Math.cos(startAng) * b.r, b.y + Math.sin(startAng) * b.r, 8, b.char.color, 1.1);
+  for (let i = 0; i < hits; i++) {
+    schedule(B, i * gap, () => {
+      if (b.dead || B.over || !B.started) return;
+      const tt = nearestEnemy(B, b, L + 90 * S);
+      const ang = tt ? Math.atan2(tt.y - b.y, tt.x - b.x) : startAng;
+      b.face = ang;
+      const n = lineHit(B, b, b.x + Math.cos(ang) * b.r * .4, b.y + Math.sin(ang) * b.r * .4,
+        b.x + Math.cos(ang) * L, b.y + Math.sin(ang) * L, 30 * S, dmg, { knock: 55 });
+      const fx = b.x + Math.cos(ang) * L * .72, fy = b.y + Math.sin(ang) * L * .72;
+      addFx(B, { t: 'fist', x: b.x, y: b.y, ang, len: L * .95, sr: b.r, step: 2 + (i % 2), fin: 0, hamon: 0,
+        life: .16, dur: .16, color: b.char.color });
+      addFx(B, { t: 'spark', x: fx, y: fy, vx: 0, vy: 0, size: (5 + (i % 3) * 2) * S, life: .18, dur: .18, color: '#fff6cf' });
+      if (n) {
+        B.hitStop = Math.max(B.hitStop, .022);
+        B.shake = Math.max(B.shake, 3.4 * S);
+        SFX.play(['m1a', 'm1b', 'm1c'][i % 3]);
+      }
+    });
+  }
+  B.shake = Math.max(B.shake, 4 * S);
+}
+
+/* 스타 핑거 — 손끝에 응축한 파문을 직선으로 쏜다 (관통) */
+function starFinger(B, b) {
+  const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x);
+  b.face = ang;
+  const hx = b.x + Math.cos(ang) * (b.r + 10), hy = b.y + Math.sin(ang) * (b.r + 10);
+  addProj(B, {
+    kind: 'finger', x: hx, y: hy,
+    vx: Math.cos(ang) * 900 * S, vy: Math.sin(ang) * 900 * S,
+    dmg: 22, owner: b, color: '#d8b6ff', life: 1.05, r: 13 * S,
+    pierce: 1, bounces: 0, knock: 430, spin: ang
+  });
+  addFx(B, { t: 'ring', x: hx, y: hy, r: 4, r2: 30 * S, life: .24, dur: .24, color: '#e6d4ff', w: 2.8 * S });
+  sparks(B, hx, hy, 8, '#e6d4ff', 1.2);
+  B.shake = Math.max(B.shake, 5 * S);
+  SFX.play('beam');
+}
+
+/* 시간 정지 — dur 초 동안 주인공만 움직인다 (simulate 가 다른 공을 멈춘다) */
+function timeStopOn(B, owner, dur, opt) {
+  const o = opt || {}, S = GS.S;
+  B.ts = { t: dur, dur, owner };
+  addFx(B, { t: 'timestopwave', x: owner.x, y: owner.y, r: owner.r, life: .9, dur: .9, color: '#dff4ff' });
+  addFx(B, { t: 'ring', x: owner.x, y: owner.y, r: owner.r * .8, r2: Math.max(GS.W, GS.H) * .9, life: dur + .2, dur: dur + .2, color: '#cfe9ff', w: 3 * S });
+  B.flash = Math.max(B.flash, .52); B.flashColor = '#eaf6ff';
+  B.shake = Math.max(B.shake, 7 * S);
+  callout(B, o.name || '시간 정지', '#dff4ff', o.sub || '');
+  SFX.play('tsFreeze');
+}
+
+/* 유리병 — 던져 맞으면 작은 피해, 잠시 뒤 수복으로 끌어와 강타 */
+function bottleSmash(B, b) {
+  const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x);
+  b.face = ang;
+  addProj(B, {
+    kind: 'bottle', x: b.x + Math.cos(ang) * (b.r + 12), y: b.y + Math.sin(ang) * (b.r + 12),
+    vx: Math.cos(ang) * 780 * S, vy: Math.sin(ang) * 780 * S,
+    dmg: 6, owner: b, color: '#9df8e8', life: .95, r: 10 * S, knock: 60, spin: ang
+  });
+  SFX.play('shoot');
+  /* 수복 — 파편이 박힌 적을 끌어와 "도라!" */
+  schedule(B, .62, () => {
+    if (b.dead || B.over || !B.started) return;
+    const tt = nearestEnemy(B, b, 560 * S);
+    if (!tt) return;
+    const n = norm(b.x - tt.x, b.y - tt.y);
+    addFx(B, { t: 'ring', x: tt.x, y: tt.y, r: tt.r, r2: tt.r * 3.2, life: .45, dur: .45, color: '#b6fff2', w: 3.6 * S });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 3.4, life: .45, dur: .45, color: '#ff9fd2', w: 2.4 * S });
+    pushBall(tt, n.x, n.y, 900 * S);
+    schedule(B, .34, () => {
+      if (b.dead || B.over || tt.dead) return;
+      if (dist(b.x, b.y, tt.x, tt.y) > 280 * S) return;
+      const ang2 = Math.atan2(tt.y - b.y, tt.x - b.x);
+      addFx(B, { t: 'fist', x: b.x, y: b.y, ang: ang2, len: 120 * S, sr: b.r, step: 4, fin: 1, hamon: 0,
+        life: .24, dur: .24, color: '#b6fff2' });
+      addFx(B, { t: 'shockwave', x: tt.x, y: tt.y, r: 96 * S, life: .4, dur: .4, color: '#b6fff2' });
+      dealDamage(B, tt, 16, b, { knock: 620 });
+      const nn = norm(tt.x - b.x, tt.y - b.y);
+      pushBall(tt, nn.x, nn.y, 620 * S);
+      B.hitStop = Math.max(B.hitStop, .06); B.shake = Math.max(B.shake, 10 * S);
+      SFX.play('heavy');
+    });
+  });
+}
+
+/* 감각 폭주 강펀치 — 맞으면 상대가 굳고, 영혼이 돌아오는 순간 12 피해 */
+function senseBurstPunch(B, b) {
+  const S = GS.S, a = aimOf(b);
+  const t = nearestEnemy(B, b, 230 * S);
+  const ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(a.y, a.x);
+  b.face = ang;
+  addFx(B, { t: 'fist', x: b.x, y: b.y, ang, len: (t ? Math.min(dist(b.x, b.y, t.x, t.y) + 20 * S, 230 * S) : 150 * S),
+    sr: b.r, step: 4, fin: 1, hamon: 0, life: .26, dur: .26, color: '#ffd3ea' });
+  if (!t) {
+    B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -50, life: .8, max: .8, text: '빗나갔다!', color: '#d8c8ff', size: 13 });
+    SFX.play('whiff');
+    return;
+  }
+  t.stun = Math.max(t.stun, 1.6);
+  t.vx = 0; t.vy = 0;
+  addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r, r2: t.r * 3.4, life: .55, dur: .55, color: '#ffd3ea', w: 4 * S });
+  addFx(B, { t: 'aura', x: t.x, y: t.y, r: t.r * 2.2, life: .55, dur: .55, color: '#ffe9a8' });
+  B.hitStop = Math.max(B.hitStop, .08); B.shake = Math.max(B.shake, 11 * S);
+  SFX.play('impact');
+  schedule(B, 1.6, () => {
+    if (B.over || t.dead) return;
+    dealDamage(B, t, 12, b, { raw: true, knock: 420 });
+    addFx(B, { t: 'bdimpact', x: t.x, y: t.y, ang: 0, r: t.r * 2.2, color: '#ffd3ea', life: .5, dur: .5, style: 'punch' });
+    addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .5, r2: t.r * 4, life: .5, dur: .5, color: '#ffe9a8', w: 4.4 * S });
+    B.shake = Math.max(B.shake, 12 * S); B.hitStop = Math.max(B.hitStop, .06);
+    SFX.play('heavy');
+  });
+}
+
+/* 로드롤러 — 시간을 멈추고 하늘에서 떨어뜨린다 */
+function roadRoller(B, b) {
+  const S = GS.S;
+  timeStopOn(B, b, 1.7, { name: '로드롤러다!', sub: '시간아 멈춰라' });
+  const t = nearestEnemy(B, b, 900 * S);
+  const tx = t ? t.x : b.x + b.aim.x * 220 * S;
+  const ty = t ? t.y : b.y + b.aim.y * 220 * S;
+  addFx(B, { t: 'roller', x: tx, y: ty, r: 150 * S, life: 1.15, dur: 1.15, color: '#ffd35c' });
+  schedule(B, 1.15, () => {
+    if (B.over) return;
+    B.flash = Math.max(B.flash, .5); B.flashColor = '#ffe9a8';
+    B.shake = Math.max(B.shake, 22 * S);
+    addFx(B, { t: 'shockwave', x: tx, y: ty, r: 210 * S, life: .7, dur: .7, color: '#ffd35c' });
+    addFx(B, { t: 'bdimpact', x: tx, y: ty, ang: 0, r: 170 * S, color: '#ffe9a8', life: .6, dur: .6, style: 'punch' });
+    sparks(B, tx, ty, 34, '#ffe9a8', 2.4);
+    for (const o of enemiesOf(B, b)) {
+      if (dist(o.x, o.y, tx, ty) > 175 * S + o.r) continue;
+      dealDamage(B, o, 30, b, { knock: 900 });
+      const n = norm(o.x - tx, o.y - ty);
+      pushBall(o, n.x, n.y, 900 * S);
+    }
+    SFX.play('heavy');
+  });
+}
+
 const SKILLS = {
   /* ---------------- JONATHAN ---------------- */
   jonathan: {
@@ -2469,6 +2634,64 @@ const SKILLS = {
       SFX.play('whip');
     },
     ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ================= 3 · 4 · 5부 — 스탠드 사수 ================= */
+  /* ---------------- 쿠죠 죠타로 ---------------- */
+  jotaro: {
+    /* S1 오라러쉬 */
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.4, hits: 9, gap: .07 }); },
+    /* S2 스타 핑거 — 직선 관통 */
+    s2(B, b) { starFinger(B, b); },
+    /* ULT 스타 플래티나 더 월드 — 시간 정지 2.6초 → 30연격 */
+    ult(B, b) {
+      if (B.bd) return;
+      b.invulnT = Math.max(b.invulnT, 2.7);
+      timeStopOn(B, b, 2.6, { name: '스타 플래티나 더 월드', sub: '시간이 멈춘다' });
+      say(B, b, '스타 플래티나! 더 월드!', { pri: PRI.ultCry, dur: 2, force: true });
+      schedule(B, 2.55, () => {
+        if (b.dead || B.over) return;
+        beatdownUlt(B, b);
+      });
+    }
+  },
+  /* ---------------- DIO (3부) ---------------- */
+  dio3: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.3, hits: 9, gap: .07 }); },
+    /* S2 시간정지 · 나이프 부채꼴 — 1초 정지 뒤 나이프 5자루 */
+    s2(B, b) {
+      const S = GS.S;
+      timeStopOn(B, b, 1.0, { name: '더 월드', sub: '시간아 멈춰라!' });
+      say(B, b, '더 월드! 시간아 멈춰라!', { pri: PRI.playerSkill, dur: 1.4, force: true });
+      schedule(B, .45, () => {
+        if (b.dead || B.over) return;
+        const t = nearestEnemy(B, b, 760 * S);
+        const base = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(b.aim.y, b.aim.x);
+        for (let i = -2; i <= 2; i++) {
+          const aa = base + i * .13;
+          addProj(B, {
+            kind: 'knife', x: b.x + Math.cos(aa) * (b.r + 8), y: b.y + Math.sin(aa) * (b.r + 8),
+            vx: Math.cos(aa) * 820 * S, vy: Math.sin(aa) * 820 * S,
+            dmg: 7, owner: b, color: '#e6eef8', life: 1.15, r: 9 * S, knock: 150, spin: aa
+          });
+        }
+        sparks(B, b.x, b.y, 10, '#dfe9f5', 1.2);
+        SFX.play('shoot');
+      });
+    },
+    /* ULT 로드롤러다! */
+    ult(B, b) { if (B.bd) return; roadRoller(B, b); }
+  },
+  /* ---------------- 히가시카타 죠스케 ---------------- */
+  josuke: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.5, hits: 9, gap: .07 }); },
+    s2(B, b) { bottleSmash(B, b); },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 죠르노 죠바나 ---------------- */
+  giorno: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.4, hits: 9, gap: .07 }); },
+    s2(B, b) { senseBurstPunch(B, b); },
+    ult(B, b) { beatdownUlt(B, b); }
   }
 };
 
@@ -2716,6 +2939,19 @@ function updateVisuals(B, dt) {
 function simulate(B, dt) {
   const bx = B.bounds;
 
+  /* 시간 정지 — 시간이 흐르는 동안 멈췄던 세계가 다시 움직인다 */
+  if (B.ts) {
+    B.ts.t -= dt;
+    if (B.ts.t <= 0) {
+      const o = B.ts.owner;
+      B.ts = null;
+      if (o && !o.dead) {
+        addFx(B, { t: 'ring', x: o.x, y: o.y, r: o.r * .6, r2: Math.max(GS.W, GS.H) * .9, life: .5, dur: .5, color: '#dff4ff', w: 2.4 * GS.S });
+        B.shake = Math.max(B.shake, 5 * GS.S);
+      }
+    }
+  }
+
   if (B.bd) updateBeatdown(B, dt);
 
   for (const b of B.balls) {
@@ -2780,6 +3016,12 @@ function simulate(B, dt) {
     b.forcedAimT = Math.max(0, (b.forcedAimT || 0) - dt);
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
+
+    /* 시간 정지 중 — 주인공이 아닌 공은 그 자리에 굳는다 (맞을 수는 있다) */
+    if (B.ts && b !== B.ts.owner) {
+      b.vx = 0; b.vy = 0; b.move.x = 0; b.move.y = 0;
+      continue;
+    }
 
     // ---- 파문 호흡 / 충전 / 결계 (죠나단) ----
     if (isHamon(b)) {
@@ -2955,7 +3197,7 @@ function simulate(B, dt) {
     }
   }
 
-  updateProjs(B, dt);
+  if (!B.ts) updateProjs(B, dt);
 
   // dead balls stay (faded) so the result screen can rank everyone
 }

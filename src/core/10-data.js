@@ -324,8 +324,7 @@ const CHARS = [
       cry:'독조 난무!!', hits:10, hitDmg:6, finDmg:34, style:'claw'}
   },
   {
-    id:'doobie', name:'두비', short:'두비', en:'DOOBIE', title:'뱀머리 좀비',
-    role:'견제', quote:'내 머리 속의 뱀들이… 배고프다고 한다.',
+    id:'doobie', name:'두비', short:'두비', en:'DOOBIE', title:'뱀머리 좀비',    role:'견제', quote:'내 머리 속의 뱀들이… 배고프다고 한다.',
     lines:{
       intro:'키히히히! 내 뱀들이 배고프다!',
       s1:'물어뜯어라, 독사들아!',
@@ -350,19 +349,160 @@ const CHARS = [
     ult:{ico:'✧', name:'독사 광란 · 비트다운', cd:16,
       desc:'뱀 떼와 함께 12연격을 퍼붓고, 혀로 묶어 독니를 꽂는 비트다운 궁극기.',
       cry:'독사 광란!!', hits:12, hitDmg:5, finDmg:34, style:'viper'}
+  },
+
+  /* ============================================================
+     3 · 4 · 5부 — 스탠드 사수 4인
+     part345.html 에서 캐릭터 생김새(원형 초상 + 스탠드)와 기술만 가져와
+     이 엔진(1부 화면과 같은 무대·HUD·조작)에서 싸운다.
+     part: 3 | 4 | 5 — 부 선택 화면이 이 값을 보고 그 부 로스터만 보여 준다.
+     stand: 50-render.js 가 공 뒤에 띄우는 스탠드 그림 키
+     ============================================================ */
+  {
+    id:'jotaro', part:3, stand:'sp',
+    name:'쿠죠 죠타로', short:'죠타로', en:'KUJO JOTARO', title:'스타 플래티나',
+    role:'근접', quote:'야레야레… 다짜고짜냐.',
+    lines:{
+      intro:'야레야레… 다짜고짜 덤벼들다니.',
+      s1:'오라오라오라!',
+      s2:'스타 핑거!',
+      guard:'흥, 그 정도로?',
+      brk:'쳇… 가드가!',
+      hurt:'크윽…!',
+      fin:'오라오라오라아!',
+      ko:'이럴 수가… 내가…',
+      win:'야레야레… 끝났다고.',
+      lose:'…내가 진 건가. 인정하지.'
+    },
+    color:'#c9a4ff', color2:'#6a3fb0',
+    r:30, mass:1.06, hp:430, atk:1.06, taken:0.94, spd:1.02,
+    stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
+    passive:{ico:'⭐', name:'스타 플래티나',
+      desc:'스탠드가 본체 위에 떠서 함께 싸운다. 러시(오라오라)와 스타 핑거로 압박하고, 궁극기 「스타 플래티나 더 월드」로 세계를 멈춘다.'},
+    skills:[
+      {k:'S1', ico:'👊', name:'오라러쉬', cd:4.6,
+       desc:'스타 플래티나가 앞으로 파고들어 오라오라오라 9연타(회당 2.4). 사거리 150, 맞은 적을 조금씩 밀어낸다. 누르고 끌면 방향을 정할 수 있다.'},
+      {k:'S2', ico:'☝', name:'스타 핑거', cd:6.2,
+       desc:'손가락 끝에 응축한 파문을 직선으로 쏜다. 관통 22 피해 + 강한 넉백. 누르고 끌면 궤적을 정해 발사한다.'}
+    ],
+    ult:{ico:'⏳', name:'스타 플래티나 더 월드', cd:20, tag:'시간 정지 2.6초 · 30연격',
+      desc:'“스타 플래티나! 더 월드!” — 2.6초 동안 세계가 멈춘다. 시간이 다시 흐르는 순간 스타 플래티나가 파고들어 30연격과 마무리 일격을 퍼붓는다.',
+      cry:'스타 플래티나! 더 월드!', hits:30, hitDmg:1.6, finDmg:30, style:'punch', hitGap:.07,
+      finCall:'오라오라오라아!'}
+  },
+  {
+    id:'dio3', part:3, stand:'tw',
+    name:'DIO', short:'DIO', en:'DIO', title:'더 월드',
+    role:'견제', quote:'무다무다무다!',
+    lines:{
+      intro:'무다무다무다! 이 DIO 님을 상대하다니.',
+      s1:'무다무다무다!',
+      s2:'더 월드! 시간아 멈춰라!',
+      guard:'빈약! 빈약!',
+      brk:'이 DIO의 가드가…!',
+      hurt:'크윽…!',
+      fin:'로드롤러다아!',
+      ko:'말도 안 돼… 이 DIO가…!',
+      win:'WRYYYYY! 이 몸이 최강이다!',
+      lose:'…재미있는 녀석이군.'
+    },
+    color:'#ffd35c', color2:'#a5601a',
+    r:30, mass:1.08, hp:420, atk:1.08, taken:0.93, spd:1.04,
+    stats:{'체력':4,'파워':5,'스피드':5,'기술':4},
+    passive:{ico:'🌍', name:'더 월드',
+      desc:'시간을 멈추는 스탠드. 러시(무다무다)와 나이프로 압박하고, 궁극기 「로드롤러다!」로 시간을 멈추고 압살한다.'},
+    skills:[
+      {k:'S1', ico:'👊', name:'무다러쉬', cd:4.4,
+       desc:'더 월드의 무다무다 9연타(회당 2.4). 사거리 150. 누르고 끌면 방향을 정할 수 있다.'},
+      {k:'S2', ico:'⏳', name:'시간정지 · 나이프', cd:11,
+       desc:'“더 월드! 시간아 멈춰라!” 1초 동안 시간을 멈추고, 멈춘 사이 나이프 5자루를 부채꼴로 던진다(자루당 7 피해).'}
+    ],
+    ult:{ico:'🛢', name:'로드롤러다!', cd:20, tag:'시간 정지 · 로드롤러 낙하',
+      desc:'시간을 멈추고 하늘에서 로드롤러를 떨어뜨린다. 30 피해와 함께 화면이 폭발하고, 맞은 적은 크게 날아간다.',
+      cry:'로드롤러다아!!', hits:6, hitDmg:1.5, finDmg:30, style:'punch', hitGap:.09,
+      finCall:'WRYYYYY!'}
+  },
+  {
+    id:'josuke', part:4, stand:'cd',
+    name:'히가시카타 죠스케', short:'죠스케', en:'HIGASHIKATA JOSUKE', title:'크레이지 다이아몬드',
+    role:'균형', quote:'이봐, 그건 좀 아니잖아…',
+    lines:{
+      intro:'이봐… 그건 좀 아니잖아!',
+      s1:'도라라라라!',
+      s2:'유리병 수복!',
+      guard:'이 정도는 막아줄게.',
+      brk:'아이고… 가드가!',
+      hurt:'아야!',
+      fin:'도라아!',
+      ko:'으… 아직 안 끝났어…',
+      win:'봐, 고쳐줬잖아. 착하게 살자?',
+      lose:'이봐… 이건 좀 아니잖아…'
+    },
+    color:'#6ff0dc', color2:'#178a7c',
+    r:29, mass:1.00, hp:440, atk:1.03, taken:0.95, spd:1.03,
+    stats:{'체력':4,'파워':4,'스피드':3,'기술':5},
+    passive:{ico:'🔧', name:'크레이지 다이아몬드',
+      desc:'부서진 것을 되돌리는 스탠드. 도라라라 러시와 유리병 수복 강타로 싸우고, 궁극기 「도라라라라 피니시」로 12연격을 퍼붓는다.'},
+    skills:[
+      {k:'S1', ico:'👊', name:'도라라라라', cd:4.5,
+       desc:'크레이지 다이아몬드의 도라라라 9연타(회당 2.5). 사거리 150. 누르고 끌면 방향을 정할 수 있다.'},
+      {k:'S2', ico:'🍾', name:'유리병 수복 강타', cd:6.4,
+       desc:'유리병을 던져 파편을 박고(6 피해), 수복으로 상대를 죠스케 앞까지 끌어와 “도라!” 강타(16)를 꽂는다. 병이 빗나가면 강타도 들어가지 않는다.'}
+    ],
+    ult:{ico:'✧', name:'도라라라라 피니시', cd:18, tag:'비트다운 · 12연격',
+      desc:'크레이지 다이아몬드가 12연격을 퍼붓고 마지막에 유리병 수복 강타로 마무리하는 비트다운 궁극기.',
+      cry:'도라라라라라!', hits:12, hitDmg:4.4, finDmg:34, style:'punch', hitGap:.085,
+      finCall:'도라아!'}
+  },
+  {
+    id:'giorno', part:5, stand:'ge',
+    name:'죠르노 죠바나', short:'죠르노', en:'GIORNO GIOVANNA', title:'골드 익스피리언스',
+    role:'근접', quote:'나는… 꿈을 포기하지 않는다.',
+    lines:{
+      intro:'나는… 꿈을 포기하지 않는다.',
+      s1:'무다무다!',
+      s2:'감각이 폭주한다!',
+      guard:'이 정도로는.',
+      brk:'방어가…!',
+      hurt:'크윽…',
+      fin:'무다무다무다!',
+      ko:'아직… 꿈은…',
+      win:'이걸로 한 걸음 더.',
+      lose:'…아직 끝나지 않았어.'
+    },
+    color:'#ff9ad4', color2:'#b0306f',
+    r:29, mass:1.02, hp:425, atk:1.04, taken:0.96, spd:1.04,
+    stats:{'체력':4,'파워':4,'스피드':4,'기술':5},
+    passive:{ico:'🌸', name:'골드 익스피리언스',
+      desc:'생명을 만들어 내는 스탠드. 무다무다 러시와 감각 폭주 강펀치로 싸우고, 궁극기 「무다무다 피니시」로 12연격을 퍼붓는다.'},
+    skills:[
+      {k:'S1', ico:'👊', name:'무다러쉬', cd:4.4,
+       desc:'골드 익스피리언스의 무다무다 9연타(회당 2.4). 사거리 150. 누르고 끌면 방향을 정할 수 있다.'},
+      {k:'S2', ico:'🥊', name:'감각 폭주 강펀치', cd:6.8,
+       desc:'사거리 230 안의 상대를 그 자리에 굳히고 1.6초 뒤 정확히 12 피해. 영혼이 빠져나와 돌아오는 연출이 함께 나온다. 빗나가면 쿨다운만 돈다.'}
+    ],
+    ult:{ico:'✧', name:'무다무다 피니시', cd:18, tag:'비트다운 · 12연격',
+      desc:'골드 익스피리언스가 12연격을 퍼붓고 마지막에 감각 폭주 강펀치로 마무리하는 비트다운 궁극기. “무다무다무다!”',
+      cry:'무다무다무다!', hits:12, hitDmg:4.4, finDmg:34, style:'punch', hitGap:.085,
+      finCall:'무다무다무다!'}
   }
 ];
 const CHAR_BY_ID = {};
 CHARS.forEach(c => { CHAR_BY_ID[c.id] = c; });
 
 /* ============================================================
-   해금 로스터 — 지금은 죠나단 · 체페리 · 디오 3인만 선택 가능.
+   해금 로스터 — 1부 화면은 죠나단 · 체페리 · 디오 3인만 선택 가능.
    나머지는 카드에 자물쇠가 붙고 선택·상대·난투 편성에서 빠진다.
+   3·4·5부 캐릭터는 1부 화면에는 나오지 않고, 부를 골랐을 때만 그려진다.
    ============================================================ */
 const UNLOCKED_IDS = ['jonathan', 'zeppeli', 'dio'];
-const LOCKED_IDS = CHARS.map(c => c.id).filter(id => UNLOCKED_IDS.indexOf(id) < 0);
-const isUnlocked = id => UNLOCKED_IDS.indexOf(id) >= 0;
-const UNLOCKED_CHARS = () => CHARS.filter(c => isUnlocked(c.id));
+const P345_IDS = ['jotaro', 'dio3', 'josuke', 'giorno'];
+const isUnlocked = id => UNLOCKED_IDS.indexOf(id) >= 0 || P345_IDS.indexOf(id) >= 0;
+const LOCKED_IDS = CHARS.map(c => c.id).filter(id => !isUnlocked(id));
+/* 1부 화면·1부 난투·온라인 풀은 1부 로스터만 쓴다 */
+const UNLOCKED_CHARS = () => CHARS.filter(c => UNLOCKED_IDS.indexOf(c.id) >= 0);
+const PART1_CHARS = () => CHARS.filter(c => (c.part || 1) === 1);
+const PART_OF = id => { const c = CHAR_BY_ID[id]; return c ? (c.part || 1) : 1; };
 const LOCK_TEXT = '잠김';
 
 /* ============================================================
@@ -412,7 +552,12 @@ const BASIC_INFO = {
   tarkus:    {ico:'✊', name:'철권',        label:'철권',   kind:'melee', dmg:11, cd:.56, reach:112, halfW:38, knock:300},
   jack:      {ico:'🔪', name:'메스 투척',   label:'메스',   kind:'shot',  dmg:8,  cd:.44, proj:'scalpel', speed:860, r:8,  life:.9},
   wangchan:  {ico:'☠',  name:'독침 사출',   label:'독침',   kind:'shot',  dmg:7,  cd:.44, proj:'needle',  speed:760, r:7,  life:1.0},
-  doobie:    {ico:'🐍', name:'뱀 이빨',     label:'이빨',   kind:'melee', dmg:8,  cd:.46, reach:114, halfW:30, knock:230}
+  doobie:    {ico:'🐍', name:'뱀 이빨',     label:'이빨',   kind:'melee', dmg:8,  cd:.46, reach:114, halfW:30, knock:230},
+  /* 3·4·5부 — 스탠드 주먹 4연타 (엔진의 m1 4연타 콤보를 그대로 쓴다) */
+  jotaro:    {ico:'👊', name:'스타 플래티나 러시', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:32, knock:240},
+  dio3:      {ico:'👊', name:'더 월드 러시',      label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:32, knock:240},
+  josuke:    {ico:'👊', name:'크레이지 다이아몬드 러시', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:32, knock:240},
+  giorno:    {ico:'👊', name:'골드 익스피리언스 러시', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:32, knock:240}
 };
 const basicOf = id => BASIC_INFO[id] || BASIC_INFO.jonathan;
 
@@ -450,5 +595,9 @@ const SKILL_LABELS = {
   tarkus  :['사슬','분쇄'],
   jack    :['메스','습격'],
   wangchan:['독침','손톱'],
-  doobie  :['독사','혀']
+  doobie  :['독사','혀'],
+  jotaro  :['오라러쉬','스타핑거'],
+  dio3    :['무다러쉬','시간정지'],
+  josuke  :['도라라','수복'],
+  giorno  :['무다러쉬','감각폭주']
 };

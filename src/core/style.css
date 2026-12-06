@@ -113,6 +113,8 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 
 /* mode */
 .mode-row{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+/* 3·4·5부 화면 — 대전 방식이 1:1 대전 · 연습 더미 둘뿐이라 두 칸으로 고정 */
+.mode-row.p345{grid-template-columns:repeat(2,1fr)}
 @media (min-width:560px){.mode-row{grid-template-columns:repeat(4,1fr)}}
 @media (orientation:landscape) and (max-height:520px){.mode-row{grid-template-columns:repeat(4,1fr)}}
 .mode-btn{padding:10px 9px;border-radius:14px;text-align:left;font-family:inherit;cursor:pointer;

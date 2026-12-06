@@ -1,0 +1,288 @@
+/* ============================================================
+   3 · 4 · 5부 캐릭터 선택 — 1부와 똑같은 그리드/디테일 화면
+   ------------------------------------------------------------
+   예전에는 부 선택 바에서 3·4·5부를 고르면 part345.html 이 화면을 덮으면서
+   어두운 '매치업' 팝업이 먼저 떴다. 이제는 이 화면(index.html) 안에서
+   1부와 같은 카드 그리드·디테일 카드·1:1 상대 선택·관전(오토)·배틀 시작을
+   그대로 쓰고, 배틀 시작을 누르면 같은 전투 무대(이 엔진)에서 바로 싸운다.
+
+   캐릭터 데이터(기술·대사·능력치)는 10-data.js 의 CHARS 에 있다.
+   여기서는 '그 부에 누가 나오는가'와 화면 그리기만 맡는다.
+   1부 화면은 건드리지 않는다 — 따로 만든 #p345-grid / #p345-detail / #p345-opp
+   만 채우고 지우며, 잠깐 바꾸는 글자(섹션 라벨·팁)는 원래 값을 기억했다가 되돌린다.
+   ============================================================ */
+var P345 = (function () {
+  'use strict';
+
+  /* 3·4·5부 원형 초상을 AVATARS 에 합친다 — HUD·결과 화면·카드가 같은 표를 쓴다 */
+  if (typeof P345_AVATARS !== 'undefined' && P345_AVATARS && typeof AVATARS !== 'undefined') {
+    for (var _av in P345_AVATARS) {
+      if (P345_AVATARS[_av] && !AVATARS[_av]) AVATARS[_av] = P345_AVATARS[_av];
+    }
+  }
+
+  /* ---------------- 부별 로스터 (10-data.js 의 part 값과 같다) ---------------- */
+  var PARTS = {
+    '3': {
+      cap: '3부 캐릭터 선택',
+      sub: '스타더스트 크루세이더즈 — 쿠죠 죠타로 · DIO',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 러시 / 스타 핑거 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['jotaro', 'dio3'], defL: 'jotaro', defR: 'dio3'
+    },
+    '4': {
+      cap: '4부 캐릭터 선택',
+      sub: '다이아몬드는 부서지지 않는다 — 히가시카타 죠스케 · 쿠죠 죠타로',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 도라라라 / 유리병 수복 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['josuke', 'jotaro'], defL: 'josuke', defR: 'jotaro'
+    },
+    '5': {
+      cap: '5부 캐릭터 선택',
+      sub: '황금의 바람 — 죠르노 죠바나',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 무다러쉬 / 감각 폭주 강펀치 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['giorno'], defL: 'giorno', defR: 'giorno'
+    }
+  };
+
+  var active = null;                       // 지금 화면에 띄운 부 ('3'|'4'|'5'), 아니면 null
+  var pick = { '3': { l: 'jotaro', r: 'dio3' }, '4': { l: 'josuke', r: 'jotaro' }, '5': { l: 'giorno', r: 'giorno' } };
+  var orig = null;                         // 1부 화면의 원래 글자(되돌릴 때 씀)
+  var savedMode = null;                    // 1부 화면의 대전 방식(되돌릴 때 씀)
+
+  function $(id) { return document.getElementById(id); }
+  function av(id) { return (typeof AVATARS !== 'undefined' && AVATARS[id]) ? AVATARS[id] : ''; }
+  function charOf(id) { return (typeof CHAR_BY_ID !== 'undefined') ? CHAR_BY_ID[id] : null; }
+
+  /* 1부 화면에서 잠깐 바꾸는 글자를 처음 한 번만 기억해 둔다 */
+  function capture() {
+    if (orig) return;
+    var sc = $('sec-chars'), sm = $('sec-mode'), tip = $('sel-tip');
+    orig = {
+      chars: sc ? [sc.querySelector('span').textContent, sc.querySelector('i').textContent] : null,
+      mode: sm ? [sm.querySelector('span').textContent, sm.querySelector('i').textContent] : null,
+      tip: tip ? tip.innerHTML : null
+    };
+  }
+
+  function setLabel(id, cap, sub) {
+    var el = $(id);
+    if (!el) return;
+    var sp = el.querySelector('span'), it = el.querySelector('i');
+    if (sp && cap != null) sp.textContent = cap;
+    if (it && sub != null) it.textContent = sub;
+  }
+
+  function cardHTML(c, sel) {
+    var isSel = c.id === sel;
+    return '<button class="card' + (isSel ? ' sel' : '') + '" type="button" data-id="' + c.id + '" ' +
+      'style="--c:' + c.color + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" title="' + c.name + '">' +
+      '<span class="rolechip">' + c.role + '</span>' +
+      '<span class="ring"><img alt="' + c.name + '" src="' + av(c.id) + '"></span>' +
+      '<span class="nm">' + (c.short || c.name) + '</span><span class="tt">' + c.title + '</span>' +
+      '</button>';
+  }
+
+  function renderGrid(part) {
+    var P = PARTS[part], grid = $('p345-grid');
+    if (!P || !grid) return;
+    grid.innerHTML = P.list.map(function (id) { return cardHTML(charOf(id), pick[part].l); }).join('');
+    grid.querySelectorAll('.card').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-id');
+        if (pick[part].l === id) return;
+        pick[part].l = id;
+        /* 상대가 나와 같은 캐릭터로 남지 않게 — 다른 캐릭터가 있으면 바꿔 준다 */
+        if (pick[part].r === id) {
+          var other = P.list.filter(function (x) { return x !== id; })[0];
+          pick[part].r = other || id;
+        }
+        if (typeof SFX !== 'undefined' && SFX && SFX.play) { try { SFX.play('select'); } catch (e) {} }
+        renderGrid(part);
+        renderDetail(part);
+        renderOpp(part);
+      });
+    });
+  }
+
+  function renderDetail(part) {
+    var d = $('p345-detail'), c = charOf(pick[part].l);
+    if (!d || !c) return;
+    d.style.setProperty('--c', c.color);
+    /* 1부 화면과 같은 상세 카드(능력치 · 기본 공격 · 패시브 · S1 · S2 · 필살기) */
+    d.innerHTML = (typeof UI !== 'undefined' && UI.detailMarkup) ? UI.detailMarkup(c.id) : '';
+  }
+
+  function renderOpp(part) {
+    var P = PARTS[part], wrap = $('p345-opp');
+    if (!P || !wrap) return;
+    if (P.list.indexOf(pick[part].r) < 0 && pick[part].r !== 'random') pick[part].r = P.defR;
+    wrap.innerHTML = '<p class="opp-title">' + P.oppCap + '</p><div class="opp-grid">' +
+      P.list.map(function (id) {
+        var c = charOf(id);
+        if (!c) return '';
+        return '<button class="opp' + (pick[part].r === id ? ' active' : '') + '" type="button" data-id="' + id +
+          '" style="--c:' + c.color + '"><img alt="' + c.name + '" src="' + av(id) + '"><span>' + (c.short || c.name) + '</span></button>';
+      }).join('') +
+      '<button class="opp rand' + (pick[part].r === 'random' ? ' active' : '') + '" type="button" data-id="random" style="--c:#f2c230">' +
+      '<span class="q">?</span><span>랜덤</span></button></div>';
+    wrap.querySelectorAll('.opp').forEach(function (el) {
+      el.addEventListener('click', function () {
+        pick[part].r = el.getAttribute('data-id');
+        if (typeof SFX !== 'undefined' && SFX && SFX.play) { try { SFX.play('ui'); } catch (e) {} }
+        renderOpp(part);
+      });
+    });
+  }
+
+  /* 부 화면에서는 1:1 대전 · 연습 더미만 — 6인·12인 난투 버튼은 숨긴다 */
+  function syncModeUI() {
+    if (!active) return;
+    var mrow = $('mode-row'), opp = $('p345-opp');
+    var mode = (typeof GS !== 'undefined' && GS.mode) || '1v1';
+    if (mrow) {
+      mrow.classList.remove('hidden');
+      mrow.classList.add('p345');
+      mrow.querySelectorAll('.mode-btn').forEach(function (b) {
+        var m = b.getAttribute('data-mode');
+        b.classList.toggle('hidden', m !== '1v1' && m !== 'dummy');
+      });
+    }
+    if (opp) {
+      opp.classList.toggle('hidden', mode !== '1v1');
+      opp.classList.toggle('on', mode === '1v1');
+    }
+    setLabel('sec-mode', '대전 방식', mode === 'dummy' ? '1 : 1 · 연습 더미' : '1 : 1 대전');
+  }
+
+  /* ---------------- 보이기 / 숨기기 ---------------- */
+  function show(part) {
+    part = String(part);
+    var P = PARTS[part];
+    if (!P) return false;
+    capture();
+    active = part;
+
+    var grid = $('p345-grid'), det = $('p345-detail'), opp = $('p345-opp');
+    var mrow = $('mode-row'), owrap = $('opp-wrap'), tip = $('sel-tip');
+    var talk = document.querySelector('.talk-tg');
+
+    setLabel('sec-chars', P.cap, P.sub);
+    if (tip) tip.innerHTML = P.tip;
+
+    /* 이 화면의 대전 방식은 1:1 / 연습 더미 뿐 — 난투 중이었으면 1:1 로 돌린다 */
+    if (typeof GS !== 'undefined') {
+      if (savedMode === null) savedMode = GS.mode || '1v1';
+      if (GS.mode !== '1v1' && GS.mode !== 'dummy') {
+        if (typeof UI !== 'undefined' && UI.setMode) UI.setMode('1v1'); else GS.mode = '1v1';
+      }
+    }
+
+    if (grid) grid.classList.remove('hidden');
+    if (det) det.classList.remove('hidden');
+    var base = $('char-grid'), baseDet = $('detail');
+    if (base) base.classList.add('hidden');
+    if (baseDet) baseDet.classList.add('hidden');
+    if (owrap) owrap.classList.add('hidden');
+    syncModeUI();
+
+    var bar = $('part-bar');
+    if (bar) bar.querySelectorAll('.pb').forEach(function (b) {
+      var on = b.getAttribute('data-part') === part;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    renderGrid(part);
+    renderDetail(part);
+    renderOpp(part);
+
+    var sel = $('scr-select');
+    if (sel) { try { sel.scrollTop = 0; } catch (e) {} }
+    return true;
+  }
+
+  /* 1부 화면으로 되돌린다 (1부 그리드는 손대지 않았으므로 다시 보이기만 하면 된다) */
+  function hide() {
+    if (!active) return false;
+    active = null;
+    var grid = $('p345-grid'), det = $('p345-detail'), opp = $('p345-opp');
+    var mrow = $('mode-row'), owrap = $('opp-wrap'), tip = $('sel-tip');
+    var talk = document.querySelector('.talk-tg');
+    if (grid) grid.classList.add('hidden');
+    if (det) det.classList.add('hidden');
+    if (opp) { opp.classList.add('hidden'); opp.classList.remove('on'); }
+    var base = $('char-grid'), baseDet = $('detail');
+    if (base) base.classList.remove('hidden');
+    if (baseDet) baseDet.classList.remove('hidden');
+    if (mrow) {
+      mrow.classList.remove('hidden', 'p345');
+      mrow.querySelectorAll('.mode-btn').forEach(function (b) { b.classList.remove('hidden'); });
+    }
+    if (owrap) owrap.classList.remove('hidden');
+    if (talk) talk.classList.remove('hidden');
+    if (orig) {
+      if (orig.chars) setLabel('sec-chars', orig.chars[0], orig.chars[1]);
+      if (orig.mode) setLabel('sec-mode', orig.mode[0], orig.mode[1]);
+      if (tip && orig.tip != null) tip.innerHTML = orig.tip;
+    }
+    /* 1부 화면의 대전 방식을 떠날 때 그대로 되돌린다 */
+    if (savedMode !== null && typeof UI !== 'undefined' && UI.setMode) {
+      UI.setMode(savedMode);
+      savedMode = null;
+    }
+    return true;
+  }
+
+  function current() { return active; }
+
+  /* 배틀 시작 — 같은 화면의 전투 무대로 바로 들어간다 (1:1 또는 연습 더미) */
+  function start() {
+    var part = active;
+    if (!part) return false;
+    var P = PARTS[part];
+    var mode = (typeof GS !== 'undefined' && GS.mode === 'dummy') ? 'dummy' : '1v1';
+    var l = pick[part].l, r = pick[part].r;
+    if (mode === 'dummy') {
+      r = 'dummy';
+    } else if (!r || r === 'random' || P.list.indexOf(r) < 0 || (P.list.length > 1 && r === l)) {
+      var cand = P.list.filter(function (id) { return id !== l; });
+      if (!cand.length) cand = P.list;
+      r = cand[Math.floor(Math.random() * cand.length)];
+    }
+    if (typeof UI === 'undefined' || !UI.startBattleWith) return false;
+    UI.startBattleWith(l, r, mode);
+    return true;
+  }
+
+  /* #btn-start 를 가로챈다 — 3·4·5부 화면일 때만 */
+  function interceptStart() {
+    if (!active) return false;
+    return start();
+  }
+
+  /* 부 화면에서 대전 방식을 바꾸면 상대 고르기/라벨도 같이 따라간다 */
+  if (typeof UI !== 'undefined' && UI && typeof UI.setMode === 'function' && !UI.__p345ModeHook) {
+    var _setMode = UI.setMode;
+    UI.setMode = function (m) {
+      _setMode.call(UI, m);
+      if (active) syncModeUI();
+    };
+    UI.__p345ModeHook = true;
+  }
+
+  return {
+    show: show, hide: hide, start: start, current: current,
+    interceptStart: interceptStart,
+    parts: PARTS,
+    pick: function (part) { return pick[String(part)]; },
+    setPick: function (part, l, r) {
+      part = String(part);
+      if (!pick[part]) return;
+      if (l && charOf(l)) pick[part].l = l;
+      if (r && (charOf(r) || r === 'random')) pick[part].r = r;
+      if (active === part) { renderGrid(part); renderDetail(part); renderOpp(part); }
+    }
+  };
+})();

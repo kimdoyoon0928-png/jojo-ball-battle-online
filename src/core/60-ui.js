@@ -54,7 +54,10 @@ const UI = {
   buildSelect() {
     const grid = this.el.grid;
     grid.innerHTML = '';
-    CHARS.forEach(c => {
+    /* 1부 화면은 1부 로스터 12인(3인 해금 + 9인 잠김)만 보여 준다.
+       3·4·5부 캐릭터는 부를 골랐을 때 P345 가 따로 그린다. */
+    const roster = (typeof PART1_CHARS === 'function') ? PART1_CHARS() : CHARS;
+    roster.forEach(c => {
       const btn = document.createElement('button');
       const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
       btn.className = 'card' + (locked ? ' locked' : '');
@@ -95,16 +98,12 @@ const UI = {
     }
   },
 
-  selectChar(id) {
-    if ((typeof isUnlocked === 'function') && !isUnlocked(id)) return;   // 잠긴 캐릭터는 선택되지 않는다
-    GS.playerId = id;
+  /* 캐릭터 상세 카드 HTML — 1부 화면과 3·4·5부 화면이 같은 모양을 쓴다 */
+  detailMarkup(id) {
     const c = CHAR_BY_ID[id];
-    [...this.el.grid.children].forEach(el => el.classList.toggle('sel', el.dataset.id === id));
-
-    const d = this.el.detail;
-    d.style.setProperty('--c', c.color);
-    d.innerHTML =
-      `<div class="d-head">
+    if (!c) return '';
+    return `
+      <div class="d-head">
          <div class="d-face"><img alt="${c.name}" src="${AVATARS[c.id]}"></div>
          <div class="d-id">
            <h3 class="d-name">${c.name}<small>${c.en}</small></h3>
@@ -116,7 +115,7 @@ const UI = {
            `<div class="stat"><b>${k}</b><div class="bar"><i style="width:${c.stats[k] * 20}%"></i></div></div>`).join('')}
        </div>
        <ul class="skills">
-         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.') : (c.id === 'dio' ? '나이프 3자루를 부채꼴로 던진다. 던지는 순간 WRYYYYYY! — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보인다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
+         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : (c.stand ? '스탠드가 대신 주먹을 내지르는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.')) : (c.id === 'dio' ? '나이프 3자루를 부채꼴로 던진다. 던지는 순간 WRYYYYYY! — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보인다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
          ${c.passive ?
            `<li class="passive"><span class="kk">${c.passive.ico}</span><span class="tx"><b>${c.passive.name}<em>패시브</em></b><p>${c.passive.desc}</p></span></li>` : ''}
          ${specialOf(c.id) ?
@@ -125,6 +124,17 @@ const UI = {
            `<li><span class="kk">${s.ico}</span><span class="tx"><b>${s.name}<em>${s.k} · ${s.cd}초${s.hold ? ' · 길게 눌러 충전' : ''}</em></b><p>${s.desc}</p></span></li>`).join('')}
          <li class="ult"><span class="kk">${c.ult.ico}</span><span class="tx"><b>${c.ult.name}<em>${c.ult.tag || '비트다운'} · ${c.ult.cd}초</em></b><p>${c.ult.desc}</p>${c.ult.cry ? `<p class="cry">“${c.ult.cry}”</p>` : ''}</span></li>
        </ul>`;
+  },
+
+  selectChar(id) {
+    if ((typeof isUnlocked === 'function') && !isUnlocked(id)) return;   // 잠긴 캐릭터는 선택되지 않는다
+    GS.playerId = id;
+    const c = CHAR_BY_ID[id];
+    [...this.el.grid.children].forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+
+    const d = this.el.detail;
+    d.style.setProperty('--c', c.color);
+    d.innerHTML = this.detailMarkup(id);
     this.buildOpponents();
   },
 
@@ -132,7 +142,8 @@ const UI = {
     const wrap = this.el.oppWrap;
     if (GS.mode !== '1v1') { wrap.classList.remove('on'); wrap.innerHTML = ''; return; }
     wrap.classList.add('on');
-    const others = CHARS.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
+    const roster = (typeof PART1_CHARS === 'function') ? PART1_CHARS() : CHARS;
+    const others = roster.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
     if (!this.oppId || this.oppId === GS.playerId || !others.some(c => c.id === this.oppId)) this.oppId = others[0].id;
 
     wrap.innerHTML = `<p class="opp-title">상대 선택</p><div class="opp-grid">
@@ -160,7 +171,7 @@ const UI = {
   startBattle() {
     let opp = this.oppId;
     if (!opp || opp === 'random' || ((typeof isUnlocked === 'function') && !isUnlocked(opp))) {
-      const others = CHARS.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
+      const others = UNLOCKED_CHARS().filter(c => c.id !== GS.playerId);
       opp = others[Math.floor(Math.random() * others.length)].id;
     }
     GS.auto = this.el.autoCheck.checked;
@@ -181,6 +192,17 @@ const UI = {
     this.setupHud();
     SFX.unlock();
     SFX.play('ui');
+  },
+
+  startBattleWith(playerId, oppId, mode) {
+    /* 3·4·5부 그리드에서 바로 1:1 대전을 시작할 때 쓰는 통로 */
+    const m = mode || '1v1';
+    GS.playerId = playerId;
+    GS.oppId = oppId;
+    this.oppId = oppId;
+    GS.mode = m;
+    [...this.el.modeRow.children].forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    this.startBattle();
   },
 
   setupHud() {
@@ -426,7 +448,13 @@ const UI = {
       if (!GS.B || GS.B.mode !== 'dummy') return;
       this.resetCooldowns();
     });
-    this.el.startBtn.addEventListener('click', () => { SFX.unlock(); this.startBattle(); });    this.el.btnRematch.addEventListener('click', () => { SFX.play('ui'); if (typeof netRematchClick === 'function' && netRematchClick()) return; this.startBattle(); });
+    this.el.startBtn.addEventListener('click', () => {
+      SFX.unlock();
+      // 3·4·5부 화면이면 그 캐릭터로 같은 전투 무대에서 바로 시작한다 (1부 대전은 그대로)
+      if (typeof P345 !== 'undefined' && P345 && P345.interceptStart()) return;
+      this.startBattle();
+    });
+    this.el.btnRematch.addEventListener('click', () => { SFX.play('ui'); if (typeof netRematchClick === 'function' && netRematchClick()) return; this.startBattle(); });
     this.el.btnToSelect.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
     this.el.btnQuit.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
 
