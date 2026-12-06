@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🥊</text></svg>">
 <meta name="theme-color" content="#150a1e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>죠죠 1부 · 공 싸움</title>
@@ -8533,6 +8534,8 @@ function netErrText(e) {
   const m = (e && (e.message || e.error_description || e.error)) || '';
   if (/invalid login credentials/i.test(m)) return '아이디 또는 비밀번호가 맞지 않습니다.';
   if (/already registered|user already exists/i.test(m)) return '이미 있는 아이디입니다. 로그인해 주세요.';
+  if (/email_address_invalid|email address .*is invalid/i.test(m)) return '가입 확인 메일을 보낼 수 없는 주소라 거부되었습니다. Supabase → Authentication → Providers → Email 에서 "Confirm email"을 끄면 메일 없이 바로 가입·로그인됩니다.';
+  if (/over_email_send_rate_limit|email rate limit/i.test(m)) return '확인 메일 발송 한도에 걸렸습니다. Supabase → Authentication → Providers → Email 에서 "Confirm email"을 끄면 메일 없이 바로 가입됩니다.';
   if (/email not confirmed/i.test(m)) return '이메일 확인이 켜져 있어 로그인할 수 없습니다. Supabase → Authentication → Providers → Email 에서 "Confirm email"을 끄면 바로 됩니다.';
   if (/password should be|at least 6|weak password/i.test(m)) return '비밀번호는 6자 이상으로 해주세요.';
   if (/rate limit|too many|over_email_send/i.test(m)) return '시도가 너무 잦습니다. 잠시 후 다시 시도해 주세요.';
