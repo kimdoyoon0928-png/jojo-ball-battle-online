@@ -149,12 +149,17 @@ def main():
             zfist[key] = data_uri(p_, 'image/png')
     zfist_js = 'const ZEPFIST_SRC = ' + json.dumps(zfist, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 3·4·5부 캐릭터 초상 (part345.html 에서 꺼낸 원형 얼굴) — 통일 그리드 카드에 쓴다
+    # 3·4·5·6부 캐릭터 초상 (part345.html 에서 꺼낸 원형 얼굴) — 통일 그리드 카드에 쓴다
     p345av = {}
-    for key in ('jotaro', 'dio', 'giorno', 'josuke'):
-        p_ = os.path.join(ASSETS, 'p345', key + '.jpg')
-        if os.path.exists(p_):
-            p345av[key] = data_uri(p_, 'image/jpeg')
+    p345_dir = os.path.join(ASSETS, 'p345')
+    for fn in sorted(os.listdir(p345_dir)):
+        stem, ext = os.path.splitext(fn)
+        if ext.lower() not in ('.jpg', '.jpeg', '.png', '.webp'):
+            continue
+        if stem.startswith('stand_') or stem == 'roller':      # 스탠드 그림은 따로 심는다
+            continue
+        mime = 'image/jpeg' if ext.lower() in ('.jpg', '.jpeg') else ('image/png' if ext.lower() == '.png' else 'image/webp')
+        p345av[stem] = data_uri(os.path.join(p345_dir, fn), mime)
     # dio3 는 1부 디오와 다른 캐릭터(3부 DIO)라 같은 초상을 따로 넣는다
     if 'dio' in p345av:
         p345av['dio3'] = p345av['dio']

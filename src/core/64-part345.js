@@ -1,5 +1,5 @@
 /* ============================================================
-   3 · 4 · 5부 캐릭터 선택 — 1부와 똑같은 그리드/디테일 화면
+   2 ~ 6부 캐릭터 선택 — 1부와 똑같은 그리드/디테일 화면
    ------------------------------------------------------------
    예전에는 부 선택 바에서 3·4·5부를 고르면 part345.html 이 화면을 덮으면서
    어두운 '매치업' 팝업이 먼저 떴다. 이제는 이 화면(index.html) 안에서
@@ -14,7 +14,7 @@
 var P345 = (function () {
   'use strict';
 
-  /* 3·4·5부 원형 초상을 AVATARS 에 합친다 — HUD·결과 화면·카드가 같은 표를 쓴다 */
+  /* 2~6부 원형 초상을 AVATARS 에 합친다 — HUD·결과 화면·카드가 같은 표를 쓴다 */
   if (typeof P345_AVATARS !== 'undefined' && P345_AVATARS && typeof AVATARS !== 'undefined') {
     for (var _av in P345_AVATARS) {
       if (P345_AVATARS[_av] && !AVATARS[_av]) AVATARS[_av] = P345_AVATARS[_av];
@@ -23,31 +23,51 @@ var P345 = (function () {
 
   /* ---------------- 부별 로스터 (10-data.js 의 part 값과 같다) ---------------- */
   var PARTS = {
+    '2': {
+      cap: '2부 캐릭터 선택',
+      sub: '전투조류 — 죠셉 죠스타 · 시저 A. 체페리',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 크랙커 볼리 / 토미건 난사 / 샤본 러시 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['joseph2', 'caesar'], defL: 'joseph2', defR: 'caesar'
+    },
     '3': {
       cap: '3부 캐릭터 선택',
-      sub: '스타더스트 크루세이더즈 — 쿠죠 죠타로 · DIO',
+      sub: '스타더스트 크루세이더즈 — 쿠죠 죠타로 · 죠셉 죠스타 · DIO',
       oppCap: '상대 선택',
-      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 러시 / 스타 핑거 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
-      list: ['jotaro', 'dio3'], defL: 'jotaro', defR: 'dio3'
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 러시 / 스타 핑거 / 허밋 퍼플 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['jotaro', 'joseph3', 'dio3'], defL: 'jotaro', defR: 'dio3'
     },
     '4': {
       cap: '4부 캐릭터 선택',
-      sub: '다이아몬드는 부서지지 않는다 — 히가시카타 죠스케 · 쿠죠 죠타로',
+      sub: '다이아몬드는 부서지지 않는다 — 히가시카타 죠스케 · 쿠죠 죠타로 · 죠셉 죠스타',
       oppCap: '상대 선택',
-      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 도라라라 / 유리병 수복 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
-      list: ['josuke', 'jotaro'], defL: 'josuke', defR: 'jotaro'
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 도라라라 / 오라오라 / 허밋 퍼플 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['josuke', 'jotaro4', 'joseph4'], defL: 'josuke', defR: 'jotaro4'
     },
     '5': {
       cap: '5부 캐릭터 선택',
-      sub: '황금의 바람 — 죠르노 죠바나',
+      sub: '황금의 바람 — 죠르노 죠바나 · 쿠죠 죠타로',
       oppCap: '상대 선택',
-      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 무다러쉬 / 감각 폭주 강펀치 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
-      list: ['giorno'], defL: 'giorno', defR: 'giorno'
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 무다러쉬 / 오라러쉬 / 필살기 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['giorno', 'jotaro5'], defL: 'giorno', defR: 'jotaro5'
+    },
+    '6': {
+      cap: '6부 캐릭터 선택',
+      sub: '스톤 오션 — 쿠죠 죠린 · 쿠죠 죠타로 · DIO',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 실 올가미 / 오라러쉬 / 시간 정지 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['jolyne', 'jotaro6', 'dio6'], defL: 'jolyne', defR: 'jotaro6'
     }
   };
 
-  var active = null;                       // 지금 화면에 띄운 부 ('3'|'4'|'5'), 아니면 null
-  var pick = { '3': { l: 'jotaro', r: 'dio3' }, '4': { l: 'josuke', r: 'jotaro' }, '5': { l: 'giorno', r: 'giorno' } };
+  var active = null;                       // 지금 화면에 띄운 부 ('2'~'6'), 아니면 null
+  var pick = {
+    '2': { l: 'joseph2', r: 'caesar' },
+    '3': { l: 'jotaro', r: 'dio3' },
+    '4': { l: 'josuke', r: 'jotaro4' },
+    '5': { l: 'giorno', r: 'jotaro5' },
+    '6': { l: 'jolyne', r: 'jotaro6' }
+  };
   var orig = null;                         // 1부 화면의 원래 글자(되돌릴 때 씀)
   var savedMode = null;                    // 1부 화면의 대전 방식(되돌릴 때 씀)
 
@@ -256,7 +276,7 @@ var P345 = (function () {
     return true;
   }
 
-  /* #btn-start 를 가로챈다 — 3·4·5부 화면일 때만 */
+  /* #btn-start 를 가로챈다 — 2~6부 화면일 때만 */
   function interceptStart() {
     if (!active) return false;
     return start();

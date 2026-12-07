@@ -713,6 +713,9 @@ function m1SwingFx(B, b, ang, step, L, S, pow) {
   if (b.char.id === 'zeppeli') { m1ZoomFx(B, b, ang, step, L, S, pow || 0); return; }
   /* 3·4·5부 스탠드 주먹 — 스탠드가 대신 주먹을 내지른다 */
   if (b.char.stand) { m1FistFx(B, b, ang, step, L, S, 0); return; }
+  /* 2·3·4부 파문 전사 · 6부 죠린 — 파문·실 주먹 4연타 */
+  if (b.char.id === 'joseph2' || b.char.id === 'joseph3' || b.char.id === 'joseph4' ||
+      b.char.id === 'caesar' || b.char.id === 'jolyne') { m1FistFx(B, b, ang, step, L, S, 0); return; }
   if (step === 1) {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang - .5, len: L * .82, life: .15, dur: .15, color: col });
     SFX.play('m1a');
@@ -2184,6 +2187,42 @@ function starFinger(B, b) {
   SFX.play('beam');
 }
 
+/* 허밋 퍼플 채찍 — 가시덩굴을 뻗어 감고 끌어당긴다 */
+function hermitWhip(B, b, opt) {
+  const S = GS.S, o = opt || {}, a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 330 * S;
+  b.face = ang;
+  b.castFlash = Math.max(b.castFlash, .24);
+  const col = o.color || '#b98cff';
+  addFx(B, { t: 'hair', x: b.x, y: b.y, ang, len: L, life: .36, dur: .36, color: col });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 2.2, life: .3, dur: .3, color: col, w: 2.6 * S });
+  const n = lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 22 * S, o.dmg || 16, { pull: o.pull || 880 });
+  sparks(B, b.x + a.x * L * .82, b.y + a.y * L * .82, 9, '#e2c8ff', 1.2);
+  if (n) { B.hitStop = Math.max(B.hitStop, .045); B.shake = Math.max(B.shake, 6.5 * S); }
+  B.shake = Math.max(B.shake, 4 * S);
+  SFX.play('whip');
+}
+
+/* 파문 결계 방출 — 몸 주위로 허밋 퍼플 + 파문 전류를 터뜨린다 */
+function hamonBurst(B, b, opt) {
+  const S = GS.S, o = opt || {}, R = o.r || 150, col = o.color || '#b98cff';
+  b.castFlash = Math.max(b.castFlash, .3);
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: R * S, life: .5, dur: .5, color: col, w: 4.4 * S });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .4, r2: R * .75 * S, life: .4, dur: .4, color: '#ffe38a', w: 3 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: R * .55 * S, life: .45, dur: .45, color: '#ffb03a' });
+  sparks(B, b.x, b.y, 20, '#ffe9a8', 1.7);
+  sparks(B, b.x, b.y, 10, col, 1.3);
+  const n = ringHit(B, b, R * S, o.dmg || 14, { knock: 520 });
+  for (const t of enemiesOf(B, b)) {
+    if (t.dead) continue;
+    if (dist(t.x, t.y, b.x, b.y) > R * S + t.r) continue;
+    t.dot = { t: o.burnDur || 3, tick: .55, dmg: o.burnDmg || 3, src: b, burn: true };
+    addFx(B, { t: 'burnmark', x: t.x, y: t.y, r: t.r, life: .55, dur: .55, color: '#ff7a3a' });
+    if (B.nums.length < 18) B.nums.push({ x: t.x + rnd(-12, 12), y: t.y - t.r - 6, vx: 0, vy: -44, life: .85, max: .85, text: '화상', color: '#ffa04a', size: 12 });
+  }
+  if (n) { B.hitStop = Math.max(B.hitStop, .05); B.shake = Math.max(B.shake, 9 * S); }
+  SFX.play('hamon');
+}
+
 /* 시간 정지 — dur 초 동안 주인공만 움직인다 (simulate 가 다른 공을 멈춘다) */
 function timeStopOn(B, owner, dur, opt) {
   const o = opt || {}, S = GS.S;
@@ -2691,6 +2730,182 @@ const SKILLS = {
   giorno: {
     s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.4, hits: 9, gap: .07 }); },
     s2(B, b) { senseBurstPunch(B, b); },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 4부 쿠죠 죠타로 ---------------- */
+  jotaro4: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.4, hits: 9, gap: .07 }); },
+    s2(B, b) { starFinger(B, b); },
+    ult(B, b) {
+      if (B.bd) return;
+      b.invulnT = Math.max(b.invulnT, 2.7);
+      timeStopOn(B, b, 2.6, { name: '스타 플래티나 더 월드', sub: '시간이 멈춘다' });
+      say(B, b, '스타 플래티나! 더 월드!', { pri: PRI.ultCry, dur: 2, force: true });
+      schedule(B, 2.55, () => {
+        if (b.dead || B.over) return;
+        beatdownUlt(B, b);
+      });
+    }
+  },
+  /* ---------------- 5부 쿠죠 죠타로 ---------------- */
+  jotaro5: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.4, hits: 9, gap: .07 }); },
+    s2(B, b) { starFinger(B, b); },
+    ult(B, b) {
+      if (B.bd) return;
+      b.invulnT = Math.max(b.invulnT, 2.7);
+      timeStopOn(B, b, 2.6, { name: '스타 플래티나 더 월드', sub: '시간이 멈춘다' });
+      say(B, b, '스타 플래티나! 더 월드!', { pri: PRI.ultCry, dur: 2, force: true });
+      schedule(B, 2.55, () => {
+        if (b.dead || B.over) return;
+        beatdownUlt(B, b);
+      });
+    }
+  },
+  /* ---------------- 6부 쿠죠 죠타로 ---------------- */
+  jotaro6: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.4, hits: 9, gap: .07 }); },
+    s2(B, b) { starFinger(B, b); },
+    ult(B, b) {
+      if (B.bd) return;
+      b.invulnT = Math.max(b.invulnT, 2.7);
+      timeStopOn(B, b, 2.6, { name: '스타 플래티나 더 월드', sub: '시간이 멈춘다' });
+      say(B, b, '스타 플래티나! 더 월드!', { pri: PRI.ultCry, dur: 2, force: true });
+      schedule(B, 2.55, () => {
+        if (b.dead || B.over) return;
+        beatdownUlt(B, b);
+      });
+    }
+  },
+  /* ---------------- 6부 DIO ---------------- */
+  dio6: {
+    s1(B, b) { standRush(B, b, { reach: 150, dmg: 2.3, hits: 9, gap: .07 }); },
+    s2(B, b) {
+      const S = GS.S;
+      timeStopOn(B, b, 1.0, { name: '더 월드', sub: '시간아 멈춰라!' });
+      say(B, b, '더 월드! 시간아 멈춰라!', { pri: PRI.playerSkill, dur: 1.4, force: true });
+      schedule(B, .45, () => {
+        if (b.dead || B.over) return;
+        const t = nearestEnemy(B, b, 760 * S);
+        const base = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(b.aim.y, b.aim.x);
+        for (let i = -2; i <= 2; i++) {
+          const aa = base + i * .13;
+          addProj(B, {
+            kind: 'knife', x: b.x + Math.cos(aa) * (b.r + 8), y: b.y + Math.sin(aa) * (b.r + 8),
+            vx: Math.cos(aa) * 820 * S, vy: Math.sin(aa) * 820 * S,
+            dmg: 7, owner: b, color: '#e6eef8', life: 1.15, r: 9 * S, knock: 150, spin: aa
+          });
+        }
+        sparks(B, b.x, b.y, 10, '#dfe9f5', 1.2);
+        SFX.play('shoot');
+      });
+    },
+    ult(B, b) { if (B.bd) return; roadRoller(B, b); }
+  },
+  /* ---------------- 6부 쿠죠 죠린 (스톤 프리) ---------------- */
+  jolyne: {
+    /* S1 실 올가미 — 실을 뻗어 묶고 끌어당긴다 */
+    s1(B, b) {
+      const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 340 * S;
+      b.face = ang;
+      addFx(B, { t: 'hair', x: b.x, y: b.y, ang, len: L, life: .34, dur: .34, color: '#9dff7a' });
+      const n = lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 20 * S, 16, { pull: 880 });
+      addFx(B, { t: 'ring', x: b.x + a.x * L, y: b.y + a.y * L, r: 6 * S, r2: 34 * S, life: .3, dur: .3, color: '#9dff7a', w: 3 * S });
+      sparks(B, b.x + a.x * L * .8, b.y + a.y * L * .8, 8, '#d6ffc4', 1.1);
+      if (n) { B.hitStop = Math.max(B.hitStop, .04); B.shake = Math.max(B.shake, 6 * S); }
+      SFX.play('whip');
+    },
+    s2(B, b) { standRush(B, b, { reach: 150, dmg: 2.5, hits: 9, gap: .07 }); },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 2부 죠셉 죠스타 (파문) ---------------- */
+  joseph2: {
+    /* S1 크랙커 볼리 — 쇠구슬 2발, 벽에 튕긴다 */
+    s1(B, b) {
+      const S = GS.S, a = aimOf(b), base = Math.atan2(a.y, a.x);
+      b.face = base;
+      b.castFlash = Math.max(b.castFlash, .2);
+      for (let i = 0; i < 2; i++) {
+        const aa = base + (i ? .13 : -.05);
+        addProj(B, {
+          kind: 'clacker', x: b.x + Math.cos(aa) * (b.r + 8), y: b.y + Math.sin(aa) * (b.r + 8),
+          vx: Math.cos(aa) * 760 * S, vy: Math.sin(aa) * 760 * S,
+          dmg: 14, owner: b, color: '#d8e2ee', life: 2.2, r: 11 * S, bounces: 2, knock: 360, spin: aa
+        });
+      }
+      addFx(B, { t: 'ring', x: b.x + a.x * b.r, y: b.y + a.y * b.r, r: 4 * S, r2: 26 * S, life: .25, dur: .25, color: '#ffe9a8', w: 2.6 * S });
+      sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 6, '#ffe9a8', 1);
+      SFX.play('shoot');
+    },
+    /* S2 토미건 난사 — 탄환 8발 고속 연사 */
+    s2(B, b) {
+      const S = GS.S, a = aimOf(b), base = Math.atan2(a.y, a.x);
+      b.face = base;
+      b.castFlash = Math.max(b.castFlash, .24);
+      for (let i = 0; i < 8; i++) {
+        schedule(B, i * .075, () => {
+          if (b.dead || B.over || !B.started) return;
+          const aa = base + rnd(-.07, .07);
+          addProj(B, {
+            kind: 'bullet', x: b.x + Math.cos(aa) * (b.r + 10), y: b.y + Math.sin(aa) * (b.r + 10),
+            vx: Math.cos(aa) * 1080 * S, vy: Math.sin(aa) * 1080 * S,
+            dmg: 4, owner: b, color: '#ffe38a', life: .85, r: 5 * S, bounces: 0, knock: 70, spin: aa
+          });
+          addFx(B, { t: 'spark', x: b.x + Math.cos(aa) * (b.r + 4), y: b.y + Math.sin(aa) * (b.r + 4), vx: Math.cos(aa) * 120, vy: Math.sin(aa) * 120, size: 4 * S, life: .12, dur: .12, color: '#ffe9a8' });
+          SFX.play('shoot');
+        });
+      }
+      B.shake = Math.max(B.shake, 3 * S);
+    },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 2부 시저 A. 체페리 (샤본 파문) ---------------- */
+  caesar: {
+    /* S1 샤본 런처 — 파문 비눗방울 5발 부채꼴 + 지속 파문 피해 */
+    s1(B, b) {
+      const S = GS.S, a = aimOf(b), base = Math.atan2(a.y, a.x);
+      b.face = base;
+      b.castFlash = Math.max(b.castFlash, .22);
+      for (let i = -2; i <= 2; i++) {
+        const aa = base + i * .17;
+        addProj(B, {
+          kind: 'bubble', x: b.x + Math.cos(aa) * (b.r + 10), y: b.y + Math.sin(aa) * (b.r + 10),
+          vx: Math.cos(aa) * 430 * S, vy: Math.sin(aa) * 430 * S,
+          dmg: 6, owner: b, color: '#c9b4ff', life: 1.9, r: 14 * S, bounces: 0, knock: 80,
+          poison: { dur: 3, dmg: 3 }
+        });
+      }
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 2.4, life: .35, dur: .35, color: '#d8c4ff', w: 2.8 * S });
+      SFX.play('zap');
+    },
+    /* S2 샤본 커터 — 회전 원반 비눗방울 3개 관통 */
+    s2(B, b) {
+      const S = GS.S, a = aimOf(b), base = Math.atan2(a.y, a.x);
+      b.face = base;
+      b.castFlash = Math.max(b.castFlash, .22);
+      for (let i = -1; i <= 1; i++) {
+        const aa = base + i * .1;
+        addProj(B, {
+          kind: 'bubblecutter', x: b.x + Math.cos(aa) * (b.r + 12), y: b.y + Math.sin(aa) * (b.r + 12),
+          vx: Math.cos(aa) * 820 * S, vy: Math.sin(aa) * 820 * S,
+          dmg: 10, owner: b, color: '#e6d8ff', life: 1.05, r: 15 * S, bounces: 0, pierce: 2, knock: 260, spin: aa
+        });
+      }
+      sparks(B, b.x, b.y, 8, '#e6d8ff', 1.1);
+      SFX.play('slash');
+    },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 3부 죠셉 죠스타 (허밋 퍼플) ---------------- */
+  joseph3: {
+    s1(B, b) { hermitWhip(B, b, { dmg: 16, pull: 900, color: '#b98cff' }); },
+    s2(B, b) { hamonBurst(B, b, { r: 158, dmg: 14, burnDur: 3, burnDmg: 3, color: '#b98cff' }); },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 4부 죠셉 죠스타 (허밋 퍼플) ---------------- */
+  joseph4: {
+    s1(B, b) { hermitWhip(B, b, { dmg: 15, pull: 880, color: '#c8a86a' }); },
+    s2(B, b) { hamonBurst(B, b, { r: 152, dmg: 13, burnDur: 3, burnDmg: 3, color: '#c8a86a' }); },
     ult(B, b) { beatdownUlt(B, b); }
   }
 };

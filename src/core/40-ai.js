@@ -17,7 +17,16 @@ const AI_PREF = {
   jotaro   : { near: 70,  far: 250 },
   dio3     : { near: 100, far: 290 },
   josuke   : { near: 80,  far: 260 },
-  giorno   : { near: 70,  far: 260 }
+  giorno   : { near: 70,  far: 260 },
+  jotaro4  : { near: 70,  far: 250 },
+  jotaro5  : { near: 70,  far: 250 },
+  jotaro6  : { near: 70,  far: 250 },
+  dio6     : { near: 100, far: 290 },
+  jolyne   : { near: 90,  far: 280 },
+  joseph2  : { near: 120, far: 330 },
+  joseph3  : { near: 140, far: 340 },
+  joseph4  : { near: 145, far: 340 },
+  caesar   : { near: 170, far: 380 }
 };
 const AI_RANGE = {
   jonathan : { s1: [0, 300], s2: [0, 210], ult: [0, 430] },
@@ -35,7 +44,16 @@ const AI_RANGE = {
   jotaro   : { s1: [0, 190], s2: [80, 600], ult: [0, 430] },
   dio3     : { s1: [0, 190], s2: [40, 620], ult: [0, 430] },
   josuke   : { s1: [0, 190], s2: [40, 520], ult: [0, 430] },
-  giorno   : { s1: [0, 190], s2: [0, 230], ult: [0, 430] }
+  giorno   : { s1: [0, 190], s2: [0, 230], ult: [0, 430] },
+  jotaro4  : { s1: [0, 190], s2: [80, 600], ult: [0, 430] },
+  jotaro5  : { s1: [0, 190], s2: [80, 600], ult: [0, 430] },
+  jotaro6  : { s1: [0, 190], s2: [80, 600], ult: [0, 430] },
+  dio6     : { s1: [0, 190], s2: [40, 620], ult: [0, 430] },
+  jolyne   : { s1: [60, 330], s2: [0, 190], ult: [0, 430] },
+  joseph2  : { s1: [80, 460], s2: [100, 560], ult: [0, 430] },
+  joseph3  : { s1: [70, 330], s2: [0, 175], ult: [0, 430] },
+  joseph4  : { s1: [70, 330], s2: [0, 175], ult: [0, 430] },
+  caesar   : { s1: [110, 520], s2: [110, 560], ult: [0, 430] }
 };
 
 function aiControl(B, b, dt) {

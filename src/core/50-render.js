@@ -1834,6 +1834,71 @@ function drawProjectiles(c, B) {
       c.strokeStyle = '#ff9fd2'; c.lineWidth = 1.6 * S; c.stroke();
       c.fillStyle = 'rgba(255,255,255,.75)';
       c.fillRect(-p.r * .3, -p.r * .8, p.r * .18, p.r * 1.3);
+    } else if (p.kind === 'bubble') {
+      /* 시저 샤본 런처 — 파문을 실은 비눗방울 */
+      const bg = c.createRadialGradient(-p.r * .32, -p.r * .36, p.r * .08, 0, 0, p.r * 1.12);
+      bg.addColorStop(0, 'rgba(255,255,255,.96)');
+      bg.addColorStop(.42, 'rgba(212,192,255,.55)');
+      bg.addColorStop(.86, 'rgba(150,116,255,.28)');
+      bg.addColorStop(1, 'rgba(120,90,220,.06)');
+      c.shadowColor = p.color; c.shadowBlur = 14 * S;
+      c.fillStyle = bg;
+      c.beginPath(); c.arc(0, 0, p.r * 1.1, 0, TAU); c.fill();
+      c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(240,232,255,.92)'; c.lineWidth = 1.5 * S;
+      c.beginPath(); c.arc(0, 0, p.r * 1.06, 0, TAU); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.95)';
+      c.beginPath(); c.arc(-p.r * .34, -p.r * .38, p.r * .2, 0, TAU); c.fill();
+      c.globalAlpha = .8;
+      c.strokeStyle = '#ffe38a'; c.lineWidth = 1.6 * S;
+      c.beginPath(); c.arc(p.r * .16, p.r * .1, p.r * .62, p.spin * .6, p.spin * .6 + 1.9); c.stroke();
+      c.globalAlpha = 1;
+    } else if (p.kind === 'bubblecutter') {
+      /* 시저 샤본 커터 — 회전하는 원반 비눗방울 */
+      c.rotate(p.spin);
+      c.shadowColor = p.color; c.shadowBlur = 16 * S;
+      c.globalAlpha = .3;
+      c.strokeStyle = p.color; c.lineWidth = 7 * S;
+      c.beginPath(); c.arc(0, 0, p.r * .95, -.9, .9); c.stroke();
+      c.beginPath(); c.arc(0, 0, p.r * .95, Math.PI - .9, Math.PI + .9); c.stroke();
+      c.globalAlpha = 1;
+      c.strokeStyle = 'rgba(236,226,255,.95)'; c.lineWidth = 3 * S;
+      c.beginPath(); c.arc(0, 0, p.r * .95, -.95, .95); c.stroke();
+      c.beginPath(); c.arc(0, 0, p.r * .95, Math.PI - .95, Math.PI + .95); c.stroke();
+      c.fillStyle = 'rgba(216,200,255,.5)';
+      c.beginPath(); c.arc(0, 0, p.r * .5, 0, TAU); c.fill();
+      c.strokeStyle = '#ffe38a'; c.lineWidth = 1.4 * S;
+      c.beginPath(); c.moveTo(-p.r * .8, 0); c.lineTo(p.r * .8, 0); c.stroke();
+    } else if (p.kind === 'bullet') {
+      /* 죠셉 토미건 — 짧고 빠른 탄환 */
+      c.rotate(Math.atan2(p.vy, p.vx));
+      c.globalAlpha = .35;
+      c.strokeStyle = p.color; c.lineWidth = p.r * 1.1; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-p.r * 4.2, 0); c.lineTo(-p.r * 1.2, 0); c.stroke();
+      c.globalAlpha = 1; c.lineCap = 'butt';
+      c.shadowColor = '#ffe9a8'; c.shadowBlur = 12 * S;
+      const bgr = c.createLinearGradient(-p.r, 0, p.r * 1.6, 0);
+      bgr.addColorStop(0, 'rgba(255,214,90,.2)'); bgr.addColorStop(1, '#fff8d8');
+      c.fillStyle = bgr;
+      c.beginPath(); c.ellipse(0, 0, p.r * 1.6, p.r * .72, 0, 0, TAU); c.fill();
+      c.fillStyle = '#fffdf0';
+      c.beginPath(); c.arc(p.r * .3, 0, p.r * .5, 0, TAU); c.fill();
+    } else if (p.kind === 'clacker') {
+      /* 죠셉 크랙커 — 쇠구슬 + 줄 */
+      c.rotate(p.spin);
+      c.globalAlpha = .5;
+      c.strokeStyle = 'rgba(200,214,232,.75)'; c.lineWidth = 1.8 * S;
+      c.beginPath(); c.moveTo(-p.r * 2.6, 0); c.lineTo(-p.r * .9, 0); c.stroke();
+      c.globalAlpha = 1;
+      c.shadowColor = '#dce8f8'; c.shadowBlur = 10 * S;
+      const cg = c.createRadialGradient(-p.r * .35, -p.r * .38, p.r * .1, 0, 0, p.r);
+      cg.addColorStop(0, '#ffffff'); cg.addColorStop(.45, '#cfd9e6'); cg.addColorStop(1, '#6a7788');
+      c.fillStyle = cg;
+      c.beginPath(); c.arc(0, 0, p.r * .95, 0, TAU); c.fill();
+      c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(30,38,50,.8)'; c.lineWidth = 1.4 * S; c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.9)';
+      c.beginPath(); c.arc(-p.r * .3, -p.r * .34, p.r * .18, 0, TAU); c.fill();
     } else if (p.kind === 'test') {
       // 연습 더미의 느린 시험용 탄
       c.shadowColor = p.color;
@@ -2276,8 +2341,9 @@ function drawFx(c, B) {
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
 
     } else if (f.t === 'zoompunch') {
-      /* 체페리의 줌 펀치 — 공 가장자리에서 뻗는 보랏빛 소매 + 맨 팔뚝,
-         끝에는 '위에서 본 👊' 장갑 주먹(너클 4개·감춘 엄지).
+      /* 체페리의 줌 펀치 — 이제 손(장갑 주먹)만 뻗는다.
+         소매·금빛 커프·맨 팔뚝은 그리지 않고, '위에서 본 👊' 장갑 주먹만 날아간다.
+         주먹은 예전보다 조금(약 13%) 작게 조정해 화면 비례가 자연스럽다.
          파문 중(특별기)에는 황금 장갑 + 파문 아크가 흐른다. */
       const pr = 1 - k;                        // 0(발생) → 1(끝)
       const fin = !!f.fin;
@@ -2285,27 +2351,24 @@ function drawFx(c, B) {
       const ext = Math.min(1, .16 + pr * 4.6);
       const L = f.len * (.60 + .40 * ext);      // 너클 앞면까지 거리
       const sr = f.sr || 26 * S;                // 공 반지름
-      const r0 = sr * .85;                      // 팔이 시작하는 공 가장자리
-      const F = (fin ? 1.18 : 1.04) * sr;       // 주먹 기준 크기
+      const F = (fin ? 1.18 : 1.04) * sr * .87; // 주먹 기준 크기 (약 13% 축소)
       const FH = F * (fin ? 1.84 : 1.62);       // 주먹 높이
       const WW = FH * .982;                     // 주먹 폭 (스프라이트 626:637)
       const img = ham ? ZEPFIST_IMG.hamon : ZEPFIST_IMG.normal;
       const tipX = L;                           // 너클 앞면 위치
-      const cufX = Math.max(r0 + 8 * S, tipX - WW * 1.06);  // 소매 커프
-      const foreY = -FH * .04;
 
       c.save();
       c.translate(f.x, f.y); c.rotate(f.ang);
       c.globalAlpha = Math.min(1, k * 2.8);
 
-      /* 뒤로 흐르는 속도선 */
+      /* 뒤로 흐르는 속도선 — 팔이 없으니 주먹 뒤 빈 자리를 채운다 */
       c.strokeStyle = ham ? 'rgba(255,214,90,.7)' : 'rgba(233,222,255,.55)';
       c.lineWidth = 2 * S; c.lineCap = 'round';
       for (let i = -1; i <= 1; i++) {
-        const oy = i * sr * .5;
+        const oy = i * sr * .42;
         c.beginPath();
-        c.moveTo(r0 - sr * .55 - Math.abs(i) * 3 * S, oy);
-        c.lineTo(r0 - sr * 1.45 - Math.abs(i) * 4 * S, oy * 1.05);
+        c.moveTo(tipX - WW * 1.15 - Math.abs(i) * 3 * S, oy);
+        c.lineTo(tipX - WW * 2.25 - Math.abs(i) * 8 * S, oy * 1.12);
         c.stroke();
       }
       c.lineCap = 'butt';
@@ -2313,48 +2376,14 @@ function drawFx(c, B) {
       /* 파문 아우라 — 주먹 뒤로 번지는 빛 */
       if (ham) {
         const gr = c.createRadialGradient(tipX - WW * .35, 0, WW * .1, tipX - WW * .35, 0, WW * 1.15);
-        gr.addColorStop(0, 'rgba(255,206,90,.55)');
-        gr.addColorStop(.55, 'rgba(255,150,30,.22)');
+        gr.addColorStop(0, 'rgba(255,206,90,.5)');
+        gr.addColorStop(.55, 'rgba(255,150,30,.2)');
         gr.addColorStop(1, 'rgba(255,120,0,0)');
         c.fillStyle = gr;
         c.beginPath(); c.arc(tipX - WW * .35, 0, WW * 1.15, 0, TAU); c.fill();
       }
 
-      /* 소매 — 보랏빛 코트 (공 가장자리에서 시작해 얼굴을 가리지 않는다) */
-      const sw0 = sr * .66, sw1 = F * .52;
-      const sg = c.createLinearGradient(0, -sw0, 0, sw0);
-      sg.addColorStop(0, '#8a6ccc'); sg.addColorStop(.42, '#5b3fa0'); sg.addColorStop(1, '#2e1c56');
-      c.fillStyle = sg;
-      c.beginPath();
-      c.moveTo(r0, -sw0 * .86);
-      c.quadraticCurveTo((r0 + cufX) * .55, -sw1 * .96, cufX, -sw1);
-      c.lineTo(cufX, sw1);
-      c.quadraticCurveTo((r0 + cufX) * .55, sw1 * .96, r0, sw0 * .86);
-      c.closePath(); c.fill();
-      c.strokeStyle = 'rgba(18,8,32,.75)'; c.lineWidth = 2.2 * S; c.stroke();
-      /* 소매 주름 */
-      c.strokeStyle = 'rgba(216,196,255,.35)'; c.lineWidth = 2 * S;
-      for (let i = 1; i <= 2; i++) {
-        const px = r0 + (cufX - r0) * (i / 3);
-        c.beginPath(); c.moveTo(px, -sw0 * .58); c.quadraticCurveTo(px + 6 * S, 0, px, sw0 * .58); c.stroke();
-      }
-      /* 금빛 커프 */
-      c.fillStyle = ham ? '#ffd23f' : '#c9a94e';
-      c.fillRect(cufX - 3.2 * S, -sw1 * 1.02, 6.4 * S, sw1 * 2.04);
-      c.strokeStyle = 'rgba(20,10,34,.6)'; c.lineWidth = 1.4 * S;
-      c.strokeRect(cufX - 3.2 * S, -sw1 * 1.02, 6.4 * S, sw1 * 2.04);
-
-      /* 맨 팔뚝 — 커프에서 주먹 안쪽까지 */
-      const fw = F * .46;
-      c.strokeStyle = ham ? '#ffd98a' : '#f0cfae';
-      c.lineCap = 'round'; c.lineWidth = fw * 2;
-      c.beginPath(); c.moveTo(cufX, foreY); c.lineTo(tipX - WW * .74, foreY); c.stroke();
-      c.strokeStyle = ham ? 'rgba(255,246,207,.75)' : 'rgba(178,126,96,.45)';
-      c.lineWidth = fw * .5;
-      c.beginPath(); c.moveTo(cufX, foreY - fw * .5); c.lineTo(tipX - WW * .78, foreY - fw * .5); c.stroke();
-      c.lineCap = 'butt';
-
-      /* 장갑 주먹 (스프라이트) */
+      /* 장갑 주먹만 (손목·팔뚝·소매 없음) */
       if (img && img.naturalWidth) {
         const grow = .94 + ext * .12;                  // 뻗을수록 조금 커진다
         const hh = FH * grow, ww = WW * grow;
@@ -2395,15 +2424,15 @@ function drawFx(c, B) {
         c.lineCap = 'butt'; c.shadowBlur = 0;
       }
 
-      /* 파문 코일 — 팔을 감아 흐른다 */
+      /* 파문 고리 — 손등을 감아 흐른다 */
       if (ham || fin) {
         const t0 = (GS.B ? GS.B.t : 0) * 6;
         c.strokeStyle = ham ? '#fff3c4' : '#ffe38a';
         c.shadowColor = '#ffb03a'; c.shadowBlur = 13 * S;
-        c.lineWidth = 2.1 * S; c.globalAlpha *= .85;
-        for (let i = 0; i < 4; i++) {
-          const px = r0 + 10 * S + (cufX - r0 - 10 * S) * (i / 4) * .96;
-          const rad = sw0 * .5 * (1 - i * .07);
+        c.lineWidth = 2 * S; c.globalAlpha *= .85;
+        for (let i = 0; i < 3; i++) {
+          const px = tipX - WW * (.62 - i * .22);
+          const rad = FH * .34 * (1 - i * .08);
           c.beginPath(); c.ellipse(px, 0, rad * .34, rad, t0 + i, 0, TAU); c.stroke();
         }
         c.shadowBlur = 0;
