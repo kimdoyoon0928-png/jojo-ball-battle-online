@@ -968,6 +968,12 @@ const UI = {
   loop(ts) {
     const dt = Math.min(.05, Math.max(0, (ts - GS.lastT) / 1000)) || .016;
     GS.lastT = ts;
+    /* 검증용 일시정지 — 화면을 멈춘 채 한 프레임을 찍을 수 있게 한다 */
+    if (GS.freeze) {
+      render();
+      requestAnimationFrame(t => this.loop(t));
+      return;
+    }
     if (GS.screen === 'battle' && GS.B) {
       let rem = dt;
       let guard = 0;
@@ -1021,6 +1027,12 @@ window.__game = {
     };
   },
   cutin() { return GS.B && GS.B.cutin ? { t: +GS.B.cutin.t.toFixed(2) } : null; },
+  /* 검증용 — 시간을 멈춘다(렌더는 계속). 해제하면 그대로 이어진다 */
+  freeze(on) {
+    if (on) { GS.freezeAt = performance.now(); GS.freeze = true; }
+    else { GS.freeze = false; GS.freezeAt = null; }
+    return !!GS.freeze;
+  },
   guard(on) { INPUT.guard = !!on; return INPUT.guard; },
   dummyMode(m) {
     if (GS.B && GS.B.mode === 'dummy') { GS.B.dummyMode = m; UI.syncDummyPanel(); }
@@ -1185,6 +1197,20 @@ window.__game = {
       phase: bd ? bd.phase : null, i: bd ? bd.i : null, n: bd ? bd.n : null,
       launched: bd ? !!bd.launched : null,
       finT: bd && bd.finT != null ? bd.finT : null,
+      /* 체페리 컷신 검증 — 몇 번째 칸이 떠 있는지 · 그림이 로드됐는지 */
+      cine: (() => {
+        const C = B.zepCine;
+        if (!C) return null;
+        const at = +ultNow(b).toFixed(3);
+        let idx = -1;
+        for (let i = 0; i < ZEP_CINE.cuts.length; i++) if (at >= ZEP_CINE.cuts[i].t) idx = i;
+        return {
+          at, idx, cuts: ZEP_CINE.cuts.map(k => k.t), cap: idx >= 0 ? ZEP_CINE.cuts[idx].cap : null,
+          imgs: ZEPCINE_IMG.length,
+          loaded: ZEPCINE_IMG.map(im => !!(im && im.complete && im.naturalWidth)),
+          grab: !!(bd && bd.zepGrab), zepFx: bd ? +(bd.zepFx || 0).toFixed(2) : null
+        };
+      })(),
       victim: v ? { x: Math.round(v.x), y: Math.round(v.y), dead: !!v.dead,
                     knockT: +(v.knockT || 0).toFixed(2), spd: Math.round(Math.hypot(v.vx, v.vy)),
                     hp: Math.round(v.hp) } : null,

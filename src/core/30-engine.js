@@ -50,6 +50,7 @@ function newBattle(mode, playerId, oppId) {
     bounds: computeBounds(), player: null, lastCount: 4, ramCd: {},
     dmgScale: mode === 'ffa12' ? .55 : mode === 'ffa' ? .55 : mode === 'dummy' ? 1 : .8,
     bd: null,
+    zepCine: null,        /* 체페리 궁극기 — 영상에서 뽑은 만화 컷신 */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -58,6 +59,9 @@ function newBattle(mode, playerId, oppId) {
     dummyMode: 'idle', dummyState: null
   };
   GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
+  /* 새 대전 — 이전 판의 컷신 흔적을 지운다 */
+  try { document.body.classList.remove('zep-cine'); } catch (e) {}
+  B.zepCine = null;
 
   const list = [];
   const uid = id => (typeof isUnlocked === 'function' ? (isUnlocked(id) ? id : null) : id);
@@ -1121,7 +1125,8 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
   const stageY = clamp(midY, bx.y + bx.h * .30, bx.y + bx.h * .70);
   B.bd = {
     a, v, ang, t: 0, i: 0, phase: 'intro', next: .42,
-    n: a.char.ult.hits || 10, gap: a.char.ult.hitGap || .095, combo: 0, pop: 0, shakeT: 0,
+    /* hits:0 은 '연타 없음'으로 존중한다 (예전엔 0 이면 10으로 떨어졌다) */
+    n: (a.char.ult.hits != null ? a.char.ult.hits : 10), gap: a.char.ult.hitGap || .095, combo: 0, pop: 0, shakeT: 0,
     a0x: a.x, a0y: a.y, shiftX: stageX - midX, shiftY: stageY - midY
   };
   B.hitStop = .12; B.shake = 17 * GS.S; B.flash = .26; B.flashColor = a.char.color;
@@ -1185,6 +1190,19 @@ function bdFinisher(B, bd) {
   bd.launched = true;
   v.vx = Math.cos(bd.ang) * 1500 * S; v.vy = Math.sin(bd.ang) * 1500 * S;
   v.knockT = 1.2; v.knockSpd = Math.max(v.knockSpd || 0, 1500 * S);   // 벽꿍 판정
+  /* 체페리 — “오버 드라이브!” 한 방. 연타 대신 황금 파문 충격파를 한꺼번에 터뜨린다 */
+  if (a.char.id === 'zeppeli') {
+    addFx(B, { t: 'shockwave', x: v.x, y: v.y, r: v.r * 9.5, life: .62, dur: .62, color: '#ffe38a' });
+    addFx(B, { t: 'shockwave', x: v.x, y: v.y, r: v.r * 6.2, life: .48, dur: .48, color: '#fff6cf' });
+    addFx(B, { t: 'zapburst', x: v.x, y: v.y, r: v.r * 6.8, life: .6, dur: .6, color: '#fff6cf', ang: bd.ang });
+    addFx(B, { t: 'ring', x: v.x, y: v.y, r: v.r * .6, r2: v.r * 7.4, life: .62, dur: .62, color: '#ffd23f', w: 7 * S });
+    addFx(B, { t: 'ring', x: v.x, y: v.y, r: v.r * .4, r2: v.r * 4.6, life: .4, dur: .4, color: '#fff', w: 4 * S });
+    sparks(B, v.x, v.y, 34, '#ffe38a', 2.4);
+    sparks(B, v.x, v.y, 20, '#fff6cf', 2.0);
+    B.hitStop = .22; B.shake = 40 * S; B.flash = .62; B.flashColor = '#fffbe8';
+    v.knockT = 1.35; v.knockSpd = Math.max(v.knockSpd || 0, 1620 * S);
+    v.vx = Math.cos(bd.ang) * 1620 * S; v.vy = Math.sin(bd.ang) * 1620 * S;
+  }
   if (!v.dead) v.stun = Math.max(v.stun, .9);
   SFX.play('bdfin');
   callout(B, cfg.finCall || 'FINAL HIT!', cfg.finCall ? a.char.color : '#fff', '');
@@ -1200,6 +1218,8 @@ function updateBeatdown(B, dt) {
   bd.t += dt;
   if (bd.shakeT > 0) bd.shakeT = Math.max(0, bd.shakeT - dt);
   if (bd.pop > 0) bd.pop = Math.max(0, bd.pop - dt * 4.5);
+  /* 임팩트 칸이 걷히면 HUD를 되돌린다 */
+  if (B.zepCine && !B.zepCine.uiOff && ultNow(a) >= 4.90) { B.zepCine.uiOff = true; zepCineUI(false); }
 
   // 피해자를 공격자 정면에 고정 (마무리 일격 뒤에는 날아가게 풀어 준다 → 벽꿍 연결)
   if (!v.dead && !bd.launched) {
@@ -1236,6 +1256,14 @@ function updateBeatdown(B, dt) {
     /* 음성 동기화 — 애니 음성의 실제 시간으로 타격 수를 맞춘다 (히트스톱·프레임 드랍에도 밀리지 않음) */
     if (bd.sync) {
       const t = ultNow(a);
+      /* 체페리 — 연타 없이 잡은 채로 컷신만 흐른다. 0.15 “팍!” 한 방과 결박 연출만. */
+      if (bd.sync.zep) {
+        if (!bd.zepGrab && t >= bd.sync.flurryAt) { bd.zepGrab = true; zepGrabHit(B, bd); }
+        if (!bd.launched) {
+          bd.zepFx = (bd.zepFx || 0) - dt;
+          if (bd.zepFx <= 0) { bd.zepFx = .26; zepBindFx(B, bd); }
+        }
+      }
       const want = Math.min(bd.n, Math.floor((t - bd.sync.flurryAt) / (bd.gap || .15)) + 1);
       let guard = 0;
       while (bd.i < want && guard++ < 3) bdHit(B, bd);
@@ -1281,6 +1309,9 @@ function endBeatdown(B) {
     // 연습 더미는 비트다운이 끝나면 바로 다시 맞을 수 있게 한다
     if (bd.v.isDummy) bd.v.stun = Math.min(bd.v.stun, .3);
   }
+  /* 체페리 컷신도 함께 걷힌다 */
+  if (B.zepCine && B.zepCine.b === bd.a) B.zepCine = null;
+  zepCineUI(false);
   B.bd = null;
 }
 
@@ -1789,11 +1820,23 @@ const ULT_DASH = { sp: 1330, dur: .55 };   // 조준 미리보기와 실제 돌�
 
 /* 체페리 궁극기(각성 S3) — 사용자가 보낸 게임 클립(13.66초)의 5.95초부터 7.7초 구간.
    앞 5.95초는 디오와 주고받는 대사라 잘라 냈다. 남은 7.7초에서:
-     0.15  “팍!” 첫 주먹 — 잡은 적을 놓지 않고 묶어 둔다 (날아가지 않는다)
-     ~4.4  파문 연타 14방
-     4.50  “오버 드라이브!” 외침 — 그 순간 폭발 + 멀리 날리기 + 벽꿍
+     0.15  “팍!” 첫 주먹 — 잡은 적을 놓지 않고 파문으로 묶어 둔다 (날아가지 않는다)
+     0.15~4.5  연타 없음. 클립에서 뽑은 만화 칸(컷신)이 차례로 꽂히며 음성만 흐른다
+     4.50  “오버 드라이브!” 외침 — 화면이 갈라지고 주먹 한 방에 극딜 + 멀리 날리기 + 벽꿍
      7.60  카메라 복귀 */
 const ZEP_ULT_SYNC = { flurryAt: .15, finAt: 4.50, endAt: 7.60, gap: .30, offset: .02 };
+
+/* 컷신 칸 — 영상에서 뽑은 그림 네 장(①외치는 얼굴 ②황금 파문을 세우는 전신
+   ③내지르는 주먹 ④명치에 박히는 주먹 클로즈업)을 음성 시각에 맞춰 꽂는다.
+   마지막 칸(impact)만 4.50초 “오버 드라이브!” 순간에 짧게 터지고 걷힌다. */
+const ZEP_CINE = {
+  cuts: [
+    { t: .15, img: 0, cap: '오오오오오오!!', kata: 'ドン',  rot: -.055, aps: 1.60, dy: -.145 },
+    { t: 1.55, img: 1, cap: '태양의 파문…!', kata: 'ドドド', rot:  .045, aps: 1.60, dy: -.03 },
+    { t: 3.80, img: 2, cap: '선라이트 옐로우…', kata: 'ズバッ', rot: -.040, aps: 1.72, dy: -.04 },
+    { t: 4.50, img: 3, cap: '오버 드라이브!!', kata: '빡!!',  rot: -.020, impact: true, until: 4.86 }
+  ]
+};
 
 const ULT_SYNC = {
   pageHit: [0.15, 3.05, 7.65],   // 하트 · 히트 · 비트 패널이 꽂히는 음성 시각
@@ -1815,7 +1858,9 @@ const ULT_SYNC = {
   endAt: 16.10,                  // 카메라 복귀
   clip: 16.24                    // 음성 클립 길이
 };
-const ultNow = b => (b && b.ultT0 ? (performance.now() - b.ultT0) / 1000 : 0);
+const ultNow = b => (b && b.ultT0
+  ? (((GS.freeze && GS.freezeAt != null) ? GS.freezeAt : performance.now()) - b.ultT0) / 1000
+  : 0);
 
 /* 디오 무다무다 러시 음원 시간표 — gap 간격으로 12연타, finAt 마무리, endAt 카메라 복귀
    offset 만큼 건너뛰고 재생하므로 타격·마무리 시각도 그만큼 당긴다 */
@@ -2014,8 +2059,8 @@ function sunlightLatch(B, b, t) {
 
 /* ============================================================
    ZEPPELI — 선라이트 옐로우 오버드라이브
-   벽에 튕기며 돌진 → 만화 컷인 → 황금 파문 14연격 → 마지막 일격은
-   비트다운과 똑같이 1500 속도로 날려 벽꿍까지 이어진다.
+   벽에 튕기며 돌진 → “팍!” 붙잡기 → (영상 컷신 3칸) →
+   “오버 드라이브!” 한 방 극딜 → 1500 속도로 날려 벽꿍.
    ============================================================ */
 function zeppeliUlt(B, b) {
   if (B.bd) return false;
@@ -2023,8 +2068,7 @@ function zeppeliUlt(B, b) {
   b.charge = null;
   b.dash = null; b.bdSeek = null; b.orbit = null; b.tornado = null;
   b.zepS1 = null; b.zepS2 = null;
-  /* 만화 컷인 — 체페리 초상 [흑백 잉크 + 스크린톤] */
-  B.cutin = { t: .95, dur: .95, a: b, charId: 'zeppeli' };
+  /* 컷신은 붙잡은 뒤에 시작한다 — 돌진 중에는 화면을 가리지 않는다 */
   B.bubbles.length = 0;
   try {
     if (typeof UI !== 'undefined') { UI.banner('', 1); if (UI.el && UI.el.hint) UI.el.hint.classList.remove('on'); }
@@ -2042,7 +2086,7 @@ function zeppeliUlt(B, b) {
   B.flash = Math.max(B.flash, .2); B.flashColor = '#fff6cf';
   B.shake = Math.max(B.shake, 12 * S);
   SFX.play('bdstart');
-  if (b.isPlayer) callout(B, 'SUNLIGHT YELLOW OVERDRIVE!', '#ffe38a', '벽튕김 돌진 · 황금 연격');
+  /* 컷신이 곧 이어지므로 큰 콜아웃 없이 외침 말풍선만 남긴다 */
   say(B, b, b.char.ult.cry || '선라이트 옐로우 오버드라이브!!', { pri: PRI.ultCry, dur: 1.7, force: true });
   return true;
 }
@@ -2072,27 +2116,67 @@ function zeppLatch(B, b, t) {
   addFx(B, { t: 'impact', x: t.x, y: t.y, r: t.r, life: .3, dur: .3, color: '#ffe38a' });
   sparks(B, t.x, t.y, 22, '#ffe38a', 1.9);
   SFX.play('bdgrab');
-  /* 컷인이 아직 떠 있으면 컷인이 닫힌 뒤에 연격을 시작한다 */
+  /* 바로 붙잡고 컷신을 시작한다 (돌진 연출에 컷인을 끼워 넣지 않는다) */
   const go = () => {
     if (!b || !t || b.dead || t.dead || !B.started || B.over || B.bd) return;
     beginBeatdown(B, b, t);
     if (B.bd) {
       /* 실제 게임 클립(13.66초 → 5.95초부터 7.7초 사용) 시간표.
-         0.15 “팍!” 첫 타 → 0.30 간격 14연타(잡은 채로 고정)
-         4.50 “오버 드라이브!” 외침 — 여기서 황금 파문 폭발 + 멀리 날리기(벽꿍)
+         0.15 “팍!” 한 방으로 붙잡아 묶어 둔다 (연타 없음)
+         0.15~4.5 클립에서 뽑은 만화 칸(컷신)이 차례로 꽂힌다
+         4.50 “오버 드라이브!” 외침 — 여기서 한 방 극딜 + 멀리 날리기(벽꿍)
          7.60 카메라 복귀 */
       b.ultT0 = performance.now();
+      B.bd.n = 0;                       /* 연타 없음 — 한 방만 */
       B.bd.gap = ZEP_ULT_SYNC.gap;
       B.bd.sync = { flurryAt: ZEP_ULT_SYNC.flurryAt, finAt: ZEP_ULT_SYNC.finAt,
-                    endAt: ZEP_ULT_SYNC.endAt, zep: true, gap: ZEP_ULT_SYNC.gap };
+                    endAt: ZEP_ULT_SYNC.endAt, zep: true, gap: ZEP_ULT_SYNC.gap,
+                    caps: [
+                      { t: 0.00, text: '오오오오오오!!' },
+                      { t: 4.00, text: '선라이트 옐로우…' },
+                      { t: 4.50, text: '오버 드라이브!!' }
+                    ], noBand: true };
+      B.zepCine = { b, v: t, t0: b.ultT0 };
+      zepCineUI(true);
       ZEPVOICE.play('ult');
-      callout(B, '선라이트 옐로우… 오버 드라이브!!', '#ffe38a', '파문 14연격');
     }
     SFX.play('bdstart');
   };
   const wait = B.cutin ? Math.max(.05, B.cutin.t + .04) : 0;
   if (wait > 0) schedule(B, wait, go); else go();
   return true;
+}
+
+/* ============================================================
+   체페리 컷신 — “팍!” 순간의 한 방(피해 없음)과, 묶어 둔 동안의 파문 결박.
+   실제 피해는 4.50초 마무리 한 방에서만 들어간다.
+   ============================================================ */
+function zepCineUI(on) {
+  try { document.body.classList.toggle('zep-cine', !!on); } catch (e) {}
+}
+
+function zepGrabHit(B, bd) {
+  const v = bd.v, S = GS.S;
+  B.hitStop = Math.max(B.hitStop, .06);
+  B.shake = Math.max(B.shake, 16 * S);
+  B.flash = Math.max(B.flash, .22); B.flashColor = '#fff6cf';
+  addFx(B, { t: 'impact', x: v.x, y: v.y, r: v.r * 1.05, life: .26, dur: .26, color: '#ffe38a' });
+  addFx(B, { t: 'ring', x: v.x, y: v.y, r: v.r * .5, r2: v.r * 3.2, life: .38, dur: .38, color: '#ffd23f', w: 4 * S });
+  sparks(B, v.x, v.y, 18, '#fff6cf', 1.8);
+  SFX.play('bdhit');
+  if (B.nums.length < 18) B.nums.push({ x: v.x, y: v.y - v.r - 22, vx: 0, vy: -64, life: .7, max: .7, text: '팍!', color: '#ffe38a', size: 18 });
+  callout(B, '팍!', '#ffe38a', '');
+}
+/* 묶어 둔 동안 — 황금 파문이 두 사람을 이어 조이고, 불티가 튄다 */
+function zepBindFx(B, bd) {
+  const a = bd.a, v = bd.v, S = GS.S;
+  addFx(B, { t: 'ring', x: v.x, y: v.y, r: v.r * .55, r2: v.r * 1.9, life: .34, dur: .34, color: '#ffe38a', w: 2.4 * S });
+  for (let i = 0; i < 2; i++) {
+    const k = rnd(.25, .75);
+    addFx(B, { t: 'hamonmote', x: lerp(a.x, v.x, k) + rnd(-10, 10) * S, y: lerp(a.y, v.y, k) + rnd(-14, 14) * S,
+      vx: rnd(-24, 24), vy: -rnd(20, 60), life: .4, dur: .4, color: Math.random() < .35 ? '#fff' : '#ffe38a' });
+  }
+  if (Math.random() < .5) sparks(B, v.x + rnd(-v.r, v.r) * .7, v.y + rnd(-v.r, v.r) * .7, 1, '#fff6cf', .9);
 }
 
 /* ============================================================

@@ -10,6 +10,8 @@ const ZEP_CUTIN_IMG = (typeof CUTIN_SRC === 'string' && CUTIN_SRC) ? new Image()
 if (ZEP_CUTIN_IMG) ZEP_CUTIN_IMG.src = CUTIN_SRC;
 /* ULT 3단 만화 컷인 패널 (하트·히트·비트) */
 const PANEL_IMG = (typeof PANEL_SRC !== 'undefined' ? PANEL_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* 체페리 궁극기 컷신 — 사용자가 보낸 애니 클립에서 뽑은 만화 칸 네 장 */
+const ZEPCINE_IMG = (typeof ZEPCINE_SRC !== 'undefined' ? ZEPCINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
 const FIST_IMG = {};
 if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
@@ -43,7 +45,7 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const extra = (ROLLER_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -62,6 +64,7 @@ function loadImages() {
       else ZEP_CUTIN_IMG.onload = ZEP_CUTIN_IMG.onerror = done;
     }
     PANEL_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    ZEPCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
   });
@@ -254,6 +257,7 @@ function render() {
   drawCountdown(c, B);
   drawBeatdownUI(c, B);
   drawCutin(c, B);
+  drawZepCine(c, B);
   drawTimeStop(c, B);
 
   if (B.flash > 0) {
@@ -3753,6 +3757,261 @@ function drawCutin(c, B) {
   c.globalAlpha = 1;
 }
 
+/* ---------- 체페리 궁극기 컷신 ----------
+   사용자가 보낸 애니 클립(5.95~13.66초)에서 뽑은 만화 칸들을 음성 시각에 맞춰 꽂는다.
+   마지막 칸은 “오버 드라이브!”와 동시에 터지는 빡! 임팩트 — 아주 짧게 걷힌다. */
+function zepCineImg(i) {
+  const im = ZEPCINE_IMG[i];
+  return (im && im.complete && im.naturalWidth) ? im : null;
+}
+
+function drawZepCine(c, B) {
+  const C = B.zepCine;
+  if (!C || !C.b) return;
+  const bd = B.bd;
+  if (!bd || bd.a !== C.b) return;
+  if (typeof ZEP_CINE === 'undefined' || !ZEP_CINE.cuts) return;
+  const a = C.b, S = GS.S, W = GS.W, H = GS.H, now = B.now;
+  const at = ultNow(a);
+  const cuts = ZEP_CINE.cuts;
+
+  let idx = -1;
+  for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+  if (idx < 0) return;
+  const cut = cuts[idx];
+  const nextT = (idx + 1 < cuts.length) ? cuts[idx + 1].t : Infinity;
+  const endT = (cut.until != null) ? cut.until : nextT;
+  if (at >= endT) return;
+
+  const img = zepCineImg(cut.img);
+
+  /* 1) 아레나를 탈색하고 어둡게 깔아 칸이 튀게 한다 */
+  c.save();
+  c.globalCompositeOperation = 'saturation';
+  c.fillStyle = 'hsl(0,0%,50%)';
+  c.fillRect(0, 0, W, H);
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = .62;
+  c.fillStyle = '#0a0611';
+  c.fillRect(0, 0, W, H);
+  c.globalAlpha = 1;
+
+  if (cut.impact) {
+    drawZepImpact(c, W, H, S, at, cut, img, now);
+    c.restore();
+    return;
+  }
+
+  /* 2) 방사형 집중선 */
+  const mx = W * .5, my = H * .5;
+  c.save();
+  c.lineCap = 'round';
+  const rays = 44;
+  for (let i = 0; i < rays; i++) {
+    const ang = i / rays * TAU + Math.sin(now * 1.7 + i) * .02;
+    const r0 = Math.min(W, H) * .24;
+    const r1 = Math.hypot(W, H) * (.55 + .12 * ((i * 7) % 5) / 4);
+    c.globalAlpha = (.05 + .09 * ((i * 3) % 4) / 3);
+    c.strokeStyle = i % 5 === 0 ? '#ffe38a' : '#ffffff';
+    c.lineWidth = (i % 3 === 0 ? 2.4 : 1.1) * S;
+    c.beginPath();
+    c.moveTo(mx + Math.cos(ang) * r0, my + Math.sin(ang) * r0);
+    c.lineTo(mx + Math.cos(ang) * r1, my + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.restore();
+  c.globalAlpha = 1;
+
+  /* 3) 만화 칸 — 오른쪽에서 로켓처럼 꽂힌다 */
+  const pw = Math.min(W * 1.16, 560);
+  const ph = pw / (cut.aps || 1.42);
+  const inP = clamp((at - cut.t) / .15, 0, 1);
+  const ep = 1 - Math.pow(1 - inP, 3);
+  const sc = 1.34 - .34 * ep;
+  const rot = (cut.rot || -.05) + (1 - ep) * .10;
+  const cx = W * .5 - (1 - ep) * W * .22;
+  const cy = H * .50;
+
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(rot);
+  c.scale(sc, sc);
+
+  /* 바깥 검정 잉크 테두리 + 흰 종이 테두리 */
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 26 * S; c.shadowOffsetY = 6 * S;
+  c.fillStyle = '#07040b';
+  c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
+  c.restore();
+  c.fillStyle = '#fbf8ee';
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+
+  /* 그림 — 칸을 꽉 채우게(cover) */
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const push = 1 + .06 * clamp((at - cut.t) / Math.max(.3, endT - cut.t), 0, 1);
+    const k = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * push;
+    const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+    c.imageSmoothingQuality = 'high';
+    try { c.filter = 'contrast(1.12) saturate(1.2)'; } catch (e) {}
+    c.drawImage(img, -dw / 2, -dh / 2 + ph * (cut.dy || 0), dw, dh);
+    try { c.filter = 'none'; } catch (e) {}
+  } else {
+    const g = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+    g.addColorStop(0, '#2b1b3d'); g.addColorStop(1, '#120a1c');
+    c.fillStyle = g; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  /* 만화 톤 — 위아래 비네트 + 잉크 덩어리 */
+  const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+  vg.addColorStop(0, 'rgba(0,0,0,.36)');
+  vg.addColorStop(.28, 'rgba(0,0,0,0)');
+  vg.addColorStop(.72, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,.5)');
+  c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  c.restore();
+
+  /* 칸 안쪽 검은 선 */
+  c.strokeStyle = 'rgba(8,4,12,.9)';
+  c.lineWidth = 1.4 * S;
+  c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
+
+  /* 대사 띠 — 음성에 맞춰 바뀐다 */
+  const bh = ph * .215;
+  const by = ph / 2 - bh;
+  c.fillStyle = 'rgba(6,3,10,.9)';
+  c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+  c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6 * S;
+  c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const fs = Math.round(Math.min(bh * .5, pw * .105));
+  c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = fs * .22; c.strokeStyle = '#6d170c';
+  c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.fillStyle = '#fff6cf';
+  c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+
+  /* 칸 위 만화 의성어 */
+  const ks = Math.max(20, Math.min(46, W * .1));
+  drawMangaKata(c, cut.kata || 'ドン', -pw / 2 + ks * 1.15, -ph / 2 + ks * .78, ks, .12, '#fff', '#20142e');
+
+  c.restore();
+
+  /* 4) 칸 바깥 ゴゴゴ */
+  const gs = Math.max(20, Math.min(46, W * .095));
+  cutinGoro(c, W * .60, cy - ph * .5 - gs * .5, gs, -.13, Math.min(1, inP * 1.3) * .95);
+  cutinGoro(c, W * .05, cy + ph * .5 + gs * .35, gs * .82, -.08, Math.min(1, inP * 1.3) * .9);
+
+  /* 5) 꽂히는 순간의 흰 섬광 */
+  if (inP < 1) {
+    c.globalAlpha = (1 - inP) * .5;
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, W, H);
+    c.globalAlpha = 1;
+  }
+  c.restore();
+}
+
+/* 만화 의성어 글씨 — 검은 테두리 + 흰 몸통 */
+function drawMangaKata(c, txt, x, y, size, rot, fill, ink) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  c.font = `900 ${Math.round(size)}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = size * .3; c.strokeStyle = ink || '#20142e';
+  c.strokeText(txt, 0, 0);
+  c.fillStyle = fill || '#fff';
+  c.fillText(txt, 0, 0);
+  c.restore();
+}
+
+/* “오버 드라이브!”와 동시에 터지는 빡! 임팩트 칸 */
+function drawZepImpact(c, W, H, S, at, cut, img, now) {
+  const k = clamp((at - cut.t) / Math.max(.01, (cut.until || (cut.t + .34)) - cut.t), 0, 1);
+  c.save();
+  /* 1) 바탕 — 어두운 황금 */
+  const bg = c.createRadialGradient(W * .5, H * .44, 10 * S, W * .5, H * .44, Math.hypot(W, H) * .6);
+  bg.addColorStop(0, '#4a2408');
+  bg.addColorStop(.6, '#200c06');
+  bg.addColorStop(1, '#07030a');
+  c.fillStyle = bg;
+  c.fillRect(0, 0, W, H);
+
+  /* 2) 방사형 충격선 (사진 뒤) */
+  c.lineCap = 'round';
+  for (let i = 0; i < 30; i++) {
+    const ang = i / 30 * TAU + .1;
+    c.globalAlpha = .10 + .16 * ((i * 5) % 3) / 2;
+    c.strokeStyle = i % 3 === 0 ? '#ffd86a' : '#fff';
+    c.lineWidth = (i % 2 ? 1.4 : 3.2) * S;
+    const r0 = Math.min(W, H) * (.24 + .05 * k);
+    const r1 = r0 + Math.min(W, H) * (.26 + .12 * ((i * 3) % 4) / 3);
+    c.beginPath();
+    c.moveTo(W * .5 + Math.cos(ang) * r0, H * .44 + Math.sin(ang) * r0);
+    c.lineTo(W * .5 + Math.cos(ang) * r1, H * .44 + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+
+  /* 3) 사진 — 화면 폭에 꽉 차는 와이드 컷 (원본 비율 그대로, 잘리지 않게) */
+  if (img) {
+    const bw = W * 1.04;
+    const bh = bw * img.naturalHeight / img.naturalWidth;
+    const cy = H * .44;
+    c.save();
+    c.translate(W * .5, cy);
+    c.rotate(-.025 + .05 * k);
+    c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 24 * S;
+    c.fillStyle = '#07040a';
+    c.fillRect(-bw / 2 - 3 * S, -bh / 2 - 3 * S, bw + 6 * S, bh + 6 * S);
+    c.shadowBlur = 0;
+    c.imageSmoothingQuality = 'high';
+    try { c.filter = 'brightness(.86) contrast(1.16) saturate(1.25)'; } catch (e) {}
+    c.drawImage(img, -bw / 2, -bh / 2, bw, bh);
+    try { c.filter = 'none'; } catch (e) {}
+    /* 위아래 검은 띠 + 흰 선 */
+    c.fillStyle = 'rgba(6,2,10,.55)';
+    c.fillRect(-bw / 2, -bh / 2, bw, bh * .16);
+    c.fillRect(-bw / 2, bh / 2 - bh * .16, bw, bh * .16);
+    c.strokeStyle = 'rgba(255,246,220,.85)'; c.lineWidth = 1.6 * S;
+    c.beginPath(); c.moveTo(-bw / 2, -bh / 2); c.lineTo(bw / 2, -bh / 2); c.stroke();
+    c.beginPath(); c.moveTo(-bw / 2, bh / 2); c.lineTo(bw / 2, bh / 2); c.stroke();
+    c.restore();
+  }
+
+  /* 4) 빡!! — 화면을 가르는 큰 글씨 */
+  const pop = 1 + (1 - Math.min(1, k * 4)) * .5;
+  const size = Math.min(W * .40, H * .24) * pop;
+  c.save();
+  c.translate(W * .5, H * .40);
+  c.rotate(-.07);
+  c.scale(1.06, .96);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  c.font = `900 ${Math.round(size)}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 26 * S; c.shadowOffsetY = 6 * S;
+  c.lineWidth = size * .30; c.strokeStyle = '#170705';
+  c.strokeText('빡!!', 0, 0);
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  const fg = c.createLinearGradient(0, -size * .5, 0, size * .5);
+  fg.addColorStop(0, '#fff8dc');
+  fg.addColorStop(.42, '#ffc94a');
+  fg.addColorStop(1, '#e2301c');
+  c.fillStyle = fg;
+  c.fillText('빡!!', 0, 0);
+  c.restore();
+
+  /* 5) 대사 캡션 — 외침이 화면 아래에 남는다 */
+  const fs = Math.max(13, Math.min(24 * S, W * .062));
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  c.font = `900 ${Math.round(fs)}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = fs * .42; c.strokeStyle = 'rgba(8,3,12,.9)';
+  c.strokeText(cut.cap, W * .5, H * .70);
+  c.fillStyle = '#fff6cf';
+  c.fillText(cut.cap, W * .5, H * .70);
+  c.restore();
+}
+
 function cameraFor(B) {
   const W = GS.W, H = GS.H;
   const bd = B.bd;
@@ -3835,7 +4094,8 @@ function drawBeatdownUI(c, B) {
   const inK = clamp(t / .22, 0, 1);
   /* 음성 동기화 ULT 는 마무리 대사까지 배너를 잡아 두었다가 천천히 걱어낸다 */
   const bandOut = bd.sync ? clamp((ultNow(a) - ((bd.sync.finAt || ULT_SYNC.finAt) + .50)) / .60, 0, 1) : outroK;
-  const alpha = inK * (1 - bandOut);
+  /* 체페리는 만화 칸 안에 대사가 들어가므로 위쪽 배너는 쓰지 않는다 */
+  const alpha = (bd.sync && bd.sync.noBand) ? 0 : inK * (1 - bandOut);
   if (alpha > .01) {
     const bandY = barH + Math.min(58, H * .075) * S;
     c.save();

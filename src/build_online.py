@@ -175,6 +175,15 @@ def main():
             panels.append(data_uri(p, 'image/jpeg'))
     panel_js = 'const PANEL_SRC = ' + json.dumps(panels, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 체페리 궁극기 컷신 — 사용자가 보낸 애니 클립에서 ffmpeg 로 뽑은 네 장면
+    #   ① 외치는 얼굴 ② 황금 파문을 세우는 전신 ③ 내지르는 주먹 ④ 명치에 박히는 주먹
+    zcine = []
+    for fn in ('zep_cut_face.jpg', 'zep_cut_charge.jpg', 'zep_cut_strike.jpg', 'zep_cut_fist.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            zcine.append(data_uri(p, 'image/jpeg'))
+    zcine_js = 'const ZEPCINE_SRC = ' + json.dumps(zcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     fist = {}
     for key, fn in (('normal', 'fist_normal.png'), ('hamon', 'fist_hamon.png')):
         p = os.path.join(ASSETS, 'ref_fists', fn)
@@ -246,7 +255,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
