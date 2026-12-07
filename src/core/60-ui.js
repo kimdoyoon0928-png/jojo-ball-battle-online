@@ -1064,13 +1064,44 @@ window.__game = {
       t: +DIOVOICE.time('ult').toFixed(2), dur: +DIOVOICE.duration('ult').toFixed(2),
       basicDur: +DIOVOICE.duration('basic').toFixed(2) };
   },
+  /* 파문 커터 검증 — 음원의 "파우!" 네 번에 칼날이 그 시각에 나갔는지 */
+  zepS1() {
+    const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'zeppeli');
+    const st = b && b.zepS1;
+    return { casting: !!st, i: st ? st.i : null, el: st ? +st.el.toFixed(3) : null,
+             playing: ZEPVOICE.isPlaying('s1'), at: +ZEPVOICE.time('s1').toFixed(3),
+             dur: +ZEPVOICE.duration('s1').toFixed(3),
+             sync: { skip: ZEP_S1_SYNC.skip, onsets: ZEP_S1_SYNC.onsets, dmg: ZEP_S1_SYNC.dmg },
+             blades: B ? B.projs.filter(p => p.kind === 'wine').length : 0,
+             log: (b && b.zepLog) || [] };
+  },
+  /* 토네이도 오버 드라이브 검증 — 음원의 회오리 소리·마무리 폭발 시각에 맞았는지 */
+  zepS2() {
+    const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'zeppeli');
+    const st = b && b.zepS2;
+    const tn = b && b.tornado;
+    return { pending: !!st, el: st ? +st.el.toFixed(3) : null,
+             playing: ZEPVOICE.isPlaying('s2'), at: +ZEPVOICE.time('s2').toFixed(3),
+             dur: +ZEPVOICE.duration('s2').toFixed(3),
+             sync: { skip: ZEP_S2_SYNC.skip, dashAt: ZEP_S2_SYNC.dashAt, endAt: ZEP_S2_SYNC.endAt },
+             tornado: tn ? { t: +tn.t.toFixed(3), hits: tn.n, sync: tn.sync } : null,
+             dashT: b && b.dash ? +b.dash.t.toFixed(3) : null,
+             log: (b && b.zepS2Log) || [] };
+  },
+  zepVoice() {
+    return { s1: { playing: ZEPVOICE.isPlaying('s1'), t: +ZEPVOICE.time('s1').toFixed(3),
+                   dur: +ZEPVOICE.duration('s1').toFixed(3), last: ZEPVOICE.lastStart() },
+             s2: { playing: ZEPVOICE.isPlaying('s2'), t: +ZEPVOICE.time('s2').toFixed(3),
+                   dur: +ZEPVOICE.duration('s2').toFixed(3) } };
+  },
   audio() {
     return {
       state: AUDIO_ENGINE.state(),
       bufs: AUDIO_ENGINE.info(),
-      voice: VOICE.lastStart(), dio: DIOVOICE.lastStart(),
+      voice: VOICE.lastStart(), dio: DIOVOICE.lastStart(), zep: ZEPVOICE.lastStart(),
       durs: { s1: DIOVOICE.duration('s1'), s2: DIOVOICE.duration('s2'),
-              basic: DIOVOICE.duration('basic'), ult: DIOVOICE.duration('ult') }
+              basic: DIOVOICE.duration('basic'), ult: DIOVOICE.duration('ult'),
+              zepS1: ZEPVOICE.duration('s1'), zepS2: ZEPVOICE.duration('s2') }
     };
   },
   basicInfo(id) { const c = basicOf(id); return { name: c.name, dmg: c.dmg, cd: c.cd, proj: c.proj || null, kind: c.kind }; },

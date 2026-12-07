@@ -1835,6 +1835,7 @@ function zeppeliUlt(B, b) {
   const S = GS.S;
   b.charge = null;
   b.dash = null; b.bdSeek = null; b.orbit = null; b.tornado = null;
+  b.zepS1 = null; b.zepS2 = null;
   /* 만화 컷인 — 체페리 초상 [흑백 잉크 + 스크린톤] */
   B.cutin = { t: .95, dur: .95, a: b, charId: 'zeppeli' };
   B.bubbles.length = 0;
@@ -1870,6 +1871,7 @@ function zeppLatch(B, b, t) {
   if (b.dash) b.dash.hit[t.id] = 1;
   b.dash = null; b.vx *= .1; b.vy *= .1;
   t.dash = null; t.orbit = null; t.bdSeek = null; t.tornado = null;
+  t.zepS1 = null; t.zepS2 = null;
   t.vx = 0; t.vy = 0;
   t.stun = Math.max(t.stun, 1.3);
   if (t.guard && !t.dead) {
@@ -1901,6 +1903,12 @@ function updateTornado(B, b, dt) {
   if (!tn) return;
   const S = GS.S;
   tn.t -= dt;
+  /* 음원이 돌고 있으면 그 위치를 기준으로 마지막 한 바퀴 시각을 잡는다
+     (음원은 실시간으로 흐르므로 히트스톱·프레임 밀림과 상관없이 정확하다) */
+  if (tn.sync && ZEPVOICE.isPlaying('s2')) {
+    const rem = tn.sync - ZEPVOICE.time('s2');
+    if (rem < tn.t) tn.t = Math.max(0, rem);
+  }
   /* 회오리 줄기는 drawTornadoBody 가 공에 붙어 그린다 — 여기서는 바닥에서 흩날리는 조각만 */
   if (Math.random() < dt * 22) {
     const a = rnd(0, TAU), rr = b.r * rnd(1.0, 1.7);
@@ -1954,6 +1962,15 @@ function updateTornado(B, b, dt) {
     }
     if (b.isPlayer) callout(B, '토네이도 오버 드라이브!', '#ffe38a', '파문 회오리');
     SFX.play('heavy');
+    /* 검토용 — 음원 어느 시각에 마지막 한 바퀴를 쳤는지 */
+    try {
+      if (b.isPlayer && tn.sync) {
+        b.zepS2Log = (b.zepS2Log || []).concat([
+          { end: +(ZEPVOICE.time('s2') || 0).toFixed(3),
+            el: +(ZEP_S2_SYNC.skip + (b.zepS2El0 || 0) + (B.now - (b.zepDashNow || B.now))).toFixed(3),
+            hits: tn.n }]).slice(-6);
+      }
+    } catch (e) {}
     b.tornado = null;
     b.dash = null;
     b.vx *= .35; b.vy *= .35;
@@ -2225,6 +2242,132 @@ function dioS2Fire(B, b) {
   SFX.play('zap');
 }
 
+/* ============================================================
+   체페리 S1 — 파문 커터 (실제 애니 음성 동기화)
+   음원은 "파문 커터!" 외침 뒤 네 번의 "파우!"로 된 2.75초짜리다.
+   네 번의 "파우"는 디코딩된 버퍼에서 1.944 · 2.106 · 2.328 · 2.548초에 터진다.
+   소리가 나는 동안에는 음원 위치(ZEPVOICE.time)를 그대로 재서 그 순간 칼날을 내보내고,
+   음소거·디코딩 전처럼 소리를 못 내는 상태면 경과 시간으로 같은 시각을 지킨다.
+   ============================================================ */
+const ZEP_S1_SYNC = {
+  skip: .024,                            /* 음원 앞 디코더 프라이밍 무음 */
+  onsets: [1.944, 2.106, 2.328, 2.548],  /* "파우!" 네 번의 어택 — 버퍼 시각(초) */
+  fan: [-.17, -.057, .057, .17],         /* 네 자루가 벌어지는 각도(rad) */
+  dmg: 7,                                /* 한 자루 피해 — 7×4=28 (예전 9×3=27) */
+  blades: 4
+};
+
+/* 칼날 한 자루 — 음원의 "파우!"가 들리는 그 프레임에 나간다 */
+function zepCutterBlade(B, b, st, i) {
+  if (b.dead || B.over || !B.started) return;
+  const S = GS.S, ang = st.base + ZEP_S1_SYNC.fan[i];
+  const ham = st.ham;
+  const mx = b.x + Math.cos(ang) * (b.r + 8), my = b.y + Math.sin(ang) * (b.r + 8);
+  addProj(B, {
+    kind: 'wine', x: mx, y: my,
+    vx: Math.cos(ang) * 660 * S, vy: Math.sin(ang) * 660 * S,
+    dmg: Math.round(ZEP_S1_SYNC.dmg * st.mul), bounces: 2, pierce: 1, owner: b,
+    color: ham ? '#ffd76a' : '#f4b8e6', life: 1.9, r: 9.5 * S, knock: 150, spin: ang
+  });
+  /* 쏘는 순간의 파문 와인 물보라 */
+  addFx(B, { t: 'ring', x: mx, y: my, r: 4, r2: (ham ? 30 : 22) * S, life: .22, dur: .22,
+    color: ham ? '#ffe38a' : '#f0a8d8', w: 2.4 * S });
+  sparks(B, mx, my, ham ? 8 : 4, ham ? '#ffd23f' : '#f0a8d8', .9);
+  B.shake = Math.max(B.shake, 3.5 * S);
+  SFX.play('slash');
+  /* 검토용 — 어느 시각에 나갔는지 (음원 위치 / 경과 시간) */
+  try {
+    if (b.isPlayer) {
+      b.zepLog = (b.zepLog || []).concat([{ i, at: +(ZEPVOICE.time('s1') || 0).toFixed(3),
+        el: +st.el.toFixed(3), x: Math.round(mx), y: Math.round(my) }]).slice(-12);
+    }
+  } catch (e) {}
+}
+
+/* 파문 커터 진행 — 히트스톱·컷인과 상관없이 실제 시간(음원)으로 흘러간다 */
+function updateZepS1(B, dt) {
+  for (const b of B.balls) {
+    const st = b.zepS1;
+    if (!st) continue;
+    if (b.dead || B.over) {                  /* 죽거나 라운드가 끝나면 깔끔히 취소 */
+      b.zepS1 = null;
+      if (b.char.id === 'zeppeli') ZEPVOICE.stop('s1', 90);
+      continue;
+    }
+    st.el += dt;
+    const at = ZEPVOICE.isPlaying('s1') ? ZEPVOICE.time('s1') : -1;
+    const t = at >= 0 ? at : st.el + ZEP_S1_SYNC.skip;
+    while (st.i < ZEP_S1_SYNC.blades && t >= ZEP_S1_SYNC.onsets[st.i]) {
+      zepCutterBlade(B, b, st, st.i);
+      st.i++;
+    }
+    if (st.i >= ZEP_S1_SYNC.blades) b.zepS1 = null;
+  }
+}
+
+/* ============================================================
+   체페리 S2 — 토네이도 오버 드라이브 (실제 애니 음성 동기화)
+   음원은 "토네이도 오버 드라이브!" 외침 1.86초짜리다.
+   버퍼 1.06초에 회오리 소리가 터지고 1.65초에 마무리 폭발이 난다.
+   그 두 시각에 맞춰 돌진을 시작하고 회오리의 마지막 한 바퀴를 친다.
+   ============================================================ */
+const ZEP_S2_SYNC = {
+  skip: .010,                  /* 음원 앞 디코더 프라이밍 무음 */
+  dashAt: 1.06,                /* 회오리 소리와 동시에 돌진 시작 (버퍼 시각) */
+  endAt: 1.65,                 /* 마지막 한 바퀴 — 강한 넉백 (버퍼 시각) */
+  tick: .118,                  /* 회오리 연타 간격 — 회오리 소리 길이에 맞춰 최대 5연타 */
+  dmg: 7
+};
+
+/* 회오리 돌진 시작 — 예전 s2 본체. 음원의 회오리 소리 시각에 불린다 */
+function zepTornadoStart(B, b, st) {
+  const S = GS.S, ang = st.ang;
+  const dur = Math.max(.2, ZEP_S2_SYNC.endAt - ZEP_S2_SYNC.dashAt), D = 300 * S;
+  b.face = ang;
+  b.dash = null; b.vx = Math.cos(ang) * D / dur; b.vy = Math.sin(ang) * D / dur;
+  b.tornado = {
+    t: dur, tick: ZEP_S2_SYNC.tick, ang, hits: {}, n: 0,
+    mul: st.mul, ham: st.ham, R: 78 * S, dmg: ZEP_S2_SYNC.dmg,
+    sync: ZEP_S2_SYNC.endAt      /* 음원이 돌고 있으면 이 시각에 마지막 한 바퀴 */
+  };
+  b.dash = { t: dur, dmg: 0, hit: {}, knock: 0, pierce: 0, noHit: true, spin: 1 };
+  /* 검토용 — 음원 어느 시각에 돌진을 시작했는지 */
+  b.zepDashNow = B.now; b.zepS2El0 = st.el || 0;
+  try {
+    if (b.isPlayer) {
+      b.zepS2Log = (b.zepS2Log || []).concat([
+        { dash: +(ZEPVOICE.time('s2') || 0).toFixed(3),
+          el: +(ZEP_S2_SYNC.skip + (st.el || 0)).toFixed(3) }]).slice(-6);
+    }
+  } catch (e) {}
+  b.squash = Math.max(b.squash, .1);
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.6, life: .42, dur: .42, color: '#ffe38a', w: 4.4 * S });
+  addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: b.r * 2.1, life: .34, dur: .34, color: '#ffb03a' });
+  sparks(B, b.x, b.y, 18, '#ffe38a', 1.7);
+  B.shake = Math.max(B.shake, 8 * S);
+  SFX.play('whirl');
+}
+
+/* 외침이 끝나고 회오리가 시작되는 순간까지 기다렸다가 돌진을 건다 */
+function updateZepS2(B, dt) {
+  for (const b of B.balls) {
+    const st = b.zepS2;
+    if (!st) continue;
+    if (b.dead || B.over) {
+      b.zepS2 = null;
+      if (b.char.id === 'zeppeli') ZEPVOICE.stop('s2', 90);
+      continue;
+    }
+    st.el += dt;
+    const at = ZEPVOICE.isPlaying('s2') ? ZEPVOICE.time('s2') : -1;
+    const t = at >= 0 ? at : st.el + ZEP_S2_SYNC.skip;
+    if (t >= ZEP_S2_SYNC.dashAt) {
+      b.zepS2 = null;
+      zepTornadoStart(B, b, st);
+    }
+  }
+}
+
 /* 차징 진행 — 히트스톱·컷인과 상관없이 실제 시간으로 흐른다.
    소리가 재생 중이면 음원 위치(초)를 그대로 재어 "삐용!" 어택에 정확히 맞추고,
    소리를 못 내는 상태(음소거·디코딩 전·오디오 미지원)면 경과 시간으로 대신한다. */
@@ -2467,50 +2610,38 @@ const SKILLS = {
   },
   /* ---------------- ZEPPELI ---------------- */
   zeppeli: {
-    /* S1 — 파문 커터: 와인을 응축한 칼날을 3연속 발사 (0.07초 간격) */
+    /* S1 — 파문 커터: 실제 애니 음성(2.75초)에 맞춰 와인 칼날 4자루를 던진다.
+       누른 프레임에 "파문 커터!" 외침이 시작되고, 음원의 네 번의 "파우!"
+       (버퍼 시각 1.944 · 2.106 · 2.328 · 2.548초)마다 한 자루씩 날아간다.
+       발사 시각은 updateZepS1 이 음원 위치를 그대로 재서 맞춘다. */
     s1(B, b) {
       const a = aimOf(b), base = Math.atan2(a.y, a.x);
-      const S = GS.S, mul = spSkillMul(b), ham = isSpecial(b);
+      const S = GS.S, ham = isSpecial(b);
       b.face = base;
-      b.castFlash = Math.max(b.castFlash, .24);
-      /* 쏘는 순간의 파문 와인 물보라 */
-      addFx(B, { t: 'ring', x: b.x + Math.cos(base) * (b.r + 4), y: b.y + Math.sin(base) * (b.r + 4),
-        r: 4, r2: (ham ? 30 : 22) * S, life: .22, dur: .22, color: ham ? '#ffe38a' : '#f0a8d8', w: 2.4 * S });
-      sparks(B, b.x + Math.cos(base) * b.r, b.y + Math.sin(base) * b.r, ham ? 8 : 4, ham ? '#ffd23f' : '#f0a8d8', .9);
-      [-.085, 0, .085].forEach((off, i) => {
-        const fire = () => {
-          if (b.dead || B.over || !B.started) return;
-          const ang = base + off;
-          addProj(B, {
-            kind: 'wine', x: b.x + Math.cos(ang) * (b.r + 8), y: b.y + Math.sin(ang) * (b.r + 8),
-            vx: Math.cos(ang) * 660 * S, vy: Math.sin(ang) * 660 * S,
-            dmg: Math.round(9 * mul), bounces: 2, pierce: 1, owner: b,
-            color: ham ? '#ffd76a' : '#f4b8e6', life: 1.9, r: 9.5 * S, knock: 150,
-            spin: ang
-          });
-          SFX.play('slash');
-        };
-        if (i === 0) fire(); else schedule(B, i * .07, fire);
-      });
-      B.shake = Math.max(B.shake, 3.5 * S);
+      b.castFlash = Math.max(b.castFlash, .34);
+      /* 이번 스킬은 누른 순간의 조준 방향으로 — 칼날 넉 자루가 차례로 날아간다 */
+      b.zepS1 = { i: 0, el: 0, base, ham, mul: spSkillMul(b) };
+      /* "파문 커터!" — 와인을 파문으로 응축하는 물보라 */
+      addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * (ham ? 2.6 : 2.1), life: .52, dur: .52, color: ham ? '#ffe38a' : '#f0a8d8' });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: (ham ? 34 : 26) * S, life: .3, dur: .3, color: ham ? '#ffe38a' : '#f0a8d8', w: 2.6 * S });
+      sparks(B, b.x, b.y, ham ? 10 : 6, ham ? '#ffd23f' : '#f0a8d8', 1);
+      SFX.play('buff');
+      ZEPVOICE.play('s1');                     /* 0ms — 외침부터 바로 */
     },
-    /* S2 — 토네이도 오버 드라이브: 황금 파문 회오리를 두르고 돌진하며 최대 5연타 */
+    /* S2 — 토네이도 오버 드라이브: 실제 애니 음성(1.86초)에 맞춰 돌진한다.
+       누른 프레임에 "토네이도 오버 드라이브!" 외침이 시작되고,
+       음원의 회오리 소리(버퍼 1.06초)에 황금 회오리를 두르고 돌진을 시작해
+       마무리 폭발(버퍼 1.65초)에 상대를 강하게 날린다. */
     s2(B, b) {
       const a = aimOf(b), ang = Math.atan2(a.y, a.x), S = GS.S;
-      const dur = .46, D = 300 * S;
       b.face = ang;
-      b.dash = null; b.vx = Math.cos(ang) * D / dur; b.vy = Math.sin(ang) * D / dur;
-      b.tornado = {
-        t: dur, tick: .02, ang, hits: {}, n: 0,
-        mul: spSkillMul(b), ham: isSpecial(b), R: 78 * S, dmg: 7
-      };
-      b.dash = { t: dur, dmg: 0, hit: {}, knock: 0, pierce: 0, noHit: true, spin: 1 };
-      b.squash = Math.max(b.squash, .1);
-      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.6, life: .42, dur: .42, color: '#ffe38a', w: 4.4 * S });
-      addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: b.r * 2.1, life: .34, dur: .34, color: '#ffb03a' });
-      sparks(B, b.x, b.y, 18, '#ffe38a', 1.7);
-      B.shake = Math.max(B.shake, 8 * S);
+      b.zepS2 = { el: 0, ang, mul: spSkillMul(b), ham: isSpecial(b) };
+      /* 외침 — 회오리를 감기 시작하는 파문 */
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 2.2, life: .38, dur: .38, color: '#ffe38a', w: 3 * S });
+      addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.2, life: .45, dur: .45, color: '#ffb03a' });
+      sparks(B, b.x, b.y, 12, '#ffe38a', 1.3);
       SFX.play('whirl');
+      ZEPVOICE.play('s2');                     /* 0ms — 외침부터 바로 */
     },
     /* ULT — 선라이트 옐로우 오버드라이브: 벽튕김 돌진 → 만화 컷인 → 황금 연격 → 벽꿍 */
     ult(B, b) { return zeppeliUlt(B, b); }
@@ -3168,6 +3299,10 @@ function updateBattle(B, dt) {
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
   updateDioS2(B, dt);
+  /* 파문 커터 — 음원의 "파우!" 네 번에 맞춰 칼날 네 자루가 나간다 */
+  updateZepS1(B, dt);
+  /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */
+  updateZepS2(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;

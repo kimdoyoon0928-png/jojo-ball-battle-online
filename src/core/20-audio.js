@@ -497,3 +497,36 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
   } catch (e) {}
 })();
 
+/* ============================================================
+   ZEPVOICE — 윌 A. 체페리 스킬 음성
+   사용자가 보낸 두 영상(mp4)에서 오디오만 뽑아 base64로 심었다.
+   · s1 : "파문 커터!" 외침 뒤 네 번의 "파우!" (2.75초)
+          앞 30ms 무음을 자르고 AAC 112k 로 다시 담았다.
+          네 번의 "파우"는 버퍼 시각 1.944 · 2.106 · 2.328 · 2.548초.
+          (AAC 디코더 프라이밍이 앞에 24ms 남아 있어 skip 으로 그만큼 건너뛴다)
+   · s2 : "토네이도 오버 드라이브!" 외침 1.86초 → 회오리 소리가 1.06초, 마무리 폭발이 1.65초
+   ============================================================ */
+const ZEPVOICE = makeVoice('zep_', (typeof ZEP_SRC !== 'undefined' && ZEP_SRC) ? ZEP_SRC : {}, 1, {
+  s1: .024,      /* 앞 24ms 는 디코더 프라이밍 무음 — 외침이 바로 터진다 */
+  s2: .010
+});
+
+/* 소리 끄기(♪) 를 누르면 체페리 음성도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _zepToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _zepToggle.call(SFX);
+    if (m) ZEPVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { ZEPVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+

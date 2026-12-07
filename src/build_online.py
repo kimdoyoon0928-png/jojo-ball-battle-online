@@ -127,6 +127,14 @@ def main():
             dvo[key] = data_uri(p, 'audio/mp4')
     dvo_js = 'const DIO_SRC = ' + json.dumps(dvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 체페리 파문 커터 · 토네이도 오버 드라이브 — 실제 애니 음성
+    zvo = {}
+    for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a')):
+        p = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p):
+            zvo[key] = data_uri(p, 'audio/mp4')
+    zvo_js = 'const ZEP_SRC = ' + json.dumps(zvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     panels = []
     for fn in ('p1_heart.jpg', 'p2_heat.jpg', 'p3_beat.jpg'):
         p = os.path.join(ASSETS, fn)
@@ -205,7 +213,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + panel_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + panel_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
