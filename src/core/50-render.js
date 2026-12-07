@@ -263,6 +263,7 @@ function render() {
   drawStands(c, B);
   drawProjectiles(c, B);
   drawBalls(c, B);
+  drawDioBeams(c, B);
   drawLeafS1World(c, B);
   drawZepTethers(c, B);
   drawBeatdownWorld(c, B);
@@ -801,6 +802,96 @@ function drawDioS2Charge(c, B, b) {
   c.restore();
 }
 
+/* 공열안자경 — 지금 나가고 있는 두 줄기 레이저 (좌우 «윙~» 쓸며 2.45초 계속)
+   쓸고 지나간 자리를 붉은 부채꼴 잔광으로 남겨, 옆으로 훑고 지나가는 것이 눈에 보이게 한다. */
+function drawDioBeams(c, B) {
+  const S = GS.S;
+  for (const b of B.balls) {
+    const st = b.dioBeam;
+    if (!st) continue;
+    const L = DIO_S2_BEAM.len * S;
+    const fade = Math.min(1, st.t / .07) * Math.min(1, Math.max(0, st.dur - st.t) / .22 + .18);
+    const pulse = .88 + .12 * Math.sin(B.now * 32 + (b.isPlayer ? 0 : 1));
+    const ang = st.ang;
+    const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+    const dir = Math.cos(st.t / DIO_S2_BEAM.cycle * TAU) >= 0 ? 1 : -1;   /* 지금 쓸어가는 방향 */
+    c.save();
+    c.beginPath(); c.rect(B.bounds.x, B.bounds.y, B.bounds.w, B.bounds.h); c.clip();
+    c.lineCap = 'round';
+
+    /* 1) 쓸고 지나간 자리 — 지금까지의 각도 범위만큼 붉은 잔광 */
+    if (st.maxA - st.minA > .002) {
+      c.globalAlpha = .085 * fade;
+      const g = c.createRadialGradient(b.x, b.y, b.r, b.x, b.y, L * .97);
+      g.addColorStop(0, 'rgba(255,110,70,.62)');
+      g.addColorStop(.55, 'rgba(205,20,20,.22)');
+      g.addColorStop(1, 'rgba(120,0,8,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(b.x, b.y);
+      c.arc(b.x, b.y, L * .97, st.minA, st.maxA);
+      c.closePath(); c.fill();
+      /* 쓸린 끝자리에 남는 열기 — 옅은 호 */
+      c.globalAlpha = .5 * fade;
+      c.strokeStyle = 'rgba(255,120,70,.75)'; c.lineWidth = 2.4 * S;
+      c.beginPath(); c.arc(b.x, b.y, L * .97, st.minA, st.maxA); c.stroke();
+    }
+
+    /* 2) 두 줄기 — 바깥 번짐 + 아주 밝은 코어 */
+    [-1, 1].forEach(sg => {
+      const ox = b.x + px * 13 * S * sg + Math.cos(ang) * b.r * .55;
+      const oy = b.y + py * 13 * S * sg + Math.sin(ang) * b.r * .55;
+      const aa = ang + .075 * sg;
+      const w = (7.6 * pulse) * S;
+      c.save(); c.translate(ox, oy); c.rotate(aa);
+      const g2 = c.createLinearGradient(0, 0, L, 0);
+      g2.addColorStop(0, '#ff4a24');
+      g2.addColorStop(.09, '#c4000e');
+      g2.addColorStop(.74, '#b3000c');
+      g2.addColorStop(1, 'rgba(90,0,6,0)');
+      c.globalAlpha = fade;
+      c.shadowColor = '#ff2a10'; c.shadowBlur = 28 * S;
+      c.fillStyle = g2;
+      c.beginPath();
+      c.moveTo(0, -w * 1.7); c.lineTo(L, -w * .14);
+      c.lineTo(L, w * .14); c.lineTo(0, w * 1.7);
+      c.closePath(); c.fill();
+      /* 밝은 심 */
+      c.shadowBlur = 12 * S;
+      c.fillStyle = 'rgba(255,226,214,.95)';
+      c.fillRect(0, -w * .2, L * .97, w * .4);
+      /* 눈에서 터지는 섬광 */
+      const gg = c.createRadialGradient(0, 0, 0, 0, 0, w * 3.8);
+      gg.addColorStop(0, 'rgba(255,255,255,.95)');
+      gg.addColorStop(.34, '#ff4a24');
+      gg.addColorStop(1, 'rgba(110,0,8,0)');
+      c.fillStyle = gg;
+      c.beginPath(); c.arc(0, 0, w * 3.8, 0, TAU); c.fill();
+      c.restore();
+    });
+
+    /* 3) «윙~» 잔상 — 쓸어가는 방향 뒤로 두 줄 */
+    c.globalAlpha = .30 * fade;
+    c.strokeStyle = '#ff6a3c'; c.lineWidth = 3 * S;
+    for (let k = 1; k <= 2; k++) {
+      const a0 = ang - dir * .055 * k;
+      const x0 = b.x + Math.cos(a0) * b.r * .8, y0 = b.y + Math.sin(a0) * b.r * .8;
+      c.beginPath(); c.moveTo(x0, y0);
+      c.lineTo(x0 + Math.cos(a0) * L * (.99 - k * .04), y0 + Math.sin(a0) * L * (.99 - k * .04));
+      c.stroke();
+    }
+    /* 4) 광선 끝의 열점 */
+    const ex = b.x + Math.cos(ang) * L * .99, ey = b.y + Math.sin(ang) * L * .99;
+    const ge = c.createRadialGradient(ex, ey, 0, ex, ey, 34 * S);
+    ge.addColorStop(0, 'rgba(255,236,224,.8)');
+    ge.addColorStop(.4, 'rgba(255,74,36,.45)');
+    ge.addColorStop(1, 'rgba(120,0,8,0)');
+    c.globalAlpha = .75 * fade; c.fillStyle = ge;
+    c.beginPath(); c.arc(ex, ey, 34 * S, 0, TAU); c.fill();
+    c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+  }
+}
+
 function drawBall(c, B, b) {
   const S = GS.S, col = b.char.color;
   const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
@@ -1303,8 +1394,8 @@ const AIM_SKILL_SHAPE = {
      기본 공격은 주먹 4연타라서 모양을 따로 둘 필요가 없다. */
   dio:        { s1:{ t:'fan', n:3, spread:.14, len:780 * 1.05, halfW:9 },
                 s2:{ t:'none' },
-                awS1:{ t:'circle', r:150 },
-                awS2:{ t:'capsule', len:540, halfW:30 } },
+                awS1:{ t:'icecircle', r:290 },
+                awS2:{ t:'sweep', len:540, halfW:27, sweep:.78 } },
   bruford:    { s1:{ t:'fan', n:3, spread:.32, len:260, halfW:13 },
                 s2:{ t:'dash', len:280 } },
   tarkus:     { s1:{ t:'capsule', len:430, halfW:22 },
@@ -1973,8 +2064,60 @@ function drawAimGuide(c, B) {
   } else if (sh.t === 'sector') {
     aimSector(c, p.x, p.y, sh.r * S, ang, sh.half, col, S, phase);
     aimTag(c, B, p.x, p.y + p.r + 26 * S, '180° 베기 · 탄 쳐내기', '#ffe38a', S);
+  } else if (sh.t === 'icecircle') {
+    /* 각성 1번 «기화냉동법» — 상대가 얼어붙는 자리에 내려앉는 냉기 범위.
+       실제 판정과 같은 반경(DIO_AWS1.radius)을 상대 자리에 그린다. */
+    const R = sh.r * S;
+    const tg = (typeof nearestEnemy === 'function') ? nearestEnemy(B, p, 2600 * S) : null;
+    const cx = tg ? tg.x : p.x, cy = tg ? tg.y : p.y;
+    c.save();
+    c.globalAlpha = .10 + .035 * Math.sin(phase * 6);
+    const ig = c.createRadialGradient(cx, cy, R * .2, cx, cy, R);
+    ig.addColorStop(0, 'rgba(143,216,255,.06)');
+    ig.addColorStop(.7, 'rgba(150,226,255,.14)');
+    ig.addColorStop(1, 'rgba(195,242,255,.34)');
+    c.fillStyle = ig;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
+    c.globalAlpha = .85; c.strokeStyle = '#bdeaff'; c.lineWidth = 2 * S;
+    c.setLineDash([12 * S, 9 * S]); c.lineDashOffset = -phase * 34 * S;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
+    c.restore();
+    if (tg) {
+      c.save(); c.globalAlpha = .42; c.strokeStyle = '#8fd8ff'; c.lineWidth = 1.5 * S;
+      c.setLineDash([6 * S, 8 * S]); c.lineDashOffset = -phase * 26 * S;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tg.x, tg.y); c.stroke();
+      c.restore();
+      aimTag(c, B, tg.x, tg.y - tg.r - 30 * S, '기화냉동법 · R' + Math.round(sh.r), '#8fd8ff', S);
+    } else {
+      aimTag(c, B, p.x, p.y + p.r + 26 * S, '기화냉동법 · R' + Math.round(sh.r), '#8fd8ff', S);
+    }
   } else if (sh.t === 'circle') {
     aimCircleArea(c, p.x, p.y, sh.r * S, col, S, phase);
+    if (sh.tag) aimTag(c, B, p.x, p.y + p.r + 26 * S, sh.tag, col, S);
+  } else if (sh.t === 'sweep') {
+    /* 각성 2번 «공열안자경» — 조준 방향을 중심으로 좌우로 «윙~» 쓸고 지나가는 광선.
+       실제 판정(사거리 540 · 좌우 ±0.78rad)을 부채꼴로 보여 주고, 가운데에 지금 나갈 두 줄기를 표시한다. */
+    const len = sh.len * S, sweep = sh.sweep || .78;
+    c.save();
+    c.globalAlpha = .085 + .03 * Math.sin(phase * 7);
+    const g = c.createRadialGradient(p.x, p.y, p.r, p.x, p.y, len);
+    g.addColorStop(0, 'rgba(255,74,36,.55)');
+    g.addColorStop(.6, 'rgba(196,0,14,.28)');
+    g.addColorStop(1, 'rgba(90,0,6,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(p.x, p.y);
+    c.arc(p.x, p.y, len * .98, ang - sweep, ang + sweep);
+    c.closePath(); c.fill();
+    c.globalAlpha = .5;
+    c.strokeStyle = '#ff4a24'; c.lineWidth = 1.6 * S;
+    c.setLineDash([12 * S, 10 * S]); c.lineDashOffset = -phase * 40 * S;
+    c.beginPath(); c.arc(p.x, p.y, len * .98, ang - sweep, ang + sweep); c.stroke();
+    c.setLineDash([]);
+    c.restore();
+    /* 지금 조준 방향의 두 줄기 */
+    drawAimCorridor(c, B, p, ang, p.r * .55, len, sh.halfW * S, '#ff2a12', S,
+      { margin: 0, bounces: 0, phase: phase * 260, arrow: true });
+    aimTag(c, B, p.x, p.y + p.r + 26 * S, '좌우로 윙~ · ' + (DIO_S2_BEAM.dur).toFixed(1) + '초', '#ff6a3c', S);
   } else if (sh.t === 'scarlet') {
     aimScarletArea(c, p.x, p.y, sh.r * S, S, phase);
     aimTag(c, B, p.x, p.y + p.r + 26 * S, '스칼렛 결계 · 4초', '#ffb03a', S);
@@ -2126,10 +2269,10 @@ function drawIceFields(c, B) {
     c.globalAlpha = a;
     c.fillStyle = g;
     c.beginPath(); c.arc(f.x, f.y, f.r, 0, TAU); c.fill();
-    /* 육각 눈결정 테두리 */
-    c.globalAlpha = Math.min(1, a * 1.7);
-    c.strokeStyle = 'rgba(205,243,255,.85)';
-    c.lineWidth = 1.6 * S;
+    /* 육각 눈결정 테두리 — 넓어진 냉기 범위의 가장자리 */
+    c.globalAlpha = Math.min(1, a * 2.2);
+    c.strokeStyle = 'rgba(205,243,255,.9)';
+    c.lineWidth = 2.2 * S;
     c.beginPath();
     for (let i = 0; i < 6; i++) {
       const ang = t * .35 + i / 6 * TAU;

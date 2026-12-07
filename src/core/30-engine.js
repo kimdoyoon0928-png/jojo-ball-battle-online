@@ -130,7 +130,7 @@ function spawnBall(B, charId, opt) {
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
     awk: 0, awkT: 0, awkMoteT: 0,
-    forcedAimT: 0, atkAnimT: 0, dioS2: null,
+    forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
     ai: {
@@ -500,7 +500,7 @@ function dealDamage(B, target, amount, src, opt) {
     sparks(B, target.x, target.y, 9, '#ff9a3a', 1.2);
     if (B.nums.length < 18) B.nums.push({ x: target.x + rnd(-14, 14), y: target.y - target.r - 4, vx: 0, vy: -42, life: .9, max: .9, text: '화상', color: '#ffa04a', size: 12 });
   }
-  popDamage(B, target, dmg, src);
+  if (!opt.noNum) popDamage(B, target, dmg, src);
   const guarded = target.guardKind === 'block';
   if (opt.stun) target.stun = Math.max(target.stun, opt.stun * (guarded ? .2 : 1));
   if (opt.slow && !guarded) { target.slowT = Math.max(target.slowT, opt.slow); }
@@ -2864,33 +2864,110 @@ const DIO_S2_SYNC = {
   dur: 1.211         /* 버튼을 누른 뒤 발사까지 = fireAt - skip */
 };
 
-/* 실제 레이저 발사 — 진한 빨간 레이저 두 줄기 · 피해 26 · 관통 · 적 탄환/원거리 무기 소멸 */
+/* ============================================================
+   공열안자경 — «삐용!» 과 함께 시작해 2.45초 동안 좌우로 «윙~» 쓸어내는 두 줄기
+   사용자 요청(#4330): "공열안자경 지속시간 버프&옆으로 윙 하고 쏘기"
+   · 예전   : 0.42초짜리 광선 한 번 · 26 피해 한 방 · 각도 고정
+   · 지금   : 2.45초 동안 계속 나가며 0.1초마다 판정(피해·넉백·화상),
+              조준(조이스틱) 쪽으로 천천히 돌면서 그 위에 좌우 ±0.78rad 사인 스윕이 얹힌다.
+              (자동으로 한 번 왕복에 1.22초 — 2.45초 동안 «윙~» 두 번)
+   ============================================================ */
+const DIO_S2_BEAM = {
+  dur: 2.45,        /* 레이저가 계속 나가는 시간 (초) */
+  sweep: .78,       /* 좌우로 쓸어내는 각도(rad) — ±45° */
+  cycle: 1.22,      /* 한 번 왕복(좌→우→좌)에 걸리는 시간 (초) */
+  tick: .1,         /* 판정 주기 (초) */
+  dmg: 5.5,         /* 한 틱 피해 — 쓸고 지나갈 때 제대로 아프게 */
+  knock: 48,        /* 한 틱 넉백 */
+  len: 540,         /* 사거리 */
+  halfW: 27,        /* 광선 한 줄기 폭 */
+  follow: 3.4       /* 조이스틱·조준 방향을 따라 도는 각속도 (rad/s) */
+};
+
+/* 실제 레이저 발사 — 진한 빨간 레이저 두 줄기 (여기서 «삐용!» 과 함께 빔이 켜진다) */
 function dioS2Fire(B, b) {
   const S = GS.S;
-  const a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 540 * S;
-  const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+  const a = aimOf(b), ang0 = Math.atan2(a.y, a.x), L = DIO_S2_BEAM.len * S;
+  b.face = ang0;
+  b.dioBeam = {
+    t: 0, dur: DIO_S2_BEAM.dur, base: ang0, ang: ang0,
+    acc: 0, ticks: 0, hits: 0, sfx: 0, minA: ang0, maxA: ang0
+  };
+  const px = Math.cos(ang0 + Math.PI / 2), py = Math.sin(ang0 + Math.PI / 2);
   [-1, 1].forEach(sg => {
     const ox = b.x + px * 13 * S * sg + a.x * b.r * .55;
     const oy = b.y + py * 13 * S * sg + a.y * b.r * .55;
     addFx(B, {
-      t: 'laser', x: ox, y: oy, ang: ang + .075 * sg, len: L,
-      life: .42, dur: .42, w: 7 * S,
+      t: 'laser', x: ox, y: oy, ang: ang0 + .075 * sg, len: L,
+      life: .26, dur: .26, w: 10 * S,
       color: '#c4000e', core: '#ff4a24', glow: '#5a0006'
     });
     /* 눈에서 터지는 작은 섬광 */
-    addFx(B, { t: 'spark', x: ox, y: oy, vx: 0, vy: 0, size: 15 * S, life: .2, dur: .2, color: '#ff6a3c' });
-    addFx(B, { t: 'ring', x: ox, y: oy, r: 4 * S, r2: 30 * S, life: .24, dur: .24, color: '#ff4a24', w: 2.6 * S });
+    addFx(B, { t: 'spark', x: ox, y: oy, vx: 0, vy: 0, size: 18 * S, life: .22, dur: .22, color: '#ff6a3c' });
+    addFx(B, { t: 'ring', x: ox, y: oy, r: 4 * S, r2: 34 * S, life: .26, dur: .26, color: '#ff4a24', w: 2.8 * S });
   });
-  sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 10, '#ff9a6a', 1.2);
-  lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 30 * S, 26, { knock: 280, pierce: 1 });
+  sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 12, '#ff9a6a', 1.3);
+  B.shake = Math.max(B.shake, 13 * S); B.flash = Math.max(B.flash, .22); B.flashColor = '#e0000e';
+  SFX.play('zap'); SFX.play('beam');
+  pushBall(b, -a.x, -a.y, 110 * S);      /* 발사 반동 */
+  dioBeamTick(B, b, b.dioBeam);          /* «삐용!» 나는 그 프레임에 바로 한 번 */
+}
+
+/* 빔 진행 — 히트스톱·컷인과 상관없이 실제 시간으로 흐른다 */
+function updateDioBeam(B, dt) {
+  for (const b of B.balls) {
+    const st = b.dioBeam;
+    if (!st) continue;
+    if (b.dead || B.over || !B.started) { b.dioBeam = null; continue; }
+    st.t += dt;
+    if (st.t >= st.dur) { b.dioBeam = null; continue; }
+    /* 쏘는 동안에도 조이스틱·조준 방향으로 천천히 따라 돈다 */
+    const a = aimOf(b);
+    let d = Math.atan2(a.y, a.x) - st.base;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    const mx = DIO_S2_BEAM.follow * dt;
+    st.base += clamp(d, -mx, mx);
+    /* 그 위에 좌우 «윙~» */
+    st.ang = st.base + Math.sin(st.t / DIO_S2_BEAM.cycle * TAU) * DIO_S2_BEAM.sweep;
+    if (st.ang < st.minA) st.minA = st.ang;
+    if (st.ang > st.maxA) st.maxA = st.ang;
+    b.face = st.ang;
+    /* 빔이 도는 동안 계속 들리는 «윙~» */
+    st.sfx += dt;
+    if (st.sfx >= .55) { st.sfx = 0; SFX.play('beam'); }
+    st.acc += dt;
+    let guard = 0;
+    while (st.acc >= DIO_S2_BEAM.tick && guard++ < 4) { st.acc -= DIO_S2_BEAM.tick; dioBeamTick(B, b, st); }
+  }
+}
+
+/* 한 틱 — 지금 각도의 광선 경로에 있는 적에게 피해·넉백(각성 중이라 화상은 자동으로 붙는다) */
+function dioBeamTick(B, b, st) {
+  const S = GS.S, L = DIO_S2_BEAM.len * S, ang = st.ang;
+  const x0 = b.x + Math.cos(ang) * b.r * .5, y0 = b.y + Math.sin(ang) * b.r * .5;
+  const x1 = b.x + Math.cos(ang) * L, y1 = b.y + Math.sin(ang) * L;
+  st.ticks++;
+  /* 온라인 게스트는 판정을 내지 않는다 — 피해는 호스트가 정하고 스냅샷으로 받는다 */
+  const guest = (typeof NET !== 'undefined' && NET && NET.live && NET.role === 'guest');
+  /* 피해 숫자는 세 틱에 한 번만 — 0.1초마다 숫자가 쏟아지지 않게 */
+  const n = guest ? 0 : lineHit(B, b, x0, y0, x1, y1, DIO_S2_BEAM.halfW * S, DIO_S2_BEAM.dmg,
+    { knock: DIO_S2_BEAM.knock, pierce: 1, silent: true, noNum: st.ticks % 3 !== 1, tag: 'dio_s2' });
+  if (n) {
+    st.hits++;
+    for (const e of enemiesOf(B, b)) {
+      if (distToSegment(e.x, e.y, x0, y0, x1, y1) > e.r + DIO_S2_BEAM.halfW * S) continue;
+      sparks(B, e.x, e.y, 4, '#ff7a3c', 1.0);
+      addFx(B, { t: 'ring', x: e.x, y: e.y, r: e.r * .6, r2: e.r * 2.1, life: .2, dur: .2, color: '#ff4a24', w: 2.4 * S });
+    }
+    B.shake = Math.max(B.shake, 2.6 * S);
+    B.hitStop = Math.max(B.hitStop, .012);
+    if (st.hits % 3 === 0) SFX.play('hit');
+  }
   /* 레이저 경로에 닿는 원거리 무기·탄환은 그 자리에서 사라진다 (관통 포함) */
   B.beamFields.push({
-    x1: b.x - a.x * 26 * S, y1: b.y - a.y * 26 * S,
-    x2: b.x + a.x * L, y2: b.y + a.y * L,
-    halfW: 34 * S, t: .5, owner: b
+    x1: b.x, y1: b.y, x2: x1, y2: y1, halfW: 36 * S, t: .22, owner: b
   });
-  B.shake = Math.max(B.shake, 12 * S); B.flash = Math.max(B.flash, .2); B.flashColor = '#e0000e';
-  SFX.play('zap');
 }
 
 /* ============================================================
@@ -3817,7 +3894,7 @@ const DIO_AWS1 = {
   iceAt: 4.30,          /* 컷신 종료 · 얼음이 덮인다 */
   shatterAt: 6.55,      /* 얼음이 깨진다 */
   endAt: 7.95,          /* 카메라 복귀 */
-  radius: 175,          /* 얼음이 덮는 거리 (상대 중심) */
+  radius: 290,          /* 얼음이 덮는 거리 (상대 중심) — 범위 버프: 175 → 290 (약 1.65배) */
   dmg: 18,              /* 얼려 붙잡을 때 피해 */
   shatterDmg: 12,       /* 얼음이 깨질 때 피해 */
   slow: 3,              /* 이동 60% 감소 시간 */
@@ -3890,11 +3967,20 @@ function updateDioS1(B, dt) {
   if (!C.shattered && at >= DIO_AWS1.shatterAt) { C.shattered = true; dioS1Shatter(B, C); }
   if (at >= DIO_AWS1.endAt) {
     B.dioS1 = null; dioS1CineUI(false);
-    try { DIOVOICE.stop('aws1', .2); } catch (e) {}
+    /* 「빈약! 빈약! 빈약!」 — 음원 6.96~9.20초. 카메라가 돌아온 7.95초에도 아직 말하는 중이라
+       여기서 stop('aws1') 하면 «빈약»이 잘린다(사용자 #4342 "디오 빈약해가 끊겨").
+       음원 끝까지 그대로 들려준 뒤에 끈다. */
+    const dur = DIOVOICE.duration('aws1') || 0;
+    const left = dur > 0 ? dur - at : 0;
+    if (left > .04) {
+      schedule(B, left + .18, () => { try { DIOVOICE.stop('aws1', .28); } catch (e) {} });
+    } else {
+      try { DIOVOICE.stop('aws1', .2); } catch (e) {}
+    }
   }
 }
 
-/* 얼음이 덮인다 — 상대를 그 자리에서 얼려 붙잡는다 */
+/* 얼음이 덮인다 — 상대를 중심으로 넓게 얼려 붙잡는다 */
 function dioS1Freeze(B, C) {
   const b = C.b, S = GS.S;
   let t = (C.tgt && !C.tgt.dead) ? C.tgt : nearestEnemy(B, b, 2600 * S);
@@ -3902,67 +3988,76 @@ function dioS1Freeze(B, C) {
   const R = DIO_AWS1.radius * S;
   const cx = t ? t.x : b.x, cy = t ? t.y : b.y;
   const tr = t ? t.r : b.r * 2;
+  /* 결정(얼음 기둥)은 상대를 감싸고, 넓어진 범위는 바닥의 육각 얼음 결장이 보여 준다 */
+  const cr = Math.max(tr * 1.6, R * .40);
 
-  addFx(B, { t: 'ice', x: cx, y: cy, r: tr * 1.15, r2: tr * 1.3, life: 2.4, dur: 2.4, color: '#bdeaff' });
-  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .5, r2: tr * 4.2, life: .5, dur: .5, color: '#6cc9ff', w: 5 * S });
-  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .3, r2: tr * 2.6, life: .38, dur: .38, color: '#e8faff', w: 3 * S });
-  addFx(B, { t: 'impact', x: cx, y: cy, r: tr * 2.2, life: .35, dur: .35, color: '#d8f2ff' });
-  for (let i = 0; i < 34; i++) {
+  addFx(B, { t: 'ice', x: cx, y: cy, r: tr * 1.15, r2: cr, life: 2.4, dur: 2.4, color: '#bdeaff' });
+  /* 넓어진 얼음 범위를 그대로 보여 주는 바닥 링 */
+  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .5, r2: R * 1.02, life: .55, dur: .55, color: '#6cc9ff', w: 6 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .3, r2: R * .66, life: .42, dur: .42, color: '#e8faff', w: 3.4 * S });
+  addFx(B, { t: 'impact', x: cx, y: cy, r: tr * 2.4, life: .35, dur: .35, color: '#d8f2ff' });
+  for (let i = 0; i < 46; i++) {
     const a0 = Math.random() * TAU, rr = Math.sqrt(Math.random()) * R;
     const lf = rnd(1.0, 1.6);
     addFx(B, {
-      t: 'snow', x: cx + Math.cos(a0) * rr, y: cy - tr * .4 - rnd(20, 200) * S,
+      t: 'snow', x: cx + Math.cos(a0) * rr, y: cy - tr * .4 - rnd(20, 240) * S,
       vy: rnd(100, 200) * S, sway: rnd(.8, 2.1), ph: Math.random() * TAU,
       size: rnd(6, 13) * S, rot: Math.random() * TAU, spin: rnd(-2.4, 2.4),
       life: lf, dur: lf, color: i % 3 ? '#6fd0ff' : '#c8ecff'
     });
   }
-  sparks(B, cx, cy, 26, '#cdefff', 2.0);
+  sparks(B, cx, cy, 30, '#cdefff', 2.0);
   B.flash = Math.max(B.flash, .12); B.flashColor = '#8fd8ff';
   B.shake = Math.max(B.shake, 9 * S);
   SFX.play('freeze'); SFX.play('impact');
 
-  if (t) {
-    dealDamage(B, t, DIO_AWS1.dmg, b, { stun: .6 });
-    if (!t.dead) {
-      t.slow = { t: DIO_AWS1.slow, mul: .4 };
-      t.stun = Math.max(t.stun, .6);
+  /* 범위 안의 적은 모두 얼어붙는다 (예전엔 가장 가까운 한 명만) */
+  const caught = B.balls.filter(e => e !== b && !e.dead && e.team !== b.team &&
+    dist(e.x, e.y, cx, cy) <= R + e.r);
+  C.caught = caught;
+  for (const e of caught) {
+    dealDamage(B, e, DIO_AWS1.dmg, b, { stun: .6 });
+    if (!e.dead) {
+      e.slow = { t: DIO_AWS1.slow, mul: .4 };
+      e.stun = Math.max(e.stun, .6);
     }
   }
-  /* 발밑 냉기 결장 — 들어오는 탄환을 얼린다 */
-  B.iceFields.push({ x: cx, y: cy, r: R * 1.05, t: 1.6, owner: b });
+  /* 발밑 냉기 결장 — 범위가 넓어진 만큼 오래 남아 들어오는 탄환을 얼린다 */
+  B.iceFields.push({ x: cx, y: cy, r: R * 1.05, t: 2.4, owner: b });
   if (B.nums.length < 18) B.nums.push({ x: cx, y: cy - tr - 12, vx: 0, vy: -60, life: .95, max: .95, text: '기화냉동법!', color: '#8fd8ff', size: 16 });
   if (b.isPlayer) callout(B, '얼었어!', '#8fd8ff', '기화냉동법');
 }
 
-/* 얼음이 깨진다 — 두 번째 피해 + 날려 벽꿍 */
+/* 얼음이 깨진다 — 두 번째 피해 + 날려 벽꿍 (범위 안에서 얼어붙은 적 모두) */
 function dioS1Shatter(B, C) {
   const b = C.b, S = GS.S;
-  const t = (C.tgt && !C.tgt.dead) ? C.tgt : null;
-  if (!t) return;
-  const tr = t.r;
-  const ang = Math.atan2(t.y - b.y, t.x - b.x);
-  addFx(B, { t: 'ice', x: t.x, y: t.y, r: tr * 1.25, r2: tr * 1.9, life: .5, dur: .5, color: '#e8faff' });
-  addFx(B, { t: 'ring', x: t.x, y: t.y, r: tr * .6, r2: tr * 6.4, life: .55, dur: .55, color: '#9fe0ff', w: 7 * S });
-  addFx(B, { t: 'shockwave', x: t.x, y: t.y, r: tr * 7.0, life: .5, dur: .5, color: '#cdefff' });
-  sparks(B, t.x, t.y, 40, '#d8f2ff', 2.4);
-  sparks(B, t.x, t.y, 22, '#6fd0ff', 1.8);
-  for (let i = 0; i < 14; i++) {
-    const a = rnd(0, TAU), sp = rnd(200, 520) * S;
-    addFx(B, { t: 'spark', x: t.x, y: t.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80 * S,
-      life: rnd(.35, .7), dur: .7, color: i % 2 ? '#e8faff' : '#8fd8ff', size: rnd(2.4, 5) * S });
-  }
+  const list = (C.caught && C.caught.length ? C.caught : [C.tgt]).filter(x => x && !x.dead);
+  if (!list.length) return;
   B.flash = Math.max(B.flash, .34); B.flashColor = '#e8faff';
   B.shake = Math.max(B.shake, 24 * S);
   B.hitStop = Math.max(B.hitStop, .08);
   SFX.play('icebreak'); SFX.play('crunch');
-  dealDamage(B, t, DIO_AWS1.shatterDmg, b, { defPierce: .3 });
-  if (!t.dead) {
-    t.kickFly = Math.max(t.kickFly || 0, .45);
-    pushBall(t, Math.cos(ang), Math.sin(ang), DIO_AWS1.knock * S);
-    t.stun = Math.max(t.stun, .9);
-    t.knockT = Math.max(t.knockT || 0, 1.0);
-    t.knockSpd = Math.max(t.knockSpd || 0, DIO_AWS1.knock * S);
+  for (const t of list) {
+    const tr = t.r;
+    const ang = Math.atan2(t.y - b.y, t.x - b.x);
+    addFx(B, { t: 'ice', x: t.x, y: t.y, r: tr * 1.25, r2: tr * 1.9, life: .5, dur: .5, color: '#e8faff' });
+    addFx(B, { t: 'ring', x: t.x, y: t.y, r: tr * .6, r2: tr * 6.4, life: .55, dur: .55, color: '#9fe0ff', w: 7 * S });
+    addFx(B, { t: 'shockwave', x: t.x, y: t.y, r: tr * 7.0, life: .5, dur: .5, color: '#cdefff' });
+    sparks(B, t.x, t.y, 40, '#d8f2ff', 2.4);
+    sparks(B, t.x, t.y, 22, '#6fd0ff', 1.8);
+    for (let i = 0; i < 14; i++) {
+      const a = rnd(0, TAU), sp = rnd(200, 520) * S;
+      addFx(B, { t: 'spark', x: t.x, y: t.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80 * S,
+        life: rnd(.35, .7), dur: .7, color: i % 2 ? '#e8faff' : '#8fd8ff', size: rnd(2.4, 5) * S });
+    }
+    dealDamage(B, t, DIO_AWS1.shatterDmg, b, { defPierce: .3 });
+    if (!t.dead) {
+      t.kickFly = Math.max(t.kickFly || 0, .45);
+      pushBall(t, Math.cos(ang), Math.sin(ang), DIO_AWS1.knock * S);
+      t.stun = Math.max(t.stun, .9);
+      t.knockT = Math.max(t.knockT || 0, 1.0);
+      t.knockSpd = Math.max(t.knockSpd || 0, DIO_AWS1.knock * S);
+    }
   }
   if (b.isPlayer) callout(B, '빈약해, 빈약해!', '#8fd8ff', '얼음이 깨진다');
 }
@@ -4673,6 +4768,8 @@ function updateBattle(B, dt) {
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
   updateDioS2(B, dt);
+  // 공열안자경 — 나간 레이저가 2.45초 동안 좌우로 «윙~» 쓸며 계속 판정한다
+  updateDioBeam(B, dt);
   /* 파문 커터 — 음원의 "파우!" 네 번에 맞춰 칼날 여섯 자루가 나간다 (1·1·1·3) */
   updateZepS1(B, dt);
   /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */

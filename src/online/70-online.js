@@ -571,6 +571,8 @@ function netSnapshot(B) {
     ch: b.charge ? NR2(b.charge.t) : -1, m1: b.m1Step || 0, m1t: NR2(b.m1T || 0),
     tw: (b.tornado || b.tornadoView) ? 1 : 0,
     d2: b.dioS2 ? NR2(b.dioS2.el) : -1,
+    /* 공열안자경 「윙~」 스윕 — 지금 빔의 각도까지 같이 보내 상대 화면도 같은 자리를 쓸게 한다 */
+    bm: b.dioBeam ? [NR2(b.dioBeam.t), NR(b.dioBeam.ang)] : null,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
     aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0)
@@ -799,6 +801,13 @@ function netApplyState(B, s) {
     b.m1Step = p.m1 || 0; b.m1T = p.m1t || 0;
     b.tornadoView = !!p.tw;   // 게스트 화면의 회오리 연출용
     b.dioS2 = (typeof p.d2 === 'number' && p.d2 >= 0) ? { el: p.d2, fired: false } : null;
+    if (Array.isArray(p.bm)) {
+      if (!b.dioBeam) b.dioBeam = { t: p.bm[0], dur: DIO_S2_BEAM.dur, base: p.bm[1], ang: p.bm[1],
+        acc: 0, ticks: 0, hits: 0, sfx: 0, minA: p.bm[1], maxA: p.bm[1] };
+      b.dioBeam.t = p.bm[0]; b.dioBeam.ang = p.bm[1];
+      if (p.bm[1] < b.dioBeam.minA) b.dioBeam.minA = p.bm[1];
+      if (p.bm[1] > b.dioBeam.maxA) b.dioBeam.maxA = p.bm[1];
+    } else if (b.dioBeam) b.dioBeam = null;
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
     b.awk = p.aw || 0; b.awkT = p.awt || 0;

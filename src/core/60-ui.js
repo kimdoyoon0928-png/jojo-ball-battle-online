@@ -1208,10 +1208,12 @@ window.__game = {
                   loaded: DIOA1_IMG.map(im => !!(im && im.complete && im.naturalWidth)) } : null,
       voice: DIOVOICE.isPlaying('aws1'), vat: +DIOVOICE.time('aws1').toFixed(3),
       vdur: +DIOVOICE.duration('aws1').toFixed(3),
-      sync: { iceAt: DIO_AWS1.iceAt, shatterAt: DIO_AWS1.shatterAt, endAt: DIO_AWS1.endAt },
+      sync: { iceAt: DIO_AWS1.iceAt, shatterAt: DIO_AWS1.shatterAt, endAt: DIO_AWS1.endAt, radius: DIO_AWS1.radius },
+      caught: C && C.caught ? C.caught.length : 0,
       enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, slow: o.slow ? +o.slow.t.toFixed(2) : 0,
                    spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2),
-                   x: Math.round(o.x), y: Math.round(o.y) } : null,
+                   x: Math.round(o.x), y: Math.round(o.y),
+                   d: a ? Math.round(dist(o.x, o.y, a.x, a.y)) : null } : null,
       iceFields: (B.iceFields || []).length,
       label: UI.el.s1.querySelector('.lbl').textContent,
       nums: B.nums.map(n => n.text).slice(-4)
@@ -1303,9 +1305,19 @@ window.__game = {
   dioS2() {
     const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'dio');
     const st = b && b.dioS2;
+    const bm = b && b.dioBeam;
     return { charging: !!st, el: st ? +st.el.toFixed(3) : null,
              dur: DIO_S2_SYNC.dur, fireAt: DIO_S2_SYNC.fireAt,
              playing: DIOVOICE.isPlaying('s2'), at: +DIOVOICE.time('s2').toFixed(3),
+             beam: bm ? {
+               t: +bm.t.toFixed(3), dur: +bm.dur.toFixed(2),
+               base: +bm.base.toFixed(3), ang: +bm.ang.toFixed(3),
+               sweep: +(bm.ang - bm.base).toFixed(3),
+               span: +(bm.maxA - bm.minA).toFixed(3),
+               ticks: bm.ticks, hits: bm.hits
+             } : null,
+             sync: { dur: DIO_S2_BEAM.dur, sweep: DIO_S2_BEAM.sweep, cycle: DIO_S2_BEAM.cycle,
+                     tick: DIO_S2_BEAM.tick, dmg: DIO_S2_BEAM.dmg, len: DIO_S2_BEAM.len },
              lasers: B ? B.fx.filter(f => f.t === 'laser').length : 0,
              beams: B ? (B.beamFields || []).length : 0 };
   },

@@ -1433,9 +1433,9 @@ const CHARS = [
     ],
     /* ⚡ 각성하면 1·2번이 원래 기본 스킬(기화냉동법 · 공열안자경)로 바뀐다 */
     awS1:{ico:'❄', name:'기화냉동법', short:'절대영도', cd:6,
-      desc:'피부에 닿는 순간 체액을 얼려 붙잡습니다. 18 피해 + 3초간 이동 60% 감소.'},
+      desc:'피부에 닿는 순간 체액을 얼려 붙잡습니다. 넓아진 냉기 범위(290) 안의 적을 모두 얼려 18 피해 + 3초간 이동 60% 감소, 범위 안의 탄환은 얼어붙습니다. 얼음이 깨지면 한 번 더(12 피해 + 날려 벽꿍).'},
     awS2:{ico:'👁', name:'공열안자경', short:'초·공열안자경', cd:5.2,
-      desc:'“위요잉~” 하고 1.2초 차징한 뒤 “삐용!” 눈에서 진한 빨간 광선 두 줄기를 발사. 관통 26 피해, 사거리 540. 레이저 경로에 닿은 적 탄환은 그 자리에서 사라진다.'},
+      desc:'“위요잉~” 하고 1.2초 차징한 뒤 “삐용!” 눈에서 진한 빨간 광선 두 줄기를 발사합니다. 2.45초 동안 계속 나가며 좌우로 «윙~» 쓸어내고(±45°), 그동안 0.12초마다 피해·날리기·화상이 들어갑니다. 조준을 움직이면 광선도 따라 돌고, 경로에 닿은 적 탄환은 그 자리에서 사라집니다. 사거리 540.'},
     ult:{ico:'✧', name:'무다무다 러시 · 비트다운', cd:16,
       desc:'적을 붙잡아 무다무다 12연타, 공열안자경으로 마무리하는 비트다운 궁극기. ⚡ 각성 중에는 이 자리가 「인간의 노력엔 한계가 있다」 컷신으로 시작해, «무다무다!» 가 터지는 순간 무다무다 24연타와 마무리 일격(크게 날려 벽꿍)으로 이어진다.',
       cry:'WRYYYY! 무다무다무다!!', hits:12, hitDmg:6, finDmg:36, style:'punch'}
@@ -3065,7 +3065,7 @@ function spawnBall(B, charId, opt) {
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
     awk: 0, awkT: 0, awkMoteT: 0,
-    forcedAimT: 0, atkAnimT: 0, dioS2: null,
+    forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
     ai: {
@@ -3435,7 +3435,7 @@ function dealDamage(B, target, amount, src, opt) {
     sparks(B, target.x, target.y, 9, '#ff9a3a', 1.2);
     if (B.nums.length < 18) B.nums.push({ x: target.x + rnd(-14, 14), y: target.y - target.r - 4, vx: 0, vy: -42, life: .9, max: .9, text: '화상', color: '#ffa04a', size: 12 });
   }
-  popDamage(B, target, dmg, src);
+  if (!opt.noNum) popDamage(B, target, dmg, src);
   const guarded = target.guardKind === 'block';
   if (opt.stun) target.stun = Math.max(target.stun, opt.stun * (guarded ? .2 : 1));
   if (opt.slow && !guarded) { target.slowT = Math.max(target.slowT, opt.slow); }
@@ -5799,33 +5799,110 @@ const DIO_S2_SYNC = {
   dur: 1.211         /* 버튼을 누른 뒤 발사까지 = fireAt - skip */
 };
 
-/* 실제 레이저 발사 — 진한 빨간 레이저 두 줄기 · 피해 26 · 관통 · 적 탄환/원거리 무기 소멸 */
+/* ============================================================
+   공열안자경 — «삐용!» 과 함께 시작해 2.45초 동안 좌우로 «윙~» 쓸어내는 두 줄기
+   사용자 요청(#4330): "공열안자경 지속시간 버프&옆으로 윙 하고 쏘기"
+   · 예전   : 0.42초짜리 광선 한 번 · 26 피해 한 방 · 각도 고정
+   · 지금   : 2.45초 동안 계속 나가며 0.1초마다 판정(피해·넉백·화상),
+              조준(조이스틱) 쪽으로 천천히 돌면서 그 위에 좌우 ±0.78rad 사인 스윕이 얹힌다.
+              (자동으로 한 번 왕복에 1.22초 — 2.45초 동안 «윙~» 두 번)
+   ============================================================ */
+const DIO_S2_BEAM = {
+  dur: 2.45,        /* 레이저가 계속 나가는 시간 (초) */
+  sweep: .78,       /* 좌우로 쓸어내는 각도(rad) — ±45° */
+  cycle: 1.22,      /* 한 번 왕복(좌→우→좌)에 걸리는 시간 (초) */
+  tick: .1,         /* 판정 주기 (초) */
+  dmg: 5.5,         /* 한 틱 피해 — 쓸고 지나갈 때 제대로 아프게 */
+  knock: 48,        /* 한 틱 넉백 */
+  len: 540,         /* 사거리 */
+  halfW: 27,        /* 광선 한 줄기 폭 */
+  follow: 3.4       /* 조이스틱·조준 방향을 따라 도는 각속도 (rad/s) */
+};
+
+/* 실제 레이저 발사 — 진한 빨간 레이저 두 줄기 (여기서 «삐용!» 과 함께 빔이 켜진다) */
 function dioS2Fire(B, b) {
   const S = GS.S;
-  const a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 540 * S;
-  const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+  const a = aimOf(b), ang0 = Math.atan2(a.y, a.x), L = DIO_S2_BEAM.len * S;
+  b.face = ang0;
+  b.dioBeam = {
+    t: 0, dur: DIO_S2_BEAM.dur, base: ang0, ang: ang0,
+    acc: 0, ticks: 0, hits: 0, sfx: 0, minA: ang0, maxA: ang0
+  };
+  const px = Math.cos(ang0 + Math.PI / 2), py = Math.sin(ang0 + Math.PI / 2);
   [-1, 1].forEach(sg => {
     const ox = b.x + px * 13 * S * sg + a.x * b.r * .55;
     const oy = b.y + py * 13 * S * sg + a.y * b.r * .55;
     addFx(B, {
-      t: 'laser', x: ox, y: oy, ang: ang + .075 * sg, len: L,
-      life: .42, dur: .42, w: 7 * S,
+      t: 'laser', x: ox, y: oy, ang: ang0 + .075 * sg, len: L,
+      life: .26, dur: .26, w: 10 * S,
       color: '#c4000e', core: '#ff4a24', glow: '#5a0006'
     });
     /* 눈에서 터지는 작은 섬광 */
-    addFx(B, { t: 'spark', x: ox, y: oy, vx: 0, vy: 0, size: 15 * S, life: .2, dur: .2, color: '#ff6a3c' });
-    addFx(B, { t: 'ring', x: ox, y: oy, r: 4 * S, r2: 30 * S, life: .24, dur: .24, color: '#ff4a24', w: 2.6 * S });
+    addFx(B, { t: 'spark', x: ox, y: oy, vx: 0, vy: 0, size: 18 * S, life: .22, dur: .22, color: '#ff6a3c' });
+    addFx(B, { t: 'ring', x: ox, y: oy, r: 4 * S, r2: 34 * S, life: .26, dur: .26, color: '#ff4a24', w: 2.8 * S });
   });
-  sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 10, '#ff9a6a', 1.2);
-  lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 30 * S, 26, { knock: 280, pierce: 1 });
+  sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 12, '#ff9a6a', 1.3);
+  B.shake = Math.max(B.shake, 13 * S); B.flash = Math.max(B.flash, .22); B.flashColor = '#e0000e';
+  SFX.play('zap'); SFX.play('beam');
+  pushBall(b, -a.x, -a.y, 110 * S);      /* 발사 반동 */
+  dioBeamTick(B, b, b.dioBeam);          /* «삐용!» 나는 그 프레임에 바로 한 번 */
+}
+
+/* 빔 진행 — 히트스톱·컷인과 상관없이 실제 시간으로 흐른다 */
+function updateDioBeam(B, dt) {
+  for (const b of B.balls) {
+    const st = b.dioBeam;
+    if (!st) continue;
+    if (b.dead || B.over || !B.started) { b.dioBeam = null; continue; }
+    st.t += dt;
+    if (st.t >= st.dur) { b.dioBeam = null; continue; }
+    /* 쏘는 동안에도 조이스틱·조준 방향으로 천천히 따라 돈다 */
+    const a = aimOf(b);
+    let d = Math.atan2(a.y, a.x) - st.base;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    const mx = DIO_S2_BEAM.follow * dt;
+    st.base += clamp(d, -mx, mx);
+    /* 그 위에 좌우 «윙~» */
+    st.ang = st.base + Math.sin(st.t / DIO_S2_BEAM.cycle * TAU) * DIO_S2_BEAM.sweep;
+    if (st.ang < st.minA) st.minA = st.ang;
+    if (st.ang > st.maxA) st.maxA = st.ang;
+    b.face = st.ang;
+    /* 빔이 도는 동안 계속 들리는 «윙~» */
+    st.sfx += dt;
+    if (st.sfx >= .55) { st.sfx = 0; SFX.play('beam'); }
+    st.acc += dt;
+    let guard = 0;
+    while (st.acc >= DIO_S2_BEAM.tick && guard++ < 4) { st.acc -= DIO_S2_BEAM.tick; dioBeamTick(B, b, st); }
+  }
+}
+
+/* 한 틱 — 지금 각도의 광선 경로에 있는 적에게 피해·넉백(각성 중이라 화상은 자동으로 붙는다) */
+function dioBeamTick(B, b, st) {
+  const S = GS.S, L = DIO_S2_BEAM.len * S, ang = st.ang;
+  const x0 = b.x + Math.cos(ang) * b.r * .5, y0 = b.y + Math.sin(ang) * b.r * .5;
+  const x1 = b.x + Math.cos(ang) * L, y1 = b.y + Math.sin(ang) * L;
+  st.ticks++;
+  /* 온라인 게스트는 판정을 내지 않는다 — 피해는 호스트가 정하고 스냅샷으로 받는다 */
+  const guest = (typeof NET !== 'undefined' && NET && NET.live && NET.role === 'guest');
+  /* 피해 숫자는 세 틱에 한 번만 — 0.1초마다 숫자가 쏟아지지 않게 */
+  const n = guest ? 0 : lineHit(B, b, x0, y0, x1, y1, DIO_S2_BEAM.halfW * S, DIO_S2_BEAM.dmg,
+    { knock: DIO_S2_BEAM.knock, pierce: 1, silent: true, noNum: st.ticks % 3 !== 1, tag: 'dio_s2' });
+  if (n) {
+    st.hits++;
+    for (const e of enemiesOf(B, b)) {
+      if (distToSegment(e.x, e.y, x0, y0, x1, y1) > e.r + DIO_S2_BEAM.halfW * S) continue;
+      sparks(B, e.x, e.y, 4, '#ff7a3c', 1.0);
+      addFx(B, { t: 'ring', x: e.x, y: e.y, r: e.r * .6, r2: e.r * 2.1, life: .2, dur: .2, color: '#ff4a24', w: 2.4 * S });
+    }
+    B.shake = Math.max(B.shake, 2.6 * S);
+    B.hitStop = Math.max(B.hitStop, .012);
+    if (st.hits % 3 === 0) SFX.play('hit');
+  }
   /* 레이저 경로에 닿는 원거리 무기·탄환은 그 자리에서 사라진다 (관통 포함) */
   B.beamFields.push({
-    x1: b.x - a.x * 26 * S, y1: b.y - a.y * 26 * S,
-    x2: b.x + a.x * L, y2: b.y + a.y * L,
-    halfW: 34 * S, t: .5, owner: b
+    x1: b.x, y1: b.y, x2: x1, y2: y1, halfW: 36 * S, t: .22, owner: b
   });
-  B.shake = Math.max(B.shake, 12 * S); B.flash = Math.max(B.flash, .2); B.flashColor = '#e0000e';
-  SFX.play('zap');
 }
 
 /* ============================================================
@@ -6752,7 +6829,7 @@ const DIO_AWS1 = {
   iceAt: 4.30,          /* 컷신 종료 · 얼음이 덮인다 */
   shatterAt: 6.55,      /* 얼음이 깨진다 */
   endAt: 7.95,          /* 카메라 복귀 */
-  radius: 175,          /* 얼음이 덮는 거리 (상대 중심) */
+  radius: 290,          /* 얼음이 덮는 거리 (상대 중심) — 범위 버프: 175 → 290 (약 1.65배) */
   dmg: 18,              /* 얼려 붙잡을 때 피해 */
   shatterDmg: 12,       /* 얼음이 깨질 때 피해 */
   slow: 3,              /* 이동 60% 감소 시간 */
@@ -6825,11 +6902,20 @@ function updateDioS1(B, dt) {
   if (!C.shattered && at >= DIO_AWS1.shatterAt) { C.shattered = true; dioS1Shatter(B, C); }
   if (at >= DIO_AWS1.endAt) {
     B.dioS1 = null; dioS1CineUI(false);
-    try { DIOVOICE.stop('aws1', .2); } catch (e) {}
+    /* 「빈약! 빈약! 빈약!」 — 음원 6.96~9.20초. 카메라가 돌아온 7.95초에도 아직 말하는 중이라
+       여기서 stop('aws1') 하면 «빈약»이 잘린다(사용자 #4342 "디오 빈약해가 끊겨").
+       음원 끝까지 그대로 들려준 뒤에 끈다. */
+    const dur = DIOVOICE.duration('aws1') || 0;
+    const left = dur > 0 ? dur - at : 0;
+    if (left > .04) {
+      schedule(B, left + .18, () => { try { DIOVOICE.stop('aws1', .28); } catch (e) {} });
+    } else {
+      try { DIOVOICE.stop('aws1', .2); } catch (e) {}
+    }
   }
 }
 
-/* 얼음이 덮인다 — 상대를 그 자리에서 얼려 붙잡는다 */
+/* 얼음이 덮인다 — 상대를 중심으로 넓게 얼려 붙잡는다 */
 function dioS1Freeze(B, C) {
   const b = C.b, S = GS.S;
   let t = (C.tgt && !C.tgt.dead) ? C.tgt : nearestEnemy(B, b, 2600 * S);
@@ -6837,67 +6923,76 @@ function dioS1Freeze(B, C) {
   const R = DIO_AWS1.radius * S;
   const cx = t ? t.x : b.x, cy = t ? t.y : b.y;
   const tr = t ? t.r : b.r * 2;
+  /* 결정(얼음 기둥)은 상대를 감싸고, 넓어진 범위는 바닥의 육각 얼음 결장이 보여 준다 */
+  const cr = Math.max(tr * 1.6, R * .40);
 
-  addFx(B, { t: 'ice', x: cx, y: cy, r: tr * 1.15, r2: tr * 1.3, life: 2.4, dur: 2.4, color: '#bdeaff' });
-  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .5, r2: tr * 4.2, life: .5, dur: .5, color: '#6cc9ff', w: 5 * S });
-  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .3, r2: tr * 2.6, life: .38, dur: .38, color: '#e8faff', w: 3 * S });
-  addFx(B, { t: 'impact', x: cx, y: cy, r: tr * 2.2, life: .35, dur: .35, color: '#d8f2ff' });
-  for (let i = 0; i < 34; i++) {
+  addFx(B, { t: 'ice', x: cx, y: cy, r: tr * 1.15, r2: cr, life: 2.4, dur: 2.4, color: '#bdeaff' });
+  /* 넓어진 얼음 범위를 그대로 보여 주는 바닥 링 */
+  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .5, r2: R * 1.02, life: .55, dur: .55, color: '#6cc9ff', w: 6 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .3, r2: R * .66, life: .42, dur: .42, color: '#e8faff', w: 3.4 * S });
+  addFx(B, { t: 'impact', x: cx, y: cy, r: tr * 2.4, life: .35, dur: .35, color: '#d8f2ff' });
+  for (let i = 0; i < 46; i++) {
     const a0 = Math.random() * TAU, rr = Math.sqrt(Math.random()) * R;
     const lf = rnd(1.0, 1.6);
     addFx(B, {
-      t: 'snow', x: cx + Math.cos(a0) * rr, y: cy - tr * .4 - rnd(20, 200) * S,
+      t: 'snow', x: cx + Math.cos(a0) * rr, y: cy - tr * .4 - rnd(20, 240) * S,
       vy: rnd(100, 200) * S, sway: rnd(.8, 2.1), ph: Math.random() * TAU,
       size: rnd(6, 13) * S, rot: Math.random() * TAU, spin: rnd(-2.4, 2.4),
       life: lf, dur: lf, color: i % 3 ? '#6fd0ff' : '#c8ecff'
     });
   }
-  sparks(B, cx, cy, 26, '#cdefff', 2.0);
+  sparks(B, cx, cy, 30, '#cdefff', 2.0);
   B.flash = Math.max(B.flash, .12); B.flashColor = '#8fd8ff';
   B.shake = Math.max(B.shake, 9 * S);
   SFX.play('freeze'); SFX.play('impact');
 
-  if (t) {
-    dealDamage(B, t, DIO_AWS1.dmg, b, { stun: .6 });
-    if (!t.dead) {
-      t.slow = { t: DIO_AWS1.slow, mul: .4 };
-      t.stun = Math.max(t.stun, .6);
+  /* 범위 안의 적은 모두 얼어붙는다 (예전엔 가장 가까운 한 명만) */
+  const caught = B.balls.filter(e => e !== b && !e.dead && e.team !== b.team &&
+    dist(e.x, e.y, cx, cy) <= R + e.r);
+  C.caught = caught;
+  for (const e of caught) {
+    dealDamage(B, e, DIO_AWS1.dmg, b, { stun: .6 });
+    if (!e.dead) {
+      e.slow = { t: DIO_AWS1.slow, mul: .4 };
+      e.stun = Math.max(e.stun, .6);
     }
   }
-  /* 발밑 냉기 결장 — 들어오는 탄환을 얼린다 */
-  B.iceFields.push({ x: cx, y: cy, r: R * 1.05, t: 1.6, owner: b });
+  /* 발밑 냉기 결장 — 범위가 넓어진 만큼 오래 남아 들어오는 탄환을 얼린다 */
+  B.iceFields.push({ x: cx, y: cy, r: R * 1.05, t: 2.4, owner: b });
   if (B.nums.length < 18) B.nums.push({ x: cx, y: cy - tr - 12, vx: 0, vy: -60, life: .95, max: .95, text: '기화냉동법!', color: '#8fd8ff', size: 16 });
   if (b.isPlayer) callout(B, '얼었어!', '#8fd8ff', '기화냉동법');
 }
 
-/* 얼음이 깨진다 — 두 번째 피해 + 날려 벽꿍 */
+/* 얼음이 깨진다 — 두 번째 피해 + 날려 벽꿍 (범위 안에서 얼어붙은 적 모두) */
 function dioS1Shatter(B, C) {
   const b = C.b, S = GS.S;
-  const t = (C.tgt && !C.tgt.dead) ? C.tgt : null;
-  if (!t) return;
-  const tr = t.r;
-  const ang = Math.atan2(t.y - b.y, t.x - b.x);
-  addFx(B, { t: 'ice', x: t.x, y: t.y, r: tr * 1.25, r2: tr * 1.9, life: .5, dur: .5, color: '#e8faff' });
-  addFx(B, { t: 'ring', x: t.x, y: t.y, r: tr * .6, r2: tr * 6.4, life: .55, dur: .55, color: '#9fe0ff', w: 7 * S });
-  addFx(B, { t: 'shockwave', x: t.x, y: t.y, r: tr * 7.0, life: .5, dur: .5, color: '#cdefff' });
-  sparks(B, t.x, t.y, 40, '#d8f2ff', 2.4);
-  sparks(B, t.x, t.y, 22, '#6fd0ff', 1.8);
-  for (let i = 0; i < 14; i++) {
-    const a = rnd(0, TAU), sp = rnd(200, 520) * S;
-    addFx(B, { t: 'spark', x: t.x, y: t.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80 * S,
-      life: rnd(.35, .7), dur: .7, color: i % 2 ? '#e8faff' : '#8fd8ff', size: rnd(2.4, 5) * S });
-  }
+  const list = (C.caught && C.caught.length ? C.caught : [C.tgt]).filter(x => x && !x.dead);
+  if (!list.length) return;
   B.flash = Math.max(B.flash, .34); B.flashColor = '#e8faff';
   B.shake = Math.max(B.shake, 24 * S);
   B.hitStop = Math.max(B.hitStop, .08);
   SFX.play('icebreak'); SFX.play('crunch');
-  dealDamage(B, t, DIO_AWS1.shatterDmg, b, { defPierce: .3 });
-  if (!t.dead) {
-    t.kickFly = Math.max(t.kickFly || 0, .45);
-    pushBall(t, Math.cos(ang), Math.sin(ang), DIO_AWS1.knock * S);
-    t.stun = Math.max(t.stun, .9);
-    t.knockT = Math.max(t.knockT || 0, 1.0);
-    t.knockSpd = Math.max(t.knockSpd || 0, DIO_AWS1.knock * S);
+  for (const t of list) {
+    const tr = t.r;
+    const ang = Math.atan2(t.y - b.y, t.x - b.x);
+    addFx(B, { t: 'ice', x: t.x, y: t.y, r: tr * 1.25, r2: tr * 1.9, life: .5, dur: .5, color: '#e8faff' });
+    addFx(B, { t: 'ring', x: t.x, y: t.y, r: tr * .6, r2: tr * 6.4, life: .55, dur: .55, color: '#9fe0ff', w: 7 * S });
+    addFx(B, { t: 'shockwave', x: t.x, y: t.y, r: tr * 7.0, life: .5, dur: .5, color: '#cdefff' });
+    sparks(B, t.x, t.y, 40, '#d8f2ff', 2.4);
+    sparks(B, t.x, t.y, 22, '#6fd0ff', 1.8);
+    for (let i = 0; i < 14; i++) {
+      const a = rnd(0, TAU), sp = rnd(200, 520) * S;
+      addFx(B, { t: 'spark', x: t.x, y: t.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80 * S,
+        life: rnd(.35, .7), dur: .7, color: i % 2 ? '#e8faff' : '#8fd8ff', size: rnd(2.4, 5) * S });
+    }
+    dealDamage(B, t, DIO_AWS1.shatterDmg, b, { defPierce: .3 });
+    if (!t.dead) {
+      t.kickFly = Math.max(t.kickFly || 0, .45);
+      pushBall(t, Math.cos(ang), Math.sin(ang), DIO_AWS1.knock * S);
+      t.stun = Math.max(t.stun, .9);
+      t.knockT = Math.max(t.knockT || 0, 1.0);
+      t.knockSpd = Math.max(t.knockSpd || 0, DIO_AWS1.knock * S);
+    }
   }
   if (b.isPlayer) callout(B, '빈약해, 빈약해!', '#8fd8ff', '얼음이 깨진다');
 }
@@ -7608,6 +7703,8 @@ function updateBattle(B, dt) {
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
   updateDioS2(B, dt);
+  // 공열안자경 — 나간 레이저가 2.45초 동안 좌우로 «윙~» 쓸며 계속 판정한다
+  updateDioBeam(B, dt);
   /* 파문 커터 — 음원의 "파우!" 네 번에 맞춰 칼날 여섯 자루가 나간다 (1·1·1·3) */
   updateZepS1(B, dt);
   /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */
@@ -9021,6 +9118,7 @@ function render() {
   drawStands(c, B);
   drawProjectiles(c, B);
   drawBalls(c, B);
+  drawDioBeams(c, B);
   drawLeafS1World(c, B);
   drawZepTethers(c, B);
   drawBeatdownWorld(c, B);
@@ -9559,6 +9657,96 @@ function drawDioS2Charge(c, B, b) {
   c.restore();
 }
 
+/* 공열안자경 — 지금 나가고 있는 두 줄기 레이저 (좌우 «윙~» 쓸며 2.45초 계속)
+   쓸고 지나간 자리를 붉은 부채꼴 잔광으로 남겨, 옆으로 훑고 지나가는 것이 눈에 보이게 한다. */
+function drawDioBeams(c, B) {
+  const S = GS.S;
+  for (const b of B.balls) {
+    const st = b.dioBeam;
+    if (!st) continue;
+    const L = DIO_S2_BEAM.len * S;
+    const fade = Math.min(1, st.t / .07) * Math.min(1, Math.max(0, st.dur - st.t) / .22 + .18);
+    const pulse = .88 + .12 * Math.sin(B.now * 32 + (b.isPlayer ? 0 : 1));
+    const ang = st.ang;
+    const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+    const dir = Math.cos(st.t / DIO_S2_BEAM.cycle * TAU) >= 0 ? 1 : -1;   /* 지금 쓸어가는 방향 */
+    c.save();
+    c.beginPath(); c.rect(B.bounds.x, B.bounds.y, B.bounds.w, B.bounds.h); c.clip();
+    c.lineCap = 'round';
+
+    /* 1) 쓸고 지나간 자리 — 지금까지의 각도 범위만큼 붉은 잔광 */
+    if (st.maxA - st.minA > .002) {
+      c.globalAlpha = .085 * fade;
+      const g = c.createRadialGradient(b.x, b.y, b.r, b.x, b.y, L * .97);
+      g.addColorStop(0, 'rgba(255,110,70,.62)');
+      g.addColorStop(.55, 'rgba(205,20,20,.22)');
+      g.addColorStop(1, 'rgba(120,0,8,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(b.x, b.y);
+      c.arc(b.x, b.y, L * .97, st.minA, st.maxA);
+      c.closePath(); c.fill();
+      /* 쓸린 끝자리에 남는 열기 — 옅은 호 */
+      c.globalAlpha = .5 * fade;
+      c.strokeStyle = 'rgba(255,120,70,.75)'; c.lineWidth = 2.4 * S;
+      c.beginPath(); c.arc(b.x, b.y, L * .97, st.minA, st.maxA); c.stroke();
+    }
+
+    /* 2) 두 줄기 — 바깥 번짐 + 아주 밝은 코어 */
+    [-1, 1].forEach(sg => {
+      const ox = b.x + px * 13 * S * sg + Math.cos(ang) * b.r * .55;
+      const oy = b.y + py * 13 * S * sg + Math.sin(ang) * b.r * .55;
+      const aa = ang + .075 * sg;
+      const w = (7.6 * pulse) * S;
+      c.save(); c.translate(ox, oy); c.rotate(aa);
+      const g2 = c.createLinearGradient(0, 0, L, 0);
+      g2.addColorStop(0, '#ff4a24');
+      g2.addColorStop(.09, '#c4000e');
+      g2.addColorStop(.74, '#b3000c');
+      g2.addColorStop(1, 'rgba(90,0,6,0)');
+      c.globalAlpha = fade;
+      c.shadowColor = '#ff2a10'; c.shadowBlur = 28 * S;
+      c.fillStyle = g2;
+      c.beginPath();
+      c.moveTo(0, -w * 1.7); c.lineTo(L, -w * .14);
+      c.lineTo(L, w * .14); c.lineTo(0, w * 1.7);
+      c.closePath(); c.fill();
+      /* 밝은 심 */
+      c.shadowBlur = 12 * S;
+      c.fillStyle = 'rgba(255,226,214,.95)';
+      c.fillRect(0, -w * .2, L * .97, w * .4);
+      /* 눈에서 터지는 섬광 */
+      const gg = c.createRadialGradient(0, 0, 0, 0, 0, w * 3.8);
+      gg.addColorStop(0, 'rgba(255,255,255,.95)');
+      gg.addColorStop(.34, '#ff4a24');
+      gg.addColorStop(1, 'rgba(110,0,8,0)');
+      c.fillStyle = gg;
+      c.beginPath(); c.arc(0, 0, w * 3.8, 0, TAU); c.fill();
+      c.restore();
+    });
+
+    /* 3) «윙~» 잔상 — 쓸어가는 방향 뒤로 두 줄 */
+    c.globalAlpha = .30 * fade;
+    c.strokeStyle = '#ff6a3c'; c.lineWidth = 3 * S;
+    for (let k = 1; k <= 2; k++) {
+      const a0 = ang - dir * .055 * k;
+      const x0 = b.x + Math.cos(a0) * b.r * .8, y0 = b.y + Math.sin(a0) * b.r * .8;
+      c.beginPath(); c.moveTo(x0, y0);
+      c.lineTo(x0 + Math.cos(a0) * L * (.99 - k * .04), y0 + Math.sin(a0) * L * (.99 - k * .04));
+      c.stroke();
+    }
+    /* 4) 광선 끝의 열점 */
+    const ex = b.x + Math.cos(ang) * L * .99, ey = b.y + Math.sin(ang) * L * .99;
+    const ge = c.createRadialGradient(ex, ey, 0, ex, ey, 34 * S);
+    ge.addColorStop(0, 'rgba(255,236,224,.8)');
+    ge.addColorStop(.4, 'rgba(255,74,36,.45)');
+    ge.addColorStop(1, 'rgba(120,0,8,0)');
+    c.globalAlpha = .75 * fade; c.fillStyle = ge;
+    c.beginPath(); c.arc(ex, ey, 34 * S, 0, TAU); c.fill();
+    c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+  }
+}
+
 function drawBall(c, B, b) {
   const S = GS.S, col = b.char.color;
   const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
@@ -10061,8 +10249,8 @@ const AIM_SKILL_SHAPE = {
      기본 공격은 주먹 4연타라서 모양을 따로 둘 필요가 없다. */
   dio:        { s1:{ t:'fan', n:3, spread:.14, len:780 * 1.05, halfW:9 },
                 s2:{ t:'none' },
-                awS1:{ t:'circle', r:150 },
-                awS2:{ t:'capsule', len:540, halfW:30 } },
+                awS1:{ t:'icecircle', r:290 },
+                awS2:{ t:'sweep', len:540, halfW:27, sweep:.78 } },
   bruford:    { s1:{ t:'fan', n:3, spread:.32, len:260, halfW:13 },
                 s2:{ t:'dash', len:280 } },
   tarkus:     { s1:{ t:'capsule', len:430, halfW:22 },
@@ -10731,8 +10919,60 @@ function drawAimGuide(c, B) {
   } else if (sh.t === 'sector') {
     aimSector(c, p.x, p.y, sh.r * S, ang, sh.half, col, S, phase);
     aimTag(c, B, p.x, p.y + p.r + 26 * S, '180° 베기 · 탄 쳐내기', '#ffe38a', S);
+  } else if (sh.t === 'icecircle') {
+    /* 각성 1번 «기화냉동법» — 상대가 얼어붙는 자리에 내려앉는 냉기 범위.
+       실제 판정과 같은 반경(DIO_AWS1.radius)을 상대 자리에 그린다. */
+    const R = sh.r * S;
+    const tg = (typeof nearestEnemy === 'function') ? nearestEnemy(B, p, 2600 * S) : null;
+    const cx = tg ? tg.x : p.x, cy = tg ? tg.y : p.y;
+    c.save();
+    c.globalAlpha = .10 + .035 * Math.sin(phase * 6);
+    const ig = c.createRadialGradient(cx, cy, R * .2, cx, cy, R);
+    ig.addColorStop(0, 'rgba(143,216,255,.06)');
+    ig.addColorStop(.7, 'rgba(150,226,255,.14)');
+    ig.addColorStop(1, 'rgba(195,242,255,.34)');
+    c.fillStyle = ig;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
+    c.globalAlpha = .85; c.strokeStyle = '#bdeaff'; c.lineWidth = 2 * S;
+    c.setLineDash([12 * S, 9 * S]); c.lineDashOffset = -phase * 34 * S;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
+    c.restore();
+    if (tg) {
+      c.save(); c.globalAlpha = .42; c.strokeStyle = '#8fd8ff'; c.lineWidth = 1.5 * S;
+      c.setLineDash([6 * S, 8 * S]); c.lineDashOffset = -phase * 26 * S;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tg.x, tg.y); c.stroke();
+      c.restore();
+      aimTag(c, B, tg.x, tg.y - tg.r - 30 * S, '기화냉동법 · R' + Math.round(sh.r), '#8fd8ff', S);
+    } else {
+      aimTag(c, B, p.x, p.y + p.r + 26 * S, '기화냉동법 · R' + Math.round(sh.r), '#8fd8ff', S);
+    }
   } else if (sh.t === 'circle') {
     aimCircleArea(c, p.x, p.y, sh.r * S, col, S, phase);
+    if (sh.tag) aimTag(c, B, p.x, p.y + p.r + 26 * S, sh.tag, col, S);
+  } else if (sh.t === 'sweep') {
+    /* 각성 2번 «공열안자경» — 조준 방향을 중심으로 좌우로 «윙~» 쓸고 지나가는 광선.
+       실제 판정(사거리 540 · 좌우 ±0.78rad)을 부채꼴로 보여 주고, 가운데에 지금 나갈 두 줄기를 표시한다. */
+    const len = sh.len * S, sweep = sh.sweep || .78;
+    c.save();
+    c.globalAlpha = .085 + .03 * Math.sin(phase * 7);
+    const g = c.createRadialGradient(p.x, p.y, p.r, p.x, p.y, len);
+    g.addColorStop(0, 'rgba(255,74,36,.55)');
+    g.addColorStop(.6, 'rgba(196,0,14,.28)');
+    g.addColorStop(1, 'rgba(90,0,6,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(p.x, p.y);
+    c.arc(p.x, p.y, len * .98, ang - sweep, ang + sweep);
+    c.closePath(); c.fill();
+    c.globalAlpha = .5;
+    c.strokeStyle = '#ff4a24'; c.lineWidth = 1.6 * S;
+    c.setLineDash([12 * S, 10 * S]); c.lineDashOffset = -phase * 40 * S;
+    c.beginPath(); c.arc(p.x, p.y, len * .98, ang - sweep, ang + sweep); c.stroke();
+    c.setLineDash([]);
+    c.restore();
+    /* 지금 조준 방향의 두 줄기 */
+    drawAimCorridor(c, B, p, ang, p.r * .55, len, sh.halfW * S, '#ff2a12', S,
+      { margin: 0, bounces: 0, phase: phase * 260, arrow: true });
+    aimTag(c, B, p.x, p.y + p.r + 26 * S, '좌우로 윙~ · ' + (DIO_S2_BEAM.dur).toFixed(1) + '초', '#ff6a3c', S);
   } else if (sh.t === 'scarlet') {
     aimScarletArea(c, p.x, p.y, sh.r * S, S, phase);
     aimTag(c, B, p.x, p.y + p.r + 26 * S, '스칼렛 결계 · 4초', '#ffb03a', S);
@@ -10884,10 +11124,10 @@ function drawIceFields(c, B) {
     c.globalAlpha = a;
     c.fillStyle = g;
     c.beginPath(); c.arc(f.x, f.y, f.r, 0, TAU); c.fill();
-    /* 육각 눈결정 테두리 */
-    c.globalAlpha = Math.min(1, a * 1.7);
-    c.strokeStyle = 'rgba(205,243,255,.85)';
-    c.lineWidth = 1.6 * S;
+    /* 육각 눈결정 테두리 — 넓어진 냉기 범위의 가장자리 */
+    c.globalAlpha = Math.min(1, a * 2.2);
+    c.strokeStyle = 'rgba(205,243,255,.9)';
+    c.lineWidth = 2.2 * S;
     c.beginPath();
     for (let i = 0; i < 6; i++) {
       const ang = t * .35 + i / 6 * TAU;
@@ -15542,10 +15782,12 @@ window.__game = {
                   loaded: DIOA1_IMG.map(im => !!(im && im.complete && im.naturalWidth)) } : null,
       voice: DIOVOICE.isPlaying('aws1'), vat: +DIOVOICE.time('aws1').toFixed(3),
       vdur: +DIOVOICE.duration('aws1').toFixed(3),
-      sync: { iceAt: DIO_AWS1.iceAt, shatterAt: DIO_AWS1.shatterAt, endAt: DIO_AWS1.endAt },
+      sync: { iceAt: DIO_AWS1.iceAt, shatterAt: DIO_AWS1.shatterAt, endAt: DIO_AWS1.endAt, radius: DIO_AWS1.radius },
+      caught: C && C.caught ? C.caught.length : 0,
       enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, slow: o.slow ? +o.slow.t.toFixed(2) : 0,
                    spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2),
-                   x: Math.round(o.x), y: Math.round(o.y) } : null,
+                   x: Math.round(o.x), y: Math.round(o.y),
+                   d: a ? Math.round(dist(o.x, o.y, a.x, a.y)) : null } : null,
       iceFields: (B.iceFields || []).length,
       label: UI.el.s1.querySelector('.lbl').textContent,
       nums: B.nums.map(n => n.text).slice(-4)
@@ -15637,9 +15879,19 @@ window.__game = {
   dioS2() {
     const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'dio');
     const st = b && b.dioS2;
+    const bm = b && b.dioBeam;
     return { charging: !!st, el: st ? +st.el.toFixed(3) : null,
              dur: DIO_S2_SYNC.dur, fireAt: DIO_S2_SYNC.fireAt,
              playing: DIOVOICE.isPlaying('s2'), at: +DIOVOICE.time('s2').toFixed(3),
+             beam: bm ? {
+               t: +bm.t.toFixed(3), dur: +bm.dur.toFixed(2),
+               base: +bm.base.toFixed(3), ang: +bm.ang.toFixed(3),
+               sweep: +(bm.ang - bm.base).toFixed(3),
+               span: +(bm.maxA - bm.minA).toFixed(3),
+               ticks: bm.ticks, hits: bm.hits
+             } : null,
+             sync: { dur: DIO_S2_BEAM.dur, sweep: DIO_S2_BEAM.sweep, cycle: DIO_S2_BEAM.cycle,
+                     tick: DIO_S2_BEAM.tick, dmg: DIO_S2_BEAM.dmg, len: DIO_S2_BEAM.len },
              lasers: B ? B.fx.filter(f => f.t === 'laser').length : 0,
              beams: B ? (B.beamFields || []).length : 0 };
   },
@@ -16867,6 +17119,8 @@ function netSnapshot(B) {
     ch: b.charge ? NR2(b.charge.t) : -1, m1: b.m1Step || 0, m1t: NR2(b.m1T || 0),
     tw: (b.tornado || b.tornadoView) ? 1 : 0,
     d2: b.dioS2 ? NR2(b.dioS2.el) : -1,
+    /* 공열안자경 「윙~」 스윕 — 지금 빔의 각도까지 같이 보내 상대 화면도 같은 자리를 쓸게 한다 */
+    bm: b.dioBeam ? [NR2(b.dioBeam.t), NR(b.dioBeam.ang)] : null,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
     aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0)
@@ -17095,6 +17349,13 @@ function netApplyState(B, s) {
     b.m1Step = p.m1 || 0; b.m1T = p.m1t || 0;
     b.tornadoView = !!p.tw;   // 게스트 화면의 회오리 연출용
     b.dioS2 = (typeof p.d2 === 'number' && p.d2 >= 0) ? { el: p.d2, fired: false } : null;
+    if (Array.isArray(p.bm)) {
+      if (!b.dioBeam) b.dioBeam = { t: p.bm[0], dur: DIO_S2_BEAM.dur, base: p.bm[1], ang: p.bm[1],
+        acc: 0, ticks: 0, hits: 0, sfx: 0, minA: p.bm[1], maxA: p.bm[1] };
+      b.dioBeam.t = p.bm[0]; b.dioBeam.ang = p.bm[1];
+      if (p.bm[1] < b.dioBeam.minA) b.dioBeam.minA = p.bm[1];
+      if (p.bm[1] > b.dioBeam.maxA) b.dioBeam.maxA = p.bm[1];
+    } else if (b.dioBeam) b.dioBeam = null;
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
     b.awk = p.aw || 0; b.awkT = p.awt || 0;
