@@ -2315,7 +2315,6 @@ const ZEP_S2_SYNC = {
   skip: .010,                  /* 음원 앞 디코더 프라이밍 무음 */
   dashAt: 1.06,                /* 회오리 소리와 동시에 돌진 시작 (버퍼 시각) */
   endAt: 1.65,                 /* 마지막 한 바퀴 — 강한 넉백 (버퍼 시각) */
-  tick: .118,                  /* 회오리 연타 간격 — 회오리 소리 길이에 맞춰 최대 5연타 */
   dmg: 7
 };
 
@@ -2326,7 +2325,7 @@ function zepTornadoStart(B, b, st) {
   b.face = ang;
   b.dash = null; b.vx = Math.cos(ang) * D / dur; b.vy = Math.sin(ang) * D / dur;
   b.tornado = {
-    t: dur, tick: ZEP_S2_SYNC.tick, ang, hits: {}, n: 0,
+    t: dur, tick: .02, ang, hits: {}, n: 0,
     mul: st.mul, ham: st.ham, R: 78 * S, dmg: ZEP_S2_SYNC.dmg,
     sync: ZEP_S2_SYNC.endAt      /* 음원이 돌고 있으면 이 시각에 마지막 한 바퀴 */
   };
