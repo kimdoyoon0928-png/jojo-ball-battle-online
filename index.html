@@ -6926,7 +6926,7 @@ function dioS1Freeze(B, C) {
   const cx = t ? t.x : b.x, cy = t ? t.y : b.y;
   const tr = t ? t.r : b.r * 2;
   /* 결정(얼음 기둥)은 상대를 감싸고, 넓어진 범위는 바닥의 육각 얼음 결장이 보여 준다 */
-  const cr = Math.max(tr * 1.6, R * .40);
+  const cr = Math.max(tr * 1.35, R * .32);
 
   addFx(B, { t: 'ice', x: cx, y: cy, r: tr * 1.15, r2: cr, life: 2.4, dur: 2.4, color: '#bdeaff' });
   /* 넓어진 얼음 범위를 그대로 보여 주는 바닥 링 */
