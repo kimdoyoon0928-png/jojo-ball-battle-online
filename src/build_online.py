@@ -113,7 +113,8 @@ def main():
     cutin_js = 'const CUTIN_SRC = "%s";\n' % data_uri(zep, 'image/png') if os.path.exists(zep) else 'const CUTIN_SRC = "";\n'
 
     vo = {}
-    for key, fn in (('s1', 'vo_s1.m4a'), ('s2', 'vo_s2.m4a'), ('ult', 'vo_ult.m4a')):
+    # s3 — 죠나단 3번(각성 전) 「선도 파문 오버 드라이브」. 사용자가 보낸 애니 영상에서 오디오만 땄다.
+    for key, fn in (('s1', 'vo_s1.m4a'), ('s2', 'vo_s2.m4a'), ('ult', 'vo_ult.m4a'), ('s3', 'jon_s3.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             vo[key] = data_uri(p, 'audio/mp4')
@@ -134,6 +135,38 @@ def main():
         if os.path.exists(p):
             zvo[key] = data_uri(p, 'audio/mp4')
     zvo_js = 'const ZEP_SRC = ' + json.dumps(zvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 기본 공격 1~3타 주먹 소리 (사용자가 보낸 mp3 3개) — 4타(마지막 강타)는 비워 둔다
+    pn = {}
+    for key, fn in (('p1', 'punch1.m4a'), ('p2', 'punch2.m4a'), ('p3', 'punch3.m4a')):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            pn[key] = data_uri(p_, 'audio/mp4')
+    pn_js = 'const PUNCH_SRC = ' + json.dumps(pn, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 죠나단 스칼렛 오버드라이브 명중 "팡" — 단계별로 다른 소리 (사용자가 보낸 mp3)
+    bp = {}
+    for key, fn in (('bang12', 'jon_bang12.m4a'), ('bang3', 'jon_bang.m4a')):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            bp[key] = data_uri(p_, 'audio/mp4')
+    bp_js = 'const BANG_SRC = ' + json.dumps(bp, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 벽꿍(철벽에 부딪혔을 때) 소리 — 사용자가 보낸 mp3
+    wc = {}
+    for key, fn in (('crash', 'wall_crash.m4a'),):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            wc[key] = data_uri(p_, 'audio/mp4')
+    wc_js = 'const WALL_SRC = ' + json.dumps(wc, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 체페리 파문 커터 — 1·2·3번째 칼날은 칼을 뽑는 소리, 마지막(네 번째)은 베는 소리
+    kn = {}
+    for key, fn in (('draw', 'zep_knife_draw.m4a'), ('slice', 'zep_knife_slice.m4a')):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            kn[key] = data_uri(p_, 'audio/mp4')
+    kn_js = 'const KNIFE_SRC = ' + json.dumps(kn, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     panels = []
     for fn in ('p1_heart.jpg', 'p2_heat.jpg', 'p3_beat.jpg'):
@@ -213,7 +246,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + panel_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

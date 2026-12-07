@@ -213,7 +213,8 @@ function aiTryCast(B, b, tgt, d) {
   const range = AI_RANGE[b.char.id];
   if (!range) return;
   const hpFrac = b.hp / b.maxHp;
-  const ready = { s1: b.cd.s1 <= 0, s2: b.cd.s2 <= 0, ult: b.cd.ult <= 0 };
+  const ready = { s1: b.cd.s1 <= 0, s2: b.cd.s2 <= 0, ult: b.cd.ult <= 0 && (isAwakened(b) || !!b.char.s3) };
+
   const inR = k => d >= range[k][0] && d <= range[k][1] * GS.S;
 
   // aim roughly at the target before firing
@@ -260,7 +261,7 @@ function aiTryCast(B, b, tgt, d) {
 /* 죠나단 AI — 충전해서 돌진하고, 표식을 남겨 다시 베고, 결계를 연다 */
 function aiJonathanCast(B, b, tgt, d) {
   const S = GS.S, hpFrac = b.hp / b.maxHp;
-  const ready = { s1: b.cd.s1 <= 0, s2: b.cd.s2 <= 0, ult: b.cd.ult <= 0 };
+  const ready = { s1: b.cd.s1 <= 0, s2: b.cd.s2 <= 0, ult: b.cd.ult <= 0 && (isAwakened(b) || !!b.char.s3) };
   const dd = dist(b.x, b.y, tgt.x, tgt.y) || 1;
   const aimed = (b.aim.x * (tgt.x - b.x) + b.aim.y * (tgt.y - b.y)) / dd > .55;
   const mark = markedTarget(B, b);

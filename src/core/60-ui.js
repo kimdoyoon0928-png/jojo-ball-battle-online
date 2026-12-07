@@ -123,11 +123,13 @@ const UI = {
          <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : (c.stand ? '스탠드가 대신 주먹을 내지르는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'joseph2' || c.id === 'joseph3' || c.id === 'joseph4' || c.id === 'caesar' ? '파문을 두른 주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'jolyne' ? '스톤 프리의 실·주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.')))) : (c.id === 'dio' ? '나이프 3자루를 부채꼴로 던진다. 던지는 순간 WRYYYYYY! — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보인다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
          ${c.passive ?
            `<li class="passive"><span class="kk">${c.passive.ico}</span><span class="tx"><b>${c.passive.name}<em>패시브</em></b><p>${c.passive.desc}</p></span></li>` : ''}
+         <li class="awk"><span class="kk">⚡</span><span class="tx"><b>각성<em>게이지 100% · 12초</em></b><p>싸우면서 게이지가 차오른다. 100%에서 ⚡ 각성을 쓰면 12초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배. 각성하는 순간 3번 자리가 원래 궁극기로 바뀌고, 각성이 끝나면 다시 3번 스킬로 돌아간다.</p></span></li>
          ${specialOf(c.id) ?
-           `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>특별 버튼 · ${specialOf(c.id).dur}초 지속 · ${specialOf(c.id).cd}초 쿨</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
+           `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>각성하면 함께 발동 · 각성 12초 동안</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
          ${c.skills.map(s =>
            `<li><span class="kk">${s.ico}</span><span class="tx"><b>${s.name}<em>${s.k} · ${s.cd}초${s.hold ? ' · 길게 눌러 충전' : ''}</em></b><p>${s.desc}</p></span></li>`).join('')}
-         <li class="ult"><span class="kk">${c.ult.ico}</span><span class="tx"><b>${c.ult.name}<em>${c.ult.tag || '비트다운'} · ${c.ult.cd}초</em></b><p>${c.ult.desc}</p>${c.ult.cry ? `<p class="cry">“${c.ult.cry}”</p>` : ''}</span></li>
+         <li class="s3"><span class="kk">${c.s3 ? c.s3.ico : '③'}</span><span class="tx"><b>${c.s3 ? c.s3.name : '3번 스킬'}<em>S3${c.s3 ? ' · ' + c.s3.cd + '초' : ' · 준비중'}</em></b><p>${c.s3 ? c.s3.desc : '각성 전 3번 자리. 이 캐릭터의 3번 스킬은 아직 준비 중이다. ⚡ 각성하면 이 자리가 원래 궁극기로 바뀐다.'}</p>${c.s3 && c.s3.cry ? `<p class="cry">“${c.s3.cry}”</p>` : ''}</span></li>
+         <li class="ult"><span class="kk">${c.ult.ico}</span><span class="tx"><b>${c.ult.name}<em>3번 · 각성 후 원래 궁극기 · ${c.ult.tag || '비트다운'} · ${c.ult.cd}초</em></b><p>${c.ult.desc}</p>${c.ult.cry ? `<p class="cry">“${c.ult.cry}”</p>` : ''}</span></li>
        </ul>`;
   },
 
@@ -233,10 +235,10 @@ const UI = {
     const bc = basicOf(p.char.id);
     this.el.s1.querySelector('.ico').textContent = p.char.skills[0].ico;
     this.el.s2.querySelector('.ico').textContent = p.char.skills[1].ico;
-    this.el.ult.querySelector('.ico').textContent = p.char.ult.ico;
     this.el.s1.querySelector('.lbl').textContent = labels[0];
     this.el.s2.querySelector('.lbl').textContent = labels[1];
-    this.el.ult.querySelector('.lbl').textContent = '궁극';
+    /* 3번 자리 — 각성 전에는 3번 스킬, 각성하면 원래 궁극기 */
+    this.syncUltSlot(p);
     this.el.basic.querySelector('.ico').textContent = bc.ico;
     this.el.basic.querySelector('.lbl').textContent = bc.label;
     this.el.basic.style.setProperty('--c', p.char.color);
@@ -776,8 +778,9 @@ const UI = {
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
     const s1Lbl = p.charge ? '' : (awOn ? awkSkillLabel(p, 's1') : labels[0]);
     const s2Lbl = awOn ? awkSkillLabel(p, 's2') : labels[1];
-    const ultLbl = awOn ? (AWK_SKILLS[p.char.id] && AWK_SKILLS[p.char.id].ult || '궁극') : '궁극';
-    [this.el.s1, this.el.s2, this.el.ult].forEach(el => el.classList.toggle('awaken', awOn));
+    [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
+    /* 3번 자리 — 각성 전 '선도파문/3번', 각성 중 '선라이트' 등 원래 궁극기 */
+    this.syncUltSlot(p);
     if (!p.charge) {
       const e1 = this.el.s1.querySelector('.lbl');
       if (e1.textContent !== s1Lbl) e1.textContent = s1Lbl;
@@ -785,8 +788,6 @@ const UI = {
     {
       const e2 = this.el.s2.querySelector('.lbl');
       if (e2.textContent !== s2Lbl) e2.textContent = s2Lbl;
-      const e3 = this.el.ult.querySelector('.lbl');
-      if (e3.textContent !== ultLbl) e3.textContent = ultLbl;
     }
     if (p.char.id === 'jonathan') {
       const chg = p.charge ? clamp(p.charge.t / HAMON_S1.maxHold, 0, 1) * 100 : 0;
@@ -823,7 +824,10 @@ const UI = {
 
     this.cdVisual(this.el.s1, p.cd.s1, p.char.skills[0].cd);
     this.cdVisual(this.el.s2, rcOn ? 0 : p.cd.s2, p.char.skills[1].cd);
-    this.cdVisual(this.el.ult, p.cd.ult, p.char.ult.cd);
+    {
+      const meta = awOn ? p.char.ult : p.char.s3;
+      this.cdVisual(this.el.ult, meta ? p.cd.ult : 0, meta ? meta.cd : 1);
+    }
     this.cdVisual(this.el.basic, p.cd.basic, basicOf(p.char.id).cd);
 
     /* ---- 각성 버튼 (원래 '특별' 버튼 자리) ---- */
@@ -849,6 +853,26 @@ const UI = {
       const cool0 = spEl.querySelector('.cool');
       if (cool0) cool0.style.opacity = '0';
     }
+  },
+
+  /* #act-ult(3번) 자리 — 각성 전에는 3번 스킬, 각성 중에는 원래 궁극기.
+     3번 스킬이 아직 없는 캐릭터는 '3번 · 준비중'으로 보인다. */
+  syncUltSlot(p) {
+    const el = this.el.ult;
+    if (!el || !p) return;
+    const aw = p.awkT > 0;
+    const s3 = p.char.s3;
+    const ico = aw ? p.char.ult.ico : (s3 ? s3.ico : '③');
+    const lbl = aw ? ultLabel(p.char) : s3Label(p.char);
+    const i0 = el.querySelector('.ico');
+    if (i0.textContent !== ico) i0.textContent = ico;
+    const l0 = el.querySelector('.lbl');
+    if (l0.textContent !== lbl) l0.textContent = lbl;
+    el.classList.toggle('awaken', aw);
+    el.classList.toggle('s3soon', !aw && !s3);
+    el.setAttribute('aria-label', aw
+      ? p.char.ult.name + ' (각성 중 3번 자리 · 원래 궁극기)'
+      : (s3 ? s3.name + ' (3번 스킬)' : '3번 스킬 (준비중)'));
   },
 
   cdVisual(el, cd, max) {
@@ -1095,6 +1119,48 @@ window.__game = {
              s2: { playing: ZEPVOICE.isPlaying('s2'), t: +ZEPVOICE.time('s2').toFixed(3),
                    dur: +ZEPVOICE.duration('s2').toFixed(3) } };
   },
+  /* #act-ult(3번) 자리 검증 — 각성 전 '선도파문/3번', 각성 후 원래 궁극기 */
+  s3() {
+    const B = GS.B; const b = B && B.player;
+    if (!b) return null;
+    const el = UI.el.ult;
+    const meta = b.awkT > 0 ? b.char.ult : b.char.s3;
+    return {
+      id: b.char.id, awake: b.awkT > 0, awkT: +b.awkT.toFixed(2),
+      label: el.querySelector('.lbl').textContent,
+      ico: el.querySelector('.ico').textContent,
+      soon: el.classList.contains('s3soon'), awaken: el.classList.contains('awaken'),
+      cd: +b.cd.ult.toFixed(2),
+      has: !!b.char.s3, name: meta ? meta.name : null,
+      playing: VOICE.isPlaying('s3'), at: +VOICE.time('s3').toFixed(3), dur: +VOICE.duration('s3').toFixed(3),
+      stage: b.jonS3 ? b.jonS3.step : null,
+      sync: { thrust: JON_S3.thrust, hit: JON_S3.hit, fist: JON_S3.fist, dmg: JON_S3.dmg },
+      nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 기본 공격 1~3타 주먹 소리 검증 */
+  punch() {
+    return {
+      last: PUNCHVOICE.lastStart(),
+      durs: { p1: PUNCHVOICE.duration('p1'), p2: PUNCHVOICE.duration('p2'), p3: PUNCHVOICE.duration('p3') },
+      muted: !!(typeof SFX !== 'undefined' && SFX && SFX.muted)
+    };
+  },
+  /* 스칼렛 오버드라이브 명중 "팡" 검증 — 1·2단 / 3단 */
+  bang() {
+    return { last: BANGVOICE.lastStart(),
+             durs: { bang12: BANGVOICE.duration('bang12'), bang3: BANGVOICE.duration('bang3') },
+             playing: BANGVOICE.isPlaying('bang12') || BANGVOICE.isPlaying('bang3') };
+  },
+  /* 벽꿍 소리 검증 */
+  wall() {
+    return { last: WALLVOICE.lastStart(), dur: WALLVOICE.duration('crash'), playing: WALLVOICE.isPlaying('crash') };
+  },
+  /* 파문 커터 칼날 소리 검증 */
+  knife() {
+    return { last: KNIFEVOICE.lastStart(),
+             durs: { draw: KNIFEVOICE.duration('draw'), slice: KNIFEVOICE.duration('slice') } };
+  },
   audio() {
     return {
       state: AUDIO_ENGINE.state(),
@@ -1102,7 +1168,8 @@ window.__game = {
       voice: VOICE.lastStart(), dio: DIOVOICE.lastStart(), zep: ZEPVOICE.lastStart(),
       durs: { s1: DIOVOICE.duration('s1'), s2: DIOVOICE.duration('s2'),
               basic: DIOVOICE.duration('basic'), ult: DIOVOICE.duration('ult'),
-              zepS1: ZEPVOICE.duration('s1'), zepS2: ZEPVOICE.duration('s2') }
+              zepS1: ZEPVOICE.duration('s1'), zepS2: ZEPVOICE.duration('s2'),
+              jonS3: VOICE.duration('s3') }
     };
   },
   basicInfo(id) { const c = basicOf(id); return { name: c.name, dmg: c.dmg, cd: c.cd, proj: c.proj || null, kind: c.kind }; },

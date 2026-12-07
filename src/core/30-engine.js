@@ -683,7 +683,8 @@ function m1FistFx(B, b, ang, step, L, S, pow) {
     step, fin: fin ? 1 : 0, hamon: hamon ? 1 : 0, life: dur, dur,
     color: fin ? '#ffe38a' : '#ffd23f'
   });
-  SFX.play(['', 'm1a', 'm1b', 'm1c', 'm1f'][step] || 'm1a');
+  /* 1·2·3타는 사용자가 보낸 주먹 소리, 4타(마지막 강타)는 아직 비어 있다 */
+  m1HitSound(step);
 }
 
 /* 체페리의 기본 공격 — 줌 펀치.
@@ -721,7 +722,7 @@ function m1ZoomFx(B, b, ang, step, L, S, pow) {
     }
   }
   sparks(B, tipX, tipY, (fin ? 15 : 5) * (ham ? 1.8 : 1), ham ? '#ffb03a' : '#e5d8ff', fin ? 1.5 : .9);
-  SFX.play(['', 'm1a', 'm1b', 'm1c', 'm1f'][step] || 'm1a');
+  m1HitSound(step);
 }
 
 function m1SwingFx(B, b, ang, step, L, S, pow) {
@@ -735,19 +736,20 @@ function m1SwingFx(B, b, ang, step, L, S, pow) {
       b.char.id === 'caesar' || b.char.id === 'jolyne') { m1FistFx(B, b, ang, step, L, S, 0); return; }
   if (step === 1) {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang - .5, len: L * .82, life: .15, dur: .15, color: col });
-    SFX.play('m1a');
+    m1HitSound(1);
   } else if (step === 2) {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang + .5, len: L * .86, life: .15, dur: .15, color: col });
-    SFX.play('m1b');
+    m1HitSound(2);
   } else if (step === 3) {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang - .36, len: L, life: .19, dur: .19, color: col });
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang + .36, len: L * .9, life: .17, dur: .17, color: '#fff6cf' });
     addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 2.1, life: .24, dur: .24, color: col, w: 2.4 * S });
-    SFX.play('m1c');
+    m1HitSound(3);
   } else {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang, len: L * 1.12, life: .26, dur: .26, color: '#ffe38a' });
     addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.2, life: .3, dur: .3, color: '#ffe38a' });
-    SFX.play('m1f');
+    /* 4타 마무리 강타 — 사용자가 소리를 가져올 자리라 일부러 비워 둔다 */
+    m1HitSound(4);
   }
 }
 
@@ -858,12 +860,23 @@ function castSkill(B, b, slot, opts) {
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return;          // 비트다운 연출 중에는 다른 기술을 못 쓴다
   const impl = SKILLS[b.char.id];
   if (!impl) return;
-  const meta = slot === 'ult' ? b.char.ult : b.char.skills[slot === 's1' ? 0 : 1];
+  /* ---- #act-ult(3번) 자리 —— 각성 전에는 3번 스킬, 각성 중에는 원래 궁극기 ---- */
+  const aw = slot === 'ult' && isAwakened(b);
+  const meta = slot === 'ult' ? (aw ? b.char.ult : b.char.s3) : b.char.skills[slot === 's1' ? 0 : 1];
+  const run = slot === 'ult' ? (aw ? impl.ult : impl.s3) : impl[slot];
+  if (!meta || !run) {
+    /* 아직 3번 스킬이 없는 캐릭터 — 버튼만 있고 능력은 없다 */
+    if (slot === 'ult' && b.isPlayer && !aw) {
+      if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -52, life: .8, max: .8, text: '3번 스킬 준비중!', color: '#cbb8de', size: 13 });
+      SFX.play('ui');
+    }
+    return;
+  }
   // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만)
   const recast = slot === 's2' && isHamon(b) && b.recast && markedTarget(B, b);
   if (b.cd[slot] > 0 && !recast) return;
   // 다른 비트다운 연출 중이면 쿨다운을 쓰지 않고 무른다
-  if (slot === 'ult' && meta.cry && B.bd) {
+  if (aw && meta.cry && B.bd) {
     if (b.isPlayer) B.nums.push({ x: b.x, y: b.y - b.r - 12, vx: 0, vy: -50, life: .7, max: .7, text: '비트다운 연출 중!', color: '#cbb8de', size: 12 });
     return;
   }
@@ -876,7 +889,7 @@ function castSkill(B, b, slot, opts) {
   const hamonSkill = isHamon(b) && !recast;
   const boosted = hamonSkill && b.hamon >= HAMON.max - .01;
   if (boosted) consumeHamon(b, HAMON.empower);
-  const ok = impl[slot](B, b, opts || {});
+  const ok = run(B, b, opts || {});
   if (ok === false) { b.cd[slot] = 0; return; }   // 발동하지 못했으면 쿨다운을 돌려준다
   if (hamonSkill) addHamon(B, b, HAMON.onSkill);
   addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
@@ -887,9 +900,16 @@ function castSkill(B, b, slot, opts) {
   }
   const LN = b.char.lines || {};
   if (slot === 'ult') {
-    if (!meta.cry) callout(B, meta.name, b.char.color, b.char.name);
-    if (b.char.id !== 'dio') SFX.play('ult');   /* 디오는 명중할 때 러시 음원으로 대신한다 */
-    say(B, b, meta.cry || LN.fin || meta.name, { pri: PRI.ultCry, dur: 1.5 });
+    if (aw) {
+      if (!meta.cry) callout(B, meta.name, b.char.color, b.char.name);
+      if (b.char.id !== 'dio') SFX.play('ult');   /* 디오는 명중할 때 러시 음원으로 대신한다 */
+      say(B, b, meta.cry || LN.fin || meta.name, { pri: PRI.ultCry, dur: 1.5 });
+    } else {
+      /* 각성 전 3번 — 외침은 그 기술의 대사, 소리는 애니 음원이 직접 낸다 */
+      if (b.isPlayer) callout(B, meta.name, b.char.color, meta.short || '');
+      say(B, b, LN.s3 || meta.name, { pri: PRI.ultCry, dur: 1.8 });
+      SFX.play('hamon');
+    }
   } else {
     if (b.isPlayer) callout(B, meta.name, '#fff', '');
     say(B, b, slot === 's1' ? LN.s1 : LN.s2, { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.6 });
@@ -1301,6 +1321,8 @@ const AWK = {
 };
 
 const awkPct = b => !b ? 0 : (b.awkT > 0 ? clamp(b.awkT / AWK.dur, 0, 1) * 100 : clamp(b.awk / AWK.max, 0, 1) * 100);
+/* 각성 중인가 — #act-ult(3번) 자리가 '3번 스킬'과 '원래 궁극기' 사이를 오가는 기준 */
+const isAwakened = b => !!b && b.awkT > 0;
 const canAwaken = b => !!b && !b.dead && !b.isDummy && b.awkT <= 0 && b.awk >= AWK.max - .01 && b.stun <= 0;
 
 function addAwk(B, b, amt) {
@@ -1324,6 +1346,8 @@ function awaken(B, b) {
   if (!canAwaken(b)) return false;
   const S = GS.S;
   b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0;
+  /* 각성과 동시에 3번 자리가 원래 궁극기로 바뀐다 — 쿨다운을 0으로 돌려 바로 쓸 수 있게 */
+  if (b.cd) b.cd.ult = 0;
   b.hitFlash = .2; b.squash = .2;
   addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 5.4, life: .62, dur: .62, color: '#d9b3ff', w: 5 * S });
   addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.2, r2: b.r * 3.6, life: .46, dur: .46, color: '#ffe38a', w: 3 * S });
@@ -1591,9 +1615,141 @@ function scarletBurst(B, b, stage, cfg, a, ang, R) {
     pushBall(t, n.x, n.y, cfg.knock * S);
     if (B.nums.length < 18) B.nums.push({ x: t.x + rnd(-12, 12), y: t.y - t.r - 6, vx: 0, vy: -46, life: .85, max: .85, text: '화상', color: '#ffa04a', size: 12 });
   }
-  if (hit) SFX.play('heavy');
+  if (hit) {
+    SFX.play('heavy');
+    /* 스칼렛 오버드라이브 명중 — 3단(최대 충전)은 큰 "팡", 1·2단은 짧은 "팡" */
+    BANGVOICE.play(stage >= 3 ? 'bang3' : 'bang12');
+  }
   SFX.play('hamon');
   if (b.isPlayer) callout(B, '스칼렛 오버드라이브', '#ff7a3a', stage >= 2 ? stage + '단' : '');
+}
+
+/* ============================================================
+   S3 (각성 전 3번 자리) : 선도 파문 오버 드라이브
+   사용자가 보낸 실제 애니 클립(3.74초)의 소리·화면에 그대로 맞춘다:
+     0.00  “선도 파문 오버 드라이브!!” — 파문이 황금 소용돌이로 감긴다
+     0.30  주먹을 내지른다 (클립의 소용돌이가 붉게 타오르는 장면)
+     0.35  “팡!!” — 주먹이 터지며 황금 파문 충격파 · 피해 30 · 벽꿍 · 화상
+     3.10  클립 마지막의 파문 주먹 클로즈업 — 손등에 황금 고리가 맺힌다
+   음원 위치(VOICE.time)를 그대로 재서 맞추고, 음소거면 경과 시간으로 같은 시각을 지킨다.
+   ============================================================ */
+const JON_S3 = {
+  skip: .024,            /* 음원 앞 디코더 프라이밍 무음 */
+  thrust: .30,           /* 주먹이 나가는 시각 */
+  hit: .35,              /* “팡!!” — 여기서 터진다 */
+  fist: 3.10,            /* 클립 마지막 주먹 클로즈업 */
+  dmg: 30, radius: 170, knock: 1080,
+  burn: { dur: 2.6, tick: .55, dmg: 4 }
+};
+
+function sendoOverdrive(B, b) {
+  const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x);
+  b.face = ang;
+  b.castFlash = Math.max(b.castFlash, .34);
+  if (b.guard) lowerGuard(b);
+  VOICE.play('s3');                       /* 0ms — 외침과 소용돌이가 같이 시작 */
+  b.jonS3 = { el: 0, step: 0, spin: 0, ang, dir: { x: a.x, y: a.y } };
+  /* 0.00 — 황금 파문이 몸을 감고 소용돌이가 돌기 시작한다 */
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.6, life: .55, dur: .55, color: '#ffd23f' });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.0, life: .34, dur: .34, color: '#ffe38a', w: 3.2 * S });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.2, life: .28, dur: .28, color: '#fff6cf', w: 2.2 * S });
+  sparks(B, b.x, b.y, 16, '#ffe38a', 1.5);
+  B.shake = Math.max(B.shake, 4 * S);
+  SFX.play('buff');
+}
+
+/* 진행 — 음원 위치를 그대로 재서 0.30 · 0.35 · 3.10초를 맞춘다 */
+function updateJonS3(B, dt) {
+  for (const b of B.balls) {
+    const st = b.jonS3;
+    if (!st) continue;
+    if (b.dead || B.over) {                /* 죽거나 라운드가 끝나면 깔끔히 취소 */
+      if (b.char.id === 'jonathan') VOICE.stop('s3', 90);
+      b.jonS3 = null;
+      continue;
+    }
+    st.el += dt;
+    const at = VOICE.isPlaying('s3') ? VOICE.time('s3') : -1;
+    const t = at >= 0 ? at : st.el + JON_S3.skip;
+    /* 주먹이 나가기 전까지 — 클립처럼 황금 고리가 계속 돈다 */
+    if (st.step === 0 && t < JON_S3.thrust) {
+      st.spin -= dt;
+      if (st.spin <= 0) {
+        st.spin = .07;
+        const S = GS.S, rr = b.r * rnd(1.0, 1.75), aa = rnd(0, TAU);
+        addFx(B, { t: 'ring', x: b.x + Math.cos(aa) * rr, y: b.y + Math.sin(aa) * rr, r: b.r * 1.5, r2: b.r * 2.8,
+          life: .2, dur: .2, color: Math.random() < .35 ? '#fff6cf' : '#ffd23f', w: 2.2 * S });
+        addFx(B, { t: 'hamonmote', x: b.x + rnd(-b.r, b.r), y: b.y + rnd(-b.r, b.r),
+          vx: rnd(-40, 40), vy: -rnd(40, 90), life: .4, dur: .4, color: '#ffe38a' });
+      }
+    }
+    if (st.step < 1 && t >= JON_S3.thrust) { st.step = 1; s3Thrust(B, b, st); }
+    if (st.step < 2 && t >= JON_S3.hit) { st.step = 2; s3Pang(B, b, st); }
+    if (st.step < 3 && t >= JON_S3.fist) { st.step = 3; s3FistTip(B, b, st); }
+    if (st.step >= 3 && (!VOICE.isPlaying('s3') || t > JON_S3.fist + .8)) b.jonS3 = null;
+  }
+}
+
+/* 0.30 — 클립의 소용돌이가 붉게 타오르며 주먹이 나간다 */
+function s3Thrust(B, b, st) {
+  const S = GS.S, a = st.dir, ang = st.ang, L = 112 * S;
+  b.vx += a.x * 460 * S; b.vy += a.y * 460 * S;
+  const tx = b.x + Math.cos(ang) * L, ty = b.y + Math.sin(ang) * L;
+  addFx(B, { t: 'aura', x: tx, y: ty, r: 46 * S, life: .26, dur: .26, color: '#ff7a3a' });
+  addFx(B, { t: 'ring', x: tx, y: ty, r: b.r * .4, r2: b.r * 2.4, life: .22, dur: .22, color: '#ffb03a', w: 2.6 * S });
+  addFx(B, { t: 'fist', x: b.x, y: b.y, ang, len: L, sr: b.r, step: 4, fin: 1, hamon: 1, life: .3, dur: .3, color: '#ffe38a' });
+  sparks(B, tx, ty, 12, '#ffe38a', 1.4);
+  B.shake = Math.max(B.shake, 6 * S);
+}
+
+/* 0.35 — “팡!!” 황금 파문 충격파 · 피해 30 · 벽꿍 · 화상 */
+function s3Pang(B, b, st) {
+  const S = GS.S, a = st.dir, ang = st.ang;
+  const cx = b.x + a.x * b.r * 1.1, cy = b.y + a.y * b.r * 1.1;
+  const R = JON_S3.radius * S;
+  addFx(B, { t: 'shockwave', x: cx, y: cy, r: R * .95, life: .55, dur: .55, color: '#ffb03a' });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: b.r * .8, r2: R * 1.45, life: .55, dur: .55, color: '#ffe38a', w: 7 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: b.r * .5, r2: R * .95, life: .34, dur: .34, color: '#fff6cf', w: 3.6 * S });
+  addFx(B, { t: 'impact', x: cx, y: cy, r: b.r * 1.3, life: .32, dur: .32, color: '#ffe38a' });
+  addFx(B, { t: 'aura', x: cx, y: cy, r: 68 * S, life: .3, dur: .3, color: '#ffd23f' });
+  sparks(B, cx, cy, 30, '#ffe38a', 2.2);
+  sparks(B, cx, cy, 14, '#fff6cf', 1.7);
+  B.flash = Math.max(B.flash, .22); B.flashColor = '#fff3c4';
+  B.shake = Math.max(B.shake, 16 * S);
+  B.hitStop = Math.max(B.hitStop, .09);
+  if (B.nums.length < 16) B.nums.push({ x: cx, y: cy - b.r - 18, vx: 0, vy: -56, life: 1.0, max: 1.0, text: '팡!!', color: '#ffe38a', size: 22 });
+  let hit = 0;
+  for (const t of enemiesOf(B, b)) {
+    if (t.dead) continue;
+    if (dist(cx, cy, t.x, t.y) > R + t.r) continue;
+    if (Math.abs(angDiff(Math.atan2(t.y - cy, t.x - cx), ang)) > 1.15) continue;
+    dealDamage(B, t, JON_S3.dmg, b, { defPierce: .3, stun: .18 });
+    hit++;
+    if (t.dead) continue;
+    /* 파문 화상 */
+    t.dot = { t: JON_S3.burn.dur, tick: JON_S3.burn.tick, dmg: JON_S3.burn.dmg, src: b, hamon: 1, burn: true };
+    addFx(B, { t: 'burnmark', x: t.x, y: t.y, r: t.r, life: .55, dur: .55, color: '#ffb03a' });
+    const n = norm(t.x - cx || a.x, t.y - cy || a.y);
+    /* 무거운 넉백 — 벽에 닿으면 벽꿍까지 이어진다 */
+    pushBall(t, n.x, n.y, JON_S3.knock * S);
+    t.knockT = Math.max(t.knockT || 0, 1.1);
+    t.knockSpd = Math.max(t.knockSpd || 0, JON_S3.knock * S);
+    sparks(B, t.x, t.y, 8, '#ffb03a', 1.3);
+  }
+  if (hit) {
+    SFX.play('impact');
+    SFX.play('heavy');
+  } else SFX.play('whiff');
+  if (b.isPlayer) callout(B, '팡!!', '#ffe38a', hit ? '선도 파문 오버 드라이브' : '빗나갔다!');
+}
+
+/* 3.10 — 클립 마지막의 파문 주먹: 손등에 황금 고리가 맺힌다 */
+function s3FistTip(B, b, st) {
+  const S = GS.S, ang = st.ang;
+  const fx = b.x + Math.cos(ang) * b.r * 1.15, fy = b.y + Math.sin(ang) * b.r * 1.15;
+  addFx(B, { t: 'ring', x: fx, y: fy, r: b.r * .45, r2: b.r * 2.1, life: .5, dur: .5, color: '#ffe38a', w: 3 * S });
+  addFx(B, { t: 'ring', x: fx, y: fy, r: b.r * .3, r2: b.r * 1.2, life: .3, dur: .3, color: '#fff6cf', w: 2 * S });
+  sparks(B, fx, fy, 8, '#fff6cf', 1.1);
 }
 
 /* ---- ULT : 선라이트 옐로우 오버드라이브 ----
@@ -1931,9 +2087,14 @@ function updateTornado(B, b, dt) {
       const have = tn.hits[t.id] || 0;
       if (have >= 5) continue;
       tn.hits[t.id] = have + 1; tn.n++;
-      dealDamage(B, t, Math.round(tn.dmg * tn.mul), b, { defPierce: .1, stun: .12 });
       const n = norm(t.x - b.x || rnd(-1, 1), t.y - b.y || rnd(-1, 1));
-      pushBall(t, n.x, n.y, 230 * S);
+      dealDamage(B, t, Math.round(tn.dmg * tn.mul), b, { defPierce: .1, stun: .12 });
+      if (have === 0) {
+        /* 회오리가 처음 닿은 순간 — “팡!!!” 황금 파문 폭발 (맞은 적 하나당 한 번) */
+        zepTornadoPang(B, b, t, n);
+      } else {
+        pushBall(t, n.x, n.y, 230 * S);
+      }
       addFx(B, { t: 'bdimpact', x: t.x, y: t.y, ang: Math.atan2(n.y, n.x), life: .2, dur: .2, color: '#ffe38a', style: 'hamon', dmg: 7 });
       if (tn.ham) {
         t.dot = { t: Math.max(2.4, (t.dot && t.dot.t) || 0), tick: .6, dmg: 3, src: b, hamon: 1 };
@@ -1976,6 +2137,30 @@ function updateTornado(B, b, dt) {
     b.vx *= .35; b.vy *= .35;
   }
   void px; void py;
+}
+
+/* 토네이도가 적에게 처음 닿는 순간의 “팡!!!” — 황금 파문 폭발과 무거운 넉백 (벽꿍까지) */
+function zepTornadoPang(B, b, t, n) {
+  const S = GS.S;
+  addFx(B, { t: 'shockwave', x: t.x, y: t.y, r: 150 * S, life: .55, dur: .55, color: '#ffb03a' });
+  addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .8, r2: t.r * 5.4, life: .5, dur: .5, color: '#ffe38a', w: 6 * S });
+  addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .5, r2: t.r * 3.2, life: .32, dur: .32, color: '#fff6cf', w: 3.4 * S });
+  addFx(B, { t: 'impact', x: t.x, y: t.y, r: t.r * 1.2, life: .3, dur: .3, color: '#ffe38a' });
+  sparks(B, t.x, t.y, 26, '#ffe38a', 2.1);
+  sparks(B, t.x, t.y, 12, '#fff6cf', 1.6);
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#fff6cf';
+  B.shake = Math.max(B.shake, 15 * S);
+  B.hitStop = Math.max(B.hitStop, .07);
+  if (B.nums.length < 16) B.nums.push({ x: t.x, y: t.y - t.r - 16, vx: 0, vy: -52, life: .95, max: .95, text: '팡!!', color: '#ffe38a', size: 20 });
+  if (!t.dead) {
+    /* 무거운 넉백 — 벽꿍 판정까지 이어진다 */
+    pushBall(t, n.x, n.y, 900 * S);
+    t.knockT = Math.max(t.knockT || 0, 1.0);
+    t.knockSpd = Math.max(t.knockSpd || 0, 900 * S);
+  }
+  SFX.play('impact');
+  SFX.play('heavy');
+  if (b.isPlayer) callout(B, '팡!!', '#ffe38a', '토네이도 오버 드라이브');
 }
 
 /* ---- S2 : 180° 베기 + 탄 쳐내기 + 표식 ----
@@ -2279,12 +2464,12 @@ function zepCutterBlade(B, b, st, off, i) {
     color: ham ? '#ffe38a' : '#f0a8d8', w: 2.4 * S });
   sparks(B, mx, my, ham ? 8 : 4, ham ? '#ffd23f' : '#f0a8d8', .9);
   B.shake = Math.max(B.shake, 3.5 * S);
-  SFX.play('slash');
-  /* 검토용 — 어느 시각에 나갔는지 (음원 위치 / 경과 시간) */
+  /* 1·2·3번째는 칼을 뽑는 소리, 마지막(네 번째)은 세 자루가 베는 소리 (비트마다 한 번 — updateZepS1) */
+  /* 검토용 — 어느 시각에 나갔는지 (음원 위치 / 경과 시간 / 칼날 소리) */
   try {
     if (b.isPlayer) {
       b.zepLog = (b.zepLog || []).concat([{ i, off: +off.toFixed(3), at: +(ZEPVOICE.time('s1') || 0).toFixed(3),
-        el: +st.el.toFixed(3), x: Math.round(mx), y: Math.round(my) }]).slice(-12);
+        el: +st.el.toFixed(3), x: Math.round(mx), y: Math.round(my), snd: i >= 3 ? 'slice' : 'draw' }]).slice(-12);
     }
   } catch (e) {}
 }
@@ -2305,6 +2490,8 @@ function updateZepS1(B, dt) {
     while (st.i < ZEP_S1_SYNC.onsets.length && t >= ZEP_S1_SYNC.onsets[st.i]) {
       /* 그 "파우!"에 정해진 각도들 — 앞 세 번은 한 자루, 마지막은 세 자루 */
       const fan = ZEP_S1_SYNC.shots[st.i];
+      /* 비트마다 칼날 소리 — 1·2·3번째는 뽑는 소리, 마지막은 베는 소리 */
+      KNIFEVOICE.play(st.i >= 3 ? 'slice' : 'draw');
       for (let k = 0; k < fan.length; k++) zepCutterBlade(B, b, st, fan[k], st.i);
       /* 막타 세 자루 — 부챗살로 한꺼번에 터지는 물보라 한 번 */
       if (fan.length > 1 && !b.dead && !B.over && B.started) {
@@ -2620,6 +2807,8 @@ const SKILLS = {
       }
       pluckCleave(B, b);
     },
+    /* S3 — 각성 전 3번 자리 : 선도 파문 오버 드라이브 */
+    s3(B, b) { sendoOverdrive(B, b); },
     ult(B, b) { return sunlightOverdrive(B, b); }
   },
   /* ---------------- ZEPPELI ---------------- */
@@ -3318,6 +3507,8 @@ function updateBattle(B, dt) {
   updateZepS1(B, dt);
   /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */
   updateZepS2(B, dt);
+  /* 선도 파문 오버 드라이브 — 음원 0.30/0.35/3.10초에 맞춰 주먹·팡!!·파문 주먹 */
+  updateJonS3(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -3522,6 +3713,8 @@ function simulate(B, dt) {
       }
       if (b.awkT <= 0) {
         addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
+        /* 각성 종료 — 3번 자리는 다시 3번 스킬로 돌아간다 (남은 궁극기 쿨다운도 지운다) */
+        if (b.cd) b.cd.ult = 0;
         if (b.isPlayer && B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 18, vx: 0, vy: -50, life: .9, max: .9, text: '각성 종료', color: '#cbb8de', size: 12 });
       }
     }
@@ -3750,6 +3943,7 @@ function wallSlam(B, b, speed, side) {
   if (B.nums.length < 16) B.nums.push({ x: px, y: py - 12 * S, vx: 0, vy: -74, life: .95, max: .95, text: '벽꿍!', color: '#ffd23f', size: 18 });
   callout(B, (b.id % 2) ? 'ドン!' : '벽꿍!', '#ffd23f', 'WALL SLAM');
   SFX.play('crunch');
+  WALLVOICE.play('crash');       /* 철벽에 박히는 소리 (사용자가 보낸 음원) */
 }
 
 /* 균열 모양을 미리 만들어 두고 서서히 지운다 */

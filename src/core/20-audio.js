@@ -430,15 +430,139 @@ function makeVoice(prefix, SRC, defVol, SKIP) {
 }
 
 /* ============================================================
+   PUNCHVOICE — 기본 공격 1~3타 주먹 소리
+   사용자가 보낸 mp3 세 개에서 앞뒤 무음을 자르고 -16 LUFS 로 맞췄다.
+   · p1 : 1타 (0.75초)   · p2 : 2타 (0.62초)   · p3 : 3타 (0.76초)
+   4타(마지막 강타)는 사용자가 소리를 따로 가져온다고 해서 일부러 비워 둔다.
+   🎵 소리 끄기를 누르면 다른 음성과 함께 멈춘다.
+   ============================================================ */
+const PUNCHVOICE = makeVoice('punch_', (typeof PUNCH_SRC !== 'undefined' && PUNCH_SRC) ? PUNCH_SRC : {}, 1, {
+  p1: 0, p2: 0, p3: 0
+});
+
+/* 기본 공격 타수 → 주먹 소리. 4타는 아무 소리도 내지 않는다 (사용자가 따로 넣을 자리) */
+function m1HitSound(step) {
+  const n = clamp(step | 0, 1, 4);
+  if (n >= 4) return;                       /* 4타 — 소리 없음 */
+  PUNCHVOICE.play('p' + n);                 /* 버퍼가 아직 없으면 <audio> 로 대신 낸다 */
+}
+
+/* 소리 끄기(🎵) 를 누르면 주먹 소리도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _punchToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _punchToggle.call(SFX);
+    if (m) PUNCHVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { PUNCHVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
+   BANGVOICE — 죠나단 스칼렛 오버드라이브가 상대를 맞혔을 때 나는 "팡"
+   · bang12 : 1단·2단 명중 (사용자가 보낸 첫 번째 팡)
+   · bang3  : 3단(최대 충전) 명중 — 더 멀리서 들리는 큰 "팡" (두 번째 mp3)
+   빗나가면 나지 않는다. 🎵 소리 끄기와 함께 멈춘다.
+   ============================================================ */
+const BANGVOICE = makeVoice('bang_', (typeof BANG_SRC !== 'undefined' && BANG_SRC) ? BANG_SRC : {}, 1, {
+  bang12: 0, bang3: 0
+});
+
+/* 소리 끄기(🎵) 를 누르면 "팡" 소리도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _bangToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _bangToggle.call(SFX);
+    if (m) BANGVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { BANGVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
+   WALLVOICE — 벽꿍 (넘겨진 공이 철벽에 박히는 순간) 소리
+   사용자가 보낸 mp3 에서 앞 무음만 잘라 썼다 (1.56초).
+   ============================================================ */
+const WALLVOICE = makeVoice('wall_', (typeof WALL_SRC !== 'undefined' && WALL_SRC) ? WALL_SRC : {}, 1, {
+  crash: 0
+});
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _wallToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _wallToggle.call(SFX);
+    if (m) WALLVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { WALLVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
+   KNIFEVOICE — 체페리 파문 커터의 칼날 소리
+   · draw  : 1·2·3번째 칼날 — 칼을 뽑아 던지는 소리
+   · slice : 4번째("파우!" 마지막) 세 자루가 한꺼번에 날아가는 베는 소리
+   ============================================================ */
+const KNIFEVOICE = makeVoice('knife_', (typeof KNIFE_SRC !== 'undefined' && KNIFE_SRC) ? KNIFE_SRC : {}, 1, {
+  draw: 0, slice: 0
+});
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _knifeToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _knifeToggle.call(SFX);
+    if (m) KNIFEVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { KNIFEVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    VOICE — 실제 애니 원본 음성 (mp4에서 오디오만 뽑아 base64로 심음)
    · s1  : 스칼렛 오버드라이브   (2.63초)
    · s2  : 성검 PLUCK — 검에 파문을 담는 장면 (1.03초)
    · ult : 선라이트 옐로우 오버드라이브 (16.24초)
+   · s3  : 선도 파문 오버 드라이브 (3.72초) — 각성 전 3번 자리.
+           사용자가 보낸 애니 클립(3.74초)에서 오디오만 땄다. 앞 20ms 무음을 잘랐고,
+           버퍼 시각 0.35초가 클립의 “팡!!” — 그 순간 주먹이 터진다.
+           마지막 3.10초는 클립의 파문 주먹 클로즈업에 맞춘 연출.
    ============================================================ */
 const VOICE = makeVoice('vo_', (typeof VO_SRC !== 'undefined' && VO_SRC) ? VO_SRC : {}, 1, {
   s1: .042,      /* 앞 42ms 무음 — 바로 첫 소리부터 */
   s2: 0,         /* 앞 0.16초 무음은 0.12초 뒤 검 광택에 맞춘 의도된 여백이라 그대로 둔다 */
-  ult: 0         /* 16초 연출 시간표가 이 음원에 맞춰져 있어 건드리지 않는다 */
+  ult: 0,        /* 16초 연출 시간표가 이 음원에 맞춰져 있어 건드리지 않는다 */
+  s3: .024       /* 앞 20ms 무음 + 디코더 프라이밍 — 외침이 바로 터진다 */
 });
 
 /* 소리 끄기(♪) 를 누르면 애니 음성도 즉시 멈춘다 */
