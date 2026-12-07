@@ -39,6 +39,7 @@ if (typeof ZEPFIST_SRC !== 'undefined' && ZEPFIST_SRC) {
 
 /* 디오 각성 궁극기 «빵의 개수» 컷신 — 민준 님이 보낸 사진 네 장 (체펠리 · 빵 · 2분할 · 3분할) */
 const DIOCINE_IMG = (typeof DIOCINE_SRC !== 'undefined' ? DIOCINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+const DIOA1_IMG = (typeof DIOA1_SRC !== 'undefined' ? DIOA1_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 
 /* 3·4·5부 스탠드 그림 — 공 뒤에 떠서 같이 싸운다 (part345.html 에서 꺼낸 스프라이트) */
 const STAND_IMG = {};
@@ -57,7 +58,7 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -80,6 +81,7 @@ function loadImages() {
     JONW_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     ZEP2_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     DIOCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    DIOA1_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     LEAFCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (LEAFPILE_IMG) { if (LEAFPILE_IMG.complete) done(); else LEAFPILE_IMG.onload = LEAFPILE_IMG.onerror = done; }
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
@@ -283,6 +285,7 @@ function render() {
   drawJonCine(c, B);
   drawZepS2Cine(c, B);
   drawLeafS1Cine(c, B);
+  drawDioS1Cine(c, B);
   drawTimeStop(c, B);
 
   if (B.flash > 0) {
@@ -519,6 +522,167 @@ function drawStands(c, B) {
 }
 
 /* ---------- 시간 정지 — 화면이 푸른빛으로 굳는다 ---------- */
+/* 얼음 가루 한 알 — 눈 결정처럼 작은 다이아몬드 */
+function drawIceMote(c, x, y, r, color, alpha) {
+  c.save();
+  c.translate(x, y);
+  c.globalAlpha = alpha;
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0, -r); c.lineTo(r * .72, 0); c.lineTo(0, r); c.lineTo(-r * .72, 0);
+  c.closePath(); c.fill();
+  c.globalAlpha = alpha * .8;
+  c.fillStyle = '#ffffff';
+  c.beginPath(); c.arc(0, 0, r * .3, 0, TAU); c.fill();
+  c.restore();
+}
+
+function drawDioS1Cine(c, B) {
+  const C = B.dioS1;
+  if (!C || !C.b) return;
+  if (typeof DIO_S1_CUTS === 'undefined' || !DIO_S1_CUTS.length) return;
+  const W = GS.W, H = GS.H, S = GS.S, now = B.now;
+  const at = dioS1CineNow(B);
+  const cuts = DIO_S1_CUTS;
+  let idx = -1;
+  for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+  if (idx < 0) return;
+  const cut = cuts[idx];
+  const nextT = (idx + 1 < cuts.length) ? cuts[idx + 1].t : Infinity;
+  const endT = (cut.until != null) ? cut.until : nextT;
+  if (at >= endT) return;
+  const img = (() => { const im = DIOA1_IMG[cut.img]; return (im && im.complete && im.naturalWidth) ? im : null; })();
+
+  /* 1) 배경 — 깊은 초록빛 어둠 + 파문 불티 */
+  c.save();
+  /* 컷인 동안은 아레나를 완전히 덮는다 (뒤 비치는 그림 없이) */
+  c.fillStyle = '#050b14';
+  c.fillRect(0, 0, W, H);
+  const egd = c.createRadialGradient(W * .5, H * .48, Math.min(W, H) * .10, W * .5, H * .5, Math.max(W, H) * .82);
+  egd.addColorStop(0, 'rgba(70,150,220,.34)');
+  egd.addColorStop(.55, 'rgba(8,24,44,.55)');
+  egd.addColorStop(1, 'rgba(0,0,0,.90)');
+  c.fillStyle = egd; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.1 + now * .7 + at * .4;
+    const rr = Math.min(W, H) * (.22 + .3 * ((i * 5) % 7) / 6);
+    drawIceMote(c, W * .5 + Math.cos(a) * rr, H * .5 + Math.sin(a * 1.3) * rr * .9,
+      (4 + (i % 4) * 1.8) * S, i % 3 ? '#7fd6ff' : '#cdefff',
+      .10 + .16 * Math.abs(Math.sin(now * 1.5 + i)));
+  }
+
+  /* 2) 집중선 */
+  const mx = W * .5, my = H * .5;
+  c.save(); c.lineCap = 'round';
+  for (let i = 0; i < 34; i++) {
+    const ang = i / 34 * TAU + Math.sin(now * 1.5 + i) * .03;
+    const r0 = Math.min(W, H) * .26;
+    const r1 = Math.hypot(W, H) * (.5 + .12 * ((i * 7) % 5) / 4);
+    c.globalAlpha = .05 + .08 * ((i * 3) % 4) / 3;
+    c.strokeStyle = i % 4 === 0 ? '#8fd8ff' : '#e8faff';
+    c.lineWidth = (i % 3 === 0 ? 2.2 : 1) * S;
+    c.beginPath();
+    c.moveTo(mx + Math.cos(ang) * r0, my + Math.sin(ang) * r0);
+    c.lineTo(mx + Math.cos(ang) * r1, my + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.restore(); c.globalAlpha = 1;
+
+  /* 3) 만화 칸 — 사용자가 보낸 클립에서 뽑은 장면 */
+  const pw = Math.min(W * 1.16, 560);
+  const ph = pw / (cut.aps || 2.23);
+  const inP = clamp((at - cut.t) / .18, 0, 1);
+  const ep = 1 - Math.pow(1 - inP, 3);
+  const sc = 1.28 - .28 * ep;
+  const rot = (cut.rot || -.03) + (1 - ep) * .09;
+  const cx = W * .5 - (1 - ep) * W * .16;
+  const cy = H * .48;
+
+  c.save();
+  c.translate(cx, cy); c.rotate(rot); c.scale(sc, sc);
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 26 * S; c.shadowOffsetY = 6 * S;
+  c.fillStyle = '#08121c';
+  c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
+  c.restore();
+  const rim = c.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
+  rim.addColorStop(0, '#8fd8ff'); rim.addColorStop(.45, '#e8faff'); rim.addColorStop(1, '#2f6fa0');
+  c.fillStyle = rim;
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const push = 1 + .05 * clamp((at - cut.t) / Math.max(.3, endT - cut.t), 0, 1);
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * push;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, -img.naturalWidth * kk / 2, -img.naturalHeight * kk / 2, img.naturalWidth * kk, img.naturalHeight * kk);
+  } else {
+    const g2 = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+    g2.addColorStop(0, '#14324a'); g2.addColorStop(1, '#06101a');
+    c.fillStyle = g2; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+  vg.addColorStop(0, 'rgba(4,10,18,.40)');
+  vg.addColorStop(.26, 'rgba(0,0,0,0)');
+  vg.addColorStop(.74, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(4,10,18,.58)');
+  c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  c.restore();
+
+  c.strokeStyle = 'rgba(6,14,22,.9)'; c.lineWidth = 1.4 * S;
+  c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
+
+  /* 자막 띠 — 대사가 있는 칸에만 */
+  if (cut.cap) {
+    const bh = ph * .2;
+    const by = ph / 2 - bh;
+    c.fillStyle = 'rgba(6,16,26,.93)';
+    c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+    c.strokeStyle = '#8fd8ff'; c.lineWidth = 1.6 * S;
+    c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .48, pw * .1), Math.min(pw, W) - 30 * S);
+    c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+    c.lineWidth = fs * .22; c.strokeStyle = '#164a72';
+    c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+    c.fillStyle = '#e6f8ff';
+    c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+  }
+
+  const ks = Math.max(20, Math.min(46, W * .1));
+  drawMangaKata(c, cut.kata || 'ゴゴゴ', -pw / 2 + ks * 1.1, -ph / 2 + ks * .8, ks, .14, '#e6f8ff', '#123a5c');
+  c.restore();
+
+  /* 4) 마지막 칸 — 화면을 가르는 황금파문 섬광 */
+  if (cut.impact) {
+    const k = clamp((at - cut.t) / .42, 0, 1);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * TAU + .15;
+      const len = Math.max(W, H) * (.18 + .55 * k) * (.7 + .3 * ((i * 5) % 7) / 6);
+      c.globalAlpha = (1 - k) * .45;
+      c.strokeStyle = i % 3 ? '#c9f7a2' : '#e8faff';
+      c.lineWidth = (2 + (i % 4)) * S * (1 - k * .5);
+      c.beginPath();
+      c.moveTo(W * .5 + Math.cos(a) * W * .05, H * .5 + Math.sin(a) * H * .05);
+      c.lineTo(W * .5 + Math.cos(a) * len, H * .5 + Math.sin(a) * len);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* 5) 칸 바깥으로 흩날리는 얼음 가루 */
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.7 + now * .9;
+    const rr = Math.min(W, H) * (.36 + .12 * Math.sin(now * .8 + i));
+    drawIceMote(c, W * .5 + Math.cos(a) * rr, H * .55 + Math.sin(a * 1.2) * rr * .8,
+      (4 + (i % 3) * 2.2) * S, i % 3 ? '#6cc9ff' : '#cdefff',
+      .16 + .2 * Math.abs(Math.sin(now * 1.7 + i)));
+  }
+  c.globalAlpha = 1;
+}
 function drawTimeStop(c, B) {
   const ts = B.ts;
   if (!ts) return;
@@ -1135,8 +1299,12 @@ const AIM_SKILL_SHAPE = {
                 s2:{ t:'capsule', len:520, halfW:30 } },
   tonpetty:   { s1:{ t:'self', r:60 },
                 s2:{ t:'circle', r:158 } },
-  dio:        { s1:{ t:'circle', r:150 },
-                s2:{ t:'capsule', len:540, halfW:30 } },
+  /* 디오 — 1번 나이프 투척(3자루 부채꼴) · 각성하면 1번 절대영도(냉기 원) · 2번 공열안자경(광선)
+     기본 공격은 주먹 4연타라서 모양을 따로 둘 필요가 없다. */
+  dio:        { s1:{ t:'fan', n:3, spread:.14, len:780 * 1.05, halfW:9 },
+                s2:{ t:'none' },
+                awS1:{ t:'circle', r:150 },
+                awS2:{ t:'capsule', len:540, halfW:30 } },
   bruford:    { s1:{ t:'fan', n:3, spread:.32, len:260, halfW:13 },
                 s2:{ t:'dash', len:280 } },
   tarkus:     { s1:{ t:'capsule', len:430, halfW:22 },
@@ -1527,44 +1695,6 @@ function drawAimGuide(c, B) {
         { margin: 0, bounces: 0, phase: phase * 150, arrow: true });
       aimTag(c, B, p.x, p.y + p.r + 26 * S,
         step >= 4 ? '4타 막타 · 강제 날리기' : step + '타 / 4', step >= 4 ? '#ffb03a' : '#ffe38a', S);
-    } else if (p.char.id === 'dio') {
-      /* 디오 평타 — 나이프 3자루가 ±0.14rad 부채꼴로 날아간다.
-         실제 판정(반지름 r·속도·수명) 그대로 세 갈래 통로를 그리고,
-         세 갈래가 함께 덮는 전체 범위를 부채꼴로 보여 준다. */
-      const halfW = (cfg.r || 9) * S;
-      const start = p.r + 8 * S;
-      const len = (cfg.speed || 780) * (cfg.life || 1.05) * S;
-      const spread = .14;
-      let mid = null;
-      [-1, 0, 1].forEach(kk => {
-        const a2 = ang + kk * spread;
-        const path = drawAimCorridor(c, B, p, a2, start, len, halfW, col, S,
-          { margin: halfW, bounces: 0, phase: phase * 220, arrow: true, alpha: kk === 0 ? 1 : .82 });
-        if (kk === 0) mid = path;
-      });
-      /* 3자루가 함께 깔리는 부채꼴 — 벽에 닿으면 그 지점까지 */
-      const reach = mid ? Math.hypot(mid.x - p.x, mid.y - p.y) : start + len;
-      const R = Math.max(48 * S, Math.min(start + len, reach));
-      c.save();
-      c.globalAlpha = .11;
-      c.fillStyle = col;
-      c.beginPath(); c.moveTo(p.x, p.y);
-      c.arc(p.x, p.y, R, ang - spread, ang + spread);
-      c.closePath(); c.fill();
-      c.globalAlpha = .6;
-      c.strokeStyle = col; c.lineWidth = 1.8 * S;
-      c.setLineDash([11 * S, 9 * S]); c.lineDashOffset = -phase * 40 * S;
-      c.beginPath(); c.arc(p.x, p.y, R, ang - spread, ang + spread); c.stroke();
-      /* 세 갈래가 벌어지는 경계선 */
-      c.globalAlpha = .4; c.lineWidth = 1.3 * S; c.setLineDash([]);
-      [-1, 1].forEach(kk => {
-        const a2 = ang + kk * spread;
-        c.beginPath(); c.moveTo(p.x + Math.cos(a2) * R * .28, p.y + Math.sin(a2) * R * .28);
-        c.lineTo(p.x + Math.cos(a2) * R, p.y + Math.sin(a2) * R); c.stroke();
-      });
-      c.restore();
-      aimTag(c, B, p.x, p.y + p.r + 26 * S,
-        '나이프 3자루 · 사거리 ' + Math.round((cfg.speed || 780) * (cfg.life || 1.05)), col, S);
     } else {
       const halfW = (cfg.r || 8) * S;
       const len = (cfg.speed || 760) * (cfg.life || 1.05) * S;
@@ -1591,6 +1721,9 @@ function drawAimGuide(c, B) {
     const key = slot === 's1' ? 'awS1' : 'awS2';
     if (shapes[key]) sh = shapes[key];
   }
+
+  /* 빈 자리(디오의 각성 전 2번) — 틀린 궤적을 그리느니 아무것도 그리지 않는다 */
+  if (!sh || sh.t === 'none') { c.restore(); return; }
 
   if (sh.t === 'hamondash' || sh.t === 'zeppult') {
     /* 죠나단 · 체페리 ULT — 벽튕김 돌진 궤적 (겹칩 없는 단일 리본)
@@ -2706,7 +2839,32 @@ function drawFx(c, B) {
         c.beginPath(); c.arc(tip - R * .2, 0, R * 2.4, 0, TAU); c.fill();
       }
       const img = ham ? FIST_IMG.hamon : FIST_IMG.normal;
-      if (img && img.naturalWidth) {
+      if (f.dio) {
+        /* 디오 — 흡혈귀의 창백한 주먹. 장갑 스프라이트 대신 코드로 그린다. */
+        const pop = .92 + ext * .12;
+        const R2 = R * pop;
+        c.save();
+        c.translate(cx, 0);
+        /* 손목 쪽 어둠 */
+        c.fillStyle = 'rgba(34,8,44,.8)';
+        c.beginPath(); c.ellipse(-R2 * .82, 0, R2 * .78, R2 * .92, 0, 0, TAU); c.fill();
+        /* 주먹 본체 — 창백한 살색 */
+        const gg = c.createLinearGradient(0, -R2, 0, R2);
+        gg.addColorStop(0, '#fff7fb'); gg.addColorStop(.52, '#ecd8e9'); gg.addColorStop(1, '#b48cb6');
+        c.fillStyle = gg;
+        c.beginPath(); c.ellipse(0, 0, R2 * 1.04, R2 * 1.0, 0, 0, TAU); c.fill();
+        c.strokeStyle = 'rgba(34,8,44,.85)'; c.lineWidth = 1.7 * S; c.stroke();
+        /* 너클 선 */
+        c.strokeStyle = 'rgba(78,30,84,.55)'; c.lineWidth = 1.3 * S;
+        for (let i = -1; i <= 1; i++) {
+          c.beginPath(); c.moveTo(R2 * .2, i * R2 * .44); c.lineTo(R2 * .95, i * R2 * .26); c.stroke();
+        }
+        /* 엄지 */
+        c.fillStyle = '#f7ecf4';
+        c.beginPath(); c.ellipse(R2 * .02, -R2 * .62, R2 * .44, R2 * .30, -.5, 0, TAU); c.fill();
+        c.strokeStyle = 'rgba(34,8,44,.7)'; c.lineWidth = 1.3 * S; c.stroke();
+        c.restore();
+      } else if (img && img.naturalWidth) {
         const pop = .90 + ext * .14;                      // 뻗을수록 살짝 커진다
         const hh = R * (fin ? 3.25 : 2.9) * pop;
         const ww = hh * img.naturalWidth / img.naturalHeight;
@@ -4283,11 +4441,11 @@ function drawWaterTint(c, B) {
 }
 
 /* ============================================================
-   디오 각성 궁극기 컷신 — 「빵의 개수를 기억하나?」
-   민준 님이 보낸 사진 네 장을 만화 칸으로 꽂는다. 소리(30-engine.js 의 DIO_CINE)가 흐르는
+   디오 각성 3번 컷신 — 「아무리 발버둥 쳐도 인간의 노력엔 한계가 있다」
+   사용자가 보낸 사진 세 장을 만화 칸으로 꽂는다. 소리(30-engine.js 의 DIO_AWS3)가 흐르는
    시각에 맞춰 칸이 바뀌므로 그림과 목소리가 어긋나지 않는다.
-     ① 체펠리(위 칸) → ② 빵의 개수(위 칸) → ③ 아래 칸이 갈라지며 체펠리 2분할
-     → ④ 두 번째 «휘이용» 에 3분할(죠나단 «디오!»)
+     ① 죠나단이 주먹을 세우고 디오를 노려본다  → ② 「아무리 발버둥 쳐도…」
+     → ③ 「파문법의 수행 노력 따윈」  → «무다무다!» 와 함께 칸이 걷힌다
    사진은 양옆 레터박스만 잘라 16:9 로 맞춰 두어 칸을 꽉 채우고, 자막은 잘리지 않는다.
    ============================================================ */
 function dioCineImg(i) {
@@ -4295,12 +4453,14 @@ function dioCineImg(i) {
   return (im && im.complete && im.naturalWidth) ? im : null;
 }
 
-/* 만화 칸 한 장 — 잉크 테두리 + 흰 종이 테두리, 오른쪽에서 로켓처럼 꽂힌다 */
-function dioCinePanel(c, img, cx, cy, pw, ph, p, tilt, S) {
+/* 만화 칸 한 장 — 잉크 테두리 + 흰 종이 테두리, 옆에서 로켓처럼 꽂힌다.
+   zoom 은 칸 안의 그림만 살짝 밀어 넣는 값(천천히 다가가는 카메라). */
+function dioCinePanel(c, img, cx, cy, pw, ph, p, tilt, S, zoom) {
   if (p <= 0) return;
   const ep = 1 - Math.pow(1 - clamp(p, 0, 1), 3);
-  const sc = 1.24 - .24 * ep;
-  const dx = (1 - ep) * GS.W * .26;
+  const sc = 1.20 - .20 * ep;
+  const dx = (1 - ep) * GS.W * .22;
+  const z = zoom || 1;
   c.save();
   c.globalAlpha = Math.min(1, p * 1.9);
   c.translate(cx + dx, cy);
@@ -4327,7 +4487,7 @@ function dioCinePanel(c, img, cx, cy, pw, ph, p, tilt, S) {
   c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
   if (img) {
     /* 칸도 사진도 16:9 라서 확대 없이 그대로 맞춘다 — 아래쪽 자막이 절대 잘리지 않는다 */
-    const k = Math.max(pw / img.naturalWidth, ph / img.naturalHeight);
+    const k = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * z;
     const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
     c.imageSmoothingQuality = 'high';
     c.drawImage(img, -dw / 2, -dh / 2, dw, dh);
@@ -4342,28 +4502,40 @@ function dioCinePanel(c, img, cx, cy, pw, ph, p, tilt, S) {
   c.restore();
 }
 
+/* ① 죠나단 «뭐냐? 그 긴장한 자세는» «아직 더 해 볼 셈이냐?» —
+   사진 ① 에는 자막이 구워져 있지 않아서 이 두 줄만 직접 띄운다.
+   ② ③ 은 사진 안에 자막이 들어 있어 따로 얹지 않는다. */
+const DIO_AWS3_CAPS = [
+  { t: .15, until: 3.18, text: '뭐냐? 그 긴장한 자세는' },
+  { t: 3.20, until: 5.24, text: '아직 더 해 볼 셈이냐?' }
+];
+
 function drawDioCine(c, B) {
   const C = B.dioCine;
   if (!C) return;
   const W = GS.W, H = GS.H, S = GS.S, now = B.now;
   const at = dioCineNow(B);
   if (at < 0) return;
-  const D = DIO_CINE, AR = 16 / 9;
+  const D = DIO_AWS3, AR = 16 / 9;
   const st = dioCineStage(at);
+  const pStart = D.panels[st] || 0;
+  const pEnd = (st + 1 < D.panels.length) ? D.panels[st + 1] : D.mudaAt;
+  const inP = clamp((at - pStart) / .24, 0, 1);
+  const hold = clamp((at - pStart) / Math.max(.01, pEnd - pStart), 0, 1);
 
   /* 1) 무대를 어둡게 깔아 칸이 튀게 한다 */
   c.save();
-  c.globalAlpha = .78;
-  c.fillStyle = '#0a0612';
+  c.globalAlpha = .82;
+  c.fillStyle = '#08040e';
   c.fillRect(0, 0, W, H);
   c.globalAlpha = 1;
 
-  /* 2) 방사형 집중선 */
-  const mx = W * .5, my = H * .46;
+  /* 2) 방사형 집중선 — 칸 뒤에서 천천히 돈다 */
+  const mx = W * .5, my = H * .43;
   c.save(); c.lineCap = 'round';
-  for (let i = 0; i < 46; i++) {
-    const ang = i / 46 * TAU + Math.sin(now * 1.6 + i) * .02;
-    const r0 = Math.min(W, H) * .26;
+  for (let i = 0; i < 44; i++) {
+    const ang = i / 44 * TAU + Math.sin(now * 1.5 + i) * .02;
+    const r0 = Math.min(W, H) * .28;
     const r1 = Math.hypot(W, H) * (.56 + .12 * ((i * 7) % 5) / 4);
     c.globalAlpha = .05 + .09 * ((i * 3) % 4) / 3;
     c.strokeStyle = i % 5 === 0 ? '#ff9ede' : '#ffffff';
@@ -4375,69 +4547,36 @@ function drawDioCine(c, B) {
   }
   c.restore(); c.globalAlpha = 1;
 
-  /* 3) 칸 배치 — 한 칸(체펠리 · 빵) 이다가, 첫 «휘이용» 에 화면이 갈라져 두 칸이 된다 */
-  const kTwo = clamp((at - D.split1At) / .12, 0, 1);
-  const eTwo = 1 - Math.pow(1 - kTwo, 3);
-  /* 한 칸 */
-  const pw1 = Math.min(W * .94, H * .62 * AR);
-  const ph1 = pw1 / AR;
-  const cy1 = H * .43;
-  /* 두 칸 — 화면 높이에 맞춰 최대한 크게, 위아래로 나눠 가운데에 둔다 */
-  const gapPx = Math.max(10, H * .034);
-  const mrg = H * .085;
-  const phFit = Math.max(60, (H - mrg * 2 - gapPx) / 2);
-  const pw2 = Math.min(W * .94, phFit * AR);
-  const ph2 = pw2 / AR;
-  const blockH = ph2 * 2 + gapPx;
-  const top0 = Math.max(mrg * .5, (H - blockH) / 2);
-  const cyTop = top0 + ph2 / 2;
-  const cyB = top0 + ph2 + gapPx + ph2 / 2;
-  const pwT = lerp(pw1, pw2, eTwo), phT = pwT / AR;
-  const cyT = lerp(cy1, cyTop, eTwo);
-  const cxT = W * .5;
+  /* 3) 칸 — 한 번에 한 장, 화면 가운데에 크게. 사진이 바뀔 때마다 꽂히고 천천히 밀려 들어간다 */
+  const pw = Math.min(W * .95, H * .62 * AR);
+  const ph = pw / AR;
+  const cy = H * .43;
+  dioCinePanel(c, dioCineImg(st), W * .5, cy, pw, ph, inP,
+    st === 1 ? .026 : st === 2 ? -.024 : -.018, S, 1.02 + .055 * hold);
 
-  /* 위 칸 — ① 체펠리 → ② 빵의 개수 (그 칸이 위로 올라가며 두 칸이 된다) */
-  const topIdx = st <= 1 ? 0 : 1;
-  const topIn = st <= 1 ? clamp(at / .20, 0, 1) : st === 2 ? clamp((at - D.zepDur) / .20, 0, 1) : 1;
-  const topTilt = st <= 1 ? -.030 : st === 2 ? .024 : 0;
-  dioCinePanel(c, dioCineImg(topIdx), cxT, cyT, pwT, phT, topIn, topTilt, S);
+  /* 4) 만화 의성어 — 칸 안쪽 모서리에 (자막을 가리지 않게) */
+  const ks = Math.max(18, Math.min(42, W * .09));
+  drawMangaKata(c, st === 0 ? 'ゴゴゴ' : st === 1 ? 'ゴオォ' : 'ズドン',
+    W * .5 - pw / 2 + ks * .55, cy - ph / 2 + ks * .82, ks, -.10, '#ffffff', '#2a0a24');
 
-  /* 4) 첫 «휘이용» — 칸 사이를 가르는 분홍 섬광 (사진 ③ · ④ 의 그 선) */
-  if (st >= 3) {
-    const gapY = (cyT + phT / 2 + cyB - ph2 / 2) / 2;
-    const f1 = Math.max(0, 1 - (at - D.split1At) / .5);
-    const f2 = Math.max(0, 1 - (at - D.split2At) / .5);
-    const gl = .40 + .55 * Math.max(f1, f2) + .10 * Math.sin(now * 9);
-    c.save();
-    c.globalCompositeOperation = 'lighter';
-    c.globalAlpha = Math.min(1, gl);
-    c.strokeStyle = '#ff8fd8';
-    c.shadowColor = '#ff5cc0'; c.shadowBlur = 10 * S;
-    c.lineWidth = 3.2 * S;
-    c.beginPath();
-    c.moveTo(-12 * S, gapY + 10 * S);
-    c.lineTo(W + 12 * S, gapY - 10 * S);
-    c.stroke();
-    c.globalAlpha = Math.min(1, gl) * .9;
-    c.strokeStyle = '#fff3fb'; c.lineWidth = 1.2 * S;
-    c.stroke();
-    c.restore(); c.globalAlpha = 1;
+  /* 5) 사진 ① 의 대사 자막 — 칸 아래에 또박또박 */
+  if (st === 0) {
+    let line = null;
+    for (const k of DIO_AWS3_CAPS) if (at >= k.t && at < k.until) line = k.text;
+    if (line) {
+      const fs = cineCaptionSize(c, line, Math.min(H * .030, W * .052), W - 26 * S);
+      const ty = cy + ph / 2 + Math.max(18 * S, H * .036);
+      c.save();
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+      c.lineWidth = Math.max(3, fs * .34); c.strokeStyle = 'rgba(0,0,0,.92)'; c.lineJoin = 'round';
+      c.strokeText(line, W * .5, ty);
+      c.fillStyle = '#fff'; c.fillText(line, W * .5, ty);
+      c.restore();
+    }
   }
 
-  /* 5) 아래 칸 — ③ 체펠리 2분할 → ④ 죠나단 «디오!» 3분할 */
-  if (st >= 3) {
-    const botIdx = st >= 4 ? 3 : 2;
-    /* 갈라지는 순간에는 위 칸이 먼저 자리를 비운 뒤에 아래 칸이 날아온다 (겹쳐 보이지 않게) */
-    const botIn = st >= 4 ? clamp((at - D.split2At) / .16, 0, 1) : clamp((at - (D.split1At + .10)) / .16, 0, 1);
-    dioCinePanel(c, dioCineImg(botIdx), W * .5, cyB, pw2, ph2, botIn, st >= 4 ? -.022 : .030, S);
-  }
-
-  /* 6) 만화 의성어 — 위 칸 안쪽 모서리에 (HUD·자막을 가리지 않게) */
-  const ks = Math.max(18, Math.min(40, W * .085));
-  drawMangaKata(c, st <= 1 ? 'ゴゴゴ' : st >= 4 ? 'ズドン' : 'ゴオォ',
-    cxT - pwT / 2 + ks * .42, cyT - phT / 2 + ks * .72, ks, -.10, '#ffffff', '#2a0a24');
-
-  /* 7) 위아래 만화 톤 */
+  /* 6) 위아래 만화 톤 */
   const vg = c.createLinearGradient(0, 0, 0, H);
   vg.addColorStop(0, 'rgba(4,2,8,.55)');
   vg.addColorStop(.22, 'rgba(0,0,0,0)');
@@ -4995,6 +5134,23 @@ function drawBeatdownWorld(c, B) {
     }
     c.restore();
   }
+
+  /* 무다무다 연타 — 피해자 주변에 «무다!» 글씨가 튀어 오른다 */
+  if (bd.muda && bd.muda.length) {
+    const now = B.now || 0;
+    bd.muda = bd.muda.filter(m => now - m.t < m.life);
+    for (const m of bd.muda) {
+      const k = clamp((now - m.t) / m.life, 0, 1);
+      const sc = 1 + .3 * Math.max(0, 1 - k * 3.4);
+      c.save();
+      c.globalAlpha = Math.max(0, 1 - k) * .96;
+      c.translate(m.x, m.y - k * 26 * S);
+      c.rotate(m.rot);
+      c.scale(sc, sc);
+      drawMangaKata(c, '무다!', -m.size * 1.02, 0, m.size, 0, m.col, '#36062e');
+      c.restore();
+    }
+  }
 }
 
 function drawBeatdownUI(c, B) {
@@ -5083,9 +5239,33 @@ function drawBeatdownUI(c, B) {
     c.restore();
   }
 
+  /* «무다무다!!» — 컷신이 걷히는 순간 화면에 크게 한 번 마주 앉힌다 */
+  if (bd.sync && bd.sync.aw3) {
+    const tk = ultNow(a) - DIO_AWS3.mudaAt;
+    if (tk >= 0 && tk < .85) {
+      const k = clamp(tk / .85, 0, 1);
+      const pop = 1 + .5 * Math.max(0, 1 - k * 3.2);
+      c.save();
+      c.globalAlpha = Math.min(1, (1 - k) * 2.4);
+      c.translate(W * .5, H * .30 + k * 12 * S);
+      c.rotate(-.05);
+      c.scale(pop, pop);
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const fs = Math.max(26, Math.min(56, W * .13));
+      c.font = `900 ${Math.round(fs)}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+      c.lineJoin = 'round';
+      c.lineWidth = fs * .30; c.strokeStyle = '#2a0622';
+      c.strokeText('무다무다!!', 0, 0);
+      const gr = c.createLinearGradient(0, -fs * .6, 0, fs * .6);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(.55, '#ffd7f0'); gr.addColorStop(1, '#ff8fd8');
+      c.fillStyle = gr;
+      c.fillText('무다무다!!', 0, 0);
+      c.restore();
+    }
+  }
+
   // 콤보 카운터
-  if (bd.combo > 0 && bd.phase !== 'intro') {
-    const pop = 1 + bd.pop * .3;
+  if (bd.combo > 0 && bd.phase !== 'intro') {    const pop = 1 + bd.pop * .3;
     c.save();
     c.globalAlpha = (1 - outroK) * Math.min(1, bd.combo / 2);
     c.translate(24 + Math.min(120, W * .24), barH + 120 * S);

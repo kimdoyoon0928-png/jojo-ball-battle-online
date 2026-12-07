@@ -222,8 +222,10 @@ const CHARS = [
     role:'균형', quote:'인간은 한계가 있다!',
     lines:{
       intro:'너는 지금까지 먹은 빵의 개수를 기억하나?',
-      s1:'기화냉동법!',
-      s2:'공열안자경!',
+      s1:'WRYYYYYY!',
+      s2:'빈약! 빈약!',
+      aws1:'기화냉동법!',
+      aws2:'공열안자경!',
       guard:'빈약! 빈약!',
       brk:'이 디오의 가드가…!',
       hurt:'크윽…!',
@@ -236,13 +238,18 @@ const CHARS = [
     r:29, mass:1.08, hp:440, atk:1.08, taken:0.92, spd:1.02,
     stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
     skills:[
-      {k:'S1', ico:'❄', name:'기화냉동법', cd:6,
-       desc:'피부에 닿는 순간 체액을 얼려 붙잡습니다. 18 피해 + 3초간 이동 60% 감소.'},
-      {k:'S2', ico:'👁', name:'공열안자경', cd:5.2,
-       desc:'"위요잉~" 하고 1.2초 차징한 뒤 "삐용!" 눈에서 진한 빨간 광선 두 줄기를 발사. 관통 26 피해, 사거리 540. 레이저 경로에 닿은 적 탄환은 그 자리에서 사라진다.'}
+      {k:'S1', ico:'🔪', name:'나이프 투척', cd:2.72, cry:'WRYYYYYY!',
+       desc:'나이프 3자루를 부채꼴로 던집니다. 던지는 순간 “WRYYYYYY!” — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보입니다.'},
+      {k:'S2', ico:'∅', name:'준비중', cd:0, soon:true,
+       desc:'이 자리는 아직 비어 있습니다. ⚡ 각성하면 1번이 「기화냉동법」, 2번이 「공열안자경」으로 바뀝니다.'}
     ],
+    /* ⚡ 각성하면 1·2번이 원래 기본 스킬(기화냉동법 · 공열안자경)로 바뀐다 */
+    awS1:{ico:'❄', name:'기화냉동법', short:'절대영도', cd:6,
+      desc:'피부에 닿는 순간 체액을 얼려 붙잡습니다. 18 피해 + 3초간 이동 60% 감소.'},
+    awS2:{ico:'👁', name:'공열안자경', short:'초·공열안자경', cd:5.2,
+      desc:'“위요잉~” 하고 1.2초 차징한 뒤 “삐용!” 눈에서 진한 빨간 광선 두 줄기를 발사. 관통 26 피해, 사거리 540. 레이저 경로에 닿은 적 탄환은 그 자리에서 사라진다.'},
     ult:{ico:'✧', name:'무다무다 러시 · 비트다운', cd:16,
-      desc:'적을 붙잡아 무다무다 12연타, 공열안자경으로 마무리하는 비트다운 궁극기.',
+      desc:'적을 붙잡아 무다무다 12연타, 공열안자경으로 마무리하는 비트다운 궁극기. ⚡ 각성 중에는 이 자리가 「인간의 노력엔 한계가 있다」 컷신으로 시작해, «무다무다!» 가 터지는 순간 무다무다 24연타와 마무리 일격(크게 날려 벽꿍)으로 이어진다.',
       cry:'WRYYYY! 무다무다무다!!', hits:12, hitDmg:6, finDmg:36, style:'punch'}
   },
   {
@@ -875,8 +882,8 @@ const BASIC_INFO = {
   dire:      {ico:'🗡', name:'파문 찌르기', label:'찌르기', kind:'melee', dmg:9,  cd:.42, reach:120, halfW:26, knock:220},
   straizo:   {ico:'✳',  name:'파문 파편',   label:'파편',   kind:'shot',  dmg:7,  cd:.46, proj:'needle',  speed:820, r:7,  life:.95},
   tonpetty:  {ico:'✴',  name:'파문 구슬',   label:'구슬',   kind:'shot',  dmg:7,  cd:.5,  proj:'cutter',  speed:640, r:10, life:1.15},
-  /* 디오 평타 — 나이프 3자루를 부채꼴로 던진다. 쿨은 WRYYYYYY 외침(2.72초)이 끝날 때까지 */
-  dio:       {ico:'🔪', name:'나이프 투척', label:'나이프', kind:'shot',  dmg:14, cd:2.72, proj:'knife',   speed:780, r:9,  life:1.05},
+  /* 디오 평타 — 4연타 주먹 콤보 (1~3타 punch 소리, 4타는 비어 있음). 나이프는 1번 스킬로 옮겼다 */
+  dio:       {ico:'👊', name:'흡혈귀 주먹', label:'주먹', kind:'melee', dmg:10, cd:.44, reach:106, halfW:30, knock:250},
   bruford:   {ico:'🩸', name:'흑기 찌르기', label:'흑기',   kind:'melee', dmg:9,  cd:.44, reach:126, halfW:30, knock:240},
   tarkus:    {ico:'✊', name:'철권',        label:'철권',   kind:'melee', dmg:11, cd:.56, reach:112, halfW:38, knock:300},
   jack:      {ico:'🔪', name:'메스 투척',   label:'메스',   kind:'shot',  dmg:8,  cd:.44, proj:'scalpel', speed:860, r:8,  life:.9},
@@ -931,7 +938,7 @@ const SKILL_LABELS = {
   dire    :['크로스','장미'],
   straizo :['연격','공자경'],
   tonpetty:['예지','파문파'],
-  dio     :['빙결','공자경'],
+  dio     :['나이프','준비중'],
   bruford :['카브르','검격'],
   tarkus  :['사슬','분쇄'],
   jack    :['메스','습격'],
@@ -960,7 +967,7 @@ const SKILL_LABELS = {
 const ULT_SHORT = {
   jonathan:'선라이트', zeppeli:'오버드라이브',
   speedwagon:'투지', dire:'썬더크로스', straizo:'공열연격', tonpetty:'천리파',
-  dio:'무다러시', bruford:'마카브르', tarkus:'스네이크', jack:'난도질',
+  dio:'무다무다', bruford:'마카브르', tarkus:'스네이크', jack:'난도질',
   wangchan:'독조난무', doobie:'독사광란',
   jotaro:'더월드', jotaro4:'더월드', jotaro5:'더월드', jotaro6:'더월드',
   dio3:'로드롤러', dio6:'로드롤러',

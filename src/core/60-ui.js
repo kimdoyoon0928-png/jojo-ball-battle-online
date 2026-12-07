@@ -142,7 +142,7 @@ const UI = {
          <p class="d-clip-cap"><b>${CHAR_CLIPS[c.id].title}</b>${CHAR_CLIPS[c.id].cap}</p>
        </div>` : ''}
        <ul class="skills">
-         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : (c.stand ? '스탠드가 대신 주먹을 내지르는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'joseph2' || c.id === 'joseph3' || c.id === 'joseph4' || c.id === 'caesar' ? '파문을 두른 주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'jolyne' ? '스톤 프리의 실·주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.')))) : (c.id === 'dio' ? '나이프 3자루를 부채꼴로 던진다. 던지는 순간 WRYYYYYY! — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보인다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
+         <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : (c.stand ? '스탠드가 대신 주먹을 내지르는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'joseph2' || c.id === 'joseph3' || c.id === 'joseph4' || c.id === 'caesar' ? '파문을 두른 주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'jolyne' ? '스톤 프리의 실·주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.')))) : (c.id === 'dio' ? '흡혈귀의 주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
          ${c.passive ?
            `<li class="passive"><span class="kk">${c.passive.ico}</span><span class="tx"><b>${c.passive.name}<em>패시브</em></b><p>${c.passive.desc}</p></span></li>` : ''}
          <li class="awk"><span class="kk">⚡</span><span class="tx"><b>각성<em>게이지 100% · 12초</em></b><p>싸우면서 게이지가 차오른다. 100%에서 ⚡ 각성을 쓰면 12초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배. 각성하는 순간 3번 자리가 원래 궁극기로 바뀌고, 각성이 끝나면 다시 3번 스킬로 돌아간다.</p></span></li>
@@ -298,6 +298,8 @@ const UI = {
     this.el.sp.querySelector('.lbl').textContent = '각성';
     this.el.s1.classList.remove('charging', 'recast');
     this.el.s2.classList.remove('recast');
+    /* 2번 자리가 비어 있는 캐릭터(디오) — 점선 '준비중' 버튼 */
+    this.el.s2.classList.toggle('s2soon', !!(p.char.skills[1] && p.char.skills[1].soon));
     this.el.s1.style.setProperty('--chg', '0');
 
     // enemy chips
@@ -345,7 +347,7 @@ const UI = {
         : p.char.id === 'zeppeli'
         ? '✊ 줌 펀치 · 버튼을 누르고 끌면 궤적이 보이고, 놓으면 발동 · 🛡 길게 = 방어'
         : p.char.id === 'dio'
-        ? '🔪 나이프 3자루 · 👁 공열안자경은 1.2초 차징 뒤 발사 · 🛡 길게 = 방어'
+        ? '👊 주먹 4연타 · 1번 = 나이프 3자루(WRYYYYYY) · 🛡 길게 = 방어'
         : '👊 기본 공격 · 버튼을 누르고 끌면 조준, 놓으면 발동 · 🛡 길게 = 방어';
       this.el.hint.classList.remove('on');
       clearTimeout(this._ht);
@@ -869,8 +871,11 @@ const UI = {
       const i2 = this.el.s2.querySelector('.ico');
       const baseIco = (p.char.skills[1] || {}).ico || '⚔';
       if (i2.textContent !== baseIco) i2.textContent = baseIco;
-      this.el.s2.setAttribute('aria-label', ((p.char.skills[1] || {}).name || '스킬2') + ' (스킬2 · 길게 눌러 조준)');
+      const soon2 = !!(p.char.skills[1] && p.char.skills[1].soon);
+      this.el.s2.setAttribute('aria-label', ((p.char.skills[1] || {}).name || '스킬2') +
+        (soon2 ? ' (2번 스킬 · 준비중)' : ' (스킬2 · 길게 눌러 조준)'));
     }
+    this.el.s2.classList.toggle('s2soon', !awOn && !!(p.char.skills[1] && p.char.skills[1].soon));
     /* 3번 자리 — 각성 전 '선도파문/3번', 각성 중 '선라이트' 등 원래 궁극기 */
     this.syncUltSlot(p);
     if (!p.charge) {
@@ -965,7 +970,9 @@ const UI = {
     el.classList.toggle('awaken', aw);
     el.classList.toggle('s3soon', !aw && !s3);
     el.setAttribute('aria-label', aw
-      ? p.char.ult.name + ' (각성 중 3번 자리 · 원래 궁극기)'
+      ? p.char.ult.name + (p.char.id === 'dio'
+          ? ' (각성 중 3번 자리 · 「인간의 노력엔 한계가 있다」 컷신 뒤 무다무다 연타)'
+          : ' (각성 중 3번 자리 · 원래 궁극기)')
       : (s3 ? s3.name + ' (3번 스킬)' : '3번 스킬 (준비중)'));
   },
 
@@ -1186,6 +1193,53 @@ window.__game = {
                  spd: Math.round(Math.hypot(t.vx, t.vy)), stun: +(t.stun || 0).toFixed(2) } : null,
       cracks: (B.wallCracks || []).length,
       nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 디오 각성 1번 «얼빠진 놈들!» → 기화냉동법 검증 */
+  dioAwS1() {
+    const B = GS.B; if (!B) return null;
+    const a = B.balls.find(x => x.char.id === 'dio' && !x.dead);
+    const C = B.dioS1;
+    const o = B.balls.find(x => !x.dead && x.team !== (a ? a.team : 0));
+    const at = +dioS1CineNow(B).toFixed(3);
+    return {
+      cine: C ? { at, panels: DIO_AWS1.panels, hit: !!C.hit, shattered: !!C.shattered,
+                  imgs: DIOA1_IMG.length,
+                  loaded: DIOA1_IMG.map(im => !!(im && im.complete && im.naturalWidth)) } : null,
+      voice: DIOVOICE.isPlaying('aws1'), vat: +DIOVOICE.time('aws1').toFixed(3),
+      vdur: +DIOVOICE.duration('aws1').toFixed(3),
+      sync: { iceAt: DIO_AWS1.iceAt, shatterAt: DIO_AWS1.shatterAt, endAt: DIO_AWS1.endAt },
+      enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, slow: o.slow ? +o.slow.t.toFixed(2) : 0,
+                   spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2),
+                   x: Math.round(o.x), y: Math.round(o.y) } : null,
+      iceFields: (B.iceFields || []).length,
+      label: UI.el.s1.querySelector('.lbl').textContent,
+      nums: B.nums.map(n => n.text).slice(-4)
+    };
+  },
+  /* 디오 각성 3번 «인간의 노력엔 한계가 있다» 컷신 + 무다무다 연타 검증 */
+  dioAwS3() {
+    const B = GS.B; if (!B) return null;
+    const a = B.balls.find(x => x.char.id === 'dio' && !x.dead);
+    const C = B.dioCine, bd = B.bd;
+    const o = B.balls.find(x => !x.dead && x.team !== (a ? a.team : 0));
+    const at = +dioCineNow(B).toFixed(3);
+    return {
+      cine: C ? { at, stage: dioCineStage(at), panels: DIO_AWS3.panels,
+                  imgs: DIOCINE_IMG.length,
+                  loaded: DIOCINE_IMG.map(im => !!(im && im.complete && im.naturalWidth)) } : null,
+      playing: DIOCINEVOICE.isPlaying('aw3'), at: +DIOCINEVOICE.time('aw3').toFixed(3),
+      dur: +DIOCINEVOICE.duration('aw3').toFixed(3),
+      sync: { mudaAt: DIO_AWS3.mudaAt, finAt: DIO_AWS3.finAt, endAt: DIO_AWS3.endAt, hits: DIO_AWS3.hits },
+      bd: bd ? { phase: bd.phase, i: bd.i, n: bd.n, gap: +(bd.gap || 0).toFixed(3),
+                 finT: (bd.finT != null ? +bd.finT.toFixed(3) : null),
+                 muda: (bd.muda || []).length } : null,
+      awake: a ? a.awkT > 0 : null, awkT: a ? +a.awkT.toFixed(2) : null,
+      label: UI.el.ult.querySelector('.lbl').textContent,
+      enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, knockT: +(o.knockT || 0).toFixed(2),
+                   spd: Math.round(Math.hypot(o.vx, o.vy)), x: Math.round(o.x), y: Math.round(o.y) } : null,
+      cracks: (B.wallCracks || []).length,
+      nums: B.nums.map(n => n.text).slice(-5)
     };
   },
   /* 체페리 유도 파문 커터 — 칼날이 실제로 적을 따라가는지 */

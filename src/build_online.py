@@ -123,9 +123,11 @@ def main():
             vo[key] = data_uri(p, 'audio/mp4')
     vo_js = 'const VO_SRC = ' + json.dumps(vo, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 디오 브란도 스킬 음성 — s1 기화냉동법 / s2 공열안자경 / ult 무다무다 러시 / basic WRYYYYYY
+    # 디오 브란도 스킬 음성 — s1 기화냉동법(각성 1번에서 쓴다) / s2 공열안자경 / ult 무다무다 러시 / basic WRYYYYYY
+    #   aws1 — 각성 1번 「얼빠진 놈들!」 컷신 + 얼음 (9.27초)
     dvo = {}
-    for key, fn in (('s1', 'dio_s1.m4a'), ('s2', 'dio_s2.m4a'), ('ult', 'dio_ult.m4a'), ('basic', 'dio_basic.m4a')):
+    for key, fn in (('s1', 'dio_s1.m4a'), ('s2', 'dio_s2.m4a'), ('ult', 'dio_ult.m4a'), ('basic', 'dio_basic.m4a'),
+                    ('aws1', 'dio_aw_s1.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             dvo[key] = data_uri(p, 'audio/mp4')
@@ -222,19 +224,31 @@ def main():
             lcine.append(data_uri(p, 'image/jpeg'))
     lcine_js = 'const LEAFCINE_SRC = ' + json.dumps(lcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 디오 각성 궁극기 「빵의 개수를 기억하나?」 컷신 — 민준 님이 보낸 사진 네 장
-    #   ① 체펠리 「이놈, 그 상처를…」 ② 빵의 개수 ③ 체펠리 2분할 ④ 죠나단 «디오!» 3분할
+    # 디오 각성 1번 「기화냉동법」 컷신 — 소리용 영상(6848)에서 원본 해상도로 뽑은 네 장면.
+    #   ① 「얼빠진 놈들!」 디오의 눈  ② 스피드왜건이 얼어붙은 손을 보고 놀란다
+    #   ③ 죠나단과 스피드왜건  ④ 얼음이 덮인 팔
+    #   아래쪽에 구워진 자막 띠를 잘라 내고, 2.16:1 시네마 띠 그대로 담는다.
+    d1cine = []
+    for fn in ('dio_aw1_1.jpg', 'dio_aw1_2.jpg', 'dio_aw1_3.jpg', 'dio_aw1_4.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            d1cine.append(data_uri(p, 'image/jpeg'))
+    d1cine_js = 'const DIOA1_SRC = ' + json.dumps(d1cine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 디오 각성 3번 컷신 — 사용자가 보낸 사진 세 장 (양옆 레터박스만 잘라 16:9 로 맞춘 것)
+    #   ① 죠나단이 주먹을 세운다 ② 「아무리 발버둥 쳐도 인간의 노력엔 한계가 있다」
+    #   ③ 「파문법의 수행 노력 따윈」 — ② ③ 은 사진 안에 자막이 들어 있다
     dcine = []
-    for fn in ('dio_cine_1.jpg', 'dio_cine_2.jpg', 'dio_cine_3.jpg', 'dio_cine_4.jpg'):
+    for fn in ('dio_aw3_1.jpg', 'dio_aw3_2.jpg', 'dio_aw3_3.jpg'):
         p = os.path.join(ASSETS, fn)
         if os.path.exists(p):
             dcine.append(data_uri(p, 'image/jpeg'))
     dcine_js = 'const DIOCINE_SRC = ' + json.dumps(dcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 디오 각성 컷신 소리 — 민준 님이 보낸 영상 두 개에서 오디오만 뽑았다
-    #   zep   5.700초 「이놈, 그 상처를 치료하려고…」 / bpang 7.400초 「먹은 빵의 개수를 기억하나?」
+    # 디오 각성 3번 소리 — 사용자가 보낸 영상(19.0초)의 소리를 그대로 담았다
+    #   「뭐냐? 그 긴장한 자세는」 … 「무다 무다 무다 무다!」 … 마무리까지 한 음원으로 이어진다
     dcv = {}
-    for key, fn in (('zep', 'dio_cine_vo_zep.m4a'), ('bpang', 'dio_cine_vo_bpang.m4a')):
+    for key, fn in (('aw3', 'dio_aw_s3.m4a'),):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             dcv[key] = data_uri(p, 'audio/mp4')
@@ -322,7 +336,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

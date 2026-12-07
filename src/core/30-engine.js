@@ -55,7 +55,8 @@ function newBattle(mode, playerId, oppId) {
     jonCine: null,
     zepS2Cine: null,      /* 체페리 각성 2번 — 선도 웨이브 킥 전체 클립 컷신 */
     leafS1: null,         /* 각성 1번 — 생명 파문 오버드라이브 (컷신 → 나뭇잎 내리꽂기) */
-    dioCine: null,        /* 디오 각성 궁극기 — 빵의 개수 · 체펠리 · 죠나단 «디오!» 컷신 */
+    dioS1: null,          /* 디오 각성 1번 — 「얼빠진 놈들!」 컷신 → 기화냉동법 얼음 */
+    dioCine: null,        /* 디오 각성 3번 — 「인간의 노력엔 한계가 있다」 컷신 → 무다무다 */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -70,10 +71,12 @@ function newBattle(mode, playerId, oppId) {
   try { document.body.classList.remove('zep-s2-cine'); } catch (e) {}
   try { document.body.classList.remove('leaf-cine'); } catch (e) {}
   try { document.body.classList.remove('dio-cine'); } catch (e) {}
+  try { document.body.classList.remove('dio-s1-cine'); } catch (e) {}
   B.zepCine = null;
   B.jonWater = null; B.jonCine = null;
   B.zepS2Cine = null;
   B.leafS1 = null;
+  B.dioS1 = null;
 
   const list = [];
   const uid = id => (typeof isUnlocked === 'function' ? (isUnlocked(id) ? id : null) : id);
@@ -670,7 +673,7 @@ function m1Params(cfg, step) {
 
 /* 죠나단의 기본 공격은 검기가 아니라 '파문 주먹'이 나간다.
    1~3타는 잽·스트레이트·훅의 각도만 살짝 달라지고, 4타 막타는 한 단계 큰 주먹. */
-function m1FistFx(B, b, ang, step, L, S, pow) {
+function m1FistFx(B, b, ang, step, L, S, pow, dio) {
   const fin = step >= 4;
   const hamon = pow > 0;                    // 파문 펀치 (특별 중)
   const dur = fin ? .30 : .19;
@@ -696,8 +699,8 @@ function m1FistFx(B, b, ang, step, L, S, pow) {
   /* 주먹은 맨 마지막에 — 이펙트에 가리지 않게 */
   addFx(B, {
     t: 'fist', x: b.x, y: b.y, ang, len: L, sr: b.r,
-    step, fin: fin ? 1 : 0, hamon: hamon ? 1 : 0, life: dur, dur,
-    color: fin ? '#ffe38a' : '#ffd23f'
+    step, fin: fin ? 1 : 0, hamon: hamon ? 1 : 0, dio: dio ? 1 : 0,
+    life: dur, dur, color: fin ? '#ffe38a' : '#ffd23f'
   });
   /* 1·2·3타는 사용자가 보낸 주먹 소리, 4타(마지막 강타)는 아직 비어 있다 */
   m1HitSound(step);
@@ -744,6 +747,8 @@ function m1ZoomFx(B, b, ang, step, L, S, pow) {
 function m1SwingFx(B, b, ang, step, L, S, pow) {
   const col = b.char.color;
   if (b.char.id === 'jonathan') { m1FistFx(B, b, ang, step, L, S, pow || 0); return; }
+  /* 디오 — 흡혈귀의 창백한 주먹 (장갑 스프라이트 대신 그려서 낸다) */
+  if (b.char.id === 'dio') { m1FistFx(B, b, ang, step, L, S, 0, true); return; }
   if (b.char.id === 'zeppeli') { m1ZoomFx(B, b, ang, step, L, S, pow || 0); return; }
   /* 3·4·5부 스탠드 주먹 — 스탠드가 대신 주먹을 내지른다 */
   if (b.char.stand) { m1FistFx(B, b, ang, step, L, S, 0); return; }
@@ -842,9 +847,8 @@ function castBasic(B, b, o) {
       } else SFX.play('impact');
     } else SFX.play('whiff');
   } else if (b.char.id === 'dio') {
-    /* ---- 디오 평타 — 나이프 3자루를 부채꼴로 던진다 ----
-       던지는 그 프레임에 WRYYYYYY! 가 바로 터지고,
-       쿨타임은 그 외침이 끝날 때까지(2.72초)다. */
+    /* ---- (예전 디오 평타) — 나이프 3자루 부채꼴 투척은 이제 1번 스킬(SKILLS.dio.s1)이다.
+       BASIC_INFO.dio 가 melee 로 바뀌어 여기로는 오지 않지만, 옛 세이브·모드 대비 남겨 둔다 ---- */
     b.m1Step = 0; b.m1T = 0;
     const hx = b.x + a.x * (b.r + 8), hy = b.y + a.y * (b.r + 8);
     [-1, 0, 1].forEach(k => {
@@ -898,10 +902,11 @@ function castSkill(B, b, slot, opts) {
   const run = slot === 'ult' ? (aw ? impl.ult : impl.s3)
     : awS1 ? impl.awS1
     : awS2 ? impl.awS2 : impl[slot];
-  if (!meta || !run) {
-    /* 아직 3번 스킬이 없는 캐릭터 — 버튼만 있고 능력은 없다 */
-    if (slot === 'ult' && b.isPlayer && !aw) {
-      if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -52, life: .8, max: .8, text: '3번 스킬 준비중!', color: '#cbb8de', size: 13 });
+  if (!meta || !run || meta.soon) {
+    /* 아직 비어 있는 자리 — 3번(각성 전)·디오의 각성 전 2번 — 버튼만 있고 능력은 없다 */
+    if (b.isPlayer && (slot === 'ult' || slot === 's2')) {
+      const txt = slot === 'ult' ? '3번 스킬 준비중!' : '2번 스킬 준비중!';
+      if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -52, life: .8, max: .8, text: txt, color: '#cbb8de', size: 13 });
       SFX.play('ui');
     }
     return;
@@ -946,7 +951,9 @@ function castSkill(B, b, slot, opts) {
     }
   } else {
     if (b.isPlayer && !awS2) callout(B, meta.name, '#fff', '');
-    say(B, b, awS2 ? (LN.aws2 || meta.name) : (slot === 's1' ? LN.s1 : LN.s2), { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.6 });
+    say(B, b, awS2 ? (LN.aws2 || LN.s2 || meta.name)
+          : awS1 ? (LN.aws1 || LN.s1 || meta.name)
+          : (slot === 's1' ? LN.s1 : LN.s2), { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.6 });
   }
 }
 
@@ -1173,10 +1180,17 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
       t0: 0, flurryAt: 0, finAt: DIO_ULT_SYNC.finAt, endAt: DIO_ULT_SYNC.endAt,
       dio: true, caps: [], gap: DIO_ULT_SYNC.gap, soundOn: false
     };
-    /* 각성 중에 맞힌 궁극기 — 빵의 개수 컷신이 먼저 흐르고, 끝난 뒤에 무다러시 */
+    /* 각성 중에 맞힌 궁극기 — 「노력 따윈…」 컷신이 먼저 흐르고,
+       «무다무다!» 가 터지는 시각부터 연타가 이어진다 (소리는 같은 음원을 계속 쓴다) */
     if (isAwakened(a)) {
       dioCineStart(B, a, v);
-      B.bd.sync.flurryAt = DIO_CINE.endAt;
+      B.bd.sync.aw3 = true;
+      B.bd.sync.flurryAt = DIO_AWS3.mudaAt;
+      B.bd.sync.finAt = DIO_AWS3.finAt;
+      B.bd.sync.endAt = DIO_AWS3.endAt;
+      B.bd.sync.hitDmg = DIO_AWS3.hitDmg;
+      B.bd.gap = DIO_AWS3.gap;
+      B.bd.n = DIO_AWS3.hits;
       B.bd.sync.cine = true;
       B.bd.sync.noBand = true;   /* 컷신이 화면을 덮는 동안 위쪽 컷인 배너는 접어 둔다 */
     }
@@ -1187,6 +1201,9 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
 function dioRushStart(bd) {
   if (!bd || !bd.sync || !bd.sync.dio || bd.sync.soundOn) return;
   bd.sync.soundOn = true;
+  /* 각성 컷신(aft3) — 컷신 음원이 «무다무다» 대목을 지나고 있으므로
+     새로 걸지 않고 그 음원에 그대로 맞춘다. 시계도 컷신 시작 그대로 둔다. */
+  if (bd.sync.aw3) return;
   bd.a.ultT0 = performance.now();
   bd.sync.t0 = bd.a.ultT0;
   /* 각성 컷신을 기다린 뒤라면 연타 시간표를 여기서부터 다시 센다 (0 부터) */
@@ -1200,7 +1217,7 @@ function bdHit(B, bd) {
   const a = bd.a, v = bd.v, cfg = a.char.ult, S = GS.S;
   const mul = a.atkMul * (a.buffAtkT > 0 ? 1.25 : 1) * v.takenMul * (B.dmgScale || 1) *
     ((a.char.id === 'zeppeli' && isSpecial(a)) ? 1.2 : 1);   // 체페리 파문 공격 중 연격 강화
-  let base = cfg.hitDmg || 6;
+  let base = (bd.sync && bd.sync.hitDmg) || cfg.hitDmg || 6;
   if (base * mul >= v.hp - 1) base = Math.max(.6, (v.hp - 1) / mul);   // 마무리 일격 몫을 남긴다
   const dmg = dealDamage(B, v, base, a, { bd: true, silent: true });
   bd.i++; bd.combo = bd.i; bd.pop = 1; bd.shakeT = .13;
@@ -1216,6 +1233,17 @@ function bdHit(B, bd) {
     if (bd.i % 3 === 0) addFx(B, { t:'ring', x:v.x, y:v.y, r:v.r * .5, r2:v.r * 2.7, life:.26, dur:.26, color:'#ffe38a', w: 2.8 * S });
   }
   SFX.play(bd.i % 2 ? 'bdhit' : 'bdhit2');
+  /* 무다무다 연타 — 피해자 주변에 «무다!» 글씨가 튀어 오른다 */
+  if (bd.sync && bd.sync.aw3) {
+    if (!bd.muda) bd.muda = [];
+    const side = bd.i % 2 ? 1 : -1;
+    bd.muda.push({
+      x: v.x + side * rnd(18, 62) * S, y: v.y - rnd(6, 40) * S,
+      t: B.now, life: .42, rot: rnd(-.28, .28) * side,
+      size: rnd(13, 21) * S, col: bd.i % 3 ? '#ffffff' : '#ffb9ee'
+    });
+    if (bd.muda.length > 10) bd.muda.shift();
+  }
 }
 
 function bdFinisher(B, bd) {
@@ -1344,6 +1372,8 @@ function endBeatdown(B) {
       if (bd.sync.dio) DIOVOICE.stop('ult', .12);
       else if (bd.sync.zep) ZEPVOICE.stop('ult', .12);
       else VOICE.stop('ult');
+      /* 각성 3번 — 컷신·무다무다가 한 음원으로 이어지므로 그것도 끊는다 */
+      if (bd.sync.aw3) DIOCINEVOICE.stop('aw3', .12);
     }
   }
   if (bd.v) {
@@ -1915,22 +1945,23 @@ const ultNow = b => (b && b.ultT0
 const DIO_ULT_SYNC = { gap: .14, finAt: 1.638, endAt: 1.808, offset: .042, dur: 1.808, warm: .12 };
 
 /* ============================================================
-   디오 각성 궁극기 컷신 — 「빵의 개수를 기억하나?」
-   민준 님이 보낸 사진 네 장과 영상 두 개의 소리로 만든다 (50-render.js 의 drawDioCine).
-     0.00  위 칸에 체펠리 사진(①) — 체펠리 목소리 영상(5.62초) 소리가 같이 흐른다
-     5.62  「너는 지금까지 먹은 빵의 개수를 기억하나?」 — 빵 사진(②)으로 바뀌고
-           7초 영상 소리가 처음부터 이어서 흐른다
-    10.41  첫 번째 «휘이용» — 화면이 갈라지며 아래 칸에 체펠리 2분할 사진(③)
-    11.25  두 번째 «휘이용» + 죠나단 «디오!» — 아래 칸이 3분할 사진(④)으로 바뀐다
-    12.99  컷신 끝 → 그때부터 무다러시 12연타 + 마무리
-   7초 영상 안에서 잰 시각: 대사 끝 3.66 · 첫 «휘이용» 4.79 · 두 번째 «휘이용» 5.63.
+   디오 각성 3번 — 「인간의 노력엔 한계가 있다」 컷신 → 무다무다 연타
+   사용자가 보낸 19초 애니 영상 한 편과 컷신 사진 세 장으로 만든다
+   (그림은 50-render.js 의 drawDioCine, 소리는 assets/vo/dio_aw_s3.m4a).
+     0.00  죠나단이 주먹을 세우고 디오를 노려본다            (사진 ①)
+     6.55  「아무리 발버둥 쳐도 인간의 노력엔 한계가 있다」   (사진 ②)
+    10.68  「파문법의 수행 노력 따윈」                        (사진 ③)
+    13.85  「무다 무다 무다 무다!」 — 컷신을 걷고 무다무다 연타로 넘어간다
+    18.30  마무리 일격(크게 날려 벽꿍) · 19.00 카메라 복귀
+   컷신 사진은 양옆 레터박스만 잘라 16:9 로 맞춰 두어 자막이 잘리지 않는다.
    ============================================================ */
-const DIO_CINE = {
-  zepDur: 5.62,            /* 체펠리 목소리 영상 길이 */
-  bpangDur: 7.369,         /* 빵 개수 영상 길이 */
-  split1At: 5.62 + 4.79,   /* 첫 «휘이용» — ③ 이 아래 칸에 꽂힌다 */
-  split2At: 5.62 + 5.63,   /* 두 번째 «휘이용» + 죠나단 «디오!» — ④ 로 바뀐다 */
-  endAt: 5.62 + 7.369      /* 컷신 끝 */
+const DIO_AWS3 = {
+  panels: [0, 6.55, 10.68],   /* 사진 ①·②·③ 이 바뀌는 시각 */
+  mudaAt: 13.85,              /* «무다무다!» 시작 — 여기서 컷신을 걷는다 */
+  finAt: 18.30,               /* 마무리 일격 */
+  endAt: 19.00,               /* 카메라 복귀 (음원 길이) */
+  hits: 24, hitDmg: 3,        /* 컷신 뒤 무다무다 연타 — 24타 × 3 + 마무리 36 */
+  gap: .175
 };
 
 /* 컷신 시계 — 소리가 흐르는 동안에는 음원 위치를 믿는다 (그림과 소리가 어긋나지 않는다) */
@@ -1939,15 +1970,15 @@ function dioCineNow(B) {
   if (!C) return 0;
   const el = Math.max(0, (performance.now() - C.t0) / 1000);
   let at = -1;
-  if (DIOCINEVOICE.isPlaying('bpang')) at = DIO_CINE.zepDur + DIOCINEVOICE.time('bpang');
-  else if (DIOCINEVOICE.isPlaying('zep')) at = DIOCINEVOICE.time('zep');
-  if (at >= 0 && Math.abs(at - el) < .9) return at;
+  if (DIOCINEVOICE.isPlaying('aw3')) at = DIOCINEVOICE.time('aw3');
+  if (at >= 0 && Math.abs(at - el) < 1.2) return at;
   return el;
 }
 
-/* 1 체펠리 → 2 빵 → 3 체펠리 분할 → 4 죠나단 «디오!» */
+/* 0 죠나단 → 1 인간의 한계 → 2 노력 따윈 (사진 순서 그대로) */
 function dioCineStage(at) {
-  return at >= DIO_CINE.split2At ? 4 : at >= DIO_CINE.split1At ? 3 : at >= DIO_CINE.zepDur ? 2 : 1;
+  const P = DIO_AWS3.panels;
+  return at >= P[2] ? 2 : at >= P[1] ? 1 : 0;
 }
 
 function dioCineUI(on) {
@@ -1957,10 +1988,10 @@ function dioCineUI(on) {
 /* 각성한 디오의 궁극기가 상대를 붙잡은 순간 — 컷신을 켠다 */
 function dioCineStart(B, a, v) {
   const S = GS.S;
-  B.dioCine = { a, v, t0: performance.now(), stage: 1, bpang: false };
+  B.dioCine = { a, v, t0: performance.now(), stage: 0 };
   dioCineUI(true);
   a.ultT0 = performance.now();          /* 비트다운 시계를 컷신 시작에 맞춘다 */
-  DIOCINEVOICE.play('zep');
+  DIOCINEVOICE.play('aw3');
   B.flash = Math.max(B.flash, .30); B.flashColor = '#ffd7f0';
   B.shake = Math.max(B.shake, 13 * S);
   B.bubbles.length = 0;
@@ -1980,28 +2011,21 @@ function updateDioCine(B) {
   if (!a || a.dead || B.over) { B.dioCine = null; dioCineUI(false); DIOCINEVOICE.stopAll(); return; }
   const at = dioCineNow(B);
 
-  /* 체펠리 목소리가 끝나면 7초 영상 소리(빵의 개수)로 넘어간다 */
-  if (!C.bpang && at >= DIO_CINE.zepDur) {
-    C.bpang = true;
-    DIOCINEVOICE.play('bpang');
-    B.flash = Math.max(B.flash, .18); B.flashColor = '#ffffff';
-    B.shake = Math.max(B.shake, 9 * S);
-    SFX.play('impact');
-  }
-
   const st = dioCineStage(at);
   if (st > C.stage) {
     C.stage = st;
-    /* 3·4단계 «휘이용» 소리는 민준 님 영상 음원 그대로 들리게 하고, 화면만 맞춘다 */
-    if (st === 3) { B.flash = Math.max(B.flash, .22); B.flashColor = '#ffd0ec'; B.shake = Math.max(B.shake, 14 * S); }
-    if (st === 4) { B.flash = Math.max(B.flash, .26); B.flashColor = '#ffffff'; B.shake = Math.max(B.shake, 17 * S); }
+    /* 사진이 넘어갈 때 — 종이가 꽂히는 느낌의 섬광과 흔들림 */
+    B.flash = Math.max(B.flash, .22); B.flashColor = '#ffffff';
+    B.shake = Math.max(B.shake, (st === 2 ? 13 : 9) * S);
+    SFX.play(st === 2 ? 'impact' : 'bdhit2');
   }
 
-  /* 컷신이 끝나면 그림을 걷고, 기다리던 무다러시가 이어진다 */
-  if (at >= DIO_CINE.endAt) {
+  /* «무다무다!» 가 터지는 순간 — 컷신을 걷고 연타로 넘긴다 (소리는 그대로 이어진다) */
+  if (at >= DIO_AWS3.mudaAt) {
     B.dioCine = null;
     dioCineUI(false);
-    DIOCINEVOICE.stop('bpang', .08);
+    B.flash = Math.max(B.flash, .20); B.flashColor = '#ffd7f0';
+    B.shake = Math.max(B.shake, 12 * S);
   }
 }
 
@@ -3777,6 +3801,172 @@ function leafS1Slam(B, C) {
   if (b.isPlayer) callout(B, '오버 드라이브!!', '#c9f7a2', '나뭇잎이 내리꽂힌다!');
 }
 
+/* ============================================================
+   디오 각성 1번 — 「얼빠진 놈들!」 → 기화냉동법
+   사용자가 보낸 클립(6848, 9.27초)에서 뽑은 네 칸을 음성 시각에 맞춰 꽂는다.
+     0.00  디오의 눈 — 「얼빠진 놈들!」               (칸 ①)
+     1.25  스피드왜건이 얼어붙은 손을 보고 놀란다       (칸 ②)
+     1.90  죠나단과 스피드왜건 — 「이건…」              (칸 ③)
+     3.65  얼음이 덮인 팔 — 「얼었어!」                 (칸 ④)
+     4.30  컷신을 걷고 상대를 얼려 붙잡는다 (18 피해 · 3초 이동 60% 감소 · 탄환 결장)
+     6.55  얼음이 깨지며 한 번 더 (12 피해 · 날려 벽꿍)
+     7.95  카메라 복귀
+   ============================================================ */
+const DIO_AWS1 = {
+  panels: [0, 1.25, 1.90, 3.65],
+  iceAt: 4.30,          /* 컷신 종료 · 얼음이 덮인다 */
+  shatterAt: 6.55,      /* 얼음이 깨진다 */
+  endAt: 7.95,          /* 카메라 복귀 */
+  radius: 175,          /* 얼음이 덮는 거리 (상대 중심) */
+  dmg: 18,              /* 얼려 붙잡을 때 피해 */
+  shatterDmg: 12,       /* 얼음이 깨질 때 피해 */
+  slow: 3,              /* 이동 60% 감소 시간 */
+  knock: 1000           /* 깨질 때 날려 보내는 힘 (벽꿍) */
+};
+
+const DIO_S1_CUTS = [
+  { t: 0.00, img: 0, cap: '얼빠진 놈들!', kata: 'ゴゴゴ', rot: -.040, aps: 2.16, until: 1.25 },
+  { t: 1.25, img: 1, cap: '',           kata: 'ドン',  rot: .030, aps: 2.16, until: 1.90 },
+  { t: 1.90, img: 2, cap: '이건…',       kata: 'ザワ',  rot: -.028, aps: 2.16, until: 3.65 },
+  { t: 3.65, img: 3, cap: '얼었어!',      kata: 'ズドン', rot: .020, aps: 2.16, impact: true, until: DIO_AWS1.iceAt }
+];
+
+function dioS1CineUI(on) {
+  try { document.body.classList.toggle('dio-s1-cine', !!on); } catch (e) {}
+}
+
+function dioS1CineNow(B) {
+  const C = B && B.dioS1;
+  if (!C) return 0;
+  const el = Math.max(0, B.now - C.t0);
+  const at = DIOVOICE.isPlaying('aws1') ? DIOVOICE.time('aws1') : -1;
+  if (at >= 0 && Math.abs(at - el) < 1.6) return at;
+  return el;
+}
+
+function dioAwS1(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  if (B.bd || B.leafS1 || B.dioS1 || B.zepS2Cine) return false;
+  const S = GS.S;
+  const t = nearestEnemy(B, b, 2200 * S);
+  b.vx = 0; b.vy = 0; b.charge = null; b.dash = null; b.bdSeek = null;
+  b.invulnT = Math.max(b.invulnT, 1.2);
+  b.castFlash = .6;
+  if (t) b.face = Math.atan2(t.y - b.y, t.x - b.x);
+  B.dioS1 = { b, tgt: t || null, t0: B.now, stage: -1, hit: false, shattered: false };
+  B.bubbles.length = 0;
+  try {
+    if (typeof UI !== 'undefined') {
+      if (UI.banner) UI.banner('', 1);
+      if (UI.el && UI.el.hint) UI.el.hint.classList.remove('on');
+    }
+  } catch (e) {}
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.4, life: .5, dur: .5, color: '#8fd8ff', w: 4 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.6, life: .6, dur: .6, color: '#6cc9ff' });
+  sparks(B, b.x, b.y, 22, '#cdefff', 1.8);
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#bdeaff';
+  B.shake = Math.max(B.shake, 8 * S);
+  DIOVOICE.play('aws1');          /* 「얼빠진 놈들!」부터 얼음이 깨질 때까지 한 음원 */
+  dioS1CineUI(true);
+  SFX.play('freeze');
+  if (b.isPlayer) callout(B, '기화냉동법', '#8fd8ff', '얼빠진 놈들!');
+  return true;
+}
+
+function updateDioS1(B, dt) {
+  const C = B.dioS1;
+  if (!C) return;
+  const b = C.b;
+  if (!b || b.dead || B.over) { B.dioS1 = null; dioS1CineUI(false); return; }
+  const at = dioS1CineNow(B);
+  const st = at >= DIO_AWS1.panels[3] ? 3 : at >= DIO_AWS1.panels[2] ? 2 : at >= DIO_AWS1.panels[1] ? 1 : 0;
+  if (st > C.stage) {
+    C.stage = st;
+    /* 칸이 넘어갈 때 종이가 꽂히는 느낌 */
+    B.flash = Math.max(B.flash, .16); B.flashColor = '#cfefff';
+    if (st === 3) { B.shake = Math.max(B.shake, 10 * GS.S); SFX.play('hiss'); }
+  }
+  if (!C.hit && at >= DIO_AWS1.iceAt) { C.hit = true; dioS1Freeze(B, C); }
+  if (!C.shattered && at >= DIO_AWS1.shatterAt) { C.shattered = true; dioS1Shatter(B, C); }
+  if (at >= DIO_AWS1.endAt) {
+    B.dioS1 = null; dioS1CineUI(false);
+    try { DIOVOICE.stop('aws1', .2); } catch (e) {}
+  }
+}
+
+/* 얼음이 덮인다 — 상대를 그 자리에서 얼려 붙잡는다 */
+function dioS1Freeze(B, C) {
+  const b = C.b, S = GS.S;
+  let t = (C.tgt && !C.tgt.dead) ? C.tgt : nearestEnemy(B, b, 2600 * S);
+  C.tgt = t || null;
+  const R = DIO_AWS1.radius * S;
+  const cx = t ? t.x : b.x, cy = t ? t.y : b.y;
+  const tr = t ? t.r : b.r * 2;
+
+  addFx(B, { t: 'ice', x: cx, y: cy, r: tr * 1.15, r2: tr * 1.3, life: 2.4, dur: 2.4, color: '#bdeaff' });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .5, r2: tr * 4.2, life: .5, dur: .5, color: '#6cc9ff', w: 5 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: tr * .3, r2: tr * 2.6, life: .38, dur: .38, color: '#e8faff', w: 3 * S });
+  addFx(B, { t: 'impact', x: cx, y: cy, r: tr * 2.2, life: .35, dur: .35, color: '#d8f2ff' });
+  for (let i = 0; i < 34; i++) {
+    const a0 = Math.random() * TAU, rr = Math.sqrt(Math.random()) * R;
+    const lf = rnd(1.0, 1.6);
+    addFx(B, {
+      t: 'snow', x: cx + Math.cos(a0) * rr, y: cy - tr * .4 - rnd(20, 200) * S,
+      vy: rnd(100, 200) * S, sway: rnd(.8, 2.1), ph: Math.random() * TAU,
+      size: rnd(6, 13) * S, rot: Math.random() * TAU, spin: rnd(-2.4, 2.4),
+      life: lf, dur: lf, color: i % 3 ? '#6fd0ff' : '#c8ecff'
+    });
+  }
+  sparks(B, cx, cy, 26, '#cdefff', 2.0);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#8fd8ff';
+  B.shake = Math.max(B.shake, 9 * S);
+  SFX.play('freeze'); SFX.play('impact');
+
+  if (t) {
+    dealDamage(B, t, DIO_AWS1.dmg, b, { stun: .6 });
+    if (!t.dead) {
+      t.slow = { t: DIO_AWS1.slow, mul: .4 };
+      t.stun = Math.max(t.stun, .6);
+    }
+  }
+  /* 발밑 냉기 결장 — 들어오는 탄환을 얼린다 */
+  B.iceFields.push({ x: cx, y: cy, r: R * 1.05, t: 1.6, owner: b });
+  if (B.nums.length < 18) B.nums.push({ x: cx, y: cy - tr - 12, vx: 0, vy: -60, life: .95, max: .95, text: '기화냉동법!', color: '#8fd8ff', size: 16 });
+  if (b.isPlayer) callout(B, '얼었어!', '#8fd8ff', '기화냉동법');
+}
+
+/* 얼음이 깨진다 — 두 번째 피해 + 날려 벽꿍 */
+function dioS1Shatter(B, C) {
+  const b = C.b, S = GS.S;
+  const t = (C.tgt && !C.tgt.dead) ? C.tgt : null;
+  if (!t) return;
+  const tr = t.r;
+  const ang = Math.atan2(t.y - b.y, t.x - b.x);
+  addFx(B, { t: 'ice', x: t.x, y: t.y, r: tr * 1.25, r2: tr * 1.9, life: .5, dur: .5, color: '#e8faff' });
+  addFx(B, { t: 'ring', x: t.x, y: t.y, r: tr * .6, r2: tr * 6.4, life: .55, dur: .55, color: '#9fe0ff', w: 7 * S });
+  addFx(B, { t: 'shockwave', x: t.x, y: t.y, r: tr * 7.0, life: .5, dur: .5, color: '#cdefff' });
+  sparks(B, t.x, t.y, 40, '#d8f2ff', 2.4);
+  sparks(B, t.x, t.y, 22, '#6fd0ff', 1.8);
+  for (let i = 0; i < 14; i++) {
+    const a = rnd(0, TAU), sp = rnd(200, 520) * S;
+    addFx(B, { t: 'spark', x: t.x, y: t.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80 * S,
+      life: rnd(.35, .7), dur: .7, color: i % 2 ? '#e8faff' : '#8fd8ff', size: rnd(2.4, 5) * S });
+  }
+  B.flash = Math.max(B.flash, .34); B.flashColor = '#e8faff';
+  B.shake = Math.max(B.shake, 24 * S);
+  B.hitStop = Math.max(B.hitStop, .08);
+  SFX.play('icebreak'); SFX.play('crunch');
+  dealDamage(B, t, DIO_AWS1.shatterDmg, b, { defPierce: .3 });
+  if (!t.dead) {
+    t.kickFly = Math.max(t.kickFly || 0, .45);
+    pushBall(t, Math.cos(ang), Math.sin(ang), DIO_AWS1.knock * S);
+    t.stun = Math.max(t.stun, .9);
+    t.knockT = Math.max(t.knockT || 0, 1.0);
+    t.knockSpd = Math.max(t.knockSpd || 0, DIO_AWS1.knock * S);
+  }
+  if (b.isPlayer) callout(B, '빈약해, 빈약해!', '#8fd8ff', '얼음이 깨진다');
+}
+
 const SKILLS = {
   /* ---------------- JONATHAN ---------------- */
   jonathan: {
@@ -3936,47 +4126,33 @@ const SKILLS = {
   /* ================= 흡혈귀 · 좀비 ================= */
   /* ---------------- DIO ---------------- */
   dio: {
-    /* S1 기화냉동법 — 하늘색 냉기 + 눈 결정이 위에서 내려온다 */
+    /* S1 나이프 투척 — 예전 평타. 나이프 3자루를 부채꼴로 던지고
+       던지는 그 프레임에 WRYYYYYY! 가 바로 터진다 (쿨은 외침이 끝날 때까지 2.72초). */
     s1(B, b) {
-      const R = 150 * GS.S, S = GS.S;
-      ringHit(B, b, R, 18, { slow: 3, knock: 170 });
-      /* 발밑에서 퍼지는 하늘색 냉기 링 */
-      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: R * 1.1, life: .55, dur: .55, color: '#6cc9ff', w: 5 * S });
-      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .4, r2: R * .86, life: .42, dur: .42, color: '#cdefff', w: 3 * S });
-      addFx(B, { t: 'ice', x: b.x, y: b.y, r: b.r, r2: R, life: .8, dur: .8, color: '#7fd6ff' });
-      /* 눈 모양(눈 결정)이 하늘색으로 위에서 아래로 내려온다 */
-      addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 3.2, life: .55, dur: .55, color: '#59b8ff' });
-      B.flash = Math.max(B.flash, .12); B.flashColor = '#8fd8ff';
-      for (let i = 0; i < 44; i++) {
-        const a0 = Math.random() * TAU, rr = Math.sqrt(Math.random()) * R * 1.3;
-        const lf = rnd(1.0, 1.5);
-        addFx(B, {
-          t: 'snow', x: b.x + Math.cos(a0) * rr, y: b.y - b.r * .4 - rnd(25, 210) * S,
-          vy: rnd(100, 200) * S, sway: rnd(.8, 2.1), ph: Math.random() * TAU,
-          size: rnd(6, 13) * S, rot: Math.random() * TAU, spin: rnd(-2.4, 2.4),
-          life: lf, dur: lf, color: i % 3 ? '#6fd0ff' : '#c8ecff'
+      const S = GS.S;
+      const a = aimOf(b), ang = Math.atan2(a.y, a.x);
+      b.m1Step = 0; b.m1T = 0;
+      b.face = ang;
+      const hx = b.x + a.x * (b.r + 8), hy = b.y + a.y * (b.r + 8);
+      [-1, 0, 1].forEach(k => {
+        const aa = ang + k * .14;
+        addProj(B, {
+          kind: 'knife', x: hx, y: hy,
+          vx: Math.cos(aa) * 780 * S, vy: Math.sin(aa) * 780 * S,
+          dmg: 14, owner: b, color: '#e6eef8', life: 1.05,
+          r: 9 * S, pierce: 0, bounces: 0, knock: 130, spin: aa
         });
-      }
-      for (const t of enemiesOf(B, b)) {
-        if (dist(t.x, t.y, b.x, b.y) < R + t.r) {
-          addFx(B, { t: 'ice', x: t.x, y: t.y, r: t.r * 1.05, life: .85, dur: .85, color: '#bdeaff' });
-          for (let i = 0; i < 7; i++) {
-            addFx(B, { t: 'snow', x: t.x + rnd(-t.r, t.r), y: t.y - t.r - rnd(10, 60) * S,
-              vy: rnd(70, 140) * S, sway: rnd(.8, 2), ph: Math.random() * TAU,
-              size: rnd(4, 8) * S, rot: Math.random() * TAU, spin: rnd(-2, 2),
-              life: 1.1, dur: 1.1, color: '#9fe0ff' });
-          }
-        }
-      }
-      B.shake = Math.max(B.shake, 6 * S);
-      /* 냉기 결장 — 지금 가까이 날아오는 탄환과, 앞으로 1.1초 동안 들어오는 탄환을 얼린다 */
-      B.iceFields.push({ x: b.x, y: b.y, r: R * 1.05, t: 1.1, owner: b });
-      addFx(B, { t: 'ring', x: b.x, y: b.y, r: R * 1.03, r2: R * 1.07, life: 1.1, dur: 1.1, color: '#7fd6ff', w: 1.7 * S });
-      DIOVOICE.play('s1');
+      });
+      addFx(B, { t: 'ring', x: hx, y: hy, r: 3, r2: 22 * S, life: .18, dur: .18, color: '#e6eef8', w: 2.2 * S });
+      sparks(B, hx, hy, 6, '#dfe9f5', .85);
+      SFX.play('shoot');
+      DIOVOICE.play('basic', .95);       /* WRYYYYYY — 누른 그 프레임에 0ms 로 */
     },
-    /* S2 공열안자경 — 누른 그 프레임에 "위요잉~" 이 시작되고 차징에 들어간다.
+    /* ⚡ 각성 1번 기화냉동법 — 「얼빠진 놈들!」 컷신 뒤 얼려 붙잡고, 얼음이 깨진다 */
+    awS1(B, b) { return dioAwS1(B, b); },
+    /* ⚡ 각성 2번 공열안자경 — 누른 그 프레임에 "위요잉~" 이 시작되고 차징에 들어간다.
        "삐용!"(음원 1.330초)이 들리는 순간 updateDioS2 가 레이저를 쏜다. */
-    s2(B, b) {
+    awS2(B, b) {
       if (b.dioS2) return false;                 /* 이미 차징 중이면 쿨다운을 쓰지 않는다 */
       b.dioS2 = { el: 0, fired: false };
       DIOVOICE.play('s2');                       /* 0ms — 차징 소리부터 */
@@ -4513,6 +4689,8 @@ function updateBattle(B, dt) {
   updateZepAwS2(B, dt);
   /* 생명 파문 오버드라이브(각성 1번 · 죠나단·체페리) — 컷신 → 나뭇잎이 모여 내리꽂기 */
   updateLeafS1(B, dt);
+  /* 디오 각성 1번 「얼빠진 놈들!」 — 컷신 → 기화냉동법(얼리기 → 깨기) */
+  updateDioS1(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -4734,7 +4912,8 @@ function simulate(B, dt) {
     if (b.awkT > 0) {
       /* 디오 각성 궁극기 컷신이 흐르는 동안에는 각성 시간이 녹지 않는다 —
          컷신이 끝난 뒤 남은 시간으로 무다러시가 이어진다 */
-      if (!(B.dioCine && B.dioCine.a === b)) b.awkT = Math.max(0, b.awkT - dt);
+      const inDioCine = (B.dioCine && B.dioCine.a === b) || (B.dioS1 && B.dioS1.b === b);
+      if (!inDioCine) b.awkT = Math.max(0, b.awkT - dt);
       b.awkMoteT = (b.awkMoteT || 0) - dt;
       if (b.awkMoteT <= 0) {
         b.awkMoteT = .11;

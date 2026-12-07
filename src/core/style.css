@@ -370,6 +370,14 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .act.ult.s3soon .ico{color:#9d8bb0;font-size:21px}
 .act.ult.s3soon .lbl{color:#b3a2c6}
 .act.ult.s3soon.ready{opacity:.62}
+/* 2번 자리가 아직 비어 있는 캐릭터(디오) — 점선 테두리로 '준비중' */
+.act.s2soon{border-style:dashed;border-color:rgba(180,160,200,.34);opacity:.60;
+  background:radial-gradient(circle at 35% 28%,rgba(52,36,64,.95),rgba(18,10,24,.98));
+  box-shadow:none}
+.act.s2soon .ico{color:#9d8bb0;font-size:20px}
+.act.s2soon .lbl{color:#b3a2c6}
+.act.s2soon.ready{opacity:.60}
+.act.s2soon .cool{opacity:0 !important}
 
 /* 기본 공격 — 오른쪽 아래 큰 엄지 버튼 */
 .act.basic{width:72px;height:72px;border-color:rgba(255,228,160,.42);
@@ -638,6 +646,13 @@ body.dio-cine #dummy-panel{ opacity:.08; transition:opacity .18s ease; }
 body.dio-cine #hud .actions,
 body.dio-cine #hud #stick{ opacity:.05; pointer-events:none; transition:opacity .18s ease; }
 body.dio-cine #hud .hint{ opacity:0; }
+/* 디오 각성 1번 「얼빠진 놈들!」 컷신 */
+body.dio-s1-cine #hud .ptag,
+body.dio-s1-cine #hud-opp,
+body.dio-s1-cine #dummy-panel{ opacity:.08; transition:opacity .18s ease; }
+body.dio-s1-cine #hud .actions,
+body.dio-s1-cine #hud #stick{ opacity:.05; pointer-events:none; transition:opacity .18s ease; }
+body.dio-s1-cine #hud .hint{ opacity:0; }
 /* 선도 웨이브 킥 컷신 — 체페리 각성 2번 */
 body.zep-s2-cine #hud .ptag,
 body.zep-s2-cine #hud-opp,
