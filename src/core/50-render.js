@@ -1089,7 +1089,7 @@ const AIM_SKILL_SHAPE = {
   jonathan:   { s1:{ t:'scarletpunch' },
                 s2:{ t:'sector', r:152, half:Math.PI / 2 + .12 },
                 ult:{ t:'hamondash' } },
-  zeppeli:    { s1:{ t:'fan', n:3, spread:.085, len:660 * 1.9, halfW:9.5, bounces:2 },
+  zeppeli:    { s1:{ t:'zepcutter', len:660 * 1.9, halfW:9.5, fan:.18 },
                 s2:{ t:'dash', len:300, bounces:1, tag:'토네이도 · 회오리 돌진' },
                 ult:{ t:'zeppult' } },
   speedwagon: { s1:{ t:'capsule', len:250, halfW:15 },
@@ -1583,6 +1583,20 @@ function drawAimGuide(c, B) {
   } else if (sh.t === 'capsule') {
     drawAimCorridor(c, B, p, ang, 0, sh.len * S, sh.halfW * S, col, S,
       { margin: 0, bounces: sh.bounces || 0, phase: phase * 240, arrow: true });
+  } else if (sh.t === 'zepcutter') {
+    /* 체페리 S1 파문 커터 — 칼날은 조준에 보이는 세 갈래 선을 그대로 쓴다.
+       1번선 −.18 · 2번선 0 · 3번선 +.18 (앞 세 번은 1 → 2 → 3번선으로 한 자루씩,
+       마지막 "파우!"는 세 선에서 한꺼번에).
+       예전처럼 여러 번 튕기는 리본 세 개를 겹치면 화면이 거미줄이 되므로,
+       세 선 모두 벽에 닿는 데까지만 곧게 그리고(반사 궤적은 그리지 않는다),
+       가운데 선을 가장 밝게 둔다. */
+    const halfW = sh.halfW * S, len = (sh.len || 1254) * S, fan = sh.fan || .18;
+    [-1, 0, 1].forEach(kk => {
+      drawAimCorridor(c, B, p, ang + kk * fan, p.r * .8, len, halfW, col, S,
+        { margin: halfW * .6, bounces: 0, phase: phase * 240, arrow: true,
+          alpha: kk === 0 ? 1 : .68 });
+    });
+    aimTag(c, B, p.x, p.y + p.r + 26 * S, '칼날 1·1·1·3', col, S);
   } else if (sh.t === 'fan') {
     const n = sh.n || 3, spread = sh.spread || 0, mid = (n - 1) / 2;
     for (let i = 0; i < n; i++) {

@@ -2246,21 +2246,26 @@ function dioS2Fire(B, b) {
    체페리 S1 — 파문 커터 (실제 애니 음성 동기화)
    음원은 "파문 커터!" 외침 뒤 네 번의 "파우!"로 된 2.75초짜리다.
    네 번의 "파우"는 디코딩된 버퍼에서 1.944 · 2.106 · 2.328 · 2.548초에 터진다.
+   조준에 보이는 세 갈래 선(1번선 −.18 · 2번선 0 · 3번선 +.18)을 그대로 써서,
+   앞의 세 번은 1 → 2 → 3번선으로 한 자루씩, 마지막 네 번째 "파우!"에서는 세 선에서 한꺼번에 나간다(1·1·1·3 = 6자루).
    소리가 나는 동안에는 음원 위치(ZEPVOICE.time)를 그대로 재서 그 순간 칼날을 내보내고,
    음소거·디코딩 전처럼 소리를 못 내는 상태면 경과 시간으로 같은 시각을 지킨다.
    ============================================================ */
 const ZEP_S1_SYNC = {
   skip: .024,                            /* 음원 앞 디코더 프라이밍 무음 */
   onsets: [1.944, 2.106, 2.328, 2.548],  /* "파우!" 네 번의 어택 — 버퍼 시각(초) */
-  fan: [-.17, -.057, .057, .17],         /* 네 자루가 벌어지는 각도(rad) */
-  dmg: 7,                                /* 한 자루 피해 — 7×4=28 (예전 9×3=27) */
-  blades: 4
+  /* 각 "파우!"마다 나가는 칼날의 조준 기준 각도(rad).
+     조준에 보이는 세 갈래 선을 그대로 쓴다 — 1번선 −.18 · 2번선 0 · 3번선 +.18.
+     앞 세 번은 1 → 2 → 3번선으로 한 자루씩, 마지막 "파우!"는 세 선에서 한꺼번에. */
+  shots: [[-.18], [0], [.18], [-.18, 0, .18]],
+  dmg: 5,                                /* 한 자루 피해 — 5×6=30 (앞 세 발 5+5+5, 막타 세 자루 15) */
+  blades: 6                              /* 총 칼날 수 */
 };
 
 /* 칼날 한 자루 — 음원의 "파우!"가 들리는 그 프레임에 나간다 */
-function zepCutterBlade(B, b, st, i) {
+function zepCutterBlade(B, b, st, off, i) {
   if (b.dead || B.over || !B.started) return;
-  const S = GS.S, ang = st.base + ZEP_S1_SYNC.fan[i];
+  const S = GS.S, ang = st.base + off;
   const ham = st.ham;
   const mx = b.x + Math.cos(ang) * (b.r + 8), my = b.y + Math.sin(ang) * (b.r + 8);
   addProj(B, {
@@ -2278,7 +2283,7 @@ function zepCutterBlade(B, b, st, i) {
   /* 검토용 — 어느 시각에 나갔는지 (음원 위치 / 경과 시간) */
   try {
     if (b.isPlayer) {
-      b.zepLog = (b.zepLog || []).concat([{ i, at: +(ZEPVOICE.time('s1') || 0).toFixed(3),
+      b.zepLog = (b.zepLog || []).concat([{ i, off: +off.toFixed(3), at: +(ZEPVOICE.time('s1') || 0).toFixed(3),
         el: +st.el.toFixed(3), x: Math.round(mx), y: Math.round(my) }]).slice(-12);
     }
   } catch (e) {}
@@ -2297,11 +2302,21 @@ function updateZepS1(B, dt) {
     st.el += dt;
     const at = ZEPVOICE.isPlaying('s1') ? ZEPVOICE.time('s1') : -1;
     const t = at >= 0 ? at : st.el + ZEP_S1_SYNC.skip;
-    while (st.i < ZEP_S1_SYNC.blades && t >= ZEP_S1_SYNC.onsets[st.i]) {
-      zepCutterBlade(B, b, st, st.i);
+    while (st.i < ZEP_S1_SYNC.onsets.length && t >= ZEP_S1_SYNC.onsets[st.i]) {
+      /* 그 "파우!"에 정해진 각도들 — 앞 세 번은 한 자루, 마지막은 세 자루 */
+      const fan = ZEP_S1_SYNC.shots[st.i];
+      for (let k = 0; k < fan.length; k++) zepCutterBlade(B, b, st, fan[k], st.i);
+      /* 막타 세 자루 — 부챗살로 한꺼번에 터지는 물보라 한 번 */
+      if (fan.length > 1 && !b.dead && !B.over && B.started) {
+        const S = GS.S, ox = b.x + Math.cos(st.base) * (b.r + 10), oy = b.y + Math.sin(st.base) * (b.r + 10);
+        addFx(B, { t: 'ring', x: ox, y: oy, r: 5 * S, r2: (st.ham ? 46 : 38) * S, life: .3, dur: .3,
+          color: st.ham ? '#ffe38a' : '#f0a8d8', w: 3 * S });
+        sparks(B, ox, oy, st.ham ? 12 : 7, st.ham ? '#ffd23f' : '#f0a8d8', 1.1);
+        B.shake = Math.max(B.shake, 7 * S);
+      }
       st.i++;
     }
-    if (st.i >= ZEP_S1_SYNC.blades) b.zepS1 = null;
+    if (st.i >= ZEP_S1_SYNC.onsets.length) b.zepS1 = null;
   }
 }
 
@@ -2609,16 +2624,17 @@ const SKILLS = {
   },
   /* ---------------- ZEPPELI ---------------- */
   zeppeli: {
-    /* S1 — 파문 커터: 실제 애니 음성(2.75초)에 맞춰 와인 칼날 4자루를 던진다.
+    /* S1 — 파문 커터: 실제 애니 음성(2.75초)에 맞춰 와인 칼날 6자루를 던진다.
        누른 프레임에 "파문 커터!" 외침이 시작되고, 음원의 네 번의 "파우!"
-       (버퍼 시각 1.944 · 2.106 · 2.328 · 2.548초)마다 한 자루씩 날아간다.
+       (버퍼 시각 1.944 · 2.106 · 2.328 · 2.548초)에 앞 세 번은 한 자루씩,
+       마지막 "파우!"에서는 세 자루가 부챗살로 한꺼번에 날아간다.
        발사 시각은 updateZepS1 이 음원 위치를 그대로 재서 맞춘다. */
     s1(B, b) {
       const a = aimOf(b), base = Math.atan2(a.y, a.x);
       const S = GS.S, ham = isSpecial(b);
       b.face = base;
       b.castFlash = Math.max(b.castFlash, .34);
-      /* 이번 스킬은 누른 순간의 조준 방향으로 — 칼날 넉 자루가 차례로 날아간다 */
+      /* 이번 스킬은 누른 순간의 조준 방향으로 — 세 자루가 차례로, 마지막에 세 자루가 한꺼번에 */
       b.zepS1 = { i: 0, el: 0, base, ham, mul: spSkillMul(b) };
       /* "파문 커터!" — 와인을 파문으로 응축하는 물보라 */
       addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * (ham ? 2.6 : 2.1), life: .52, dur: .52, color: ham ? '#ffe38a' : '#f0a8d8' });
@@ -3298,7 +3314,7 @@ function updateBattle(B, dt) {
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
   updateDioS2(B, dt);
-  /* 파문 커터 — 음원의 "파우!" 네 번에 맞춰 칼날 네 자루가 나간다 */
+  /* 파문 커터 — 음원의 "파우!" 네 번에 맞춰 칼날 여섯 자루가 나간다 (1·1·1·3) */
   updateZepS1(B, dt);
   /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */
   updateZepS2(B, dt);

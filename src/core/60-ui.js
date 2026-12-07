@@ -1064,14 +1064,15 @@ window.__game = {
       t: +DIOVOICE.time('ult').toFixed(2), dur: +DIOVOICE.duration('ult').toFixed(2),
       basicDur: +DIOVOICE.duration('basic').toFixed(2) };
   },
-  /* 파문 커터 검증 — 음원의 "파우!" 네 번에 칼날이 그 시각에 나갔는지 */
+  /* 파문 커터 검증 — 음원의 "파우!" 네 번에 칼날이(막타는 세 자루가) 그 시각에 나갔는지 */
   zepS1() {
     const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'zeppeli');
     const st = b && b.zepS1;
     return { casting: !!st, i: st ? st.i : null, el: st ? +st.el.toFixed(3) : null,
              playing: ZEPVOICE.isPlaying('s1'), at: +ZEPVOICE.time('s1').toFixed(3),
              dur: +ZEPVOICE.duration('s1').toFixed(3),
-             sync: { skip: ZEP_S1_SYNC.skip, onsets: ZEP_S1_SYNC.onsets, dmg: ZEP_S1_SYNC.dmg },
+             sync: { skip: ZEP_S1_SYNC.skip, onsets: ZEP_S1_SYNC.onsets, shots: ZEP_S1_SYNC.shots, dmg: ZEP_S1_SYNC.dmg },
+             totalDmg: ZEP_S1_SYNC.dmg * ZEP_S1_SYNC.blades,
              blades: B ? B.projs.filter(p => p.kind === 'wine').length : 0,
              log: (b && b.zepLog) || [] };
   },
