@@ -695,3 +695,25 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .part-load .sp{width:32px;height:32px;border-radius:50%;border:3px solid rgba(242,194,48,.22);
   border-top-color:var(--gold);animation:partSpin .8s linear infinite}
 @keyframes partSpin{to{transform:rotate(360deg)}}
+
+/* ===== 각성 컷신 — 실제 애니 영상 오버레이 (죠나단 ⚡ 각성) ===== */
+.awk-video{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 45%,rgba(24,10,36,.94),rgba(2,1,6,.98) 70%);
+  padding:10px;opacity:0;transition:opacity .18s ease}
+.awk-video.on{opacity:1}
+.awk-video.hidden{display:none}
+.awv-box{position:relative;width:min(100%,560px);border-radius:14px;overflow:hidden;
+  background:#000;border:2px solid rgba(242,194,48,.75);
+  box-shadow:0 0 0 1px rgba(255,246,207,.35) inset,0 22px 60px -18px #000,0 0 46px -10px rgba(242,194,48,.55)}
+.awv-box video{display:block;width:100%;height:auto;background:#000}
+.awv-skip{position:absolute;top:8px;right:8px;appearance:none;display:inline-flex;align-items:center;gap:5px;
+  padding:7px 11px;border-radius:11px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:900;
+  color:#1a0d08;background:linear-gradient(180deg,#ffe38a,#f2c230);border:1.5px solid #fff6cf;
+  box-shadow:0 6px 16px -8px #000}
+.awv-skip b{font-weight:900;color:#4a2607}
+.awv-skip:active{transform:scale(.96)}
+.awv-skip.voted{color:#fff;background:linear-gradient(180deg,#8a5bd6,#5a2fa0);border-color:#d9b3ff}
+.awv-skip.voted b{color:#ffe38a}
+.awv-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.14)}
+.awv-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffe38a,#a8f06a)}
+@media (max-height:520px){ .awv-box{width:min(100%,440px)} }

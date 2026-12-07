@@ -706,6 +706,28 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   border-top-color:var(--gold);animation:partSpin .8s linear infinite}
 @keyframes partSpin{to{transform:rotate(360deg)}}
 
+/* ===== 각성 컷신 — 실제 애니 영상 오버레이 (죠나단 ⚡ 각성) ===== */
+.awk-video{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 50% 45%,rgba(24,10,36,.94),rgba(2,1,6,.98) 70%);
+  padding:10px;opacity:0;transition:opacity .18s ease}
+.awk-video.on{opacity:1}
+.awk-video.hidden{display:none}
+.awv-box{position:relative;width:min(100%,560px);border-radius:14px;overflow:hidden;
+  background:#000;border:2px solid rgba(242,194,48,.75);
+  box-shadow:0 0 0 1px rgba(255,246,207,.35) inset,0 22px 60px -18px #000,0 0 46px -10px rgba(242,194,48,.55)}
+.awv-box video{display:block;width:100%;height:auto;background:#000}
+.awv-skip{position:absolute;top:8px;right:8px;appearance:none;display:inline-flex;align-items:center;gap:5px;
+  padding:7px 11px;border-radius:11px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:900;
+  color:#1a0d08;background:linear-gradient(180deg,#ffe38a,#f2c230);border:1.5px solid #fff6cf;
+  box-shadow:0 6px 16px -8px #000}
+.awv-skip b{font-weight:900;color:#4a2607}
+.awv-skip:active{transform:scale(.96)}
+.awv-skip.voted{color:#fff;background:linear-gradient(180deg,#8a5bd6,#5a2fa0);border-color:#d9b3ff}
+.awv-skip.voted b{color:#ffe38a}
+.awv-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.14)}
+.awv-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffe38a,#a8f06a)}
+@media (max-height:520px){ .awv-box{width:min(100%,440px)} }
+
 /* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
    ============================================================ */
@@ -1024,6 +1046,15 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
         <button id="btn-toselect" class="btn-ghost">캐릭터 선택</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ===== 각성 컷신 — 실제 애니 영상 (죠나단 ⚡ 각성) ===== -->
+<div id="awk-video" class="awk-video hidden" aria-hidden="true">
+  <div class="awv-box">
+    <video id="awk-video-el" playsinline preload="metadata" disablepictureinpicture></video>
+    <button id="awk-skip" class="awv-skip" type="button">건너뛰기 <b id="awk-skip-n">0/2</b></button>
+    <div class="awv-bar"><i id="awk-video-bar"></i></div>
   </div>
   <!-- ===== ONLINE LOGIN / SIGNUP ===== -->
   <section id="scr-auth" class="screen auth">
@@ -2911,6 +2942,7 @@ function newBattle(mode, playerId, oppId) {
     jonCine: null,
     zepS2Cine: null,      /* 체페리 각성 2번 — 선도 웨이브 킥 전체 클립 컷신 */
     leafS1: null,         /* 각성 1번 — 생명 파문 오버드라이브 (컷신 → 나뭇잎 내리꽂기) */
+    awkCine: null,        /* 각성 컷신 영상 — assets/jon_awk.mp4 */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -3733,7 +3765,7 @@ function castBasic(B, b, o) {
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
   if (slot === 'basic') return castBasic(B, b, opts);
-  if (b.dead || !B.started || B.over || B.cutin) return;
+  if (b.dead || !B.started || B.over || B.cutin || B.awkCine) return;
   if (b.stun > 0) return;
   if (b.bdLock) return;
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return;          // 비트다운 연출 중에는 다른 기술을 못 쓴다
@@ -4305,7 +4337,82 @@ function awakenSpecial(B, b) {
 function tryAwaken(B, b) {
   if (!B || !b) return false;
   if (b.netGuest && typeof netGuestAwaken === 'function') return netGuestAwaken(b);
+  /* 죠나단이 직접 ⚡ 각성을 누르면 영상 컷신을 먼저 본다 (AI·오토는 건너뛴다) */
+  if (b.char && b.char.id === 'jonathan' && b.isPlayer && !GS.auto && !b.netCine) {
+    if (jonAwkCine(B, b)) return true;
+  }
   return awaken(B, b);
+}
+
+/* ============================================================
+   죠나단 각성 컷신 — 실제 애니 영상 (assets/jon_awk.mp4, 50.6초)
+     · 체페리 「내 궁극의 오의! 죠죠에게 바친다!」 → 딥 패스 오버드라이브
+     · 이어서 죠죠가 생명 파문을 계승하는 장면
+   영상이 끝나거나 건너뛰기 2/2 가 되면 그때 awaken() — 12초 각성 타이머도 그때 시작된다.
+   AI·더미·난투에서는 나를 제외한 쪽이 자동으로 건너뛰기에 투표해 1/2 로 시작한다.
+   ============================================================ */
+function jonAwkCine(B, b) {
+  if (!B || !b || b.dead || B.awkCine) return false;
+  if (!canAwaken(b)) return false;
+  const online = !!(B.online && typeof NET !== 'undefined' && NET && NET.live);
+  B.awkCine = { b, t0: B.now, need: 2, votes: online ? 0 : 1, online, done: false };
+  b.vx = 0; b.vy = 0; b.charge = null; b.dash = null;
+  b.invulnT = Math.max(b.invulnT, 999);
+  if (typeof AWKVID !== 'undefined') AWKVID.start({ online });
+  if (online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'start' });
+  return true;
+}
+
+/* 건너뛰기 투표 — 막 누른 사람 것만 센다 */
+function awkCineVote(B, who) {
+  const C = B && B.awkCine;
+  if (!C || C.done) return false;
+  C.votes = Math.min(C.need, C.votes + 1);
+  if (typeof AWKVID !== 'undefined') AWKVID.setVotes(C.votes);
+  if (C.votes >= C.need) finishAwkCine(B);
+  return true;
+}
+
+function finishAwkCine(B) {
+  const C = B && B.awkCine;
+  if (!C || C.done) return;
+  C.done = true;
+  const b = C.b, online = C.online;
+  B.awkCine = null;
+  if (typeof AWKVID !== 'undefined') AWKVID.close();
+  if (online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'done' });
+  if (b && !b.dead) { b.invulnT = Math.max(b.invulnT, .5); awaken(B, b); }
+}
+
+/* 플레이어가 영상 위 «건너뛰기» 를 눌렀을 때 (UI → 엔진) */
+function awkVoteByPlayer() {
+  const B = GS.B;
+  const C = B && B.awkCine;
+  if (C) {
+    if (C.online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'vote' });
+    return awkCineVote(B, 'me');
+  }
+  /* 온라인 게스트 — 판정은 호스트가 한다. 화면 표시만 올린다 */
+  if (typeof AWKVID !== 'undefined' && AWKVID.open) {
+    if (AWKVID.online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'vote' });
+    AWKVID.setVotes(AWKVID.votes + 1);
+    if (AWKVID.votes >= AWKVID.need) AWKVID.done('skip');
+    return true;
+  }
+  return false;
+}
+
+/* 영상 ended / error — UI 가 알려 준다 */
+function awkVideoDone(reason) {
+  const B = GS.B;
+  if (!B || !B.awkCine) { if (typeof AWKVID !== 'undefined') AWKVID.close(); return; }
+  finishAwkCine(B);
+}
+
+function updateAwkCine(B, dt) {
+  const C = B.awkCine;
+  if (!C) return;
+  if (!C.b || C.b.dead || B.over) { finishAwkCine(B); }
 }
 
 /* 각성 중 스킬 이름 — 버튼 라벨이 이 이름으로 바뀐다 */
@@ -7262,6 +7369,8 @@ function updateBattle(B, dt) {
   updateZepAwS2(B, dt);
   /* 생명 파문 오버드라이브(각성 1번 · 죠나단·체페리) — 컷신 → 나뭇잎이 모여 내리꽂기 */
   updateLeafS1(B, dt);
+  /* 각성 컷신 영상 상태 확인 */
+  updateAwkCine(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -7389,6 +7498,12 @@ function simulate(B, dt) {
   /* 선도 웨이브 킥 컷신 — 발차기가 터지기 전까지 전장을 멈춘다 */
   if (B.zepS2Cine && !B.zepS2Cine.hit) {
     const b = B.zepS2Cine.b;
+    if (b && !b.dead) { b.vx = 0; b.vy = 0; }
+    return;
+  }
+  /* 각성 컷신 영상 — 영상이 끝날 때까지 전장을 멈춘다 */
+  if (B.awkCine) {
+    const b = B.awkCine.b;
     if (b && !b.dead) { b.vx = 0; b.vy = 0; }
     return;
   }
@@ -13720,6 +13835,8 @@ const UI = {
     GS.B = newBattle(GS.mode, GS.playerId, opp);
     GS.screen = 'battle';
     VOICE.stopAll();
+    /* 죠나단으로 싸우면 각성 영상을 미리 버퍼링해 둔다 (누르는 순간 바로 재생) */
+    try { if (GS.playerId === 'jonathan' && typeof AWKVID !== 'undefined') AWKVID.warm(); } catch (e) {}
     GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
     for (const b of GS.B.balls) b.r = b.char.r * GS.S;
     placeBalls(GS.B);
@@ -14571,6 +14688,134 @@ const UI = {
   }
 };
 
+/* ============================================================
+   AWKVID — 각성 컷신 영상 오버레이 (죠나단 ⚡ 각성)
+   · assets/jon_awk.mp4 (체페리 딥 패스 오버드라이브 → 생명 파문 계승, 50.6초)
+   · 오른쪽 위 «건너뛰기 n/2» 투표 — AI·더미·난투에서는 상대가 자동 투표해 1/2 로 시작,
+     온라인 2P 에서는 0/2 로 시작해 두 사람이 눌러야 2/2 로 넘어간다.
+   ============================================================ */
+const AWKVID = {
+  el: null, vid: null, btn: null, num: null, bar: null,
+  open: false, need: 2, votes: 0, voted: false, online: false, raf: 0,
+
+  init() {
+    if (this.el) return this;
+    this.el = document.getElementById('awk-video');
+    this.vid = document.getElementById('awk-video-el');
+    this.btn = document.getElementById('awk-skip');
+    this.num = document.getElementById('awk-skip-n');
+    this.bar = document.getElementById('awk-video-bar');
+    if (!this.el || !this.vid) return this;
+    if (!this.vid.getAttribute('src')) this.vid.setAttribute('src', 'assets/jon_awk.mp4');
+    this.vid.addEventListener('ended', () => { if (this.open) this.done('ended'); });
+    this.vid.addEventListener('error', () => { if (this.open) this.done('error'); });
+    this.btn.addEventListener('click', ev => {
+      ev.preventDefault();
+      if (!this.open || this.voted) return;
+      this.voted = true;
+      this.btn.classList.add('voted');
+      this.render();
+      if (typeof awkVoteByPlayer === 'function') awkVoteByPlayer();
+    });
+    return this;
+  },
+
+  /* 영상 준비 — 전투가 시작되면 미리 버퍼링해 둔다 (index.html 은 가볍게) */
+  warm() {
+    this.init();
+    if (this.vid && this.vid.preload !== 'auto') {
+      this.vid.preload = 'auto';
+      try { this.vid.load(); } catch (e) {}
+    }
+  },
+
+  start(opt) {
+    this.init();
+    opt = opt || {};
+    this.open = true;
+    this.online = !!opt.online;
+    this.need = 2;
+    this.votes = this.online ? 0 : 1;      /* AI·더미·난투 — 나를 제외한 쪽은 자동 건너뛰기 */
+    this.voted = false;
+    this.btn.classList.remove('voted');
+    this.el.classList.remove('hidden');
+    this.el.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => this.el.classList.add('on'));
+    this.render();
+    if (this.vid) {
+      try {
+        this.vid.muted = (typeof SFX !== 'undefined' && SFX.muted) || false;
+        this.vid.currentTime = 0;
+        const pr = this.vid.play();
+        if (pr && pr.catch) pr.catch(() => {});
+      } catch (e) {}
+    }
+    this.tickLoop();
+  },
+
+  render() {
+    if (!this.num) return;
+    this.num.textContent = Math.min(this.need, this.votes) + '/' + this.need;
+  },
+
+  setVotes(v) {
+    this.votes = Math.max(0, Math.min(this.need, v | 0));
+    this.render();
+  },
+
+  /* 상대(온라인)의 건너뛰기 표 */
+  remoteVote() {
+    if (!this.open) return;
+    this.setVotes(this.votes + 1);
+    if (this.votes >= this.need) this.done('skip');
+  },
+
+  tickLoop() {
+    cancelAnimationFrame(this.raf);
+    const step = () => {
+      if (!this.open) return;
+      const v = this.vid;
+      if (v && this.bar && v.duration) {
+        const p = Math.max(0, Math.min(1, v.currentTime / v.duration));
+        this.bar.style.width = (p * 100).toFixed(1) + '%';
+      }
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  },
+
+  /* 영상이 끝났거나(ended) 건너뛰기 2/2 — 엔진에 알린다 */
+  done(reason) {
+    if (!this.open) return;
+    if (typeof awkVideoDone === 'function') awkVideoDone(reason || 'ended');
+  },
+
+  close() {
+    this.open = false;
+    cancelAnimationFrame(this.raf);
+    if (this.vid) { try { this.vid.pause(); } catch (e) {} }
+    if (this.el) {
+      this.el.classList.remove('on');
+      this.el.setAttribute('aria-hidden', 'true');
+      setTimeout(() => { if (!this.open && this.el) this.el.classList.add('hidden'); }, 180);
+    }
+  },
+
+  setMuted(m) {
+    if (this.vid) { try { this.vid.muted = !!m; } catch (e) {} }
+  }
+};
+
+/* 🎵 소리 끄기 — 각성 영상도 함께 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _awkToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _awkToggle.call(SFX);
+    try { AWKVID.setMuted(m); } catch (e) {}
+    return m;
+  };
+}
+
 /* debug / test hook */
 window.__game = {
   GS, UI, CHARS,
@@ -14649,6 +14894,24 @@ window.__game = {
                    spd: Math.round(Math.hypot(t.vx, t.vy)), knockT: +(t.knockT || 0).toFixed(2) } : null,
       water: B.jonWater ? { x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), bounds: B.bounds } : null,
       nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 각성 컷신 영상 검증 — 열렸는지 · 몇 표인지 · 영상 상태 */
+  awkVid() {
+    const B = GS.B;
+    const C = B && B.awkCine;
+    const v = (typeof AWKVID !== 'undefined') ? AWKVID.vid : null;
+    return {
+      active: !!C, online: C ? !!C.online : null,
+      votes: C ? C.votes : (typeof AWKVID !== 'undefined' && AWKVID.open ? AWKVID.votes : null),
+      need: C ? C.need : (typeof AWKVID !== 'undefined' ? AWKVID.need : null),
+      overlay: typeof AWKVID !== 'undefined' ? AWKVID.open : null,
+      label: (typeof AWKVID !== 'undefined' && AWKVID.num) ? AWKVID.num.textContent : null,
+      video: v ? { src: v.currentSrc || v.src, readyState: v.readyState, duration: +((v.duration || 0).toFixed(2)),
+                   t: +((v.currentTime || 0).toFixed(2)), paused: v.paused, ended: v.ended,
+                   w: v.videoWidth, h: v.videoHeight, muted: v.muted, err: v.error ? v.error.code : null } : null,
+      awkT: B && B.player ? +B.player.awkT.toFixed(2) : null,
+      awk: B && B.player ? +B.player.awk.toFixed(1) : null
     };
   },
   /* 각성 1번 «생명 파문 오버드라이브» 검증 — 단계 · 음원 시각 · 더미 위치 · 피해 */
@@ -15566,6 +15829,26 @@ function netSend(event, payload) {
   } catch (e) {}
 }
 
+/* 각성 컷신 영상 — 온라인 2P 건너뛰기 투표 (2/2 여야 넘어간다) */
+function netSendAwkVid(payload) {
+  netSend('awkvid', payload || {});
+}
+
+function netOnAwkVid(p) {
+  if (!p) return;
+  const B = GS.B;
+  if (NET.role === 'host') {
+    /* 호스트가 판정을 가진다 — 게스트의 표를 받아 센다 */
+    if (p.p === 'vote' && B && B.awkCine) awkCineVote(B, 'guest');
+    return;
+  }
+  /* 게스트 화면 — 호스트가 시작/Done 을 알려 준다 */
+  if (typeof AWKVID === 'undefined') return;
+  if (p.p === 'start') AWKVID.start({ online: true });
+  else if (p.p === 'vote') AWKVID.remoteVote();
+  else if (p.p === 'done') AWKVID.close();
+}
+
 /* Presence 는 서버가 초당 몇 회로 제한한다. 너무 자주 보내면
    "Client presence rate limit exceeded" 로 채널이 닫혀 매치 시작이 끊긴다.
    → 같은 값은 다시 보내지 않고, 최소 550ms 간격을 지킨다. */
@@ -15647,6 +15930,7 @@ async function netBindChannel(code) {
   ch.on('broadcast', { event: 'end' }, ({ payload }) => netOnEnd(payload));
   ch.on('broadcast', { event: 'rematch' }, ({ payload }) => netOnRematch(payload));
   ch.on('broadcast', { event: 'bye' }, ({ payload }) => netOnBye(payload));
+  ch.on('broadcast', { event: 'awkvid' }, ({ payload }) => netOnAwkVid(payload));
   /* 서버가 채널을 닫으면(예: presence rate limit) 스스로 다시 붙는다 */
   try {
     ch.on('system', {}, msg => {
@@ -16133,7 +16417,11 @@ function netOnAction(p) {
         else castSkill(B, g, 's1', { stage: p.h ? hamonStageOf(+p.h) : 1, holdT: +p.h || 0, dir: dir || null });
         break;
       case 'chg': beginHamonCharge(B, g); break;
-      case 'awk': if (typeof awaken === 'function') awaken(B, g); break;
+      case 'awk':
+        /* 죠나단이면 영상 컷신부터 (온라인 2P — 0/2 에서 두 사람이 눌러야 넘어간다) */
+        if (g.char.id === 'jonathan' && typeof jonAwkCine === 'function' && jonAwkCine(B, g)) break;
+        if (typeof awaken === 'function') awaken(B, g);
+        break;
       case 's2': castSkill(B, g, 's2', dir ? { dir } : null); break;
       case 'ult': castSkill(B, g, 'ult', dir ? { dir } : null); break;
       case 'sp': castSpecial(B, g); break;

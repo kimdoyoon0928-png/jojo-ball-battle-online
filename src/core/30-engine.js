@@ -55,6 +55,7 @@ function newBattle(mode, playerId, oppId) {
     jonCine: null,
     zepS2Cine: null,      /* 체페리 각성 2번 — 선도 웨이브 킥 전체 클립 컷신 */
     leafS1: null,         /* 각성 1번 — 생명 파문 오버드라이브 (컷신 → 나뭇잎 내리꽂기) */
+    awkCine: null,        /* 각성 컷신 영상 — assets/jon_awk.mp4 */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -877,7 +878,7 @@ function castBasic(B, b, o) {
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
   if (slot === 'basic') return castBasic(B, b, opts);
-  if (b.dead || !B.started || B.over || B.cutin) return;
+  if (b.dead || !B.started || B.over || B.cutin || B.awkCine) return;
   if (b.stun > 0) return;
   if (b.bdLock) return;
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return;          // 비트다운 연출 중에는 다른 기술을 못 쓴다
@@ -1449,7 +1450,82 @@ function awakenSpecial(B, b) {
 function tryAwaken(B, b) {
   if (!B || !b) return false;
   if (b.netGuest && typeof netGuestAwaken === 'function') return netGuestAwaken(b);
+  /* 죠나단이 직접 ⚡ 각성을 누르면 영상 컷신을 먼저 본다 (AI·오토는 건너뛴다) */
+  if (b.char && b.char.id === 'jonathan' && b.isPlayer && !GS.auto && !b.netCine) {
+    if (jonAwkCine(B, b)) return true;
+  }
   return awaken(B, b);
+}
+
+/* ============================================================
+   죠나단 각성 컷신 — 실제 애니 영상 (assets/jon_awk.mp4, 50.6초)
+     · 체페리 「내 궁극의 오의! 죠죠에게 바친다!」 → 딥 패스 오버드라이브
+     · 이어서 죠죠가 생명 파문을 계승하는 장면
+   영상이 끝나거나 건너뛰기 2/2 가 되면 그때 awaken() — 12초 각성 타이머도 그때 시작된다.
+   AI·더미·난투에서는 나를 제외한 쪽이 자동으로 건너뛰기에 투표해 1/2 로 시작한다.
+   ============================================================ */
+function jonAwkCine(B, b) {
+  if (!B || !b || b.dead || B.awkCine) return false;
+  if (!canAwaken(b)) return false;
+  const online = !!(B.online && typeof NET !== 'undefined' && NET && NET.live);
+  B.awkCine = { b, t0: B.now, need: 2, votes: online ? 0 : 1, online, done: false };
+  b.vx = 0; b.vy = 0; b.charge = null; b.dash = null;
+  b.invulnT = Math.max(b.invulnT, 999);
+  if (typeof AWKVID !== 'undefined') AWKVID.start({ online });
+  if (online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'start' });
+  return true;
+}
+
+/* 건너뛰기 투표 — 막 누른 사람 것만 센다 */
+function awkCineVote(B, who) {
+  const C = B && B.awkCine;
+  if (!C || C.done) return false;
+  C.votes = Math.min(C.need, C.votes + 1);
+  if (typeof AWKVID !== 'undefined') AWKVID.setVotes(C.votes);
+  if (C.votes >= C.need) finishAwkCine(B);
+  return true;
+}
+
+function finishAwkCine(B) {
+  const C = B && B.awkCine;
+  if (!C || C.done) return;
+  C.done = true;
+  const b = C.b, online = C.online;
+  B.awkCine = null;
+  if (typeof AWKVID !== 'undefined') AWKVID.close();
+  if (online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'done' });
+  if (b && !b.dead) { b.invulnT = Math.max(b.invulnT, .5); awaken(B, b); }
+}
+
+/* 플레이어가 영상 위 «건너뛰기» 를 눌렀을 때 (UI → 엔진) */
+function awkVoteByPlayer() {
+  const B = GS.B;
+  const C = B && B.awkCine;
+  if (C) {
+    if (C.online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'vote' });
+    return awkCineVote(B, 'me');
+  }
+  /* 온라인 게스트 — 판정은 호스트가 한다. 화면 표시만 올린다 */
+  if (typeof AWKVID !== 'undefined' && AWKVID.open) {
+    if (AWKVID.online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'vote' });
+    AWKVID.setVotes(AWKVID.votes + 1);
+    if (AWKVID.votes >= AWKVID.need) AWKVID.done('skip');
+    return true;
+  }
+  return false;
+}
+
+/* 영상 ended / error — UI 가 알려 준다 */
+function awkVideoDone(reason) {
+  const B = GS.B;
+  if (!B || !B.awkCine) { if (typeof AWKVID !== 'undefined') AWKVID.close(); return; }
+  finishAwkCine(B);
+}
+
+function updateAwkCine(B, dt) {
+  const C = B.awkCine;
+  if (!C) return;
+  if (!C.b || C.b.dead || B.over) { finishAwkCine(B); }
 }
 
 /* 각성 중 스킬 이름 — 버튼 라벨이 이 이름으로 바뀐다 */
@@ -4406,6 +4482,8 @@ function updateBattle(B, dt) {
   updateZepAwS2(B, dt);
   /* 생명 파문 오버드라이브(각성 1번 · 죠나단·체페리) — 컷신 → 나뭇잎이 모여 내리꽂기 */
   updateLeafS1(B, dt);
+  /* 각성 컷신 영상 상태 확인 */
+  updateAwkCine(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -4533,6 +4611,12 @@ function simulate(B, dt) {
   /* 선도 웨이브 킥 컷신 — 발차기가 터지기 전까지 전장을 멈춘다 */
   if (B.zepS2Cine && !B.zepS2Cine.hit) {
     const b = B.zepS2Cine.b;
+    if (b && !b.dead) { b.vx = 0; b.vy = 0; }
+    return;
+  }
+  /* 각성 컷신 영상 — 영상이 끝날 때까지 전장을 멈춘다 */
+  if (B.awkCine) {
+    const b = B.awkCine.b;
     if (b && !b.dead) { b.vx = 0; b.vy = 0; }
     return;
   }

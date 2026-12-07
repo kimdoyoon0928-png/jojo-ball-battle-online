@@ -192,6 +192,8 @@ const UI = {
     GS.B = newBattle(GS.mode, GS.playerId, opp);
     GS.screen = 'battle';
     VOICE.stopAll();
+    /* 죠나단으로 싸우면 각성 영상을 미리 버퍼링해 둔다 (누르는 순간 바로 재생) */
+    try { if (GS.playerId === 'jonathan' && typeof AWKVID !== 'undefined') AWKVID.warm(); } catch (e) {}
     GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
     for (const b of GS.B.balls) b.r = b.char.r * GS.S;
     placeBalls(GS.B);
@@ -1043,6 +1045,134 @@ const UI = {
   }
 };
 
+/* ============================================================
+   AWKVID — 각성 컷신 영상 오버레이 (죠나단 ⚡ 각성)
+   · assets/jon_awk.mp4 (체페리 딥 패스 오버드라이브 → 생명 파문 계승, 50.6초)
+   · 오른쪽 위 «건너뛰기 n/2» 투표 — AI·더미·난투에서는 상대가 자동 투표해 1/2 로 시작,
+     온라인 2P 에서는 0/2 로 시작해 두 사람이 눌러야 2/2 로 넘어간다.
+   ============================================================ */
+const AWKVID = {
+  el: null, vid: null, btn: null, num: null, bar: null,
+  open: false, need: 2, votes: 0, voted: false, online: false, raf: 0,
+
+  init() {
+    if (this.el) return this;
+    this.el = document.getElementById('awk-video');
+    this.vid = document.getElementById('awk-video-el');
+    this.btn = document.getElementById('awk-skip');
+    this.num = document.getElementById('awk-skip-n');
+    this.bar = document.getElementById('awk-video-bar');
+    if (!this.el || !this.vid) return this;
+    if (!this.vid.getAttribute('src')) this.vid.setAttribute('src', 'assets/jon_awk.mp4');
+    this.vid.addEventListener('ended', () => { if (this.open) this.done('ended'); });
+    this.vid.addEventListener('error', () => { if (this.open) this.done('error'); });
+    this.btn.addEventListener('click', ev => {
+      ev.preventDefault();
+      if (!this.open || this.voted) return;
+      this.voted = true;
+      this.btn.classList.add('voted');
+      this.render();
+      if (typeof awkVoteByPlayer === 'function') awkVoteByPlayer();
+    });
+    return this;
+  },
+
+  /* 영상 준비 — 전투가 시작되면 미리 버퍼링해 둔다 (index.html 은 가볍게) */
+  warm() {
+    this.init();
+    if (this.vid && this.vid.preload !== 'auto') {
+      this.vid.preload = 'auto';
+      try { this.vid.load(); } catch (e) {}
+    }
+  },
+
+  start(opt) {
+    this.init();
+    opt = opt || {};
+    this.open = true;
+    this.online = !!opt.online;
+    this.need = 2;
+    this.votes = this.online ? 0 : 1;      /* AI·더미·난투 — 나를 제외한 쪽은 자동 건너뛰기 */
+    this.voted = false;
+    this.btn.classList.remove('voted');
+    this.el.classList.remove('hidden');
+    this.el.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => this.el.classList.add('on'));
+    this.render();
+    if (this.vid) {
+      try {
+        this.vid.muted = (typeof SFX !== 'undefined' && SFX.muted) || false;
+        this.vid.currentTime = 0;
+        const pr = this.vid.play();
+        if (pr && pr.catch) pr.catch(() => {});
+      } catch (e) {}
+    }
+    this.tickLoop();
+  },
+
+  render() {
+    if (!this.num) return;
+    this.num.textContent = Math.min(this.need, this.votes) + '/' + this.need;
+  },
+
+  setVotes(v) {
+    this.votes = Math.max(0, Math.min(this.need, v | 0));
+    this.render();
+  },
+
+  /* 상대(온라인)의 건너뛰기 표 */
+  remoteVote() {
+    if (!this.open) return;
+    this.setVotes(this.votes + 1);
+    if (this.votes >= this.need) this.done('skip');
+  },
+
+  tickLoop() {
+    cancelAnimationFrame(this.raf);
+    const step = () => {
+      if (!this.open) return;
+      const v = this.vid;
+      if (v && this.bar && v.duration) {
+        const p = Math.max(0, Math.min(1, v.currentTime / v.duration));
+        this.bar.style.width = (p * 100).toFixed(1) + '%';
+      }
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  },
+
+  /* 영상이 끝났거나(ended) 건너뛰기 2/2 — 엔진에 알린다 */
+  done(reason) {
+    if (!this.open) return;
+    if (typeof awkVideoDone === 'function') awkVideoDone(reason || 'ended');
+  },
+
+  close() {
+    this.open = false;
+    cancelAnimationFrame(this.raf);
+    if (this.vid) { try { this.vid.pause(); } catch (e) {} }
+    if (this.el) {
+      this.el.classList.remove('on');
+      this.el.setAttribute('aria-hidden', 'true');
+      setTimeout(() => { if (!this.open && this.el) this.el.classList.add('hidden'); }, 180);
+    }
+  },
+
+  setMuted(m) {
+    if (this.vid) { try { this.vid.muted = !!m; } catch (e) {} }
+  }
+};
+
+/* 🎵 소리 끄기 — 각성 영상도 함께 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _awkToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _awkToggle.call(SFX);
+    try { AWKVID.setMuted(m); } catch (e) {}
+    return m;
+  };
+}
+
 /* debug / test hook */
 window.__game = {
   GS, UI, CHARS,
@@ -1121,6 +1251,24 @@ window.__game = {
                    spd: Math.round(Math.hypot(t.vx, t.vy)), knockT: +(t.knockT || 0).toFixed(2) } : null,
       water: B.jonWater ? { x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), bounds: B.bounds } : null,
       nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 각성 컷신 영상 검증 — 열렸는지 · 몇 표인지 · 영상 상태 */
+  awkVid() {
+    const B = GS.B;
+    const C = B && B.awkCine;
+    const v = (typeof AWKVID !== 'undefined') ? AWKVID.vid : null;
+    return {
+      active: !!C, online: C ? !!C.online : null,
+      votes: C ? C.votes : (typeof AWKVID !== 'undefined' && AWKVID.open ? AWKVID.votes : null),
+      need: C ? C.need : (typeof AWKVID !== 'undefined' ? AWKVID.need : null),
+      overlay: typeof AWKVID !== 'undefined' ? AWKVID.open : null,
+      label: (typeof AWKVID !== 'undefined' && AWKVID.num) ? AWKVID.num.textContent : null,
+      video: v ? { src: v.currentSrc || v.src, readyState: v.readyState, duration: +((v.duration || 0).toFixed(2)),
+                   t: +((v.currentTime || 0).toFixed(2)), paused: v.paused, ended: v.ended,
+                   w: v.videoWidth, h: v.videoHeight, muted: v.muted, err: v.error ? v.error.code : null } : null,
+      awkT: B && B.player ? +B.player.awkT.toFixed(2) : null,
+      awk: B && B.player ? +B.player.awk.toFixed(1) : null
     };
   },
   /* 각성 1번 «생명 파문 오버드라이브» 검증 — 단계 · 음원 시각 · 더미 위치 · 피해 */
