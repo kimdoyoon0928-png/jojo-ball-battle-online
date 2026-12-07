@@ -30,7 +30,7 @@ const UI = {
       oppHp: $('opp-hp'), oppHpText: $('opp-hptext'), oppGuard: $('opp-guard'),
       oppGdWrap: $('opp-gdwrap'), oppAwk: $('opp-awk'), oppAwkBar: $('opp-awk-bar'),
       oppAwkTxt: $('opp-awk-txt'),
-      dpPanel: $('dummy-panel'), dpMode: $('dp-mode'), dpStat: $('dp-stat'), dpReset: $('dp-reset'),
+      dpPanel: $('dummy-panel'), dpMode: $('dp-mode'), dpStat: $('dp-stat'), dpReset: $('dp-reset'), dpAwk: $('dp-awk'),
       dpBtns: [...document.querySelectorAll('.dp-mode')]
     };
     GS.cv = document.getElementById('cv');
@@ -321,6 +321,27 @@ const UI = {
     const m = (GS.B && GS.B.dummyMode) || 'idle';
     this.el.dpBtns.forEach(b => b.classList.toggle('active', b.dataset.dmode === m));
     if (this.el.dpMode) this.el.dpMode.textContent = m === 'guard' ? '가드' : m === 'shoot' ? '탄 발사' : '고정';
+    /* ⚡ 각성 100% — 이미 가득 찼거나 각성 중이면 버튼이 금빛으로 빛난다 */
+    if (this.el.dpAwk && GS.B && GS.B.player) {
+      const p = GS.B.player;
+      this.el.dpAwk.classList.toggle('full', p.awkT > 0 || p.awk >= AWK.max - .01);
+    }
+  },
+
+  /* ⚡ 각성 100% — 연습 더미에서 각성 게이지를 한 번에 가득 채운다 (쿨다운은 그대로) */
+  fillAwakening() {
+    const B = GS.B;
+    if (!B || !B.player) return false;
+    const p = B.player;
+    p.awk = AWK.max;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .8, r2: p.r * 3.6, life: .5, dur: .5, color: '#d9b3ff', w: 3.4 * GS.S });
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .4, r2: p.r * 2.2, life: .42, dur: .42, color: '#ffe38a', w: 2.4 * GS.S });
+    sparks(B, p.x, p.y, 18, '#d9b3ff', 1.5);
+    if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 22 * GS.S, vx: 0, vy: -54, life: .9, max: .9, text: '각성 100%', color: '#d9b3ff', size: 13 });
+    this.banner('⚡ 각성 100%', 720);
+    SFX.play('buff');
+    this.syncDummyPanel();
+    return true;
   },
 
   /* ⚡ 쿨초기화 — S1·S2·궁극기 쿨다운 0, 파문 세팅, 가드 회복 */
@@ -478,6 +499,12 @@ const UI = {
       ev.preventDefault();
       if (!GS.B || GS.B.mode !== 'dummy') return;
       this.resetCooldowns();
+    });
+    /* ⚡ 각성 100% — 쿨다운은 건드리지 않고 각성 게이지만 채운다 */
+    if (this.el.dpAwk) this.el.dpAwk.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      if (!GS.B || GS.B.mode !== 'dummy') return;
+      this.fillAwakening();
     });
     this.el.startBtn.addEventListener('click', () => {
       SFX.unlock();
@@ -777,8 +804,20 @@ const UI = {
     }
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
     const s1Lbl = p.charge ? '' : (awOn ? awkSkillLabel(p, 's1') : labels[0]);
-    const s2Lbl = awOn ? awkSkillLabel(p, 's2') : labels[1];
+    /* 각성 2번 — 죠나단은 「터콰이즈 블루 오버 드라이브」(수중파문)로 바뀐다 */
+    const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
+    const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
+    if (awS2) {
+      const i2 = this.el.s2.querySelector('.ico');
+      if (i2.textContent !== awS2.ico) i2.textContent = awS2.ico;
+      this.el.s2.setAttribute('aria-label', awS2.name + ' (각성 중 2번 자리 · 수중 파문)');
+    } else {
+      const i2 = this.el.s2.querySelector('.ico');
+      const baseIco = (p.char.skills[1] || {}).ico || '⚔';
+      if (i2.textContent !== baseIco) i2.textContent = baseIco;
+      this.el.s2.setAttribute('aria-label', ((p.char.skills[1] || {}).name || '스킬2') + ' (스킬2 · 길게 눌러 조준)');
+    }
     /* 3번 자리 — 각성 전 '선도파문/3번', 각성 중 '선라이트' 등 원래 궁극기 */
     this.syncUltSlot(p);
     if (!p.charge) {
@@ -820,10 +859,12 @@ const UI = {
     if (B.mode === 'dummy' && this.el.dpStat) {
       const st = B.dummyState || { combo: 0, total: 0 };
       this.el.dpStat.innerHTML = `최근 콤보 <b>${st.combo || 0}</b>타<br>누적 피해 <b>${Math.round(st.total || 0).toLocaleString('ko-KR')}</b>`;
+      /* ⚡ 각성 100% 버튼 — 이미 가득 찼거나 각성 중이면 금빛으로 */
+      if (this.el.dpAwk) this.el.dpAwk.classList.toggle('full', p.awkT > 0 || p.awk >= AWK.max - .01);
     }
 
     this.cdVisual(this.el.s1, p.cd.s1, p.char.skills[0].cd);
-    this.cdVisual(this.el.s2, rcOn ? 0 : p.cd.s2, p.char.skills[1].cd);
+    this.cdVisual(this.el.s2, rcOn ? 0 : p.cd.s2, (awS2 || p.char.skills[1]).cd);
     {
       const meta = awOn ? p.char.ult : p.char.s3;
       this.cdVisual(this.el.ult, meta ? p.cd.ult : 0, meta ? meta.cd : 1);
@@ -1039,6 +1080,49 @@ window.__game = {
     return GS.B ? GS.B.dummyMode : null;
   },
   resetCd() { UI.resetCooldowns(); return this.state(); },
+  /* 연습 더미 전용 — 각성 게이지만 100% 로 채운다 */
+  fillAwk() { return UI.fillAwakening(); },
+  /* 죠나단 각성 2번 «터콰이즈 블루 오버 드라이브» 검증 */
+  jonAwS2() {
+    const B = GS.B; if (!B) return null;
+    const b = B.balls.find(x => x.char.id === 'jonathan' && !x.dead);
+    const W = B.jonWater, C = B.jonCine;
+    const t = B.balls.find(o => o.team !== (b ? b.team : 0));
+    const at = +jonCineNow(B).toFixed(3);
+    let idx = -1;
+    for (let i = 0; i < JON_CINE.cuts.length; i++) if (at >= JON_CINE.cuts[i].t) idx = i;
+    return {
+      casting: !!W, phase: W ? W.phase : null, lvl: W ? +W.lvl.toFixed(3) : 0,
+      hit: W ? !!W.hit : false, el: W ? +W.el.toFixed(2) : null,
+      playing: JONAWVOICE.isPlaying('aws2'), at: +JONAWVOICE.time('aws2').toFixed(3),
+      dur: +JONAWVOICE.duration('aws2').toFixed(3),
+      sync: { rise: JONAWS2.rise, shoutAt: JONAWS2.shoutAt, hitAt: JONAWS2.hitAt, endAt: JONAWS2.endAt, drain: JONAWS2.drain },
+      cine: C ? { at, idx, cap: idx >= 0 ? JON_CINE.cuts[idx].cap : null,
+                  imgs: JONW_IMG.length,
+                  loaded: JONW_IMG.map(im => !!(im && im.complete && im.naturalWidth)) } : null,
+      label: UI.el.s2.querySelector('.lbl').textContent,
+      ico: UI.el.s2.querySelector('.ico').textContent,
+      awake: b ? b.awkT > 0 : null, awkT: b ? +b.awkT.toFixed(2) : null,
+      cd: b ? +b.cd.s2.toFixed(2) : null,
+      enemy: t ? { x: Math.round(t.x), y: Math.round(t.y), hp: Math.round(t.hp), dead: !!t.dead,
+                   dist: b ? Math.round(dist(b.x, b.y, t.x, t.y)) : null,
+                   spd: Math.round(Math.hypot(t.vx, t.vy)), knockT: +(t.knockT || 0).toFixed(2) } : null,
+      water: B.jonWater ? { x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), bounds: B.bounds } : null,
+      nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 체페리 유도 파문 커터 — 칼날이 실제로 적을 따라가는지 */
+  zepHoming() {
+    const B = GS.B; if (!B) return null;
+    const b = B.balls.find(x => x.char.id === 'zeppeli');
+    const blades = B.projs.filter(p => p.kind === 'wine').map(p => {
+      const t = B.balls.find(o => !o.dead && b && o.team !== b.team);
+      return { x: Math.round(p.x), y: Math.round(p.y), home: p.home,
+               bounces: p.bounces, spd: Math.round(Math.hypot(p.vx, p.vy)),
+               dist: t ? Math.round(dist(p.x, p.y, t.x, t.y)) : null };
+    });
+    return { blades, base: b ? { x: Math.round(b.x), y: Math.round(b.y) } : null };
+  },
   awaken() { const B = GS.B; if (!B) return false; return tryAwaken(B, B.player); },
   setAwk(v) {
     const B = GS.B; const b = B && B.player; if (!b) return null;

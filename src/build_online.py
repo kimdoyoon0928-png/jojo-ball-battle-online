@@ -114,7 +114,10 @@ def main():
 
     vo = {}
     # s3 — 죠나단 3번(각성 전) 「선도 파문 오버 드라이브」. 사용자가 보낸 애니 영상에서 오디오만 땄다.
-    for key, fn in (('s1', 'vo_s1.m4a'), ('s2', 'vo_s2.m4a'), ('ult', 'vo_ult.m4a'), ('s3', 'jon_s3.m4a')):
+    # aws2 — 죠나단 각성 2번 「터콰이즈 블루 오버 드라이브」. 사용자가 보낸 수중 파문 영상에서
+    #         「파문은 물속에서 쉽게 전해진다!」부터 파동 "퍼억!"까지(0 ~ 13.60초)만 담았다.
+    for key, fn in (('s1', 'vo_s1.m4a'), ('s2', 'vo_s2.m4a'), ('ult', 'vo_ult.m4a'), ('s3', 'jon_s3.m4a'),
+                    ('aws2', 'jon_aw_s2.m4a'), ('m1', 'jon_m1.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             vo[key] = data_uri(p, 'audio/mp4')
@@ -129,8 +132,10 @@ def main():
     dvo_js = 'const DIO_SRC = ' + json.dumps(dvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     # 체페리 파문 커터 · 토네이도 · 3번(각성 전 선라이트) · 궁극기 — 실제 애니/게임 음성
+    #   m1 — 기본 공격 4타(마지막 강타)에 쓰는 "받아라, 타커스!"
     zvo = {}
-    for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a'), ('s3', 'zep_s3.m4a'), ('ult', 'zep_ult.m4a')):
+    for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a'), ('s3', 'zep_s3.m4a'), ('ult', 'zep_ult.m4a'),
+                    ('m1', 'zep_m1_4.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             zvo[key] = data_uri(p, 'audio/mp4')
@@ -175,14 +180,27 @@ def main():
             panels.append(data_uri(p, 'image/jpeg'))
     panel_js = 'const PANEL_SRC = ' + json.dumps(panels, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 체페리 궁극기 컷신 — 사용자가 보낸 애니 클립에서 ffmpeg 로 뽑은 네 장면
-    #   ① 외치는 얼굴 ② 황금 파문을 세우는 전신 ③ 내지르는 주먹 ④ 명치에 박히는 주먹
+    # 체페리 각성 3번 컷신 — 사용자가 보낸 전체 클립(13.66초)에서 원본 해상도로 뽑은 여섯 장면.
+    #   ① 만화 페이지로 갈라지는 첫 장면 ② 「공포」를 내 것으로 삼하라는 얼굴
+    #   ③ 크으으으… 하고 파문을 모으는 얼굴 ④ 황금 파문을 세우는 전신
+    #   ⑤ 선라이트 옐로우 — 주먹을 쥔 얼굴 ⑥ 오버 드라이브!! 명치에 박히는 주먹
+    #   원본이 1078×594 라서, 잘라 낸 뒤 Lanczos 로 키우고 살짝 샤픈만 주고 JPEG 품질 93 으로 담는다.
     zcine = []
-    for fn in ('zep_cut_face.jpg', 'zep_cut_charge.jpg', 'zep_cut_strike.jpg', 'zep_cut_fist.jpg'):
+    for fn in ('zep_cut_intro.jpg', 'zep_cut_fear.jpg', 'zep_cut_face.jpg',
+               'zep_cut_charge.jpg', 'zep_cut_strike.jpg', 'zep_cut_fist.jpg'):
         p = os.path.join(ASSETS, fn)
         if os.path.exists(p):
             zcine.append(data_uri(p, 'image/jpeg'))
     zcine_js = 'const ZEPCINE_SRC = ' + json.dumps(zcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 죠나단 각성 2번 「터콰이즈 블루 오버 드라이브」 컷신 — 수중 파문 영상에서 뽑은 네 장면
+    #   ① 물속의 얼굴 ② 파문이 감도는 손 ③ 「터콰이즈 블루 오버 드라이브!!」 ④ 퍼억!! 물보라
+    jwcine = []
+    for fn in ('jon_wat_face.jpg', 'jon_wat_hand.jpg', 'jon_wat_cry.jpg', 'jon_wat_blast.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            jwcine.append(data_uri(p, 'image/jpeg'))
+    jwcine_js = 'const JONW_SRC = ' + json.dumps(jwcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     fist = {}
     for key, fn in (('normal', 'fist_normal.png'), ('hamon', 'fist_hamon.png')):
@@ -255,7 +273,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + jwcine_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

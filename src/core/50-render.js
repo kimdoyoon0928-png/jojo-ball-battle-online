@@ -12,6 +12,8 @@ if (ZEP_CUTIN_IMG) ZEP_CUTIN_IMG.src = CUTIN_SRC;
 const PANEL_IMG = (typeof PANEL_SRC !== 'undefined' ? PANEL_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 체페리 궁극기 컷신 — 사용자가 보낸 애니 클립에서 뽑은 만화 칸 네 장 */
 const ZEPCINE_IMG = (typeof ZEPCINE_SRC !== 'undefined' ? ZEPCINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* 죠나단 각성 2번 «수중 파문» 컷신 — 수중 파문 영상에서 뽑은 네 장 */
+const JONW_IMG = (typeof JONW_SRC !== 'undefined' ? JONW_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
 const FIST_IMG = {};
 if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
@@ -45,7 +47,7 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const extra = (ROLLER_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -65,6 +67,7 @@ function loadImages() {
     }
     PANEL_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     ZEPCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    JONW_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
   });
@@ -239,6 +242,7 @@ function render() {
   drawDomains(c, B);
   drawIceFields(c, B);
   drawWallCracks(c, B);
+  drawWaterBack(c, B);
   drawAimGuide(c, B);
   drawStands(c, B);
   drawProjectiles(c, B);
@@ -246,10 +250,12 @@ function render() {
   drawZepTethers(c, B);
   drawBeatdownWorld(c, B);
   drawFx(c, B);
+  drawWaterFront(c, B);
   drawNumbers(c, B);
 
   c.restore();
 
+  drawWaterTint(c, B);
   drawBubbles(c, B);
   drawUltPage(c, B);
   drawCalls(c, B);
@@ -258,6 +264,7 @@ function render() {
   drawBeatdownUI(c, B);
   drawCutin(c, B);
   drawZepCine(c, B);
+  drawJonCine(c, B);
   drawTimeStop(c, B);
 
   if (B.flash > 0) {
@@ -3202,6 +3209,82 @@ function drawFx(c, B) {
         c.strokeStyle = '#ffe9a8'; c.lineWidth = 4 * S; c.stroke();
       }
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'waterwave') {
+      /* 슈욱 — 터콰이즈 물결 기둥이 앞으로 훑고 지나간다 */
+      const p = 1 - k;                              /* 0 → 1 : 앞으로 나아간 거리 */
+      const S2 = GS.S;
+      const cx = f.x + Math.cos(f.ang) * f.len * p;
+      const cy = f.y + Math.sin(f.ang) * f.len * p;
+      const w = (f.len * .20 + 30 * S2) * (.6 + .4 * k);
+      c.save();
+      c.translate(cx, cy); c.rotate(f.ang);
+      c.globalAlpha = Math.min(1, k * 1.5);
+      /* 물기둥 몸통 */
+      const g = c.createLinearGradient(-w, 0, w, 0);
+      g.addColorStop(0, 'rgba(120,245,255,0)');
+      g.addColorStop(.3, 'rgba(150,250,255,.6)');
+      g.addColorStop(.5, 'rgba(255,255,255,.95)');
+      g.addColorStop(.7, 'rgba(110,238,245,.6)');
+      g.addColorStop(1, 'rgba(120,245,255,0)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.ellipse(0, 0, w * .46, w * 1.34, 0, 0, TAU);
+      c.fill();
+      /* 앞머리 물마루 — 하얀 거품 */
+      c.fillStyle = 'rgba(255,255,255,' + (.5 * k).toFixed(3) + ')';
+      c.beginPath();
+      c.ellipse(w * .18, 0, w * .16, w * 1.1, 0, 0, TAU);
+      c.fill();
+      /* 파도 갈기 — 진행 방향으로 퍼지는 물살 */
+      c.strokeStyle = '#eafeff'; c.lineWidth = 3.2 * S2 * Math.max(.3, k);
+      c.shadowColor = '#7ef2ea'; c.shadowBlur = 18 * S2;
+      for (let i = -2; i <= 2; i++) {
+        c.globalAlpha = Math.min(1, k * 1.2) * (i === 0 ? 1 : .6);
+        c.beginPath();
+        c.arc(0, i * w * .34, w * (.55 + Math.abs(i) * .12), -1.1, 1.1);
+        c.stroke();
+      }
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'waterburst') {
+      /* 퍼억!! — 맞은 자리에서 솟는 물보라 */
+      const e = 1 - k, R = f.r * (.45 + .85 * e);
+      c.save();
+      const g = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+      g.addColorStop(0, 'rgba(255,255,255,' + (.85 * k).toFixed(3) + ')');
+      g.addColorStop(.45, 'rgba(150,250,255,' + (.55 * k).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(80,200,230,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(f.x, f.y, R, 0, TAU); c.fill();
+      /* 튀는 물방울 */
+      c.globalAlpha = Math.min(1, k * 1.4);
+      for (let i = 0; i < 14; i++) {
+        const a = i / 14 * TAU + .4;
+        const d = R * (.5 + .55 * ((i * 7) % 5) / 4) * e;
+        const r = (2.2 + ((i * 3) % 4)) * S * k;
+        c.fillStyle = i % 3 ? '#d8fffb' : '#ffffff';
+        c.beginPath(); c.arc(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * .8, r, 0, TAU); c.fill();
+      }
+      c.restore(); c.globalAlpha = 1;
+    } else if (f.t === 'waterrise') {
+      /* 외침 순간 — 발밑에서 솟는 물기둥 */
+      const e = 1 - k;
+      const h = f.r * (1.6 + 2.6 * e);
+      c.save();
+      c.globalAlpha = Math.min(1, k * 1.3);
+      const g = c.createLinearGradient(f.x, f.y - h, f.x, f.y + f.r * .6);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(.45, 'rgba(160,252,255,.55)');
+      g.addColorStop(1, 'rgba(90,220,240,.25)');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(f.x - f.r * .5, f.y + f.r * .6);
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, xx = f.x + Math.sin(t * 6 + B.now * 9) * f.r * .28 + (t - .5) * f.r * .9;
+        c.lineTo(xx, f.y + f.r * .6 - h * t);
+      }
+      c.lineTo(f.x + f.r * .5, f.y + f.r * .6);
+      c.closePath(); c.fill();
+      c.restore(); c.globalAlpha = 1;
     }
   }
 }
@@ -3884,7 +3967,7 @@ function drawZepCine(c, B) {
   c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6 * S;
   c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-  const fs = Math.round(Math.min(bh * .5, pw * .105));
+  const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .5, pw * .105), Math.min(pw, W) - 30 * S);
   c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
   c.lineWidth = fs * .22; c.strokeStyle = '#6d170c';
   c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
@@ -3913,6 +3996,363 @@ function drawZepCine(c, B) {
 }
 
 /* 만화 의성어 글씨 — 검은 테두리 + 흰 몸통 */
+/* 대사 띠 글씨 크기 — 긴 대사도 칸 밖으로 넘치지 않게 줄인다 */
+function cineCaptionSize(c, text, base, maxW) {
+  const fs = Math.max(9, Math.round(base));
+  const prev = c.font;
+  c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  const w = c.measureText(String(text || '')).width;
+  c.font = prev;
+  if (!maxW || w <= maxW) return fs;
+  return Math.max(8, Math.floor(fs * maxW / w));
+}
+
+/* ============================================================
+   죠나단 각성 2번 — 물이 차오르고 빠진다
+   아레나 바닥부터 수면이 올라오고, 「퍼억!」 뒤에는 아래로 빠진다.
+   ============================================================ */
+function jonWaterLvl(B) {
+  const W = B && B.jonWater;
+  return W ? clamp(W.lvl || 0, 0, 1) : 0;
+}
+
+function waterSurfaceY(B, lvl) {
+  const bx = B.bounds;
+  return bx.y + bx.h * (1 - lvl);
+}
+
+/* 물의 몸통 — 캐릭터 뒤에 그린다 */
+function drawWaterBack(c, B) {
+  const lvl = jonWaterLvl(B);
+  if (lvl <= .002) return;
+  const S = GS.S, bx = B.bounds, W = GS.W, H = GS.H;
+  const wy = waterSurfaceY(B, lvl);
+  const now = B.now;
+  c.save();
+
+  /* 몸통 — 수면에서 깊은 쪽으로 갈수록 짙은 청록 */
+  const g = c.createLinearGradient(0, wy, 0, H);
+  g.addColorStop(0, 'rgba(196,255,252,.62)');
+  g.addColorStop(.16, 'rgba(96,230,238,.74)');
+  g.addColorStop(.55, 'rgba(24,132,168,.82)');
+  g.addColorStop(1, 'rgba(4,38,64,.92)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.moveTo(-40, wy);
+  for (let x = -40; x <= W + 40; x += 10) {
+    const y = wy + Math.sin(x * .019 + now * 2.2) * 5 * S + Math.sin(x * .045 - now * 3.1) * 3 * S;
+    c.lineTo(x, y);
+  }
+  c.lineTo(W + 40, H + 40); c.lineTo(-40, H + 40); c.closePath();
+  c.fill();
+
+  /* 물속 빛갈래 — 수면에서 아래로 퍼지는 광선 */
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++) {
+    const x0 = (i / 7) * W + Math.sin(now * .7 + i) * 16 * S;
+    const bw = (14 + ((i * 13) % 26)) * S;
+    const lg = c.createLinearGradient(x0, wy, x0 + bw * .6, H);
+    lg.addColorStop(0, 'rgba(190,255,255,.09)');
+    lg.addColorStop(.6, 'rgba(140,240,250,.03)');
+    lg.addColorStop(1, 'rgba(140,240,250,0)');
+    c.fillStyle = lg;
+    c.beginPath();
+    c.moveTo(x0 - bw * .5, wy); c.lineTo(x0 + bw * .5, wy);
+    c.lineTo(x0 + bw * 1.7, H); c.lineTo(x0 + bw * .2, H);
+    c.closePath(); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+
+  /* 수면 물결 — 밝은 선과 거품 */
+  c.lineWidth = 2.6 * S;
+  c.strokeStyle = 'rgba(240,255,255,.85)';
+  c.shadowColor = '#9df6ff'; c.shadowBlur = 12 * S;
+  c.beginPath();
+  for (let x = -20; x <= W + 20; x += 8) {
+    const y = wy + Math.sin(x * .019 + now * 2.2) * 5 * S + Math.sin(x * .045 - now * 3.1) * 3 * S;
+    if (x === -20) c.moveTo(x, y); else c.lineTo(x, y);
+  }
+  c.stroke();
+  c.shadowBlur = 0;
+
+  /* 수면 위 거품 — 차오르는 동안 더 많이 */
+  const foams = Math.round(9 + 7 * (1 - lvl));
+  for (let i = 0; i < foams; i++) {
+    const ph = i * 2.7;
+    const x = ((ph * 97 + now * (26 + i * 3)) % (W + 80)) - 40;
+    const y = wy + Math.sin(x * .019 + now * 2.2) * 5 * S - (2 + (i % 4) * 2.4) * S;
+    c.globalAlpha = .5 + .3 * Math.sin(now * 4 + i);
+    c.fillStyle = '#f2ffff';
+    c.beginPath(); c.arc(x, y, (1.2 + (i % 3) * .9) * S, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+/* 물의 앞면 — 캐릭터 위에 얇게 덮어 잠긴 느낌을 준다 */
+function drawWaterFront(c, B) {
+  const lvl = jonWaterLvl(B);
+  if (lvl <= .002) return;
+  const S = GS.S, W = GS.W, H = GS.H;
+  const wy = waterSurfaceY(B, lvl);
+  const now = B.now;
+  c.save();
+  const g = c.createLinearGradient(0, wy, 0, H);
+  g.addColorStop(0, 'rgba(150,250,255,.10)');
+  g.addColorStop(.45, 'rgba(70,200,225,.16)');
+  g.addColorStop(1, 'rgba(8,58,92,.24)');
+  c.fillStyle = g;
+  c.fillRect(0, wy, W, H - wy);
+
+  /* 물속 일렁임 — 가로로 흐르는 잔물결 */
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 6; i++) {
+    const y = wy + (H - wy) * ((i + .5) / 6) + Math.sin(now * 1.6 + i) * 4 * S;
+    c.globalAlpha = .05 + .04 * Math.sin(now * 2.3 + i * 1.7);
+    c.strokeStyle = '#c9fbff'; c.lineWidth = (2 + (i % 3)) * S;
+    c.beginPath();
+    for (let x = 0; x <= W; x += 14) c.lineTo(x, y + Math.sin(x * .05 + now * 2 + i) * 2.4 * S);
+    c.stroke();
+  }
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+
+  /* 수면 테두리 */
+  c.strokeStyle = 'rgba(235,255,255,.55)'; c.lineWidth = 1.4 * S;
+  c.beginPath();
+  for (let x = -20; x <= W + 20; x += 8) {
+    const y = wy + Math.sin(x * .019 + now * 2.2) * 5 * S + Math.sin(x * .045 - now * 3.1) * 3 * S;
+    if (x === -20) c.moveTo(x, y); else c.lineTo(x, y);
+  }
+  c.stroke();
+  c.restore();
+}
+
+/* 화면 전체 수중 색조 — 파란 물빛과 금빛 파문 입자 */
+function drawWaterTint(c, B) {
+  const lvl = jonWaterLvl(B);
+  if (lvl <= .002) return;
+  const S = GS.S, W = GS.W, H = GS.H, now = B.now;
+  const k = Math.min(1, lvl);
+  c.save();
+  const vg = c.createRadialGradient(W * .5, H * .5, Math.min(W, H) * .15, W * .5, H * .5, Math.max(W, H) * .78);
+  vg.addColorStop(0, 'rgba(10,90,130,0)');
+  vg.addColorStop(.62, 'rgba(6,58,96,' + (.20 * k).toFixed(3) + ')');
+  vg.addColorStop(1, 'rgba(2,20,40,' + (.52 * k).toFixed(3) + ')');
+  c.fillStyle = vg; c.fillRect(0, 0, W, H);
+
+  /* 금빛 파문 — 물속에 섞인 파문 기운 */
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4 + now * .5;
+    const x = W * .5 + Math.cos(a) * W * (.16 + .3 * ((i * 5) % 7) / 6) + Math.sin(now + i) * 10 * S;
+    const y = H * .5 + Math.sin(a * 1.3) * H * (.12 + .28 * ((i * 3) % 5) / 4) + Math.cos(now * .9 + i) * 8 * S;
+    c.globalAlpha = (.10 + .12 * Math.abs(Math.sin(now * 1.4 + i))) * k;
+    c.fillStyle = i % 3 ? '#a9f8ff' : '#ffe38a';
+    c.beginPath(); c.arc(x, y, (1.4 + (i % 4) * .9) * S, 0, TAU); c.fill();
+  }
+  c.globalCompositeOperation = 'source-over';
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+/* ============================================================
+   죠나단 각성 2번 컷신 — 수중 파문 영상에서 뽑은 칸을 음성 시각에 맞춰 꽂는다
+   ============================================================ */
+function jonCineImg(i) {
+  const im = JONW_IMG[i];
+  return (im && im.complete && im.naturalWidth) ? im : null;
+}
+
+function drawJonCine(c, B) {
+  const C = B.jonCine;
+  if (!C || !C.b) return;
+  if (typeof JON_CINE === 'undefined' || !JON_CINE.cuts) return;
+  const W = GS.W, H = GS.H, S = GS.S, now = B.now;
+  const at = jonCineNow(B);
+  const cuts = JON_CINE.cuts;
+  let idx = -1;
+  for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+  if (idx < 0) return;
+  const cut = cuts[idx];
+  const nextT = (idx + 1 < cuts.length) ? cuts[idx + 1].t : Infinity;
+  const endT = (cut.until != null) ? cut.until : nextT;
+  if (at >= endT) return;
+  const img = jonCineImg(cut.img);
+
+  /* 1) 물빛만 살짝 눌러 칸이 튀게 — 물은 그대로 보이게 둔다 */
+  c.save();
+  c.globalAlpha = .34;
+  c.fillStyle = '#03202f';
+  c.fillRect(0, 0, W, H);
+  const egd = c.createRadialGradient(W * .5, H * .5, Math.min(W, H) * .26, W * .5, H * .5, Math.max(W, H) * .78);
+  egd.addColorStop(0, 'rgba(0,0,0,0)');
+  egd.addColorStop(1, 'rgba(1,12,22,.72)');
+  c.globalAlpha = 1;
+  c.fillStyle = egd;
+  c.fillRect(0, 0, W, H);
+
+  if (cut.impact) {
+    drawJonImpact(c, W, H, S, at, cut, img, now);
+    c.restore();
+    return;
+  }
+
+  /* 2) 물살 집중선 */
+  const mx = W * .5, my = H * .5;
+  c.save(); c.lineCap = 'round';
+  for (let i = 0; i < 40; i++) {
+    const ang = i / 40 * TAU + Math.sin(now * 1.5 + i) * .03;
+    const r0 = Math.min(W, H) * .26;
+    const r1 = Math.hypot(W, H) * (.52 + .12 * ((i * 7) % 5) / 4);
+    c.globalAlpha = .05 + .08 * ((i * 3) % 4) / 3;
+    c.strokeStyle = i % 4 === 0 ? '#a9f8ff' : '#eafffe';
+    c.lineWidth = (i % 3 === 0 ? 2.2 : 1) * S;
+    c.beginPath();
+    c.moveTo(mx + Math.cos(ang) * r0, my + Math.sin(ang) * r0);
+    c.lineTo(mx + Math.cos(ang) * r1, my + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.restore(); c.globalAlpha = 1;
+
+  /* 3) 만화 칸 — 물방울 테두리 */
+  const pw = Math.min(W * 1.14, 552);
+  const ph = pw / (cut.aps || 1.86);
+  const inP = clamp((at - cut.t) / .16, 0, 1);
+  const ep = 1 - Math.pow(1 - inP, 3);
+  const sc = 1.32 - .32 * ep;
+  const rot = (cut.rot || -.04) + (1 - ep) * .10;
+  const cx = W * .5 - (1 - ep) * W * .18;
+  const cy = H * .50 + ph * (cut.dy || 0);
+
+  c.save();
+  c.translate(cx, cy); c.rotate(rot); c.scale(sc, sc);
+  /* 바깥 검정 잉크 + 물빛 테두리 */
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 26 * S; c.shadowOffsetY = 6 * S;
+  c.fillStyle = '#04121c';
+  c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
+  c.restore();
+  const rim = c.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
+  rim.addColorStop(0, '#9df6ff'); rim.addColorStop(.5, '#f2ffff'); rim.addColorStop(1, '#5fe0e8');
+  c.fillStyle = rim;
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+
+  /* 그림 */
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const push = 1 + .06 * clamp((at - cut.t) / Math.max(.3, endT - cut.t), 0, 1);
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * push;
+    const dw = img.naturalWidth * kk, dh = img.naturalHeight * kk;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  } else {
+    const g2 = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+    g2.addColorStop(0, '#0d4a63'); g2.addColorStop(1, '#04121c');
+    c.fillStyle = g2; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  /* 만화 톤 — 위아래 비네트 */
+  const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+  vg.addColorStop(0, 'rgba(0,10,18,.42)');
+  vg.addColorStop(.26, 'rgba(0,0,0,0)');
+  vg.addColorStop(.72, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,10,18,.55)');
+  c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  c.restore();
+
+  c.strokeStyle = 'rgba(4,18,28,.9)'; c.lineWidth = 1.4 * S;
+  c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
+
+  /* 대사 띠 — 음성에 맞춰 바뀐다 */
+  const bh = ph * .205;
+  const by = ph / 2 - bh;
+  c.fillStyle = 'rgba(2,16,26,.92)';
+  c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+  c.strokeStyle = '#7ef2ea'; c.lineWidth = 1.6 * S;
+  c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .46, pw * .098), Math.min(pw, W) - 30 * S);
+  c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = fs * .22; c.strokeStyle = '#07455c';
+  c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.fillStyle = '#eafeff';
+  c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+
+  /* 칸 위 만화 의성어 */
+  const ks = Math.max(20, Math.min(46, W * .1));
+  drawMangaKata(c, cut.kata || 'ドン', -pw / 2 + ks * 1.15, -ph / 2 + ks * .78, ks, .12, '#fff', '#062634');
+  c.restore();
+
+  /* 4) 칸 바깥 물방울 튐 */
+  c.save();
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.7 + now * 1.4;
+    const rr = Math.min(W, H) * (.34 + .1 * Math.sin(now + i));
+    c.globalAlpha = .18 + .2 * Math.abs(Math.sin(now * 2 + i));
+    c.fillStyle = i % 3 ? '#a9f8ff' : '#fff';
+    c.beginPath(); c.arc(W * .5 + Math.cos(a) * rr, H * .5 + Math.sin(a) * rr * .8, (1.6 + (i % 3)) * S, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+/* 「퍼억!!」 칸 — 하얀 물보라가 화면을 갈라지며 터진다 */
+function drawJonImpact(c, W, H, S, at, cut, img, now) {
+  const k = clamp((at - cut.t) / .34, 0, 1);
+  const ei = 1 - Math.pow(1 - k, 2);
+  c.save();
+  /* 방사형 물보라 */
+  c.translate(W * .5, H * .5);
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * TAU + .2;
+    const len = Math.max(W, H) * (.2 + .5 * ei) * (.7 + .3 * ((i * 5) % 7) / 6);
+    c.globalAlpha = (1 - k) * .5;
+    c.strokeStyle = i % 3 ? '#bdfaff' : '#ffffff';
+    c.lineWidth = (2 + (i % 4)) * S * (1 - k * .5);
+    c.beginPath();
+    c.moveTo(Math.cos(a) * W * .06, Math.sin(a) * H * .06);
+    c.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    c.stroke();
+  }
+  c.globalCompositeOperation = 'source-over';
+  c.restore();
+
+  /* 칸 — 아주 짧게 튀어나왔다가 걷힌다 */
+  const pw = Math.min(W * 1.2, 580), ph = pw / 1.86;
+  const sc = .92 + .22 * Math.sin(Math.min(1, k * 3.4) * Math.PI * .5);
+  const rot = -.03 + .02 * Math.sin(now * 6);
+  c.save();
+  c.translate(W * .5, H * .5); c.rotate(rot); c.scale(sc, sc);
+  c.fillStyle = '#04121c';
+  c.fillRect(-pw / 2 - 8 * S, -ph / 2 - 8 * S, pw + 16 * S, ph + 16 * S);
+  c.fillStyle = '#eafeff';
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * 1.04;
+    c.drawImage(img, -img.naturalWidth * kk / 2, -img.naturalHeight * kk / 2, img.naturalWidth * kk, img.naturalHeight * kk);
+  }
+  c.restore();
+  /* 대사 띠 */
+  const bh = ph * .2, by = ph / 2 - bh;
+  c.fillStyle = 'rgba(2,16,26,.92)';
+  c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+  c.strokeStyle = '#7ef2ea'; c.lineWidth = 1.6 * S;
+  c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .5, pw * .1), Math.min(pw, W) - 30 * S);
+  c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = fs * .22; c.strokeStyle = '#07455c';
+  c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.fillStyle = '#eafeff';
+  c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.restore();
+  c.globalAlpha = 1;
+}
+
 function drawMangaKata(c, txt, x, y, size, rot, fill, ink) {
   c.save();
   c.translate(x, y);

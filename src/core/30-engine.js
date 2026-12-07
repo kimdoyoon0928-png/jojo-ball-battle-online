@@ -51,6 +51,8 @@ function newBattle(mode, playerId, oppId) {
     dmgScale: mode === 'ffa12' ? .55 : mode === 'ffa' ? .55 : mode === 'dummy' ? 1 : .8,
     bd: null,
     zepCine: null,        /* 체페리 궁극기 — 영상에서 뽑은 만화 컷신 */
+    jonWater: null,       /* 죠나단 각성 2번 — 차오르는 물 · 수중 컷신 */
+    jonCine: null,
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -61,7 +63,9 @@ function newBattle(mode, playerId, oppId) {
   GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
   /* 새 대전 — 이전 판의 컷신 흔적을 지운다 */
   try { document.body.classList.remove('zep-cine'); } catch (e) {}
+  try { document.body.classList.remove('jon-cine'); } catch (e) {}
   B.zepCine = null;
+  B.jonWater = null; B.jonCine = null;
 
   const list = [];
   const uid = id => (typeof isUnlocked === 'function' ? (isUnlocked(id) ? id : null) : id);
@@ -780,6 +784,15 @@ function castBasic(B, b, o) {
     /* ---- 4연타 콤보 ---- */
     const step = m1NextStep(b);
     const P = m1Params(cfg, step);
+    /* 죠나단 기본 공격 — 사용자가 보낸 «흣!» 소리. 4타(마지막 강타)에서만 낸다.
+       1~3타는 주먹 소리(punch1~3)만, 4타는 주먹 소리가 비어 있어 이 «흣!» 이 그 자리를 채운다. */
+    if (b.char.id === 'jonathan' && step >= 4) {
+      try { JONM1VOICE.play('m1', .95); } catch (e) {}
+    }
+    /* 체페리 4타 — "받아라, 타커스!" */
+    if (b.char.id === 'zeppeli' && step >= 4) {
+      try { ZEPVOICE.play('m1', .95); } catch (e) {}
+    }
     b.m1Step = step;
     b.m1T = step >= 4 ? .5 : M1.window;      // 막타 뒤에는 핍 표시만 잠깐 유지
     b.cd.basic = step >= 4 ? M1.finCd : M1.cd;
@@ -866,8 +879,12 @@ function castSkill(B, b, slot, opts) {
   if (!impl) return;
   /* ---- #act-ult(3번) 자리 —— 각성 전에는 3번 스킬, 각성 중에는 원래 궁극기 ---- */
   const aw = slot === 'ult' && isAwakened(b);
-  const meta = slot === 'ult' ? (aw ? b.char.ult : b.char.s3) : b.char.skills[slot === 's1' ? 0 : 1];
-  const run = slot === 'ult' ? (aw ? impl.ult : impl.s3) : impl[slot];
+  /* ---- #act-s2(2번) 자리 —— 각성 중 죠나단은 2번이 「터콰이즈 블루 오버 드라이브」로 바뀐다 ---- */
+  const awS2 = slot === 's2' && isAwakened(b) && !!b.char.awS2 && !!impl.awS2;
+  const meta = slot === 'ult' ? (aw ? b.char.ult : b.char.s3)
+    : awS2 ? b.char.awS2
+    : b.char.skills[slot === 's1' ? 0 : 1];
+  const run = slot === 'ult' ? (aw ? impl.ult : impl.s3) : awS2 ? impl.awS2 : impl[slot];
   if (!meta || !run) {
     /* 아직 3번 스킬이 없는 캐릭터 — 버튼만 있고 능력은 없다 */
     if (slot === 'ult' && b.isPlayer && !aw) {
@@ -876,8 +893,8 @@ function castSkill(B, b, slot, opts) {
     }
     return;
   }
-  // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만)
-  const recast = slot === 's2' && isHamon(b) && b.recast && markedTarget(B, b);
+  // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만) — 각성 2번(수중 파문)에는 없다
+  const recast = slot === 's2' && !awS2 && isHamon(b) && b.recast && markedTarget(B, b);
   if (b.cd[slot] > 0 && !recast) return;
   // 다른 비트다운 연출 중이면 쿨다운을 쓰지 않고 무른다
   if (aw && meta.cry && B.bd) {
@@ -915,8 +932,8 @@ function castSkill(B, b, slot, opts) {
       SFX.play('hamon');
     }
   } else {
-    if (b.isPlayer) callout(B, meta.name, '#fff', '');
-    say(B, b, slot === 's1' ? LN.s1 : LN.s2, { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.6 });
+    if (b.isPlayer && !awS2) callout(B, meta.name, '#fff', '');
+    say(B, b, awS2 ? (LN.aws2 || meta.name) : (slot === 's1' ? LN.s1 : LN.s2), { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.6 });
   }
 }
 
@@ -1219,7 +1236,7 @@ function updateBeatdown(B, dt) {
   if (bd.shakeT > 0) bd.shakeT = Math.max(0, bd.shakeT - dt);
   if (bd.pop > 0) bd.pop = Math.max(0, bd.pop - dt * 4.5);
   /* 임팩트 칸이 걷히면 HUD를 되돌린다 */
-  if (B.zepCine && !B.zepCine.uiOff && ultNow(a) >= 4.90) { B.zepCine.uiOff = true; zepCineUI(false); }
+  if (B.zepCine && !B.zepCine.uiOff && ultNow(a) >= ZEP_ULT_SYNC.uiOffAt) { B.zepCine.uiOff = true; zepCineUI(false); }
 
   // 피해자를 공격자 정면에 고정 (마무리 일격 뒤에는 날아가게 풀어 준다 → 벽꿍 연결)
   if (!v.dead && !bd.launched) {
@@ -1818,23 +1835,27 @@ function s3FistTip(B, b, st) {
     16.10  연출 종료 */
 const ULT_DASH = { sp: 1330, dur: .55 };   // 조준 미리보기와 실제 돌진 거리가 같아야 한다
 
-/* 체페리 궁극기(각성 S3) — 사용자가 보낸 게임 클립(13.66초)의 5.95초부터 7.7초 구간.
-   앞 5.95초는 디오와 주고받는 대사라 잘라 냈다. 남은 7.7초에서:
+/* 체페리 궁극기(각성 S3) — 사용자가 보낸 게임 클립 13.66초 전체.
+   예전엔 앞 5.95초(디오와 주고받는 대사)를 잘라 냈지만, 사용자가 “대사도 내가 준 영상에
+   일부분만 나와”라고 해서 대사까지 전부 살렸다.
      0.15  “팍!” 첫 주먹 — 잡은 적을 놓지 않고 파문으로 묶어 둔다 (날아가지 않는다)
-     0.15~4.5  연타 없음. 클립에서 뽑은 만화 칸(컷신)이 차례로 꽂히며 음성만 흐른다
-     4.50  “오버 드라이브!” 외침 — 화면이 갈라지고 주먹 한 방에 극딜 + 멀리 날리기 + 벽꿍
-     7.60  카메라 복귀 */
-const ZEP_ULT_SYNC = { flurryAt: .15, finAt: 4.50, endAt: 7.60, gap: .30, offset: .02 };
+     0.15~10.45  연타 없음. 클립에서 뽑은 만화 칸(컷신)이 차례로 꽂히며 음성만 흐른다
+     6.10  「공포」를 내 것으로… → 파문을 모은다
+    10.45  “오버 드라이브!” 외침 — 화면이 갈라지고 주먹 한 방에 극딜 + 멀리 날리기 + 벽꿍
+    13.60  카메라 복귀 */
+const ZEP_ULT_SYNC = { flurryAt: .15, finAt: 10.45, endAt: 13.60, gap: .30, offset: .01, uiOffAt: 10.92 };
 
-/* 컷신 칸 — 영상에서 뽑은 그림 네 장(①외치는 얼굴 ②황금 파문을 세우는 전신
-   ③내지르는 주먹 ④명치에 박히는 주먹 클로즈업)을 음성 시각에 맞춰 꽂는다.
-   마지막 칸(impact)만 4.50초 “오버 드라이브!” 순간에 짧게 터지고 걷힌다. */
+/* 컷신 칸 — 전체 클립에서 뽑은 여섯 장면(① 갈라지는 만화 페이지 ② 「공포」를… 얼굴
+   ③ 파문을 모으는 얼굴 ④ 황금 파문 전신 ⑤ 선라이트 옐로우 — 주먹 ⑥ 명치에 박히는 주먹)을
+   음성 시각에 맞춰 꽂는다. 마지막 칸(impact)만 10.45초 “오버 드라이브!” 순간에 짧게 터지고 걷힌다. */
 const ZEP_CINE = {
   cuts: [
-    { t: .15, img: 0, cap: '오오오오오오!!', kata: 'ドン',  rot: -.055, aps: 1.60, dy: -.145 },
-    { t: 1.55, img: 1, cap: '태양의 파문…!', kata: 'ドドド', rot:  .045, aps: 1.60, dy: -.03 },
-    { t: 3.80, img: 2, cap: '선라이트 옐로우…', kata: 'ズバッ', rot: -.040, aps: 1.72, dy: -.04 },
-    { t: 4.50, img: 3, cap: '오버 드라이브!!', kata: '빡!!',  rot: -.020, impact: true, until: 4.86 }
+    { t: 0.10, img: 0, cap: '「용기」란 과연 무엇일까!', kata: 'ドン',  rot: -.055, aps: 1.72, dy: -.01 },
+    { t: 3.10, img: 1, cap: '「공포」를 내 것으로 삼하라는 뜻일세!', kata: 'ゴゴゴ', rot: .045, aps: 1.72, dy: -.01 },
+    { t: 6.10, img: 2, cap: '크으으으으으!!', kata: 'ズズズ', rot: -.040, aps: 1.72, dy: -.01 },
+    { t: 7.50, img: 3, cap: '태양의 파문!', kata: 'ゴォォ', rot: .030, aps: 1.72, dy: -.01 },
+    { t: 9.75, img: 4, cap: '선라이트 옐로우…', kata: 'ズバッ', rot: -.030, aps: 1.72, dy: -.01 },
+    { t: 10.45, img: 5, cap: '오버 드라이브!!', kata: '빡!!', rot: -.020, impact: true, until: ZEP_ULT_SYNC.uiOffAt }
   ]
 };
 
@@ -2132,9 +2153,11 @@ function zeppLatch(B, b, t) {
       B.bd.sync = { flurryAt: ZEP_ULT_SYNC.flurryAt, finAt: ZEP_ULT_SYNC.finAt,
                     endAt: ZEP_ULT_SYNC.endAt, zep: true, gap: ZEP_ULT_SYNC.gap,
                     caps: [
-                      { t: 0.00, text: '오오오오오오!!' },
-                      { t: 4.00, text: '선라이트 옐로우…' },
-                      { t: 4.50, text: '오버 드라이브!!' }
+                      { t: 0.00, text: '「용기」란 과연 무엇일까!' },
+                      { t: 3.10, text: '「공포」를 내 것으로 삼하라는 뜻일세!' },
+                      { t: 7.50, text: '태양의 파문!' },
+                      { t: 9.75, text: '선라이트 옐로우…' },
+                      { t: 10.45, text: '오버 드라이브!!' }
                     ], noBand: true };
       B.zepCine = { b, v: t, t0: b.ultT0 };
       zepCineUI(true);
@@ -2213,7 +2236,10 @@ function zepS3AimCenter(b, ang) {
 }
 
 function zeppeliS3(B, b) {
-  const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x);
+  const S = GS.S, a = aimOf(b);
+  /* 자동 조준 — 누른 순간 가장 가까운 적을 향해 손끝 파문을 모은다 */
+  const tgt = nearestEnemy(B, b, 1000 * S);
+  const ang = tgt ? Math.atan2(tgt.y - b.y, tgt.x - b.x) : Math.atan2(a.y, a.x);
   b.face = ang;
   b.castFlash = Math.max(b.castFlash, .34);
   if (b.guard) lowerGuard(b);
@@ -2269,7 +2295,11 @@ function zepS3Thrust(B, b, st) {
 
 /* 2.32 — 파문 방전 · 근거리 판정 · 맞은 적에게 전류가 붙는다 */
 function zepS3Strike(B, b, st) {
-  const S = GS.S, ang = st.ang;
+  const S = GS.S;
+  /* 내지르는 순간에도 적 쪽으로 다시 조준 — 그 사이 적이 움직였어도 따라간다 */
+  const tgt = nearestEnemy(B, b, 1000 * S);
+  if (tgt) { st.ang = Math.atan2(tgt.y - b.y, tgt.x - b.x); b.face = st.ang; }
+  const ang = st.ang;
   const ctr = zepS3AimCenter(b, ang);
   const R = ZEP_S3.radius * S;
   /* “푸화악” 황금 번개 */
@@ -2340,6 +2370,19 @@ function updateTornado(B, b, dt) {
   if (!tn) return;
   const S = GS.S;
   tn.t -= dt;
+  /* 유도 — 회오리가 도는 동안에도 적 쪽으로 부드럽게 꺾어 간다 */
+  if (tn.t > 0) {
+    const tgt = nearestEnemy(B, b, 900 * S);
+    if (tgt) {
+      const cur = Math.atan2(b.vy, b.vx);
+      const want = Math.atan2(tgt.y - b.y, tgt.x - b.x);
+      const da = ((want - cur + Math.PI * 3) % TAU) - Math.PI;
+      const na = cur + clamp(da, -2.2 * dt, 2.2 * dt);
+      const sp = Math.hypot(b.vx, b.vy) || (300 * S / .6);
+      b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
+      tn.ang = na; b.face = na;
+    }
+  }
   /* 음원이 돌고 있으면 그 위치를 기준으로 마지막 한 바퀴 시각을 잡는다
      (음원은 실시간으로 흐르므로 히트스톱·프레임 밀림과 상관없이 정확하다) */
   if (tn.sync && ZEPVOICE.isPlaying('s2')) {
@@ -2725,19 +2768,30 @@ const ZEP_S1_SYNC = {
      앞 세 번은 1 → 2 → 3번선으로 한 자루씩, 마지막 "파우!"는 세 선에서 한꺼번에. */
   shots: [[-.18], [0], [.18], [-.18, 0, .18]],
   dmg: 5,                                /* 한 자루 피해 — 5×6=30 (앞 세 발 5+5+5, 막타 세 자루 15) */
-  blades: 6                              /* 총 칼날 수 */
+  blades: 6,                             /* 총 칼날 수 */
+  home: 3.1                              /* 유도 각속도(rad/s) — 벽에 튕겨도 적을 따라간다 */
 };
 
-/* 칼날 한 자루 — 음원의 "파우!"가 들리는 그 프레임에 나간다 */
+/* 칼날 한 자루 — 음원의 "파우!"가 들리는 그 프레임에 나간다.
+   칼날은 적을 스스로 찾아가는 유도탄이다(updateProjs 의 p.home).
+   발사 각도도 그 순간 가장 가까운 적을 향해 잡고, 1·2·3번 갈래 오프셋만 그대로 더한다. */
+function zepCutterAimAng(B, b, st, off) {
+  const t = nearestEnemy(B, b, 2000 * GS.S);
+  const base = t ? Math.atan2(t.y - b.y, t.x - b.x) : st.base;
+  if (t) b.face = base;
+  return base + off;
+}
+
 function zepCutterBlade(B, b, st, off, i) {
   if (b.dead || B.over || !B.started) return;
-  const S = GS.S, ang = st.base + off;
+  const S = GS.S, ang = zepCutterAimAng(B, b, st, off);
   const ham = st.ham;
   const mx = b.x + Math.cos(ang) * (b.r + 8), my = b.y + Math.sin(ang) * (b.r + 8);
   addProj(B, {
     kind: 'wine', x: mx, y: my,
     vx: Math.cos(ang) * 660 * S, vy: Math.sin(ang) * 660 * S,
     dmg: Math.round(ZEP_S1_SYNC.dmg * st.mul), bounces: 2, pierce: 1, owner: b,
+    home: ZEP_S1_SYNC.home,        /* 유도 — 벽에 튕긴 뒤에도 적을 계속 따라간다 */
     color: ham ? '#ffd76a' : '#f4b8e6', life: 1.9, r: 9.5 * S, knock: 150, spin: ang
   });
   /* 쏘는 순간의 파문 와인 물보라 */
@@ -2803,7 +2857,11 @@ const ZEP_S2_SYNC = {
 
 /* 회오리 돌진 시작 — 예전 s2 본체. 음원의 회오리 소리 시각에 불린다 */
 function zepTornadoStart(B, b, st) {
-  const S = GS.S, ang = st.ang;
+  const S = GS.S;
+  /* 자동 조준 — 조준이 어긋나 있어도 가장 가까운 적을 향해 회오리를 내지른다 */
+  const tgt = nearestEnemy(B, b, 1200 * S);
+  if (tgt) { st.ang = Math.atan2(tgt.y - b.y, tgt.x - b.x); b.face = st.ang; }
+  const ang = st.ang;
   const dur = Math.max(.2, ZEP_S2_SYNC.endAt - ZEP_S2_SYNC.dashAt), D = 300 * S;
   b.face = ang;
   b.dash = null; b.vx = Math.cos(ang) * D / dur; b.vy = Math.sin(ang) * D / dur;
@@ -3076,6 +3134,208 @@ function roadRoller(B, b) {
   });
 }
 
+/* ============================================================
+   죠나단 각성 2번 — 터콰이즈 블루 오버 드라이브  (사용자 영상 ?6777)
+   사용자가 보낸 수중 파문 영상(16.29초)의 0 ~ 13.60초를 그대로 쓴다.
+     0.00  「파문은 물속에서 쉽게 전해진다!」 — 물이 가득 찬 뒤 컷신 시작
+     3.45  「수중의…」 — 파문이 감도는 손
+     7.50  「터콰이즈 블루 오버 드라이브!!」 — 외침 · 물결이 모인다
+     12.22 「프으어억!」 — 물결이 상대를 덮치고 멀리 날아간다 · 물이 빠진다
+     13.60 컷신 종료
+   누르면 바로 물이 차오르고(약 1초), 다 차면 음성이 시작된다. 컷신 동안 전장은 멈춘다.
+   ============================================================ */
+const JONAWS2 = {
+  rise: 1.05,            /* 물이 바닥부터 끝까지 차오르는 시간 */
+  drain: 1.55,           /* 퍼억 이후 물이 아래로 빠지는 시간 */
+  hitAt: 12.22,          /* 「프으어억!」 — 버퍼 시각 */
+  swellAt: 11.68,        /* 「슈우욱」 — 물결이 상대 쪽으로 휩쓸려 간다 */
+  drainFrom: 12.60,      /* 임팩트 칸이 걷히는 즈음부터 물이 빠지기 시작 */
+  shoutAt: 7.50,         /* 「터콰이즈 블루 오버 드라이브!!」 */
+  endAt: 14.15,          /* 음원(13.60초)이 끝나고 물까지 다 빠진 뒤 걷는다 */
+  dmg: 46,               /* 한 방 피해 */
+  launch: 1620,          /* 멀리 날리는 힘 (벽꿍 판정) */
+  radius: 210            /* 물결이 닿는 거리 */
+};
+
+/* 컷신 칸 — 영상에서 뽑은 네 장면을 음성 시각에 맞춰 꽂는다 */
+const JON_CINE = {
+  cuts: [
+    { t: 0.00, img: 0, cap: '파문은 물속에서 쉽게 전해진다!', kata: 'ドドド', rot: -.045, dy: -.10 },
+    { t: 3.45, img: 1, cap: '수중의…', kata: 'ゴゴゴ', rot: .040, dy: -.02 },
+    { t: JONAWS2.shoutAt, img: 2, cap: '터콰이즈 블루 오버 드라이브!!', kata: 'ズドン', rot: -.030, dy: -.03, until: 10.40 },
+    { t: JONAWS2.hitAt, img: 3, cap: '퍼억!!', kata: 'ドン', rot: .020, impact: true, until: 12.74 }
+  ]
+};
+
+/* 컷신 동안 조작부·연습 패널을 비켜 준다 */
+function jonCineUI(on) {
+  try { document.body.classList.toggle('jon-cine', !!on); } catch (e) {}
+}
+
+function jonCineNow(B) {
+  const C = B && B.jonCine;
+  if (!C) return 0;
+  const el = Math.max(0, B.now - C.t0);
+  const at = JONAWVOICE.isPlaying('aws2') ? JONAWVOICE.time('aws2') : -1;
+  /* 오디오가 흐르고 있으면 그 시각을 믿는다. 음원이 끝난 뒤에는 벽시계로 이어 간다 */
+  if (at >= 0 && Math.abs(at - el) < 1.5) return at;
+  return el;
+}
+
+/* 1) 누르는 순간 — 물이 차오르기 시작한다 */
+function jonathanAwS2(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  if (B.bd) return false;                    /* 다른 비트다운 연출 중에는 겹치지 않는다 */
+  if (B.jonWater) return false;              /* 이미 물이 차오르는 중 */
+  const S = GS.S;
+  b.charge = null; b.dash = null; b.bdSeek = null; b.orbit = null;
+  b.vx = 0; b.vy = 0;
+  b.castFlash = .6;
+  b.stun = 0;
+  b.invulnT = Math.max(b.invulnT, JONAWS2.rise + .4);
+  B.jonWater = { b, phase: 'rise', el: 0, lvl: 0, hit: false, t0: B.now, face: b.face };
+  B.bubbles.length = 0;
+  try {
+    if (typeof UI !== 'undefined') {
+      if (UI.banner) UI.banner('', 1);
+      if (UI.el && UI.el.hint) UI.el.hint.classList.remove('on');
+    }
+  } catch (e) {}
+  B.shake = Math.max(B.shake, 7 * S);
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 3.4, life: .5, dur: .5, color: '#7ef2ea', w: 4 * S });
+  sparks(B, b.x, b.y, 16, '#aef7ff', 1.5);
+  SFX.play('whirl');
+  if (b.isPlayer) callout(B, '터콰이즈 블루 오버 드라이브', '#8ff3ff', '물이 차오른다…');
+  return true;
+}
+
+/* 물이 다 찼을 때 — 음성과 컷신을 켠다 */
+function jonWaterStartCine(B, W) {
+  const b = W.b, S = GS.S;
+  W.phase = 'cine'; W.el = 0;
+  B.jonCine = { b, t0: B.now, hits: 0, shownAt: 0 };
+  jonCineUI(true);
+  try { JONAWVOICE.play('aws2'); } catch (e) {}
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#d8fffb';
+  B.shake = Math.max(B.shake, 9 * S);
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r, r2: Math.max(GS.W, GS.H) * .8, life: .55, dur: .55, color: '#aef7ff', w: 4 * S });
+  SFX.play('buff');
+}
+
+/* 매 프레임 — 음원 위치로 단계를 넘긴다 (히트스톱·컷인과 상관없이 실제 시간) */
+function updateJonAwS2(B, dt) {
+  const W = B.jonWater;
+  if (!W) return;
+  const b = W.b, S = GS.S;
+  if (!b || b.dead || B.over) { B.jonWater = null; B.jonCine = null; jonCineUI(false); return; }
+  W.el += dt;
+
+  if (W.phase === 'rise') {
+    const k = Math.min(1, W.el / JONAWS2.rise);
+    W.lvl = 1 - Math.pow(1 - k, 2.2);          /* 처음엔 빠르게, 끝에서 부드럽게 */
+    /* 차오르는 물결 — 수면 근처에서 거품이 튄다 */
+    if (Math.random() < dt * 34) {
+      const bx = B.bounds, wy = bx.y + bx.h * (1 - W.lvl);
+      addFx(B, { t: 'spark', x: rnd(0, GS.W), y: wy + rnd(-4, 10), vx: rnd(-26, 26), vy: -rnd(30, 90),
+        life: rnd(.3, .6), dur: .6, color: Math.random() < .5 ? '#d8fffb' : '#7ef2ea', size: rnd(1.6, 3.2) * S });
+    }
+    if (W.lvl >= 1) { W.lvl = 1; jonWaterStartCine(B, W); }
+    return;
+  }
+
+  if (W.phase === 'cine') {
+    const at = jonCineNow(B);
+    /* 물 아래 — 계속 올라오는 거품 */
+    if (Math.random() < dt * 16) {
+      const bx = B.bounds;
+      addFx(B, { t: 'spark', x: rnd(bx.x, bx.x + bx.w), y: rnd(bx.y, bx.y + bx.h), vx: rnd(-10, 10), vy: -rnd(20, 60),
+        life: rnd(.4, .8), dur: .8, color: '#c9fbff', size: rnd(1.2, 2.6) * S });
+    }
+    /* 「터콰이즈 블루 오버 드라이브!!」 외침 순간 — 물기둥이 솟는다 */
+    if (!W.shouted && at >= JONAWS2.shoutAt) {
+      W.shouted = true;
+      B.flash = Math.max(B.flash, .18); B.flashColor = '#eafffe';
+      B.shake = Math.max(B.shake, 12 * S);
+      addFx(B, { t: 'waterrise', x: b.x, y: b.y, r: b.r * 2.2, life: .7, dur: .7, color: '#8ff3ff' });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 5.6, life: .6, dur: .6, color: '#d8fffb', w: 5 * S });
+      sparks(B, b.x, b.y, 26, '#d8fffb', 2.0);
+      SFX.play('hamon');
+    }
+    /* 「프으어억!」 — 물결이 상대를 덮치고, 그 뒤로 물이 빠진다 */
+    if (!W.swell && at >= JONAWS2.swellAt) { W.swell = true; jonWaterSwell(B, W); }
+    if (!W.hit && at >= JONAWS2.hitAt) { W.hit = true; W.hitAt = at; jonWaterImpact(B, W); }
+    if (W.hit) {
+      const dk = clamp((at - JONAWS2.drainFrom) / JONAWS2.drain, 0, 1);
+      W.lvl = Math.max(0, 1 - Math.pow(dk, .72));
+    }
+    if (at >= JONAWS2.endAt) {
+      B.jonWater = null; B.jonCine = null; jonCineUI(false);
+      try { JONAWVOICE.stop('aws2', 160); } catch (e) {}
+      b.invulnT = Math.max(b.invulnT, .3);
+    }
+    return;
+  }
+}
+
+/* 「슈우욱…」 — 물이 몰려들어 상대 쪽으로 휩쓸려 간다 (맞기 직전) */
+function jonWaterSwell(B, W) {
+  const b = W.b, S = GS.S;
+  const t = nearestEnemy(B, b, 2000 * S);
+  const ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(b.aim.y, b.aim.x);
+  b.face = ang;
+  const reach = t ? Math.min(dist(b.x, b.y, t.x, t.y) + 70 * S, Math.max(GS.W, GS.H) * .95) : JONAWS2.radius * 2.4 * S;
+  addFx(B, { t: 'waterwave', x: b.x, y: b.y, ang, len: reach, life: .56, dur: .56, color: '#5fe9ef' });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 4.4, life: .42, dur: .42, color: '#d8fffb', w: 4 * S });
+  addFx(B, { t: 'waterrise', x: b.x, y: b.y, r: b.r * 1.7, life: .5, dur: .5, color: '#8ff3ff' });
+  sparks(B, b.x, b.y, 22, '#d8fffb', 1.8);
+  B.shake = Math.max(B.shake, 10 * S);
+  if (b.isPlayer) callout(B, '슈우욱…!', '#8ff3ff', '물이 몰려든다');
+  SFX.play('whirl');
+}
+
+/* 「프으어억!」 — 터콰이즈 파문 물결이 앞을 쓸고 지나가 상대를 멀리 날린다 */
+function jonWaterImpact(B, W) {
+  const b = W.b, S = GS.S, bx = B.bounds;
+  const t = nearestEnemy(B, b, 2000 * S);
+  const ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(b.aim.y, b.aim.x);
+  b.face = ang;
+
+  /* 슈욱 — 물결 기둥이 앞으로 훑고 지나간다 */
+  const reach = t ? Math.min(dist(b.x, b.y, t.x, t.y) + 90 * S, Math.max(GS.W, GS.H) * .95) : JONAWS2.radius * 2.4 * S;
+  addFx(B, { t: 'waterwave', x: b.x, y: b.y, ang, len: reach, life: .42, dur: .42, color: '#5fe9ef' });
+  addFx(B, { t: 'waterwave', x: b.x, y: b.y, ang, len: reach * .82, life: .34, dur: .34, color: '#fff6cf' });
+  B.flash = Math.max(B.flash, .42); B.flashColor = '#eafffe';
+  B.shake = Math.max(B.shake, 20 * S);
+  B.hitStop = Math.max(B.hitStop, .07);
+  SFX.play('clash');
+  if (b.isPlayer) callout(B, '퍼억!!', '#8ff3ff', '터콰이즈 블루 오버 드라이브');
+
+  /* 퍼억!! — 맞은 상대는 물보라에 싸여 멀리 날아간다 */
+  let hit = 0;
+  for (const o of enemiesOf(B, b)) {
+    if (o.dead) continue;
+    const d = dist(o.x, o.y, b.x, b.y);
+    if (d > reach + o.r + 40 * S) continue;
+    if (Math.abs(angDiff(Math.atan2(o.y - b.y, o.x - b.x), ang)) > 1.35) continue;
+    hit++;
+    dealDamage(B, o, JONAWS2.dmg, b, { defPierce: .35, stun: 1.1 });
+    addFx(B, { t: 'waterburst', x: o.x, y: o.y, r: o.r * 2.6, life: .6, dur: .6, color: '#8ff3ff' });
+    addFx(B, { t: 'ring', x: o.x, y: o.y, r: o.r * .5, r2: o.r * 5.2, life: .55, dur: .55, color: '#d8fffb', w: 5 * S });
+    addFx(B, { t: 'impact', x: o.x, y: o.y, r: o.r * 1.1, life: .3, dur: .3, color: '#bffcff' });
+    sparks(B, o.x, o.y, 30, '#d8fffb', 2.2);
+    sparks(B, o.x, o.y, 16, '#ffe38a', 1.6);
+    if (o.dead) continue;
+    const n = norm(o.x - b.x || rnd(-1, 1), o.y - b.y || rnd(-1, 1));
+    o.stun = Math.max(o.stun, .9);
+    pushBall(o, n.x, n.y, JONAWS2.launch * S);
+    o.knockT = Math.max(o.knockT || 0, 1.2);
+    o.knockSpd = Math.max(o.knockSpd || 0, JONAWS2.launch * S);
+    if (B.nums.length < 18) B.nums.push({ x: o.x, y: o.y - o.r - 10, vx: 0, vy: -66, life: .95, max: .95, text: '퍼억!!', color: '#8ff3ff', size: 20 });
+  }
+  if (!hit) B.nums.push({ x: b.x + Math.cos(ang) * 120 * S, y: b.y + Math.sin(ang) * 120 * S, vx: 0, vy: -50, life: .9, max: .9, text: '빗나갔다!', color: '#cbb8de', size: 13 });
+  W.hitAt = JONAWVOICE.isPlaying('aws2') ? JONAWVOICE.time('aws2') : JONAWS2.hitAt;
+}
+
 const SKILLS = {
   /* ---------------- JONATHAN ---------------- */
   jonathan: {
@@ -3090,6 +3350,8 @@ const SKILLS = {
     },
     /* S3 — 각성 전 3번 자리 : 선도 파문 오버 드라이브 */
     s3(B, b) { sendoOverdrive(B, b); },
+    /* S2 (각성 중) — 터콰이즈 블루 오버 드라이브 : 물 차오름 → 수중 컷신 → 퍼억 → 물 빠짐 */
+    awS2(B, b) { return jonathanAwS2(B, b); },
     ult(B, b) { return sunlightOverdrive(B, b); }
   },
   /* ---------------- ZEPPELI ---------------- */
@@ -3796,6 +4058,8 @@ function updateBattle(B, dt) {
   updateZepTethers(B, dt);
   /* 선도 파문 오버 드라이브 — 음원 0.30/0.35/3.10초에 맞춰 주먹·팡!!·파문 주먹 */
   updateJonS3(B, dt);
+  /* 터콰이즈 블루 오버 드라이브 — 물 차오름 → 수중 컷신 → 퍼억 → 물 빠짐 */
+  updateJonAwS2(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -3908,6 +4172,13 @@ function updateVisuals(B, dt) {
 
 function simulate(B, dt) {
   const bx = B.bounds;
+
+  /* 수중 파문 컷신 — 물이 다 차고 「퍼억!」이 터지기 전까지 전장을 멈춘다 */
+  if (B.jonWater && !B.jonWater.hit && (B.jonWater.phase === 'rise' || B.jonWater.phase === 'cine')) {
+    const b = B.jonWater.b;
+    if (b && !b.dead) { b.vx = 0; b.vy = 0; b.face = b.face; }
+    return;
+  }
 
   /* 시간 정지 — 시간이 흐르는 동안 멈췄던 세계가 다시 움직인다 */
   if (B.ts) {

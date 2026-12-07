@@ -631,14 +631,18 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
    · s2 : "토네이도 오버 드라이브!" 외침 1.86초 → 회오리 소리가 1.06초, 마무리 폭발이 1.65초
    · s3 : 사용자가 보낸 새 애니 클립(3.83초) — "선라이트 옐로우 오버 드라이브!" 외침 뒤
           버퍼 2.32초에 손이 맞부딪하며 황금 파문 방전, 3.45초에 마지막 "번쩍!"
-   · ult: 사용자가 보낸 새 게임 클립(13.66초)의 5.95~13.66초만 쓴 7.7초 —
-          “팍!” 첫 타(0.15초) → 연타 → 4.50초 “오버 드라이브!” 외침 → 폭발
+   · ult: 사용자가 보낸 게임 클립 전체(13.66초) — 예전엔 앞 5.95초(디오와 주고받는 대사)를
+          잘라 냈지만, 사용자가 “대사도 내가 준 영상에 일부분만 나와”라고 해서 전부 살렸다.
+          0.00 「용기」란 과연 무엇일까 → 「공포」를 내 것으로 삼하라는 뜻일세 (3.2~5.6)
+          6.10 “팍!” 붙잡기 → 10.45 “오버 드라이브!” 빡!! → 13.60 카메라 복귀
+   · m1 : 기본 공격 4타(마지막 강타) — "받아라, 타커스!" (1.11초)
    ============================================================ */
 const ZEPVOICE = makeVoice('zep_', (typeof ZEP_SRC !== 'undefined' && ZEP_SRC) ? ZEP_SRC : {}, 1, {
   s1: .024,      /* 앞 24ms 는 디코더 프라이밍 무음 — 외침이 바로 터진다 */
   s2: .010,
   s3: .024,      /* 3번(각성 전) — "선라이트 옐로우 오버 드라이브!" 손에서 방전 (3.83초) */
-  ult: .020      /* 각성 3번 — 게임 클립에서 5.95초부터 자른 강타 연출 (7.7초) */
+  ult: .010,     /* 각성 3번 — 게임 클립 전체 13.66초 (앞 5.95초 대사까지 그대로) */
+  m1: 0          /* 기본 공격 4타 — "받아라, 타커스!" */
 });
 
 /* 소리 끄기(♪) 를 누르면 체페리 음성도 즉시 멈춘다 */
@@ -652,6 +656,65 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 }
 (function () {
   const p = () => { try { ZEPVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
+   JONM1VOICE — 죠나단 기본 공격 «흣!»
+   사용자가 보낸 1초짜리 클립(?6780)에서 휘두르는 순간의 짧은 숨소리만 뗐다.
+   0.03 ~ 0.265초 · 150~4600Hz 만 남겨 음악 베드를 덜고, 평균 -16dB 로 맞췄다.
+   다른 음성과 섞이도록 별도 makeVoice 로 둔다(컷신 음성을 끊지 않는다).
+   🎵 소리 끄기를 누르면 같이 멈춘다.
+   ============================================================ */
+const JONM1VOICE = makeVoice('jonm1_',
+  (typeof VO_SRC !== 'undefined' && VO_SRC && VO_SRC.m1) ? { m1: VO_SRC.m1 } : {}, 1, { m1: 0 });
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _jonM1Toggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _jonM1Toggle.call(SFX);
+    if (m) JONM1VOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { JONM1VOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
+   JONAWVOICE — 죠나단 각성 2번 «터콰이즈 블루 오버 드라이브»
+   사용자가 보낸 수중 파문 영상(16.29초)에서 0 ~ 13.60초만 담았다.
+   · 0.00  「파문은 물속에서 쉽게 전해진다!」 — 컷신 시작
+   · 3.45  「수중의…」 — 파문이 감도는 손
+   · 7.50  「터콰이즈 블루 오버 드라이브!!」 — 외침
+   · 12.22 「프으어억!」 — 물결이 상대를 덮친다 (마지막 0.45초는 페이드 아웃)
+   ============================================================ */
+const JONAWVOICE = makeVoice('jonaw_', (typeof VO_SRC !== 'undefined' && VO_SRC) ? VO_SRC : {}, 1, {
+  aws2: 0        /* 앞 무음 없이 영상 첫 소리부터 — 컷신 시간표가 원본 그대로다 */
+});
+
+/* 소리 끄기(♪) 를 누르면 죠나단 수중 파문 음성도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _jonAwToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _jonAwToggle.call(SFX);
+    if (m) JONAWVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { JONAWVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
   try {
     window.addEventListener('pointerdown', p, { passive: true });
     window.addEventListener('touchstart', p, { passive: true });
