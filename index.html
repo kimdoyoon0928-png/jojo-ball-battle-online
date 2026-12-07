@@ -12955,9 +12955,10 @@ const NETUI = {
     this.picksBuilt = true;
     g.innerHTML = CHARS.map(c => {
       const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
+      const nm = ((c.part || 1) !== 1 ? c.part + '부 ' : '') + (c.short || c.name);
       return `<button class="pick${locked ? ' locked' : ''}" data-id="${c.id}" style="--c:${c.color}"` +
-        ` title="${locked ? c.name + ' — 잠김' : c.name}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
-        `<img alt="${c.name}" src="${AVATARS[c.id]}"><span>${c.short || c.name}</span>` +
+        ` title="${locked ? c.name + ' — 잠김' : nm}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
+        `<img alt="${c.name}" src="${AVATARS[c.id]}"><span>${nm}</span>` +
         (locked ? '<i class="plock">🔒</i>' : '') +
         `</button>`;
     }).join('');
