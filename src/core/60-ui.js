@@ -1184,6 +1184,7 @@ window.__game = {
       sync: ZEP_ULT_SYNC,
       phase: bd ? bd.phase : null, i: bd ? bd.i : null, n: bd ? bd.n : null,
       launched: bd ? !!bd.launched : null,
+      finT: bd && bd.finT != null ? bd.finT : null,
       victim: v ? { x: Math.round(v.x), y: Math.round(v.y), dead: !!v.dead,
                     knockT: +(v.knockT || 0).toFixed(2), spd: Math.round(Math.hypot(v.vx, v.vy)),
                     hp: Math.round(v.hp) } : null,

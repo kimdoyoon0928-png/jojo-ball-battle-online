@@ -1174,6 +1174,7 @@ function bdHit(B, bd) {
 
 function bdFinisher(B, bd) {
   const a = bd.a, v = bd.v, cfg = a.char.ult, S = GS.S;
+  if (bd.sync) bd.finT = +ultNow(a).toFixed(3);   /* 실제로 마무리가 터진 음원 시각 (검증용) */
   dealDamage(B, v, cfg.finDmg || 34, a, { bd: true, defPierce: .4, silent: true });
   bd.combo = bd.n;
   addFx(B, { t:'bdfin', x:v.x, y:v.y, ang: bd.ang, life:.75, dur:.75, color:a.char.color, style: cfg.style, dir: bd.ang });
