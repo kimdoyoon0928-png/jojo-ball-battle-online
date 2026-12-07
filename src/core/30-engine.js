@@ -3278,10 +3278,10 @@ const JONAWS2 = {
 /* 컷신 칸 — 영상에서 뽑은 네 장면을 음성 시각에 맞춰 꽂는다 */
 const JON_CINE = {
   cuts: [
-    { t: 0.00, img: 0, cap: '파문은 물속에서 쉽게 전해진다!', kata: 'ドドド', rot: -.045, dy: -.10 },
-    { t: 3.45, img: 1, cap: '수중의…', kata: 'ゴゴゴ', rot: .040, dy: -.02 },
-    { t: JONAWS2.shoutAt, img: 2, cap: '터콰이즈 블루 오버 드라이브!!', kata: 'ズドン', rot: -.030, dy: -.03, until: 10.40 },
-    { t: JONAWS2.hitAt, img: 3, cap: '퍼억!!', kata: 'ドン', rot: .020, impact: true, until: 12.74 }
+    { t: 0.00, img: 0, cap: '파문은 물속에서 쉽게 전해진다!', kata: 'ドドド', rot: -.045, dy: -.10, aps: 2.26 },
+    { t: 3.45, img: 1, cap: '수중의…', kata: 'ゴゴゴ', rot: .040, dy: -.02, aps: 2.26 },
+    { t: JONAWS2.shoutAt, img: 2, cap: '터콰이즈 블루 오버 드라이브!!', kata: 'ズドン', rot: -.030, dy: -.03, until: 10.40, aps: 2.26 },
+    { t: JONAWS2.hitAt, img: 3, cap: '퍼억!!', kata: 'ドン', rot: .020, impact: true, until: 12.74, aps: 1.91 }
   ]
 };
 
@@ -3490,12 +3490,12 @@ const KICK_FLY = {
 
 const ZEP_S2_CINE = {
   cuts: [
-    { t: 0.10, img: 0, cap: '파문법의 극의는 용기의 찬가', kata: 'ゴゴゴ', rot: -.040, aps: 1.79, until: 3.25 },
-    { t: 3.25, img: 1, cap: '인간 찬가는 용기의 찬가!', kata: 'ドン', rot: .040, aps: 1.46, until: 5.10 },
-    { t: 5.10, img: 2, cap: '인간의 존엄성은 용기의 존엄함!', kata: 'ズズズ', rot: -.030, aps: 1.70, until: 9.15 },
-    { t: 9.15, img: 3, cap: '아무리 강해도 이 좀비들은 용기를 모르네!', kata: 'ゴォォ', rot: .030, aps: 1.80, until: 12.10 },
-    { t: 12.10, img: 4, cap: '벼륙이나 마찬가지야!', kata: 'ズバッ', rot: -.030, aps: 1.80, until: 14.10 },
-    { t: ZEP_AWS2.hitAt, img: 5, cap: '선도 웨이브 킥!', kata: '빡!!', rot: .020, aps: 1.80, impact: true, until: 15.70 }
+    { t: 0.10, img: 0, cap: '파문법의 극의는 용기의 찬가', kata: 'ゴゴゴ', rot: -.040, aps: 2.31, until: 3.25 },
+    { t: 3.25, img: 1, cap: '인간 찬가는 용기의 찬가!', kata: 'ドン', rot: .040, aps: 2.31, until: 5.10 },
+    { t: 5.10, img: 2, cap: '인간의 존엄성은 용기의 존엄함!', kata: 'ズズズ', rot: -.030, aps: 2.31, until: 9.15 },
+    { t: 9.15, img: 3, cap: '아무리 강해도 이 좀비들은 용기를 모르네!', kata: 'ゴォォ', rot: .030, aps: 2.31, until: 12.10 },
+    { t: 12.10, img: 4, cap: '벼륙이나 마찬가지야!', kata: 'ズバッ', rot: -.030, aps: 2.31, until: 14.10 },
+    { t: ZEP_AWS2.hitAt, img: 5, cap: '선도 웨이브 킥!', kata: '빡!!', rot: .020, aps: 2.31, impact: true, until: 15.70 }
   ]
 };
 
