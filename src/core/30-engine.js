@@ -54,6 +54,7 @@ function newBattle(mode, playerId, oppId) {
     jonWater: null,       /* 죠나단 각성 2번 — 차오르는 물 · 수중 컷신 */
     jonCine: null,
     zepS2Cine: null,      /* 체페리 각성 2번 — 선도 웨이브 킥 전체 클립 컷신 */
+    leafS1: null,         /* 각성 1번 — 생명 파문 오버드라이브 (컷신 → 나뭇잎 내리꽂기) */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -66,9 +67,11 @@ function newBattle(mode, playerId, oppId) {
   try { document.body.classList.remove('zep-cine'); } catch (e) {}
   try { document.body.classList.remove('jon-cine'); } catch (e) {}
   try { document.body.classList.remove('zep-s2-cine'); } catch (e) {}
+  try { document.body.classList.remove('leaf-cine'); } catch (e) {}
   B.zepCine = null;
   B.jonWater = null; B.jonCine = null;
   B.zepS2Cine = null;
+  B.leafS1 = null;
 
   const list = [];
   const uid = id => (typeof isUnlocked === 'function' ? (isUnlocked(id) ? id : null) : id);
@@ -884,10 +887,15 @@ function castSkill(B, b, slot, opts) {
   const aw = slot === 'ult' && isAwakened(b);
   /* ---- #act-s2(2번) 자리 —— 각성 중 죠나단은 2번이 「터콰이즈 블루 오버 드라이브」로 바뀐다 ---- */
   const awS2 = slot === 's2' && isAwakened(b) && !!b.char.awS2 && !!impl.awS2;
+  /* ---- #act-s1(1번) 자리 —— 각성 중에는 1번도 각성기로 바뀐다 (죠나단·체페리 = 생명 파문 오버드라이브) ---- */
+  const awS1 = slot === 's1' && !b.charge && isAwakened(b) && !!b.char.awS1 && !!impl.awS1;
   const meta = slot === 'ult' ? (aw ? b.char.ult : b.char.s3)
+    : awS1 ? b.char.awS1
     : awS2 ? b.char.awS2
     : b.char.skills[slot === 's1' ? 0 : 1];
-  const run = slot === 'ult' ? (aw ? impl.ult : impl.s3) : awS2 ? impl.awS2 : impl[slot];
+  const run = slot === 'ult' ? (aw ? impl.ult : impl.s3)
+    : awS1 ? impl.awS1
+    : awS2 ? impl.awS2 : impl[slot];
   if (!meta || !run) {
     /* 아직 3번 스킬이 없는 캐릭터 — 버튼만 있고 능력은 없다 */
     if (slot === 'ult' && b.isPlayer && !aw) {
@@ -3520,10 +3528,154 @@ function zepS2WaveLaunch(B, C) {
   }
 }
 
+/* ============================================================
+   각성 1번 — 「생명 파문 오버드라이브」 (죠나단 · 체페리 공용)
+   사용자가 보낸 클립(6793, 9.48초)을 두 단계로 나눠 쓴다.
+     0.00 ~ 8.10   컷신 — 클립에서 뽑은 만화 칸 여섯 장 + 자막이 음성 시각을 따라간다
+     8.10          「오버 드라이브!」 외침 — 컷신이 걷히고 아레나가 다시 열린다
+     8.10 ~ 8.55   나뭇잎이 상대 주위로 몰려들어 소용돌이치며 한데 모인다
+     8.55 ~ 9.02   나뭇잎 더미가 황금 파문을 두르고 상대 위로 떠오른다
+     9.02          내리꽂기 — 피해 54 · 황금빛 초록 충격파 · 화면 흔들림 · 벽꿍
+     9.95          카메라 복귀
+   클립의 실제 외침은 8.10초부터다 — 「생명 자기에 보내는 / 오버 드라이브!」 자막이
+   7.00초에 뜨고 음성이 8.14~8.70초에 몰려 있어, 마지막 단어가 시작되는 8.10초를
+   컷신 종료·내리꽂기 준비의 기준으로 삼았다.
+   ============================================================ */
+const LEAF_S1 = {
+  shoutAt: 8.10,       /* 「오버 드라이브!」 — 컷신 종료 */
+  liftAt: 8.55,        /* 나뭇잎 더미가 상대 위로 떠오르기 시작 */
+  slamAt: 9.02,        /* 내리꽂기 판정 */
+  endAt: 9.95,         /* 카메라 복귀 · 상태 정리 */
+  radius: 240,         /* 내리꽂기가 덮는 거리 */
+  dmg: 54,             /* 한 방 피해 */
+  lift: 150,           /* 더미가 뜨는 높이 */
+  knock: 1600          /* 내리꽂은 뒤 날려 보내는 힘 (벽꿍) */
+};
+
+const LEAF_CINE = {
+  cuts: [
+    { t: 0.10, img: 0, cap: '', kata: 'ゴゴゴ', rot: -.045, aps: 2.23, until: 1.55 },
+    { t: 1.55, img: 1, cap: '생명 자기에 보내는…', kata: 'ゴゴゴ', rot: .035, aps: 2.23, until: 3.65 },
+    { t: 3.65, img: 2, cap: '', kata: 'ズズズ', rot: -.030, aps: 2.23, until: 5.15 },
+    { t: 5.15, img: 3, cap: '', kata: 'ゴォォ', rot: .028, aps: 2.23, until: 5.95 },
+    { t: 5.95, img: 4, cap: '', kata: 'ゴォォ', rot: -.020, aps: 2.23, until: 7.25 },
+    { t: 7.25, img: 5, cap: '오버 드라이브!!', kata: '빡!!', rot: .020, aps: 2.23, impact: true, until: LEAF_S1.shoutAt }
+  ]
+};
+
+function leafS1CineUI(on) {
+  try { document.body.classList.toggle('leaf-cine', !!on); } catch (e) {}
+}
+
+function leafVoiceOf(b) {
+  return (b && b.char && b.char.id === 'zeppeli') ? ZEPVOICE : VOICE;
+}
+
+function leafCineNow(B) {
+  const C = B && B.leafS1;
+  if (!C) return 0;
+  const el = Math.max(0, B.now - C.t0);
+  const V = leafVoiceOf(C.b);
+  const at = V.isPlaying('leaf') ? V.time('leaf') : -1;
+  if (at >= 0 && Math.abs(at - el) < 1.6) return at;
+  return el;
+}
+
+function leafAwS1(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  if (B.bd || B.zepS2Cine || B.leafS1) return false;
+  const S = GS.S;
+  const t = nearestEnemy(B, b, 2200 * S);
+  b.vx = 0; b.vy = 0; b.charge = null; b.dash = null; b.bdSeek = null;
+  b.invulnT = Math.max(b.invulnT, 1.2);
+  b.castFlash = .6;
+  if (t) b.face = Math.atan2(t.y - b.y, t.x - b.x);
+  B.leafS1 = { b, tgt: t || null, t0: B.now, phase: 'cine', hit: false };
+  B.bubbles.length = 0;
+  try {
+    if (typeof UI !== 'undefined') {
+      if (UI.banner) UI.banner('', 1);
+      if (UI.el && UI.el.hint) UI.el.hint.classList.remove('on');
+    }
+  } catch (e) {}
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.4, life: .5, dur: .5, color: '#c9f7a2', w: 4 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.6, life: .6, dur: .6, color: '#a8f06a' });
+  sparks(B, b.x, b.y, 26, '#c9f7a2', 1.9);
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#e9ffd0';
+  B.shake = Math.max(B.shake, 8 * S);
+  leafVoiceOf(b).play('leaf');        /* 클립 전체 — 컷신 8.10초 + 「오버 드라이브!」 */
+  leafS1CineUI(true);
+  SFX.play('hamon');
+  if (b.isPlayer) callout(B, '생명 파문 오버드라이브', '#c9f7a2', '나뭇잎을 모은다…');
+  return true;
+}
+
+function updateLeafS1(B, dt) {
+  const C = B.leafS1;
+  if (!C) return;
+  const b = C.b;
+  if (!b || b.dead || B.over) { B.leafS1 = null; leafS1CineUI(false); return; }
+  const at = leafCineNow(B);
+  if (C.phase === 'cine' && at >= LEAF_S1.shoutAt) {
+    C.phase = 'gather';
+    leafS1CineUI(false);
+    b.invulnT = Math.max(b.invulnT, .35);
+    SFX.play('whirl');
+  }
+  if (C.phase === 'gather' && at >= LEAF_S1.liftAt) C.phase = 'lift';
+  if (!C.hit && at >= LEAF_S1.slamAt) { C.hit = true; leafS1Slam(B, C); }
+  if (at >= LEAF_S1.endAt) {
+    B.leafS1 = null; leafS1CineUI(false);
+    try { leafVoiceOf(b).stop('leaf', 200); } catch (e) {}
+  }
+}
+
+/* 내리꽂기 — 모인 나뭇잎 더미가 상대를 덮치고, 황금파문 충격파로 멀리 날려 벽꿍 */
+function leafS1Slam(B, C) {
+  const b = C.b, S = GS.S;
+  let t = (C.tgt && !C.tgt.dead) ? C.tgt : nearestEnemy(B, b, 2600 * S);
+  if (!t) return;
+  const ang = Math.atan2(t.y - b.y, t.x - b.x);
+  const cx = t.x, cy = t.y;
+
+  /* 황금빛 초록 충격파 — 세 겹 파문 + 잎사귀 파편 */
+  addFx(B, { t: 'leafshock', x: cx, y: cy, r: t.r * 5.2, life: .6, dur: .6 });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: t.r * .5, r2: t.r * 7.2, life: .6, dur: .6, color: '#a8f06a', w: 7 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: t.r * .3, r2: t.r * 4.4, life: .45, dur: .45, color: '#ffe38a', w: 4 * S });
+  addFx(B, { t: 'impact', x: cx, y: cy, r: t.r * 2.6, life: .4, dur: .4, color: '#e9ffd0' });
+  sparks(B, cx, cy, 44, '#c9f7a2', 2.6);
+  sparks(B, cx, cy, 24, '#ffe38a', 1.9);
+  sparks(B, cx, cy, 14, '#8a5a2a', 1.4);        /* 마른 잎 부스러기 */
+  for (let i = 0; i < 16; i++) {
+    const a = rnd(0, TAU), sp = rnd(160, 420) * S;
+    addFx(B, { t: 'leafbit', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60 * S,
+      rot: rnd(0, TAU), spin: rnd(-9, 9), life: rnd(.5, .95), dur: .95,
+      color: i % 3 ? '#c9a84a' : '#a8d95e', size: rnd(5, 9) * S });
+  }
+  B.flash = Math.max(B.flash, .46); B.flashColor = '#e9ffd0';
+  B.shake = Math.max(B.shake, 27 * S);
+  B.hitStop = Math.max(B.hitStop, .10);
+  SFX.play('crunch'); SFX.play('clash');
+
+  dealDamage(B, t, LEAF_S1.dmg, b, { defPierce: .35, stun: 1.25 });
+  if (!t.dead) {
+    /* 날려 보내기 — 차인 공과 같은 «로켓» 비행으로 벽꿍까지 */
+    t.kickFly = Math.max(t.kickFly || 0, .6);
+    pushBall(t, Math.cos(ang), Math.sin(ang), LEAF_S1.knock * S);
+    t.stun = Math.max(t.stun, 1.2);
+    t.knockT = Math.max(t.knockT || 0, 1.2);
+    t.knockSpd = Math.max(t.knockSpd || 0, LEAF_S1.knock * S);
+  }
+  if (B.nums.length < 18) B.nums.push({ x: cx, y: cy - t.r - 12, vx: 0, vy: -64, life: 1, max: 1, text: '생명 파문 오버드라이브!', color: '#c9f7a2', size: 17 });
+  if (b.isPlayer) callout(B, '오버 드라이브!!', '#c9f7a2', '나뭇잎이 내리꽂힌다!');
+}
+
 const SKILLS = {
   /* ---------------- JONATHAN ---------------- */
   jonathan: {
     s1(B, b, o) { scarletOverdrive(B, b, o); },
+    /* 각성 1번 — 생명 파문 오버드라이브 (나뭇잎 더미 내리꽂기) */
+    awS1(B, b) { return leafAwS1(B, b); },
     s2(B, b) {
       if (b.recast) {
         const tgt = markedTarget(B, b);
@@ -3576,6 +3728,8 @@ const SKILLS = {
     },
     /* 3번 (각성 전) — 선라이트 옐로우 오버 드라이브 (근거리 방전 + 감전 연결) */
     s3(B, b) { zeppeliS3(B, b); },
+    /* 각성 1번 — 생명 파문 오버드라이브 (나뭇잎 더미 내리꽂기) */
+    awS1(B, b) { return leafAwS1(B, b); },
     /* S2 (각성 중) — 선도 웨이브 킥 : 전체 클립 컷신 → 발차기 한 방 */
     awS2(B, b) { return zeppeliAwS2(B, b); },
     /* ULT — 선라이트 옐로우 오버드라이브 · 파문 연격: 벽튕김 돌진 → “팍!” 붙잡기 → 연격 → “오버 드라이브!” 폭발 */
@@ -4250,6 +4404,8 @@ function updateBattle(B, dt) {
   updateJonAwS2(B, dt);
   /* 선도 웨이브 킥(체페리 각성 2번) — 전체 클립 컷신 → 발차기 */
   updateZepAwS2(B, dt);
+  /* 생명 파문 오버드라이브(각성 1번 · 죠나단·체페리) — 컷신 → 나뭇잎이 모여 내리꽂기 */
+  updateLeafS1(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -4331,6 +4487,11 @@ function updateVisuals(B, dt) {
     } else if (f.t === 'hamonmote') {
       f.x += f.vx * dt; f.y += f.vy * dt;
       f.vx *= .98; f.vy *= .995;
+    } else if (f.t === 'leafbit') {
+      /* 내리꽂기 — 튀어 오른 나뭇잎 파편 */
+      f.x += (f.vx || 0) * dt; f.y += (f.vy || 0) * dt;
+      f.vy += 620 * GS.S * dt;
+      f.vx *= .985; f.rot = (f.rot || 0) + (f.spin || 0) * dt;
     } else if (f.t === 'snow') {
       /* 위에서 아래로 내려오며 좌우로 살랑인다 */
       f.y += (f.vy || 0) * dt;
@@ -4372,6 +4533,12 @@ function simulate(B, dt) {
   /* 선도 웨이브 킥 컷신 — 발차기가 터지기 전까지 전장을 멈춘다 */
   if (B.zepS2Cine && !B.zepS2Cine.hit) {
     const b = B.zepS2Cine.b;
+    if (b && !b.dead) { b.vx = 0; b.vy = 0; }
+    return;
+  }
+  /* 각성 1번 컷신 — 「오버 드라이브!」까지 전장을 멈춘다 (그 뒤 나뭇잎 페이즈는 전장이 살아 움직인다) */
+  if (B.leafS1 && B.leafS1.phase === 'cine') {
+    const b = B.leafS1.b;
     if (b && !b.dead) { b.vx = 0; b.vy = 0; }
     return;
   }

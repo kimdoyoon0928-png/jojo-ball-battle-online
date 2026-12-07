@@ -212,6 +212,27 @@ def main():
             jwcine.append(data_uri(p, 'image/jpeg'))
     jwcine_js = 'const JONW_SRC = ' + json.dumps(jwcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 각성 1번 「생명 파문 오버드라이브」 — 사용자가 보낸 클립(6793)의 컷인 여섯 장.
+    #   자막이 찍힌 아래 띠를 잘라 내고, 가로 2배 Lanczos + 약한 샤픈으로 담는다.
+    lcine = []
+    for fn in ('leaf_cut_1.jpg', 'leaf_cut_2.jpg', 'leaf_cut_3.jpg',
+               'leaf_cut_4.jpg', 'leaf_cut_5.jpg', 'leaf_cut_6.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            lcine.append(data_uri(p, 'image/jpeg'))
+    lcine_js = 'const LEAFCINE_SRC = ' + json.dumps(lcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 나뭇잎 더미 — 사용자가 보낸 사진에서 흰 배경을 따 낸 투명 PNG (2페이즈 내리꽂기)
+    pile = os.path.join(ASSETS, 'leaf_pile.png')
+    pile_js = 'const LEAFPILE_SRC = "%s";\n' % data_uri(pile, 'image/png') if os.path.exists(pile) else 'const LEAFPILE_SRC = "";\n'
+
+    # 각성 1번 음성 — 죠나단·체페리 공용 (VOICE · ZEPVOICE 둘 다 'leaf' 키로 쓴다)
+    lv = {}
+    p_leaf = os.path.join(ASSETS, 'vo', 'leaf_aw_s1.m4a')
+    if os.path.exists(p_leaf):
+        lv['leaf'] = data_uri(p_leaf, 'audio/mp4')
+    leafvo_js = 'const LEAF_SRC = ' + json.dumps(lv, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     fist = {}
     for key, fn in (('normal', 'fist_normal.png'), ('hamon', 'fist_hamon.png')):
         p = os.path.join(ASSETS, 'ref_fists', fn)
@@ -283,7 +304,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + leafvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

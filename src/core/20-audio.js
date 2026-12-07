@@ -558,11 +558,14 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
            버퍼 시각 0.35초가 클립의 “팡!!” — 그 순간 주먹이 터진다.
            마지막 3.10초는 클립의 파문 주먹 클로즈업에 맞춘 연출.
    ============================================================ */
-const VOICE = makeVoice('vo_', (typeof VO_SRC !== 'undefined' && VO_SRC) ? VO_SRC : {}, 1, {
+/* 각성 1번 음성 — 죠나단·체페리 공용 한 파일 (LEAF_SRC.leaf). 두 음성 세트 모두 'leaf' 키로 쓴다 */
+const LEAFVOICE_SRC = (typeof LEAF_SRC !== 'undefined' && LEAF_SRC) ? LEAF_SRC : {};
+const VOICE = makeVoice('vo_', Object.assign({}, (typeof VO_SRC !== 'undefined' && VO_SRC) ? VO_SRC : {}, LEAFVOICE_SRC), 1, {
   s1: .042,      /* 앞 42ms 무음 — 바로 첫 소리부터 */
   s2: 0,         /* 앞 0.16초 무음은 0.12초 뒤 검 광택에 맞춘 의도된 여백이라 그대로 둔다 */
   ult: 0,        /* 16초 연출 시간표가 이 음원에 맞춰져 있어 건드리지 않는다 */
-  s3: .024       /* 앞 20ms 무음 + 디코더 프라이밍 — 외침이 바로 터진다 */
+  s3: .024,      /* 앞 20ms 무음 + 디코더 프라이밍 — 외침이 바로 터진다 */
+  leaf: .012     /* 각성 1번 — 생명 파문 오버드라이브 (클립 9.48초) */
 });
 
 /* 소리 끄기(♪) 를 누르면 애니 음성도 즉시 멈춘다 */
@@ -639,13 +642,14 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
    · aws2: 각성 2번 «선도 웨이브 킥» — 사용자가 보낸 영상(17.25초) 전체.
           0.00 「파문법의 극의는 용기의 찬가」 … 14.25 「선도 웨이브 킥!」
    ============================================================ */
-const ZEPVOICE = makeVoice('zep_', (typeof ZEP_SRC !== 'undefined' && ZEP_SRC) ? ZEP_SRC : {}, 1, {
+const ZEPVOICE = makeVoice('zep_', Object.assign({}, (typeof ZEP_SRC !== 'undefined' && ZEP_SRC) ? ZEP_SRC : {}, LEAFVOICE_SRC), 1, {
   s1: .024,      /* 앞 24ms 는 디코더 프라이밍 무음 — 외침이 바로 터진다 */
   s2: .010,
   s3: .024,      /* 3번(각성 전) — "선라이트 옐로우 오버 드라이브!" 손에서 방전 (3.83초) */
   ult: .010,     /* 각성 3번 — 게임 클립 전체 13.66초 (앞 5.95초 대사까지 그대로) */
   m1: 0,         /* 기본 공격 4타 — "받아라, 타커스!" */
-  aws2: 0        /* 각성 2번 — 선도 웨이브 킥 전체 클립(17.25초) */
+  aws2: 0,       /* 각성 2번 — 선도 웨이브 킥 전체 클립(17.25초) */
+  leaf: .012     /* 각성 1번 — 생명 파문 오버드라이브 (죠나단과 같은 파일) */
 });
 
 /* 소리 끄기(♪) 를 누르면 체페리 음성도 즉시 멈춘다 */

@@ -407,7 +407,7 @@ const UI = {
       AIM.active = true; AIM.pid = pid; AIM.slot = slot; AIM.dir = null;
       AIM.ox = ox; AIM.oy = oy;
       // 죠나단 S1 — 누르는 순간부터 파문을 모으고, 놓을 때 조준 방향으로 돌진
-      if (slot === 's1' && p.char.id === 'jonathan' && !GS.auto) {
+      if (slot === 's1' && p.char.id === 'jonathan' && !GS.auto && p.awkT <= 0) {
         if (beginHamonCharge(GS.B, p)) { charging = true; el.classList.add('charging'); }
       }
     });
@@ -648,7 +648,7 @@ const UI = {
       } else if (k === 'j' || k === '1') {
         if (GS.B && GS.screen === 'battle') {
           const p = GS.B.player;
-          if (p.char.id === 'jonathan' && !GS.auto && beginHamonCharge(GS.B, p)) {
+          if (p.char.id === 'jonathan' && !GS.auto && p.awkT <= 0 && beginHamonCharge(GS.B, p)) {
             this.el.s1.classList.add('charging');
           } else {
             castSkill(GS.B, p, 's1');
@@ -803,11 +803,23 @@ const UI = {
       this.el.oppCard.classList.toggle('dead', !!o.dead);
     }
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
-    const s1Lbl = p.charge ? '' : (awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    /* 각성 1번 — 죠나단·체페리는 「생명 파문 오버드라이브」로 바뀐다 */
+    const awS1 = awOn && p.char.awS1 ? p.char.awS1 : null;
+    const s1Lbl = p.charge ? '' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
     /* 각성 2번 — 죠나단은 「터콰이즈 블루 오버 드라이브」(수중파문)로 바뀐다 */
     const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
     const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
+    if (awS1) {
+      const i1 = this.el.s1.querySelector('.ico');
+      if (i1.textContent !== awS1.ico) i1.textContent = awS1.ico;
+      this.el.s1.setAttribute('aria-label', awS1.name + ' (각성 중 1번 자리 · 나뭇잎 내리꽂기)');
+    } else if (!p.charge) {
+      const i1 = this.el.s1.querySelector('.ico');
+      const baseIco1 = (p.char.skills[0] || {}).ico || '☀';
+      if (i1.textContent !== baseIco1) i1.textContent = baseIco1;
+      this.el.s1.setAttribute('aria-label', ((p.char.skills[0] || {}).name || '스킬1') + ' (스킬1 · 길게 눌러 조준)');
+    }
     if (awS2) {
       const i2 = this.el.s2.querySelector('.ico');
       if (i2.textContent !== awS2.ico) i2.textContent = awS2.ico;
@@ -863,7 +875,7 @@ const UI = {
       if (this.el.dpAwk) this.el.dpAwk.classList.toggle('full', p.awkT > 0 || p.awk >= AWK.max - .01);
     }
 
-    this.cdVisual(this.el.s1, p.cd.s1, p.char.skills[0].cd);
+    this.cdVisual(this.el.s1, p.cd.s1, (awS1 || p.char.skills[0]).cd);
     this.cdVisual(this.el.s2, rcOn ? 0 : p.cd.s2, (awS2 || p.char.skills[1]).cd);
     {
       const meta = awOn ? p.char.ult : p.char.s3;
@@ -1108,6 +1120,29 @@ window.__game = {
                    dist: b ? Math.round(dist(b.x, b.y, t.x, t.y)) : null,
                    spd: Math.round(Math.hypot(t.vx, t.vy)), knockT: +(t.knockT || 0).toFixed(2) } : null,
       water: B.jonWater ? { x: Math.round(b.x), y: Math.round(b.y), r: Math.round(b.r), bounds: B.bounds } : null,
+      nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 각성 1번 «생명 파문 오버드라이브» 검증 — 단계 · 음원 시각 · 더미 위치 · 피해 */
+  leaf() {
+    const B = GS.B; if (!B) return null;
+    const C = B.leafS1;
+    const b = C && C.b;
+    const t = (C && C.tgt) ? C.tgt : (b ? B.balls.find(o => o.team !== b.team) : null);
+    return {
+      active: !!C, phase: C ? C.phase : null, hit: C ? !!C.hit : false,
+      at: +leafCineNow(B).toFixed(3),
+      playing: b ? leafVoiceOf(b).isPlaying('leaf') : false,
+      dur: b ? +leafVoiceOf(b).duration('leaf').toFixed(3) : null,
+      sync: { shoutAt: LEAF_S1.shoutAt, liftAt: LEAF_S1.liftAt, slamAt: LEAF_S1.slamAt, endAt: LEAF_S1.endAt, dmg: LEAF_S1.dmg },
+      imgs: LEAFCINE_IMG.length, loaded: LEAFCINE_IMG.map(im => !!(im && im.complete && im.naturalWidth)),
+      pile: !!(LEAFPILE_IMG && LEAFPILE_IMG.complete && LEAFPILE_IMG.naturalWidth),
+      label: UI.el.s1.querySelector('.lbl').textContent,
+      ico: UI.el.s1.querySelector('.ico').textContent,
+      cd: b ? +b.cd.s1.toFixed(2) : null,
+      tgt: t ? { x: Math.round(t.x), y: Math.round(t.y), hp: Math.round(t.hp), dead: !!t.dead,
+                 spd: Math.round(Math.hypot(t.vx, t.vy)), stun: +(t.stun || 0).toFixed(2) } : null,
+      cracks: (B.wallCracks || []).length,
       nums: B.nums.map(n => n.text)
     };
   },

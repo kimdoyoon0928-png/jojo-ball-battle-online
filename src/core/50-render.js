@@ -16,6 +16,11 @@ const ZEPCINE_IMG = (typeof ZEPCINE_SRC !== 'undefined' ? ZEPCINE_SRC : []).map(
 const JONW_IMG = (typeof JONW_SRC !== 'undefined' ? JONW_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 체페리 각성 2번 «선도 웨이브 킥» 컷신 — 전체 클립에서 뽑은 여섯 장 */
 const ZEP2_IMG = (typeof ZEP2CINE_SRC !== 'undefined' ? ZEP2CINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* 각성 1번 «생명 파문 오버드라이브» 컷신 — 사용자가 보낸 클립(6793)에서 뽑은 여섯 장 (죠나단·체페리 공용) */
+const LEAFCINE_IMG = (typeof LEAFCINE_SRC !== 'undefined' ? LEAFCINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* 각성 1번 2페이즈 — 눌끼한 나뭇잎 더미 (사용자가 보낸 사진에서 배경을 따 낸 PNG) */
+const LEAFPILE_IMG = (typeof LEAFPILE_SRC === 'string' && LEAFPILE_SRC) ? new Image() : null;
+if (LEAFPILE_IMG) LEAFPILE_IMG.src = LEAFPILE_SRC;
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
 const FIST_IMG = {};
 if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
@@ -48,8 +53,8 @@ function loadImages() {
   return new Promise(resolve => {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
-    const extra = (ROLLER_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + fistImgs.length + standImgs.length + extra;
+    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0);
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -71,6 +76,8 @@ function loadImages() {
     ZEPCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     JONW_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     ZEP2_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    LEAFCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    if (LEAFPILE_IMG) { if (LEAFPILE_IMG.complete) done(); else LEAFPILE_IMG.onload = LEAFPILE_IMG.onerror = done; }
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
   });
@@ -250,6 +257,7 @@ function render() {
   drawStands(c, B);
   drawProjectiles(c, B);
   drawBalls(c, B);
+  drawLeafS1World(c, B);
   drawZepTethers(c, B);
   drawBeatdownWorld(c, B);
   drawFx(c, B);
@@ -269,6 +277,7 @@ function render() {
   drawZepCine(c, B);
   drawJonCine(c, B);
   drawZepS2Cine(c, B);
+  drawLeafS1Cine(c, B);
   drawTimeStop(c, B);
 
   if (B.flash > 0) {
@@ -2516,6 +2525,25 @@ function drawFx(c, B) {
       c.fillStyle = gg;
       c.beginPath(); c.arc(0, 0, w * 3.6, 0, TAU); c.fill();
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'leafbit') {
+      /* 내리꽂기 — 튀어 오른 잎사귀 파편 */
+      drawLeafShape(c, f.x, f.y, (f.size || 6 * S) * (.75 + .35 * k), f.rot || 0, f.color, Math.min(1, k * 1.5));
+    } else if (f.t === 'leafshock') {
+      /* 황금빛 초록 파문 충격파 — 나뭇잎 내리꽂기 */
+      const e = 1 - k;
+      const rr = f.r * (.25 + .75 * e);
+      c.save();
+      const g = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, rr);
+      g.addColorStop(0, 'rgba(240,255,214,' + Math.min(.9, .85 * Math.pow(k, .6)).toFixed(3) + ')');
+      g.addColorStop(.45, 'rgba(168,240,106,' + Math.min(.62, .5 * Math.pow(k, .6)).toFixed(3) + ')');
+      g.addColorStop(.9, 'rgba(255,214,90,' + Math.min(.32, .26 * k).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(168,240,106,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(f.x, f.y, rr, 0, TAU); c.fill();
+      c.globalAlpha = Math.min(1, k * 1.5);
+      c.strokeStyle = '#f2ffd6'; c.lineWidth = 5 * S * Math.max(.35, k);
+      c.beginPath(); c.arc(f.x, f.y, rr * .92, 0, TAU); c.stroke();
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'snow') {
       /* 눈 결정(눈 모양) — 여섯 갈래 가지 */
       const sz = (f.size || 7 * S) * (.7 + k * .3);
@@ -4818,4 +4846,290 @@ function drawBeatdownUI(c, B) {
     c.restore();
   }
   c.restore();
+}
+
+/* ============================================================
+   각성 1번 — 「생명 파문 오버드라이브」 (죠나단 · 체페리 공용)
+   1페이즈는 만화 칸 컷신, 2페이즈는 아레나에서 나뭇잎이 모여
+   상대 위로 떠올랐다가 내리꽂히는 연출.
+   ============================================================ */
+
+/* 잎사귀 하나 — 단풍잎을 닮은 잎 모양 (모든 나뭇잎 연출이 이걸 쓴다) */
+function drawLeafShape(c, x, y, r, rot, color, alpha, back) {
+  c.save();
+  c.translate(x, y); c.rotate(rot);
+  c.globalAlpha = alpha;
+  c.fillStyle = back || color;
+  c.beginPath();
+  c.moveTo(0, -r);
+  c.bezierCurveTo(r * .92, -r * .52, r * .78, r * .62, 0, r);
+  c.bezierCurveTo(-r * .78, r * .62, -r * .92, -r * .52, 0, -r);
+  c.fill();
+  c.strokeStyle = 'rgba(70,46,10,.55)';
+  c.lineWidth = Math.max(.6, r * .11);
+  c.beginPath(); c.moveTo(0, -r * .82); c.lineTo(0, r * .82); c.stroke();
+  if (!back) {
+    c.globalAlpha = alpha * .5;
+    c.strokeStyle = 'rgba(255,240,180,.55)';
+    c.lineWidth = Math.max(.5, r * .07);
+    c.beginPath(); c.moveTo(0, -r * .1); c.lineTo(r * .5, -r * .55); c.stroke();
+    c.beginPath(); c.moveTo(0, r * .1); c.lineTo(-r * .5, r * .42); c.stroke();
+  }
+  c.restore();
+}
+
+function drawLeafS1World(c, B) {
+  const C = B.leafS1;
+  if (!C || C.phase === 'cine') return;
+  const S = GS.S;
+  const b = C.b;
+  if (!b) return;
+  const at = leafCineNow(B);
+  const t = (C.tgt && !C.tgt.dead) ? C.tgt : null;
+  const tx = t ? t.x : b.x;
+  const ty = t ? t.y : b.y;
+  const g0 = LEAF_S1.shoutAt, g1 = LEAF_S1.liftAt, g2 = LEAF_S1.slamAt;
+  const grow = clamp((at - g0) / Math.max(.01, g1 - g0), 0, 1);
+  const rise = clamp((at - g1) / Math.max(.01, g2 - g1), 0, 1);
+  const after = at - g2;
+  const smashK = after >= 0 ? clamp(after / .4, 0, 1) : 0;
+
+  /* 1) 상대 주위로 몰려드는 나뭇잎 소용돌이 */
+  const swirlN = 30;
+  for (let i = 0; i < swirlN; i++) {
+    const ph = i * 2.399;
+    const spin = at * (2.6 + (i % 5) * .35);
+    const a = ph + spin;
+    const base = (150 + 40 * Math.sin(ph * 1.7)) * S;
+    const rr = base * (1 - grow * .78) + 16 * S;
+    const lx = tx + Math.cos(a) * rr;
+    const ly = ty + Math.sin(a) * rr * .62 - grow * 34 * S - rise * 10 * S;
+    const al = 0.35 + 0.5 * Math.abs(Math.sin(ph + at * 3.4));
+    const col = i % 4 === 0 ? '#a8d95e' : (i % 3 ? '#d9a83c' : '#b5762c');
+    drawLeafShape(c, lx, ly, (7 + (i % 4) * 2.2) * S, a * 1.9, col, al);
+  }
+
+  /* 2) 황금 파문 고리 — 더미가 떠오를수록 커지고 밝아진다 */
+  if (at >= g1 - .2 && after < .45) {
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const kk = clamp((at - g1 + .2) / .9, 0, 1);
+      const rr = (26 + i * 34 + kk * 60) * S;
+      const al = (after >= 0 ? (1 - smashK) : kk) * (.5 - i * .12);
+      c.globalAlpha = Math.max(0, al);
+      c.strokeStyle = i % 2 ? '#ffe38a' : '#a8f06a';
+      c.lineWidth = (3.4 - i * .7) * S;
+      c.shadowColor = '#c9f7a2'; c.shadowBlur = 18 * S;
+      c.beginPath();
+      c.ellipse(tx, ty - (after < 0 ? rise * 18 * S : 0), rr, rr * .42, 0, 0, TAU);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* 3) 나뭇잎 더미 — 모여서(작게) → 떠오르고(위로) → 내리꽂힌다 */
+  const img = LEAFPILE_IMG;
+  if (img && img.complete && img.naturalWidth && at >= g0) {
+    const tr = t ? t.r : 26 * S;
+    let py, sc, rot, alpha;
+    if (at < g1) {
+      /* 바닥에 더미가 쌓이듯 작게 모인다 */
+      py = ty + tr * .72;
+      sc = .22 + .34 * grow;
+      rot = (1 - grow) * .3 - .1;
+      alpha = grow;
+    } else if (at < g2) {
+      const e = rise * rise * (3 - 2 * rise);       /* smoothstep — 천천히 뜨고 빨리 멈춘다 */
+      py = ty + tr * .72 - LEAF_S1.lift * S * e;
+      sc = .56 + .36 * e;
+      rot = -.1 + .09 * Math.sin(at * 4.6);
+      alpha = 1;
+    } else {
+      /* 내리꽂힘 — 상대를 덮치고 스러진다 */
+      py = ty + tr * .55;
+      sc = .95 - .10 * smashK;
+      rot = 0;
+      alpha = 1 - smashK;
+    }
+    const iw = 272 * S * sc;
+    const ih = iw * (img.naturalHeight / Math.max(1, img.naturalWidth));
+    c.save();
+    c.globalAlpha = Math.max(0, alpha);
+    /* 파문 빛무리 */
+    if (at >= g1 - .1) {
+      const gg = c.createRadialGradient(tx, py, ih * .1, tx, py, ih * .95);
+      gg.addColorStop(0, 'rgba(201,247,162,.42)');
+      gg.addColorStop(.55, 'rgba(168,240,106,.20)');
+      gg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = gg;
+      c.beginPath(); c.arc(tx, py, ih * .95, 0, TAU); c.fill();
+    }
+    c.translate(tx, py); c.rotate(rot);
+    c.shadowColor = 'rgba(168,240,106,.85)'; c.shadowBlur = 30 * S;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
+  /* 4) 캐스터 쪽 파문 잔불 */
+  if (b && !b.dead) {
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = .18 + .12 * Math.sin(at * 7);
+    const gg = c.createRadialGradient(b.x, b.y, b.r * .3, b.x, b.y, b.r * 3.1);
+    gg.addColorStop(0, 'rgba(201,247,162,.5)');
+    gg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gg;
+    c.beginPath(); c.arc(b.x, b.y, b.r * 3.1, 0, TAU); c.fill();
+    c.restore();
+  }
+}
+
+function drawLeafS1Cine(c, B) {
+  const C = B.leafS1;
+  if (!C || !C.b || C.phase !== 'cine') return;
+  if (typeof LEAF_CINE === 'undefined' || !LEAF_CINE.cuts) return;
+  const W = GS.W, H = GS.H, S = GS.S, now = B.now;
+  const at = leafCineNow(B);
+  const cuts = LEAF_CINE.cuts;
+  let idx = -1;
+  for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+  if (idx < 0) return;
+  const cut = cuts[idx];
+  const nextT = (idx + 1 < cuts.length) ? cuts[idx + 1].t : Infinity;
+  const endT = (cut.until != null) ? cut.until : nextT;
+  if (at >= endT) return;
+  const img = (() => { const im = LEAFCINE_IMG[cut.img]; return (im && im.complete && im.naturalWidth) ? im : null; })();
+
+  /* 1) 배경 — 깊은 초록빛 어둠 + 파문 불티 */
+  c.save();
+  /* 컷인 동안은 아레나를 완전히 덮는다 (뒤 비치는 그림 없이) */
+  c.fillStyle = '#04100a';
+  c.fillRect(0, 0, W, H);
+  const egd = c.createRadialGradient(W * .5, H * .48, Math.min(W, H) * .10, W * .5, H * .5, Math.max(W, H) * .82);
+  egd.addColorStop(0, 'rgba(96,168,60,.34)');
+  egd.addColorStop(.55, 'rgba(8,32,14,.55)');
+  egd.addColorStop(1, 'rgba(0,0,0,.92)');
+  c.fillStyle = egd; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.1 + now * .7 + at * .4;
+    const rr = Math.min(W, H) * (.22 + .3 * ((i * 5) % 7) / 6);
+    drawLeafShape(c, W * .5 + Math.cos(a) * rr, H * .5 + Math.sin(a * 1.3) * rr * .9,
+      (5 + (i % 4) * 2) * S, a * 1.6, i % 3 ? '#c9a84a' : '#a8d95e',
+      .10 + .16 * Math.abs(Math.sin(now * 1.5 + i)));
+  }
+
+  /* 2) 집중선 */
+  const mx = W * .5, my = H * .5;
+  c.save(); c.lineCap = 'round';
+  for (let i = 0; i < 34; i++) {
+    const ang = i / 34 * TAU + Math.sin(now * 1.5 + i) * .03;
+    const r0 = Math.min(W, H) * .26;
+    const r1 = Math.hypot(W, H) * (.5 + .12 * ((i * 7) % 5) / 4);
+    c.globalAlpha = .05 + .08 * ((i * 3) % 4) / 3;
+    c.strokeStyle = i % 4 === 0 ? '#a8f06a' : '#fff6cf';
+    c.lineWidth = (i % 3 === 0 ? 2.2 : 1) * S;
+    c.beginPath();
+    c.moveTo(mx + Math.cos(ang) * r0, my + Math.sin(ang) * r0);
+    c.lineTo(mx + Math.cos(ang) * r1, my + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.restore(); c.globalAlpha = 1;
+
+  /* 3) 만화 칸 — 사용자가 보낸 클립에서 뽑은 장면 */
+  const pw = Math.min(W * 1.16, 560);
+  const ph = pw / (cut.aps || 2.23);
+  const inP = clamp((at - cut.t) / .18, 0, 1);
+  const ep = 1 - Math.pow(1 - inP, 3);
+  const sc = 1.28 - .28 * ep;
+  const rot = (cut.rot || -.03) + (1 - ep) * .09;
+  const cx = W * .5 - (1 - ep) * W * .16;
+  const cy = H * .48;
+
+  c.save();
+  c.translate(cx, cy); c.rotate(rot); c.scale(sc, sc);
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 26 * S; c.shadowOffsetY = 6 * S;
+  c.fillStyle = '#0a1408';
+  c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
+  c.restore();
+  const rim = c.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
+  rim.addColorStop(0, '#a8f06a'); rim.addColorStop(.45, '#fff6cf'); rim.addColorStop(1, '#4f8a22');
+  c.fillStyle = rim;
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const push = 1 + .05 * clamp((at - cut.t) / Math.max(.3, endT - cut.t), 0, 1);
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * push;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, -img.naturalWidth * kk / 2, -img.naturalHeight * kk / 2, img.naturalWidth * kk, img.naturalHeight * kk);
+  } else {
+    const g2 = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+    g2.addColorStop(0, '#2c4a12'); g2.addColorStop(1, '#0a1406');
+    c.fillStyle = g2; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+  vg.addColorStop(0, 'rgba(4,14,4,.40)');
+  vg.addColorStop(.26, 'rgba(0,0,0,0)');
+  vg.addColorStop(.74, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(4,14,4,.58)');
+  c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  c.restore();
+
+  c.strokeStyle = 'rgba(8,18,4,.9)'; c.lineWidth = 1.4 * S;
+  c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
+
+  /* 자막 띠 — 대사가 있는 칸에만 */
+  if (cut.cap) {
+    const bh = ph * .2;
+    const by = ph / 2 - bh;
+    c.fillStyle = 'rgba(8,18,6,.93)';
+    c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+    c.strokeStyle = '#a8f06a'; c.lineWidth = 1.6 * S;
+    c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .48, pw * .1), Math.min(pw, W) - 30 * S);
+    c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+    c.lineWidth = fs * .22; c.strokeStyle = '#26520a';
+    c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+    c.fillStyle = '#f2ffd6';
+    c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+  }
+
+  const ks = Math.max(20, Math.min(46, W * .1));
+  drawMangaKata(c, cut.kata || 'ゴゴゴ', -pw / 2 + ks * 1.1, -ph / 2 + ks * .8, ks, .14, '#f4ffe0', '#254d09');
+  c.restore();
+
+  /* 4) 마지막 칸 — 화면을 가르는 황금파문 섬광 */
+  if (cut.impact) {
+    const k = clamp((at - cut.t) / .42, 0, 1);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * TAU + .15;
+      const len = Math.max(W, H) * (.18 + .55 * k) * (.7 + .3 * ((i * 5) % 7) / 6);
+      c.globalAlpha = (1 - k) * .45;
+      c.strokeStyle = i % 3 ? '#c9f7a2' : '#fff6cf';
+      c.lineWidth = (2 + (i % 4)) * S * (1 - k * .5);
+      c.beginPath();
+      c.moveTo(W * .5 + Math.cos(a) * W * .05, H * .5 + Math.sin(a) * H * .05);
+      c.lineTo(W * .5 + Math.cos(a) * len, H * .5 + Math.sin(a) * len);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* 5) 칸 바깥으로 흩날리는 나뭇잎 */
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.7 + now * .9;
+    const rr = Math.min(W, H) * (.36 + .12 * Math.sin(now * .8 + i));
+    drawLeafShape(c, W * .5 + Math.cos(a) * rr, H * .55 + Math.sin(a * 1.2) * rr * .8,
+      (5 + (i % 3) * 2.4) * S, a * 1.4, i % 3 ? '#d9a83c' : '#a8d95e',
+      .16 + .2 * Math.abs(Math.sin(now * 1.7 + i)));
+  }
+  c.globalAlpha = 1;
 }
