@@ -128,9 +128,9 @@ def main():
             dvo[key] = data_uri(p, 'audio/mp4')
     dvo_js = 'const DIO_SRC = ' + json.dumps(dvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 체페리 파문 커터 · 토네이도 오버 드라이브 — 실제 애니 음성
+    # 체페리 파문 커터 · 토네이도 · 3번(각성 전 선라이트) · 궁극기 — 실제 애니/게임 음성
     zvo = {}
-    for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a')):
+    for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a'), ('s3', 'zep_s3.m4a'), ('ult', 'zep_ult.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             zvo[key] = data_uri(p, 'audio/mp4')

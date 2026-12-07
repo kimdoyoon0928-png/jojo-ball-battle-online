@@ -1269,7 +1269,11 @@ function endBeatdown(B) {
   if (bd.a) {
     bd.a.bdLock = false; bd.a.invulnT = Math.max(bd.a.invulnT, .25);
     bd.a.ultPhase = null; bd.a.ultWind = false; bd.a.ultT0 = 0;
-    if (bd.sync) { if (bd.sync.dio) DIOVOICE.stop('ult', .12); else VOICE.stop('ult'); }
+    if (bd.sync) {
+      if (bd.sync.dio) DIOVOICE.stop('ult', .12);
+      else if (bd.sync.zep) ZEPVOICE.stop('ult', .12);
+      else VOICE.stop('ult');
+    }
   }
   if (bd.v) {
     bd.v.bdLock = false;
@@ -1639,8 +1643,25 @@ const JON_S3 = {
   hit: .35,              /* “팡!!” — 여기서 터진다 */
   fist: 3.10,            /* 클립 마지막 주먹 클로즈업 */
   dmg: 30, radius: 170, knock: 1080,
+  /* --- 판정 모양 (조준 표시와 판정이 같은 값을 쓴다) ---
+     center : 충격파 중심 = 몸 중심에서 바라보는 방향으로 r * center
+     half   : 앞 132°(±1.15rad) 부채꼴 — 이 각도 밖은 맞지 않는다
+     lunge  : 0.30초 주먹이 나갈 때 앞으로 밀치는 힘(속도). 0.35초 “팡!!”까지
+              남는 거리만큼 중심이 더 앞으로 간다 */
+  center: 1.1, half: 1.15, lunge: 460,
   burn: { dur: 2.6, tick: .55, dmg: 4 }
 };
+
+/* 조준 표시용 — 0.35초 “팡!!”이 터질 그 자리(중심)를 미리 계산한다.
+   판정(s3Pang)은 그 순간의 실제 몸 위치로 중심을 잡고, 표시는 이 함수의 예상
+   위치를 쓴다. 같은 center·lunge 값을 쓰므로 둘이 어긋나지 않는다. */
+function jonS3AimCenter(b, ang) {
+  const S = GS.S;
+  const dt = Math.max(0, JON_S3.hit - JON_S3.thrust);
+  const travel = (JON_S3.lunge * S / DRAG) * (1 - Math.exp(-DRAG * dt));
+  const d = b.r * JON_S3.center + travel;
+  return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d, travel };
+}
 
 function sendoOverdrive(B, b) {
   const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x);
@@ -1693,7 +1714,7 @@ function updateJonS3(B, dt) {
 /* 0.30 — 클립의 소용돌이가 붉게 타오르며 주먹이 나간다 */
 function s3Thrust(B, b, st) {
   const S = GS.S, a = st.dir, ang = st.ang, L = 112 * S;
-  b.vx += a.x * 460 * S; b.vy += a.y * 460 * S;
+  b.vx += a.x * JON_S3.lunge * S; b.vy += a.y * JON_S3.lunge * S;
   const tx = b.x + Math.cos(ang) * L, ty = b.y + Math.sin(ang) * L;
   addFx(B, { t: 'aura', x: tx, y: ty, r: 46 * S, life: .26, dur: .26, color: '#ff7a3a' });
   addFx(B, { t: 'ring', x: tx, y: ty, r: b.r * .4, r2: b.r * 2.4, life: .22, dur: .22, color: '#ffb03a', w: 2.6 * S });
@@ -1705,7 +1726,7 @@ function s3Thrust(B, b, st) {
 /* 0.35 — “팡!!” 황금 파문 충격파 · 피해 30 · 벽꿍 · 화상 */
 function s3Pang(B, b, st) {
   const S = GS.S, a = st.dir, ang = st.ang;
-  const cx = b.x + a.x * b.r * 1.1, cy = b.y + a.y * b.r * 1.1;
+  const cx = b.x + a.x * b.r * JON_S3.center, cy = b.y + a.y * b.r * JON_S3.center;
   const R = JON_S3.radius * S;
   addFx(B, { t: 'shockwave', x: cx, y: cy, r: R * .95, life: .55, dur: .55, color: '#ffb03a' });
   addFx(B, { t: 'ring', x: cx, y: cy, r: b.r * .8, r2: R * 1.45, life: .55, dur: .55, color: '#ffe38a', w: 7 * S });
@@ -1722,7 +1743,7 @@ function s3Pang(B, b, st) {
   for (const t of enemiesOf(B, b)) {
     if (t.dead) continue;
     if (dist(cx, cy, t.x, t.y) > R + t.r) continue;
-    if (Math.abs(angDiff(Math.atan2(t.y - cy, t.x - cx), ang)) > 1.15) continue;
+    if (Math.abs(angDiff(Math.atan2(t.y - cy, t.x - cx), ang)) > JON_S3.half) continue;
     dealDamage(B, t, JON_S3.dmg, b, { defPierce: .3, stun: .18 });
     hit++;
     if (t.dead) continue;
@@ -1764,6 +1785,15 @@ function s3FistTip(B, b, st) {
     15.20  마무리 일격 → 적이 벽으로 날아가 벽꿍
     16.10  연출 종료 */
 const ULT_DASH = { sp: 1330, dur: .55 };   // 조준 미리보기와 실제 돌진 거리가 같아야 한다
+
+/* 체페리 궁극기(각성 S3) — 사용자가 보낸 게임 클립(13.66초)의 5.95초부터 7.7초 구간.
+   앞 5.95초는 디오와 주고받는 대사라 잘라 냈다. 남은 7.7초에서:
+     0.15  “팍!” 첫 주먹 — 잡은 적을 놓지 않고 묶어 둔다 (날아가지 않는다)
+     ~4.4  파문 연타 14방
+     4.50  “오버 드라이브!” 외침 — 그 순간 폭발 + 멀리 날리기 + 벽꿍
+     7.60  카메라 복귀 */
+const ZEP_ULT_SYNC = { flurryAt: .15, finAt: 4.50, endAt: 7.60, gap: .30, offset: .02 };
+
 const ULT_SYNC = {
   pageHit: [0.15, 3.05, 7.65],   // 하트 · 히트 · 비트 패널이 꽂히는 음성 시각
   pageWord: ['ハート', 'ヒート', 'ビート'],
@@ -2045,12 +2075,178 @@ function zeppLatch(B, b, t) {
   const go = () => {
     if (!b || !t || b.dead || t.dead || !B.started || B.over || B.bd) return;
     beginBeatdown(B, b, t);
-    if (B.bd) { B.bd.sync = null; callout(B, '선라이트 옐로우 오버드라이브!!', '#ffe38a', '파문 14연격'); }
+    if (B.bd) {
+      /* 실제 게임 클립(13.66초 → 5.95초부터 7.7초 사용) 시간표.
+         0.15 “팍!” 첫 타 → 0.30 간격 14연타(잡은 채로 고정)
+         4.50 “오버 드라이브!” 외침 — 여기서 황금 파문 폭발 + 멀리 날리기(벽꿍)
+         7.60 카메라 복귀 */
+      b.ultT0 = performance.now();
+      B.bd.gap = ZEP_ULT_SYNC.gap;
+      B.bd.sync = { flurryAt: ZEP_ULT_SYNC.flurryAt, finAt: ZEP_ULT_SYNC.finAt,
+                    endAt: ZEP_ULT_SYNC.endAt, zep: true, gap: ZEP_ULT_SYNC.gap };
+      ZEPVOICE.play('ult');
+      callout(B, '선라이트 옐로우… 오버 드라이브!!', '#ffe38a', '파문 14연격');
+    }
     SFX.play('bdstart');
   };
   const wait = B.cutin ? Math.max(.05, B.cutin.t + .04) : 0;
   if (wait > 0) schedule(B, wait, go); else go();
   return true;
+}
+
+/* ============================================================
+   S3 (각성 전 3번 자리) : 체페리 — 선라이트 옐로우 오버 드라이브
+   사용자가 보낸 실제 애니 클립(3.83초)의 소리·화면에 맞춘다:
+     0.00  “선라이트 옐로우 오버 드라이브!” — 손끝에 황금 파문이 모인다
+     2.25  손을 앞으로 내지른다 (클립의 검은 실루엣 + 불꽃)
+     2.32  파문 방전 — 근거리 판정 · 피해 34 · 몸에 파문 전류가 붙는다
+     2.4~  “푸화악” 황금 번개 — 붙은 전류가 3.6초 동안 0.45초마다 감전 피해
+           체페리와 적이 아무리 멀어져도 황금빛 번개가 둘을 이어 끊기지 않는다
+     3.45  클립 마지막 “번쩍!” 섬광
+   ============================================================ */
+const ZEP_S3 = {
+  skip: .024,           /* 음원 앞 디코더 프라이밍 무음 */
+  thrust: 2.25,         /* 손을 내지르는 시각 */
+  strike: 2.32,         /* 방전 — 여기서 판정이 들어간다 */
+  flash: 3.45,          /* 클립 마지막 “번쩍!” */
+  end: 3.78,            /* 음원 길이(3.83초)에 맞춰 끝 */
+  /* --- 판정 모양 (조준 표시와 판정이 같은 값을 쓴다) --- */
+  radius: 124, half: 1.02, center: .92,
+  lunge: 260,            /* 2.25초 손을 내지를 때 앞으로 밀리는 힘 — 2.32초 판정 때까지 앞으로 ~16px */
+  dmg: 34, stun: .24,
+  /* 붙은 전류 — 거리와 상관없이 계속 들어가는 감전 피해 */
+  tether: { dur: 3.6, tick: .45, dmg: 6 }
+};
+
+/* 조준 표시용 — 방전이 터질 자리(손끝 앞)의 중심. 내지르며 앞으로 미끄러지는 거리까지 더한다 */
+function zepS3AimCenter(b, ang) {
+  const S = GS.S;
+  const dt = Math.max(0, ZEP_S3.strike - ZEP_S3.thrust);
+  const travel = (ZEP_S3.lunge * S / DRAG) * (1 - Math.exp(-DRAG * dt));
+  const d = b.r * ZEP_S3.center + travel;
+  return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d, travel };
+}
+
+function zeppeliS3(B, b) {
+  const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x);
+  b.face = ang;
+  b.castFlash = Math.max(b.castFlash, .34);
+  if (b.guard) lowerGuard(b);
+  b.zepS3 = { el: 0, step: 0, ang, dir: { x: a.x, y: a.y }, spin: 0, hits: 0 };
+  ZEPVOICE.play('s3');                 /* 0ms — “선라이트 옐로우 오버 드라이브!” */
+  /* 손끝에 파문이 모이기 시작한다 */
+  const cx = b.x + Math.cos(ang) * b.r * .92, cy = b.y + Math.sin(ang) * b.r * .92;
+  addFx(B, { t: 'aura', x: cx, y: cy, r: 40 * S, life: .5, dur: .5, color: '#ffe38a' });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: b.r * .3, r2: b.r * 1.5, life: .34, dur: .34, color: '#fff6cf', w: 2.6 * S });
+  sparks(B, cx, cy, 10, '#ffe38a', 1.2);
+  SFX.play('hamon');
+}
+
+/* 진행 — 음원 위치를 그대로 재서 2.25 · 2.32 · 3.45초를 맞춘다 */
+function updateZepS3(B, dt) {
+  for (const b of B.balls) {
+    const st = b.zepS3;
+    if (!st) continue;
+    if (b.dead || B.over) { b.zepS3 = null; continue; }
+    st.el += dt;
+    const at = ZEPVOICE.isPlaying('s3') ? ZEPVOICE.time('s3') : -1;
+    const t = at >= 0 ? at : st.el + ZEP_S3.skip;
+    const S = GS.S;
+    /* 손끝에 모이는 황금 파문 — 내지르기 전까지 계속 튄다 */
+    if (st.step === 0 && t < ZEP_S3.thrust) {
+      st.spin -= dt;
+      if (st.spin <= 0) {
+        st.spin = .07;
+        const cx = b.x + Math.cos(st.ang) * b.r * .92, cy = b.y + Math.sin(st.ang) * b.r * .92;
+        addFx(B, { t: 'ring', x: cx + rnd(-10, 10) * S, y: cy + rnd(-10, 10) * S, r: b.r * .5, r2: b.r * 1.3,
+          life: .18, dur: .18, color: Math.random() < .4 ? '#fff' : '#ffd23f', w: 2 * S });
+        addFx(B, { t: 'hamonmote', x: cx + rnd(-14, 14) * S, y: cy + rnd(-14, 14) * S,
+          vx: rnd(-40, 40), vy: -rnd(30, 80), life: .34, dur: .34, color: '#ffe38a' });
+      }
+    }
+    if (st.step < 1 && t >= ZEP_S3.thrust) { st.step = 1; zepS3Thrust(B, b, st); }
+    if (st.step < 2 && t >= ZEP_S3.strike) { st.step = 2; zepS3Strike(B, b, st); }
+    if (st.step < 3 && t >= ZEP_S3.flash) { st.step = 3; zepS3Flash(B, b, st); }
+    if (st.step >= 3 && (!ZEPVOICE.isPlaying('s3') || t > ZEP_S3.end)) b.zepS3 = null;
+  }
+}
+
+/* 2.25 — 손을 앞으로 내지른다 */
+function zepS3Thrust(B, b, st) {
+  const S = GS.S, ang = st.ang, L = 86 * S;
+  b.vx += Math.cos(ang) * ZEP_S3.lunge * S; b.vy += Math.sin(ang) * ZEP_S3.lunge * S;
+  const cx = b.x + Math.cos(ang) * (b.r * .92 + L * .6), cy = b.y + Math.sin(ang) * (b.r * .92 + L * .6);
+  addFx(B, { t: 'fist', x: b.x, y: b.y, ang, len: b.r * .92 + L, sr: b.r, step: 4, fin: 1, hamon: 1, life: .3, dur: .3, color: '#ffe38a' });
+  addFx(B, { t: 'aura', x: cx, y: cy, r: 34 * S, life: .24, dur: .24, color: '#ffd23f' });
+  sparks(B, cx, cy, 10, '#fff6cf', 1.3);
+  B.shake = Math.max(B.shake, 5 * S);
+}
+
+/* 2.32 — 파문 방전 · 근거리 판정 · 맞은 적에게 전류가 붙는다 */
+function zepS3Strike(B, b, st) {
+  const S = GS.S, ang = st.ang;
+  const ctr = zepS3AimCenter(b, ang);
+  const R = ZEP_S3.radius * S;
+  /* “푸화악” 황금 번개 */
+  addFx(B, { t: 'shockwave', x: ctr.x, y: ctr.y, r: R * .95, life: .5, dur: .5, color: '#ffe38a' });
+  addFx(B, { t: 'ring', x: ctr.x, y: ctr.y, r: b.r * .5, r2: R * 1.25, life: .5, dur: .5, color: '#fff6cf', w: 6 * S });
+  addFx(B, { t: 'impact', x: ctr.x, y: ctr.y, r: b.r * 1.2, life: .3, dur: .3, color: '#ffe38a' });
+  addFx(B, { t: 'zapburst', x: ctr.x, y: ctr.y, r: R, life: .55, dur: .55, color: '#fff6cf', ang });
+  sparks(B, ctr.x, ctr.y, 26, '#fff6cf', 2);
+  sparks(B, ctr.x, ctr.y, 16, '#ffd23f', 1.6);
+  B.flash = Math.max(B.flash, .18); B.flashColor = '#fffbe8';
+  B.shake = Math.max(B.shake, 12 * S);
+  B.hitStop = Math.max(B.hitStop, .06);
+  SFX.play('zap');
+  /* 근거리 판정 — 손끝 중심 R, 앞 117° 부채꼴 (조준 표시와 같은 값) */
+  let hit = 0;
+  for (const t of enemiesOf(B, b)) {
+    if (t.dead) continue;
+    if (dist(ctr.x, ctr.y, t.x, t.y) > R + t.r) continue;
+    if (Math.abs(angDiff(Math.atan2(t.y - ctr.y, t.x - ctr.x), ang)) > ZEP_S3.half) continue;
+    dealDamage(B, t, ZEP_S3.dmg, b, { defPierce: .2, stun: ZEP_S3.stun });
+    hit++;
+    if (t.dead) continue;
+    /* 붙은 전류 — 이제 거리와 상관없이 따라다니며 감전된다 */
+    b.zepTether = { tgt: t, t: ZEP_S3.tether.dur, tick: ZEP_S3.tether.tick, dmg: ZEP_S3.tether.dmg, n: 0 };
+    addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .6, r2: t.r * 2.4, life: .4, dur: .4, color: '#ffe38a', w: 3 * S });
+    sparks(B, t.x, t.y, 10, '#fff6cf', 1.5);
+    if (B.nums.length < 18) B.nums.push({ x: t.x, y: t.y - t.r - 8, vx: 0, vy: -46, life: .8, max: .8, text: '전류 부착!', color: '#ffe38a', size: 12 });
+  }
+  st.hits = hit;
+  if (hit) { SFX.play('heavy'); }
+  if (b.isPlayer) callout(B, '푸화악!!', '#ffe38a', hit ? '선라이트 옐로우 오버 드라이브' : '빗나갔다!');
+}
+
+/* 3.45 — 클립 마지막 “번쩍!” 섬광 */
+function zepS3Flash(B, b, st) {
+  const S = GS.S, ang = st.ang;
+  const cx = b.x + Math.cos(ang) * b.r * .92, cy = b.y + Math.sin(ang) * b.r * .92;
+  addFx(B, { t: 'ring', x: cx, y: cy, r: b.r * .4, r2: b.r * 2.6, life: .45, dur: .45, color: '#fff', w: 3.4 * S });
+  sparks(B, cx, cy, 12, '#fffbe8', 1.4);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#fffbe8';
+}
+
+/* 붙은 전류 — 0.45초마다 감전 피해. 거리·벽과 상관없이 끊기지 않는다 */
+function updateZepTethers(B, dt) {
+  for (const b of B.balls) {
+    const tt = b.zepTether;
+    if (!tt) continue;
+    if (b.dead || B.over) { b.zepTether = null; continue; }
+    const tgt = tt.tgt;
+    if (!tgt || tgt.dead) { b.zepTether = null; continue; }
+    tt.t -= dt; tt.tick -= dt;
+    if (tt.tick <= 0) {
+      tt.tick += ZEP_S3.tether.tick;
+      tt.n = (tt.n || 0) + 1;
+      dealDamage(B, tgt, tt.dmg, b, { raw: true, silent: true, ignoreGuard: true, noHamon: true });
+      sparks(B, tgt.x, tgt.y, 6, '#fff6cf', 1.4);
+      sparks(B, tgt.x, tgt.y, 3, '#ffd23f', 1);
+      SFX.play('zap');
+      if (B.nums.length < 18) B.nums.push({ x: tgt.x + rnd(-12, 12), y: tgt.y - tgt.r - 6, vx: 0, vy: -44, life: .72, max: .72, text: '감전', color: '#ffe38a', size: 12 });
+    }
+    if (tt.t <= 0) b.zepTether = null;
+  }
 }
 
 /* 토네이도 오버 드라이브 — 돌진하는 동안 회오리 다중 타격 */
@@ -2847,7 +3043,9 @@ const SKILLS = {
       SFX.play('whirl');
       ZEPVOICE.play('s2');                     /* 0ms — 외침부터 바로 */
     },
-    /* ULT — 선라이트 옐로우 오버드라이브: 벽튕김 돌진 → 만화 컷인 → 황금 연격 → 벽꿍 */
+    /* 3번 (각성 전) — 선라이트 옐로우 오버 드라이브 (근거리 방전 + 감전 연결) */
+    s3(B, b) { zeppeliS3(B, b); },
+    /* ULT — 선라이트 옐로우 오버드라이브 · 파문 연격: 벽튕김 돌진 → “팍!” 붙잡기 → 연격 → “오버 드라이브!” 폭발 */
     ult(B, b) { return zeppeliUlt(B, b); }
   },
   /* ---------------- SPEEDWAGON ---------------- */
@@ -3507,6 +3705,10 @@ function updateBattle(B, dt) {
   updateZepS1(B, dt);
   /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */
   updateZepS2(B, dt);
+  /* 선라이트 옐로우 오버 드라이브(체페리 3번) — 음원 2.25/2.32/3.45초에 맞춰 내지르기·방전·섬광 */
+  updateZepS3(B, dt);
+  /* 붙은 파문 전류 — 거리와 상관없이 0.45초마다 감전 피해 */
+  updateZepTethers(B, dt);
   /* 선도 파문 오버 드라이브 — 음원 0.30/0.35/3.10초에 맞춰 주먹·팡!!·파문 주먹 */
   updateJonS3(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다

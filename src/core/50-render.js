@@ -240,6 +240,7 @@ function render() {
   drawStands(c, B);
   drawProjectiles(c, B);
   drawBalls(c, B);
+  drawZepTethers(c, B);
   drawBeatdownWorld(c, B);
   drawFx(c, B);
   drawNumbers(c, B);
@@ -1114,6 +1115,14 @@ const AIM_SKILL_SHAPE = {
                 s2:{ t:'capsule', len:320, halfW:16 } }
 };
 
+/* #act-ult(3번) 자리 · 각성 전 스킬의 실제 판정 모양.
+   각성 중에는 위 AIM_SKILL_SHAPE 의 ult(원래 궁극기)를 그린다.
+   여기에 없는 캐릭터는 모양을 모르므로 아무것도 그리지 않는다(틀린 궤적보다 낫다). */
+const AIM_S3_SHAPE = {
+  jonathan:   { t:'sendo' },
+  zeppeli:    { t:'zapsector' }
+};
+
 function aimRGBA(hex, a) {
   if (!hex || hex[0] !== '#') return hex;
   const h = hex.slice(1);
@@ -1533,9 +1542,16 @@ function drawAimGuide(c, B) {
   }
 
   const shapes = AIM_SKILL_SHAPE[p.char.id] || {};
-  const sh = shapes[slot] || (slot === 'ult'
+  const awOn = isAwakened(p);
+  let sh = shapes[slot] || (slot === 'ult'
     ? { t: 'dash', len: 528, tag: '비트다운 잡기' }
     : { t: 'capsule', len: slot === 's1' ? 270 : 240, halfW: 22 });
+  /* 3번 자리 — 각성 전에는 그 캐릭터의 3번 스킬 판정, 각성 중에는 원래 궁극기.
+     (예전에는 각성 전인데도 선라이트 벽튕김 돌진 궤적이 그려졌다) */
+  if (slot === 'ult' && !awOn && p.char.s3) {
+    sh = AIM_S3_SHAPE[p.char.id] || null;
+    if (!sh) { c.restore(); return; }
+  }
 
   if (sh.t === 'hamondash' || sh.t === 'zeppult') {
     /* 죠나단 · 체페리 ULT — 벽튕김 돌진 궤적 (겹칩 없는 단일 리본)
@@ -1583,6 +1599,104 @@ function drawAimGuide(c, B) {
   } else if (sh.t === 'capsule') {
     drawAimCorridor(c, B, p, ang, 0, sh.len * S, sh.halfW * S, col, S,
       { margin: 0, bounces: sh.bounces || 0, phase: phase * 240, arrow: true });
+  } else if (sh.t === 'sendo') {
+    /* 죠나단 · 각성 전 3번 '선도 파문 오버 드라이브' — 0.35초 “팡!!” 판정 그대로.
+       중심은 주먹이 나간 뒤의 앞쪽 지점(jonS3AimCenter), 반지름 170 · 앞 132° 부채꼴.
+       반지름·각도·중심을 엔진의 JON_S3 에서 읽으므로 표시와 판정이 어긋나지 않는다.
+       (각성 후 3번 = 선라이트 옐로우 오버드라이브는 위 hamondash 영역에서
+        벽튕김 돌진 궤적을 그대로 그린다) */
+    const R = JON_S3.radius * S, half = JON_S3.half;
+    const ctr = jonS3AimCenter(p, ang);
+    const gold = '#ffe38a', gold2 = '#ffb03a';
+    const pulse = .5 + .5 * Math.sin(phase * 11);
+    c.save();
+    /* 주먹이 나가는 짧은 통로 — 몸에서 충격파 중심까지 (클립의 주먹 돌출) */
+    c.globalAlpha = .2; c.fillStyle = gold;
+    c.beginPath();
+    c.moveTo(p.x + Math.cos(ang - .3) * p.r * .62, p.y + Math.sin(ang - .3) * p.r * .62);
+    c.lineTo(ctr.x + Math.cos(ang - .3) * p.r * .36, ctr.y + Math.sin(ang - .3) * p.r * .36);
+    c.lineTo(ctr.x + Math.cos(ang + .3) * p.r * .36, ctr.y + Math.sin(ang + .3) * p.r * .36);
+    c.lineTo(p.x + Math.cos(ang + .3) * p.r * .62, p.y + Math.sin(ang + .3) * p.r * .62);
+    c.closePath(); c.fill();
+    /* 실제 판정 부채꼴 — 중심에서 R, 앞 132°. 이 밖은 맞지 않는다 */
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(ctr.x, ctr.y, R * .06, ctr.x, ctr.y, R);
+    g.addColorStop(0, 'rgba(255,246,207,.34)');
+    g.addColorStop(.45, 'rgba(255,214,90,.20)');
+    g.addColorStop(.82, 'rgba(255,176,58,.12)');
+    g.addColorStop(1, 'rgba(255,210,63,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(ctr.x, ctr.y);
+    c.arc(ctr.x, ctr.y, R, ang - half, ang + half);
+    c.closePath(); c.fill();
+    c.globalCompositeOperation = 'source-over';
+    /* 두 갈래 경계선 — 판정이 여기서 끊긴다 */
+    c.globalAlpha = .55; c.strokeStyle = gold2; c.lineWidth = 1.8 * S;
+    c.setLineDash([9 * S, 7 * S]); c.lineDashOffset = -phase * 34 * S;
+    [-1, 1].forEach(k => {
+      const a2 = ang + k * half;
+      c.beginPath();
+      c.moveTo(ctr.x + Math.cos(a2) * p.r * .45, ctr.y + Math.sin(a2) * p.r * .45);
+      c.lineTo(ctr.x + Math.cos(a2) * R, ctr.y + Math.sin(a2) * R); c.stroke();
+    });
+    c.setLineDash([]);
+    /* 바깥 충격파 호 — 지금 터지면 여기까지 덮친다 */
+    c.globalAlpha = .35 + .25 * pulse;
+    c.strokeStyle = gold2; c.lineWidth = 9 * S; c.lineCap = 'round';
+    c.beginPath(); c.arc(ctr.x, ctr.y, R - 4 * S, ang - half + .04, ang + half - .04); c.stroke();
+    c.globalAlpha = .8 + .2 * pulse;
+    c.strokeStyle = '#fff6cf'; c.lineWidth = 3.4 * S;
+    c.shadowColor = gold; c.shadowBlur = (12 + 10 * pulse) * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, R - 2 * S, ang - half + .04, ang + half - .04); c.stroke();
+    c.shadowBlur = 0;
+    /* 안쪽에서 도는 파문 고리 */
+    c.globalAlpha = .55; c.strokeStyle = gold; c.lineWidth = 2 * S;
+    c.setLineDash([7 * S, 9 * S]); c.lineDashOffset = phase * 70 * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, R * .62, ang - half * .92, ang + half * .92); c.stroke();
+    c.setLineDash([]);
+    /* 주먹·충격파 중심 */
+    c.globalAlpha = .95; c.strokeStyle = '#fffdf5'; c.lineWidth = 3 * S;
+    c.shadowColor = gold; c.shadowBlur = 12 * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .52, 0, TAU); c.stroke();
+    c.shadowBlur = 0;
+    c.globalAlpha = .4; c.strokeStyle = gold; c.lineWidth = 1.8 * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .86, 0, TAU); c.stroke();
+    c.restore();
+    aimTag(c, B, ctr.x + Math.cos(ang) * (R + 14 * S), ctr.y + Math.sin(ang) * (R + 14 * S),
+      '선도파문 · R' + Math.round(JON_S3.radius) + ' · 벽꿍', gold, S);
+  } else if (sh.t === 'zapsector') {
+    /* 체페리 · 각성 전 3번 '선라이트 옐로우 오버 드라이브' — 근거리 방전 판정 그대로.
+       손끝 앞을 중심으로 R124 · 앞 117°(±1.02rad) 부채꼴. 엔진의 ZEP_S3 에서 읽는다.
+       (각성 후 3번은 원래 궁극기 — 벽튕김 돌진 궤적을 그린다) */
+    const R = ZEP_S3.radius * S, half = ZEP_S3.half;
+    const ctr = zepS3AimCenter(p, ang);
+    const gold = '#ffe38a';
+    aimSector(c, ctr.x, ctr.y, R, ang, half, gold, S, phase);
+    /* 테두리에서 튀는 잔가지 — 전기라는 걸 한눈에 */
+    c.save();
+    c.lineCap = 'round';
+    c.shadowColor = '#ffd23f'; c.shadowBlur = 10 * S;
+    for (let i = 0; i < 5; i++) {
+      const a2 = ang + (i / 4 - .5) * 2 * half * .9;
+      const r0 = R * .82, r1 = R * (.94 + .1 * Math.sin(phase * 9 + i));
+      const bx = ctr.x + Math.cos(a2) * r0, by = ctr.y + Math.sin(a2) * r0;
+      c.beginPath();
+      c.moveTo(bx, by);
+      c.lineTo(ctr.x + Math.cos(a2 + .12) * (r0 + (r1 - r0) * .5), ctr.y + Math.sin(a2 + .12) * (r0 + (r1 - r0) * .5));
+      c.lineTo(ctr.x + Math.cos(a2) * r1, ctr.y + Math.sin(a2) * r1);
+      c.globalAlpha = .55 + .35 * Math.sin(phase * 13 + i * 1.7);
+      c.strokeStyle = i % 2 ? gold : '#fffdf5'; c.lineWidth = 1.9 * S;
+      c.stroke();
+    }
+    c.restore();
+    /* 손끝의 파문 구슬 */
+    c.save();
+    c.globalAlpha = .6 + .25 * Math.sin(phase * 10);
+    c.strokeStyle = '#fff6cf'; c.lineWidth = 2.6 * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .46, 0, TAU); c.stroke();
+    c.restore();
+    aimTag(c, B, p.x, p.y + p.r + 26 * S, '선라이트 · R' + Math.round(ZEP_S3.radius) + ' · 맞으면 감전', gold, S);
   } else if (sh.t === 'zepcutter') {
     /* 체페리 S1 파문 커터 — 칼날은 조준에 보이는 세 갈래 선을 그대로 쓴다.
        1번선 −.18 · 2번선 0 · 3번선 +.18 (앞 세 번은 1 → 2 → 3번선으로 한 자루씩,
@@ -1618,6 +1732,87 @@ function drawAimGuide(c, B) {
   }
 
   c.restore();
+}
+
+/* 파문 전류 연결 — 체페리와 감전된 적 사이를 잇는 황금빛 번개.
+   사용자가 보낸 그림처럼 가늘고 밝은 금빛 선이 사방으로 갈라지며 타고,
+   둘이 아무리 멀어져도 끊기지 않고 매 프레임 새로 흔들린다. */
+function zepBolt(c, x0, y0, x1, y1, amp, col, w, alpha) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+  const nx = -dy / L, ny = dx / L;
+  const seg = Math.max(5, Math.min(14, Math.round(L / 38)));
+  const step = L / seg;
+  let px = 0;
+  c.beginPath();
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    let j = 0;
+    if (i > 0 && i < seg) {
+      px = -px * .45 + rnd(-1, 1) * step * .55;          // 뾰족뾰족 꺾이는 번개
+      j = px;
+    }
+    const x = x0 + dx * t + nx * j, y = y0 + dy * t + ny * j;
+    if (i) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+  c.globalAlpha = alpha;
+  c.lineWidth = w;
+  c.strokeStyle = col;
+  c.stroke();
+}
+
+function drawZepTethers(c, B) {
+  const S = GS.S;
+  for (const b of B.balls) {
+    const tt = b.zepTether;
+    if (!tt) continue;
+    const t = tt.tgt;
+    if (!t || t.dead) continue;
+    const fade = Math.min(1, tt.t / .4);
+    const ang = Math.atan2(t.y - b.y, t.x - b.x);
+    const x0 = b.x + Math.cos(ang) * b.r * .95, y0 = b.y + Math.sin(ang) * b.r * .95;
+    const x1 = t.x - Math.cos(ang) * t.r * .9, y1 = t.y - Math.sin(ang) * t.r * .9;
+    const L = Math.hypot(x1 - x0, y1 - y0);
+    const amp = Math.max(9 * S, Math.min(L * .16, 34 * S));
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    /* 바깥으로 번지는 금빛 기운 */
+    c.shadowColor = '#ffd23f'; c.shadowBlur = 22 * S;
+    zepBolt(c, x0, y0, x1, y1, amp * 1.2, '#ffb03a', 9 * S, .18 * fade);
+    /* 굵은 황금 줄기 */
+    c.shadowColor = '#ffe38a'; c.shadowBlur = 16 * S;
+    zepBolt(c, x0, y0, x1, y1, amp * .9, '#ffd23f', 4.6 * S, .9 * fade);
+    /* 하얀 심 — 여러 가닥이 서로 엇갈리며 탄다 */
+    for (let i = 0; i < 3; i++) {
+      zepBolt(c, x0, y0, x1, y1, amp * (i ? 1.35 : .7),
+        i ? '#fff6cf' : '#ffffff', (i ? 1.6 : 2.8) * S, (i ? .7 : 1) * fade);
+    }
+    /* 중간에서 갈라져 나가는 잔가지 */
+    for (let i = 0; i < 3; i++) {
+      const t0 = .2 + i * .3 + rnd(-.06, .06);
+      const mx = x0 + (x1 - x0) * t0, my = y0 + (y1 - y0) * t0;
+      const aa = ang + (i % 2 ? 1 : -1) * rnd(.5, 1.3);
+      const len = (24 + rnd(0, 34)) * S;
+      zepBolt(c, mx, my, mx + Math.cos(aa) * len, my + Math.sin(aa) * len, 7 * S, '#ffe38a', 1.5 * S, .6 * fade);
+    }
+    c.shadowBlur = 0;
+    /* 튀는 불티 — 그림 속 하얀 입자들 */
+    for (let i = 0; i < 7; i++) {
+      const t0 = rnd(.08, .92), off = rnd(-1, 1) * amp * 1.5;
+      const px = x0 + (x1 - x0) * t0 - Math.sin(ang) * off;
+      const py = y0 + (y1 - y0) * t0 + Math.cos(ang) * off;
+      const sz = rnd(1.2, 2.8) * S;
+      c.globalAlpha = (.55 + .45 * Math.sin(B.t * 26 + i)) * fade;
+      c.fillStyle = i % 3 ? '#fff6cf' : '#fff';
+      c.beginPath(); c.arc(px, py, sz, 0, TAU); c.fill();
+    }
+    /* 양 끝의 파문 고리 */
+    c.globalAlpha = .85 * fade; c.strokeStyle = '#fff6cf'; c.lineWidth = 2.2 * S;
+    c.beginPath(); c.arc(x0, y0, b.r * .34 + Math.sin(B.t * 18) * 1.5 * S, 0, TAU); c.stroke();
+    c.globalAlpha = .9 * fade; c.strokeStyle = '#ffe38a';
+    c.beginPath(); c.arc(x1, y1, t.r * .36 + Math.sin(B.t * 22 + 1) * 1.8 * S, 0, TAU); c.stroke();
+    c.globalAlpha = 1;
+    c.restore();
+  }
 }
 
 /* 얼어붙은 탄환 — 그 자리에 멈춘 채 하늘색 얼음에 갇혀 있다 */
@@ -2227,6 +2422,29 @@ function drawFx(c, B) {
       c.fillStyle = g;
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
       c.globalAlpha = 1;
+    } else if (f.t === 'zapburst') {
+      /* 파문 방전 — 손끝 중심에서 부채꼴로 튀는 황금 번개 */
+      const grow = Math.min(1, (1 - k) * 2.2);
+      const R = f.r * (.34 + .66 * grow);
+      const half = ZEP_S3.half;
+      c.save();
+      c.translate(f.x, f.y);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.shadowColor = '#ffd23f'; c.shadowBlur = 16 * S;
+      for (let i = 0; i < 9; i++) {
+        const a0 = f.ang + (i / 8 - .5) * 2 * half * .96;
+        c.beginPath();
+        for (let s = 0; s <= 4; s++) {
+          const rr = R * (s / 4), aa = a0 + (s > 0 && s < 4 ? rnd(-.12, .12) : 0);
+          const x = Math.cos(aa) * rr, y = Math.sin(aa) * rr;
+          if (s) c.lineTo(x, y); else c.moveTo(x, y);
+        }
+        c.globalAlpha = k * (i % 3 ? .7 : 1);
+        c.strokeStyle = i % 3 ? '#ffe38a' : '#fffdf5';
+        c.lineWidth = (i % 3 ? 1.8 : 2.6) * S;
+        c.stroke();
+      }
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
     } else if (f.t === 'beam') {
       const w = (f.big ? 16 : 9) * S * (.4 + k * .6);
       c.save();

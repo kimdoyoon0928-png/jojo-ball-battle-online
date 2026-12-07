@@ -1135,7 +1135,60 @@ window.__game = {
       playing: VOICE.isPlaying('s3'), at: +VOICE.time('s3').toFixed(3), dur: +VOICE.duration('s3').toFixed(3),
       stage: b.jonS3 ? b.jonS3.step : null,
       sync: { thrust: JON_S3.thrust, hit: JON_S3.hit, fist: JON_S3.fist, dmg: JON_S3.dmg },
+      /* 조준 표시가 지금 무엇을 그리고 있는지 — 실제 판정값과 같이 돌려준다 */
+      aim: {
+        active: AIM.active, slot: AIM.slot,
+        shape: AIM.active && AIM.slot === 'ult'
+          ? (b.awkT > 0 ? ((AIM_SKILL_SHAPE[b.char.id] || {}).ult || {}).t : ((AIM_S3_SHAPE[b.char.id] || {}).t || null))
+          : null,
+        hitbox: { radius: JON_S3.radius, half: JON_S3.half, center: JON_S3.center }
+      },
       nums: B.nums.map(n => n.text)
+    };
+  },
+  /* 체페리 3번(각성 전) 검증 — 방전 단계 · 붙은 전류(감전) · 조준 표시 */
+  zepS3() {
+    const B = GS.B;
+    const b = B && B.balls.find(x => x.char.id === 'zeppeli');
+    if (!b) return null;
+    const st = b.zepS3, tt = b.zepTether;
+    return {
+      casting: !!st, step: st ? st.step : null, el: st ? +st.el.toFixed(3) : null,
+      playing: ZEPVOICE.isPlaying('s3'), at: +ZEPVOICE.time('s3').toFixed(3),
+      dur: +ZEPVOICE.duration('s3').toFixed(3),
+      sync: { thrust: ZEP_S3.thrust, strike: ZEP_S3.strike, flash: ZEP_S3.flash,
+              dmg: ZEP_S3.dmg, tether: ZEP_S3.tether },
+      tether: tt ? { t: +tt.t.toFixed(2), n: tt.n || 0, dmg: tt.dmg,
+                     dist: Math.round(dist(b.x, b.y, tt.tgt.x, tt.tgt.y)),
+                     tgtHp: Math.round(tt.tgt.hp), tgtDead: !!tt.tgt.dead } : null,
+      hp: Math.round(b.hp),
+      aim: {
+        active: AIM.active, slot: AIM.slot,
+        shape: AIM.active && AIM.slot === 'ult'
+          ? (isAwakened(b) ? ((AIM_SKILL_SHAPE[b.char.id] || {}).ult || {}).t : ((AIM_S3_SHAPE[b.char.id] || {}).t || null))
+          : null,
+        hitbox: { radius: ZEP_S3.radius, half: ZEP_S3.half, center: ZEP_S3.center }
+      }
+    };
+  },
+  /* 체페리 궁극기 검증 — 음원 시각 · 비트다운 단계 · 날아갔는지 */
+  zepUlt() {
+    const B = GS.B;
+    const b = B && B.balls.find(x => x.char.id === 'zeppeli');
+    if (!b) return null;
+    const bd = B.bd;
+    const v = bd && bd.v;
+    return {
+      playing: ZEPVOICE.isPlaying('ult'), at: +ZEPVOICE.time('ult').toFixed(3),
+      dur: +ZEPVOICE.duration('ult').toFixed(3), ultT0: !!b.ultT0,
+      sync: ZEP_ULT_SYNC,
+      phase: bd ? bd.phase : null, i: bd ? bd.i : null, n: bd ? bd.n : null,
+      launched: bd ? !!bd.launched : null,
+      victim: v ? { x: Math.round(v.x), y: Math.round(v.y), dead: !!v.dead,
+                    knockT: +(v.knockT || 0).toFixed(2), spd: Math.round(Math.hypot(v.vx, v.vy)),
+                    hp: Math.round(v.hp) } : null,
+      label: UI.el.ult.querySelector('.lbl').textContent,
+      name: b.char.ult.name
     };
   },
   /* 기본 공격 1~3타 주먹 소리 검증 */
