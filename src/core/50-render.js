@@ -1111,12 +1111,17 @@ function drawHamonCharge(c, B, b, S) {
      · 광역       : PLUCK 180° 부채꼴 · 스칼렛 오버드라이브 결계 원
    ============================================================ */
 const AIM_SKILL_SHAPE = {
+  /* awS1 · awS2 — 각성 중 1·2번 자리. 판정이 바뀌므로 표시도 각성기 모양으로 바꾼다. */
   jonathan:   { s1:{ t:'scarletpunch' },
                 s2:{ t:'sector', r:152, half:Math.PI / 2 + .12 },
-                ult:{ t:'hamondash' } },
+                ult:{ t:'hamondash' },
+                awS1:{ t:'leafslam' },
+                awS2:{ t:'waterwave' } },
   zeppeli:    { s1:{ t:'zepcutter', len:660 * 1.9, halfW:9.5, fan:.18 },
                 s2:{ t:'dash', len:300, bounces:1, tag:'토네이도 · 회오리 돌진' },
-                ult:{ t:'zeppult' } },
+                ult:{ t:'zeppult' },
+                awS1:{ t:'leafslam' },
+                awS2:{ t:'kickblink' } },
   speedwagon: { s1:{ t:'capsule', len:250, halfW:15 },
                 s2:{ t:'self', r:66 } },
   dire:       { s1:{ t:'dash', len:300 },
@@ -1576,6 +1581,11 @@ function drawAimGuide(c, B) {
     sh = AIM_S3_SHAPE[p.char.id] || null;
     if (!sh) { c.restore(); return; }
   }
+  /* 각성 중 1·2번 자리 — 실제 각성기(나뭇잎 내리꽂기 · 수중 파문 · 선도 웨이브 킥)의 판정 모양 */
+  if (awOn && (slot === 's1' || slot === 's2')) {
+    const key = slot === 's1' ? 'awS1' : 'awS2';
+    if (shapes[key]) sh = shapes[key];
+  }
 
   if (sh.t === 'hamondash' || sh.t === 'zeppult') {
     /* 죠나단 · 체페리 ULT — 벽튕김 돌진 궤적 (겹칩 없는 단일 리본)
@@ -1742,6 +1752,85 @@ function drawAimGuide(c, B) {
       const alpha = (n > 3 && i !== mid) ? .6 : 1;
       drawAimCorridor(c, B, p, a2, p.r * .8, sh.len * S, sh.halfW * S, col, S,
         { margin: sh.halfW * S * .6, bounces: sh.bounces || 0, phase: phase * 240, arrow: true, alpha });
+    }
+  } else if (sh.t === 'leafslam') {
+    /* 각성 1번 «나뭇잎 파문 내리꽂기» — 사거리 안에서 상대를 따라붙어 덮치는 판정.
+       몸 둘레 사거리 원 + 지금 노려지는 상대의 내리꽂기 착탄 자리를 함께 그린다. */
+    const R = LEAF_S1.radius * S;
+    const gcol = '#a8f06a';
+    /* 짧은 사거리 표시 — 몸에서 상대를 따라붙는 거리 */
+    c.save();
+    c.globalAlpha = .10 + .04 * Math.sin(phase * 6);
+    const grad = c.createRadialGradient(p.x, p.y, p.r, p.x, p.y, R * .55);
+    grad.addColorStop(0, 'rgba(168,240,106,.30)');
+    grad.addColorStop(1, 'rgba(168,240,106,0)');
+    c.fillStyle = grad;
+    c.beginPath(); c.arc(p.x, p.y, R * .55, 0, TAU); c.fill();
+    c.restore();
+    const tg = (typeof nearestEnemy === 'function') ? nearestEnemy(B, p, 2600 * S) : null;
+    if (tg) {
+      const rr = Math.max(40 * S, tg.r * 5.2);
+      c.save();
+      c.globalAlpha = .85; c.strokeStyle = '#c9f7a2'; c.lineWidth = 2.2 * S;
+      c.setLineDash([9 * S, 7 * S]); c.lineDashOffset = phase * 34 * S;
+      c.beginPath(); c.ellipse(tg.x, tg.y, rr, rr * .58, 0, 0, TAU); c.stroke();
+      c.globalAlpha = .16; c.fillStyle = gcol;
+      c.beginPath(); c.ellipse(tg.x, tg.y, rr, rr * .58, 0, 0, TAU); c.fill();
+      c.restore();
+      /* 몸 → 상대 : 따라붙는 사거리 표시 */
+      c.save(); c.globalAlpha = .5; c.strokeStyle = gcol; c.lineWidth = 1.6 * S;
+      c.setLineDash([6 * S, 8 * S]); c.lineDashOffset = -phase * 26 * S;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tg.x, tg.y); c.stroke();
+      c.restore();
+      aimTag(c, B, tg.x, tg.y - tg.r - 30 * S, '나뭇잎 내리꽂기 · 이 상대 위로', '#c9f7a2', S);
+    } else {
+      aimTag(c, B, p.x, p.y + p.r + 26 * S, '나뭇잎 내리꽂기 · 사거리 ' + Math.round(LEAF_S1.radius), '#c9f7a2', S);
+    }
+  } else if (sh.t === 'waterwave') {
+    /* 각성 2번 «터쿼이즈 블루 오버 드라이브» — 물이 아레나를 채운 뒤
+       앞 1.35rad · 사거리 210 부채꼴로 물결이 상대를 쓸고 지나간다. */
+    const R = JONAWS2.radius * S;
+    const bx = B.bounds, wcol = '#8ff3ff';
+    c.save();
+    c.globalAlpha = .07 + .03 * Math.sin(phase * 5);
+    c.fillStyle = wcol; c.fillRect(bx.x, bx.y, bx.w, bx.h);
+    c.restore();
+    aimSector(c, p.x, p.y, R, ang, 1.35, wcol, S, phase);
+    /* 물이 차오르는 표시 — 아레나 바닥 높이 */
+    c.save();
+    c.globalAlpha = .5; c.strokeStyle = '#d8fffb'; c.lineWidth = 1.6 * S;
+    c.setLineDash([10 * S, 8 * S]); c.lineDashOffset = -phase * 30 * S;
+    c.beginPath(); c.moveTo(bx.x + 4 * S, bx.y + bx.h - 3 * S); c.lineTo(bx.x + bx.w - 4 * S, bx.y + bx.h - 3 * S); c.stroke();
+    c.restore();
+    aimTag(c, B, p.x, p.y + p.r + 26 * S, '터쿼이즈 파문 · 물결 사거리 ' + Math.round(JONAWS2.radius), wcol, S);
+  } else if (sh.t === 'kickblink') {
+    /* 각성 2번 «선도 웨이브 킥» — 상대 앞으로 블링크해 들어가 발차기(사거리 250). */
+    const R = ZEP_AWS2.radius * S;
+    const tg = (typeof nearestEnemy === 'function') ? nearestEnemy(B, p, 2200 * S) : null;
+    const kcol = '#ffe38a';
+    /* 블링크해서 상대 앞에 선 뒤의 발차기 사거리 — 상대 자리에 옅게 그린다 */
+    {
+      const cx0 = tg ? tg.x : p.x, cy0 = tg ? tg.y : p.y, rr0 = R * (tg ? .9 : 1);
+      c.save();
+      c.globalAlpha = .08 + .03 * Math.sin(phase * 7);
+      c.fillStyle = kcol;
+      c.beginPath(); c.arc(cx0, cy0, rr0, 0, TAU); c.fill();
+      c.globalAlpha = .62; c.strokeStyle = kcol; c.lineWidth = 2 * S;
+      c.setLineDash([12 * S, 9 * S]); c.lineDashOffset = -phase * 36 * S;
+      c.beginPath(); c.arc(cx0, cy0, rr0, 0, TAU); c.stroke();
+      c.restore();
+    }
+    if (tg) {
+      c.save();
+      c.globalAlpha = .8; c.strokeStyle = kcol; c.lineWidth = 2 * S;
+      c.setLineDash([8 * S, 8 * S]); c.lineDashOffset = -phase * 30 * S;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(tg.x, tg.y); c.stroke();
+      c.globalAlpha = .9;
+      c.beginPath(); c.arc(tg.x, tg.y, tg.r + 16 * S, 0, TAU); c.stroke();
+      c.restore();
+      aimTag(c, B, tg.x, tg.y - tg.r - 30 * S, '블링크 후 발차기', '#ffe38a', S);
+    } else {
+      aimTag(c, B, p.x, p.y + p.r + 26 * S, '선도 웨이브 킥 · 사거리 ' + Math.round(ZEP_AWS2.radius), kcol, S);
     }
   } else if (sh.t === 'sector') {
     aimSector(c, p.x, p.y, sh.r * S, ang, sh.half, col, S, phase);
