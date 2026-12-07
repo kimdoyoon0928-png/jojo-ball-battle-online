@@ -14,6 +14,8 @@ const PANEL_IMG = (typeof PANEL_SRC !== 'undefined' ? PANEL_SRC : []).map(src =>
 const ZEPCINE_IMG = (typeof ZEPCINE_SRC !== 'undefined' ? ZEPCINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 죠나단 각성 2번 «수중 파문» 컷신 — 수중 파문 영상에서 뽑은 네 장 */
 const JONW_IMG = (typeof JONW_SRC !== 'undefined' ? JONW_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* 체페리 각성 2번 «선도 웨이브 킥» 컷신 — 전체 클립에서 뽑은 여섯 장 */
+const ZEP2_IMG = (typeof ZEP2CINE_SRC !== 'undefined' ? ZEP2CINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
 const FIST_IMG = {};
 if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
@@ -47,7 +49,7 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const extra = (ROLLER_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -68,6 +70,7 @@ function loadImages() {
     PANEL_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     ZEPCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     JONW_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    ZEP2_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
   });
@@ -265,6 +268,7 @@ function render() {
   drawCutin(c, B);
   drawZepCine(c, B);
   drawJonCine(c, B);
+  drawZepS2Cine(c, B);
   drawTimeStop(c, B);
 
   if (B.flash > 0) {
@@ -4348,6 +4352,205 @@ function drawJonImpact(c, W, H, S, at, cut, img, now) {
   c.lineWidth = fs * .22; c.strokeStyle = '#07455c';
   c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
   c.fillStyle = '#eafeff';
+  c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+/* ============================================================
+   체페리 각성 2번 컷신 — 선도 웨이브 킥 (금빛 만화 칸)
+   ============================================================ */
+function zep2CineImg(i) {
+  const im = ZEP2_IMG[i];
+  return (im && im.complete && im.naturalWidth) ? im : null;
+}
+
+function drawZepS2Cine(c, B) {
+  const C = B.zepS2Cine;
+  if (!C || !C.b) return;
+  if (typeof ZEP_S2_CINE === 'undefined' || !ZEP_S2_CINE.cuts) return;
+  const W = GS.W, H = GS.H, S = GS.S, now = B.now;
+  const at = zepS2CineNow(B);
+  const cuts = ZEP_S2_CINE.cuts;
+  let idx = -1;
+  for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+  if (idx < 0) return;
+  const cut = cuts[idx];
+  const nextT = (idx + 1 < cuts.length) ? cuts[idx + 1].t : Infinity;
+  const endT = (cut.until != null) ? cut.until : nextT;
+  if (at >= endT) return;
+  const img = zep2CineImg(cut.img);
+
+  /* 1) 배경 — 금빛이 도는 어둠 */
+  c.save();
+  c.globalAlpha = .5;
+  c.fillStyle = '#160a04';
+  c.fillRect(0, 0, W, H);
+  const egd = c.createRadialGradient(W * .5, H * .5, Math.min(W, H) * .22, W * .5, H * .5, Math.max(W, H) * .8);
+  egd.addColorStop(0, 'rgba(80,44,0,.28)');
+  egd.addColorStop(1, 'rgba(0,0,0,.78)');
+  c.globalAlpha = 1; c.fillStyle = egd; c.fillRect(0, 0, W, H);
+  /* 금빛 불티 */
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.3 + now * .8;
+    c.globalAlpha = .10 + .18 * Math.abs(Math.sin(now * 1.6 + i));
+    c.fillStyle = i % 3 ? '#ffd23f' : '#fff6cf';
+    c.beginPath();
+    c.arc(W * .5 + Math.cos(a) * W * (.2 + .28 * ((i * 5) % 7) / 6),
+      H * .5 + Math.sin(a * 1.3) * H * (.16 + .3 * ((i * 3) % 5) / 4), (1.4 + (i % 4)) * S, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+
+  if (cut.impact) {
+    drawZepS2Impact(c, W, H, S, at, cut, img, now);
+    c.restore();
+    return;
+  }
+
+  /* 2) 집중선 */
+  const mx = W * .5, my = H * .5;
+  c.save(); c.lineCap = 'round';
+  for (let i = 0; i < 38; i++) {
+    const ang = i / 38 * TAU + Math.sin(now * 1.6 + i) * .03;
+    const r0 = Math.min(W, H) * .26;
+    const r1 = Math.hypot(W, H) * (.52 + .12 * ((i * 7) % 5) / 4);
+    c.globalAlpha = .05 + .08 * ((i * 3) % 4) / 3;
+    c.strokeStyle = i % 4 === 0 ? '#ffd23f' : '#fff6cf';
+    c.lineWidth = (i % 3 === 0 ? 2.2 : 1) * S;
+    c.beginPath();
+    c.moveTo(mx + Math.cos(ang) * r0, my + Math.sin(ang) * r0);
+    c.lineTo(mx + Math.cos(ang) * r1, my + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.restore(); c.globalAlpha = 1;
+
+  /* 3) 만화 칸 */
+  const pw = Math.min(W * 1.14, 552);
+  const ph = pw / (cut.aps || 1.8);
+  const inP = clamp((at - cut.t) / .16, 0, 1);
+  const ep = 1 - Math.pow(1 - inP, 3);
+  const sc = 1.32 - .32 * ep;
+  const rot = (cut.rot || -.04) + (1 - ep) * .10;
+  const cx = W * .5 - (1 - ep) * W * .18;
+  const cy = H * .50 + ph * (cut.dy || 0);
+
+  c.save();
+  c.translate(cx, cy); c.rotate(rot); c.scale(sc, sc);
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 26 * S; c.shadowOffsetY = 6 * S;
+  c.fillStyle = '#1a0c02';
+  c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
+  c.restore();
+  const rim = c.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
+  rim.addColorStop(0, '#ffd23f'); rim.addColorStop(.5, '#fff6cf'); rim.addColorStop(1, '#e0a11a');
+  c.fillStyle = rim;
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const push = 1 + .06 * clamp((at - cut.t) / Math.max(.3, endT - cut.t), 0, 1);
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * push;
+    const dw = img.naturalWidth * kk, dh = img.naturalHeight * kk;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+  } else {
+    const g2 = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+    g2.addColorStop(0, '#4a2a05'); g2.addColorStop(1, '#160a02');
+    c.fillStyle = g2; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+  vg.addColorStop(0, 'rgba(18,8,0,.42)');
+  vg.addColorStop(.26, 'rgba(0,0,0,0)');
+  vg.addColorStop(.72, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(18,8,0,.55)');
+  c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  c.restore();
+
+  c.strokeStyle = 'rgba(18,8,2,.9)'; c.lineWidth = 1.4 * S;
+  c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
+
+  /* 대사 띠 */
+  const bh = ph * .205;
+  const by = ph / 2 - bh;
+  c.fillStyle = 'rgba(20,10,2,.93)';
+  c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+  c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6 * S;
+  c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .46, pw * .098), Math.min(pw, W) - 30 * S);
+  c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = fs * .22; c.strokeStyle = '#6d3a06';
+  c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.fillStyle = '#fff6cf';
+  c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
+
+  const ks = Math.max(20, Math.min(46, W * .1));
+  drawMangaKata(c, cut.kata || 'ドン', -pw / 2 + ks * 1.15, -ph / 2 + ks * .78, ks, .12, '#fff', '#3a2005');
+  c.restore();
+
+  /* 4) 칸 바깥 불티 */
+  c.save();
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.7 + now * 1.6;
+    const rr = Math.min(W, H) * (.34 + .1 * Math.sin(now + i));
+    c.globalAlpha = .18 + .22 * Math.abs(Math.sin(now * 2 + i));
+    c.fillStyle = i % 3 ? '#ffd23f' : '#fff6cf';
+    c.beginPath(); c.arc(W * .5 + Math.cos(a) * rr, H * .5 + Math.sin(a) * rr * .8, (1.6 + (i % 3)) * S, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+/* 「선도 웨이브 킥!」 칸 — 금빛이 화면을 갈라지며 터진다 */
+function drawZepS2Impact(c, W, H, S, at, cut, img, now) {
+  const k = clamp((at - cut.t) / .34, 0, 1);
+  const ei = 1 - Math.pow(1 - k, 2);
+  c.save();
+  c.translate(W * .5, H * .5);
+  c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * TAU + .2;
+    const len = Math.max(W, H) * (.2 + .5 * ei) * (.7 + .3 * ((i * 5) % 7) / 6);
+    c.globalAlpha = (1 - k) * .52;
+    c.strokeStyle = i % 3 ? '#ffd23f' : '#fff6cf';
+    c.lineWidth = (2 + (i % 4)) * S * (1 - k * .5);
+    c.beginPath();
+    c.moveTo(Math.cos(a) * W * .06, Math.sin(a) * H * .06);
+    c.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    c.stroke();
+  }
+  c.globalCompositeOperation = 'source-over';
+  c.restore();
+
+  const pw = Math.min(W * 1.2, 580), ph = pw / 1.8;
+  const sc = .92 + .22 * Math.sin(Math.min(1, k * 3.4) * Math.PI * .5);
+  const rot = -.03 + .02 * Math.sin(now * 6);
+  c.save();
+  c.translate(W * .5, H * .5); c.rotate(rot); c.scale(sc, sc);
+  c.fillStyle = '#1a0c02';
+  c.fillRect(-pw / 2 - 8 * S, -ph / 2 - 8 * S, pw + 16 * S, ph + 16 * S);
+  c.fillStyle = '#fff6cf';
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * 1.04;
+    c.drawImage(img, -img.naturalWidth * kk / 2, -img.naturalHeight * kk / 2, img.naturalWidth * kk, img.naturalHeight * kk);
+  }
+  c.restore();
+  const bh = ph * .2, by = ph / 2 - bh;
+  c.fillStyle = 'rgba(20,10,2,.93)';
+  c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+  c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6 * S;
+  c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const fs = cineCaptionSize(c, cut.cap, Math.min(bh * .5, pw * .1), Math.min(pw, W) - 30 * S);
+  c.font = `900 ${fs}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
+  c.lineWidth = fs * .22; c.strokeStyle = '#6d3a06';
+  c.strokeText(cut.cap, 0, by + bh / 2 + 1 * S);
+  c.fillStyle = '#fff6cf';
   c.fillText(cut.cap, 0, by + bh / 2 + 1 * S);
   c.restore();
   c.globalAlpha = 1;

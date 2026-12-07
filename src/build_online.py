@@ -133,9 +133,10 @@ def main():
 
     # 체페리 파문 커터 · 토네이도 · 3번(각성 전 선라이트) · 궁극기 — 실제 애니/게임 음성
     #   m1 — 기본 공격 4타(마지막 강타)에 쓰는 "받아라, 타커스!"
+    #   aws2 — 각성 2번 「선도 웨이브 킥」 전체 클립(17.25초) 음성
     zvo = {}
     for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a'), ('s3', 'zep_s3.m4a'), ('ult', 'zep_ult.m4a'),
-                    ('m1', 'zep_m1_4.m4a')):
+                    ('m1', 'zep_m1_4.m4a'), ('aws2', 'zep_aw_s2.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             zvo[key] = data_uri(p, 'audio/mp4')
@@ -192,6 +193,15 @@ def main():
         if os.path.exists(p):
             zcine.append(data_uri(p, 'image/jpeg'))
     zcine_js = 'const ZEPCINE_SRC = ' + json.dumps(zcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 체페리 각성 2번 「선도 웨이브 킥」 컷신 — 전체 클립에서 뽑은 여섯 장면
+    z2cine = []
+    for fn in ('zep2_cut_1.jpg', 'zep2_cut_2.jpg', 'zep2_cut_3.jpg',
+               'zep2_cut_4.jpg', 'zep2_cut_5.jpg', 'zep2_cut_6.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            z2cine.append(data_uri(p, 'image/jpeg'))
+    z2cine_js = 'const ZEP2CINE_SRC = ' + json.dumps(z2cine, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     # 죠나단 각성 2번 「터콰이즈 블루 오버 드라이브」 컷신 — 수중 파문 영상에서 뽑은 네 장면
     #   ① 물속의 얼굴 ② 파문이 감도는 손 ③ 「터콰이즈 블루 오버 드라이브!!」 ④ 퍼억!! 물보라
@@ -273,7 +283,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + jwcine_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

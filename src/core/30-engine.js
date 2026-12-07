@@ -53,6 +53,7 @@ function newBattle(mode, playerId, oppId) {
     zepCine: null,        /* 체페리 궁극기 — 영상에서 뽑은 만화 컷신 */
     jonWater: null,       /* 죠나단 각성 2번 — 차오르는 물 · 수중 컷신 */
     jonCine: null,
+    zepS2Cine: null,      /* 체페리 각성 2번 — 선도 웨이브 킥 전체 클립 컷신 */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -64,8 +65,10 @@ function newBattle(mode, playerId, oppId) {
   /* 새 대전 — 이전 판의 컷신 흔적을 지운다 */
   try { document.body.classList.remove('zep-cine'); } catch (e) {}
   try { document.body.classList.remove('jon-cine'); } catch (e) {}
+  try { document.body.classList.remove('zep-s2-cine'); } catch (e) {}
   B.zepCine = null;
   B.jonWater = null; B.jonCine = null;
+  B.zepS2Cine = null;
 
   const list = [];
   const uid = id => (typeof isUnlocked === 'function' ? (isUnlocked(id) ? id : null) : id);
@@ -3336,6 +3339,142 @@ function jonWaterImpact(B, W) {
   W.hitAt = JONAWVOICE.isPlaying('aws2') ? JONAWVOICE.time('aws2') : JONAWS2.hitAt;
 }
 
+/* ============================================================
+   체페리 각성 2번 — 선도 웨이브 킥  (사용자 영상 ?6786, 17.25초 전체)
+   사용자가 보낸 클립을 자르지 않고 그대로 쓴다. 앞 대사까지 전부 나온다.
+     0.00 「파문법의 극의는 용기의 찬가」
+     3.25 「인간 찬가는 용기의 찬가!」
+     5.10 「인간의 존엄성은 용기의 존엄함!」
+     9.15 「아무리 강해도 이 좀비들은 용기를 모르네!」
+    12.10 「벼륙이나 마찬가지야!」
+    14.25 「선도 웨이브 킥!」 — 발차기가 터지고 상대가 멀리 날아간다
+    16.80 카메라 복귀
+   누를 때 적 앞으로 블링크해 들어가 마주 선 뒤 컷신이 시작된다.
+   ============================================================ */
+const ZEP_AWS2 = {
+  hitAt: 14.25,          /* 「선도 웨이브 킥!」 — 발차기 판정 */
+  endAt: 16.80,          /* 음성 끝(17.25초) 직전에 걷는다 */
+  dmg: 52,               /* 한 방 피해 */
+  launch: 1480,          /* 멀리 날리는 힘 (벽꿍) */
+  radius: 250            /* 발차기가 닿는 거리 */
+};
+
+const ZEP_S2_CINE = {
+  cuts: [
+    { t: 0.10, img: 0, cap: '파문법의 극의는 용기의 찬가', kata: 'ゴゴゴ', rot: -.040, aps: 1.79, until: 3.25 },
+    { t: 3.25, img: 1, cap: '인간 찬가는 용기의 찬가!', kata: 'ドン', rot: .040, aps: 1.46, until: 5.10 },
+    { t: 5.10, img: 2, cap: '인간의 존엄성은 용기의 존엄함!', kata: 'ズズズ', rot: -.030, aps: 1.70, until: 9.15 },
+    { t: 9.15, img: 3, cap: '아무리 강해도 이 좀비들은 용기를 모르네!', kata: 'ゴォォ', rot: .030, aps: 1.80, until: 12.10 },
+    { t: 12.10, img: 4, cap: '벼륙이나 마찬가지야!', kata: 'ズバッ', rot: -.030, aps: 1.80, until: 14.10 },
+    { t: ZEP_AWS2.hitAt, img: 5, cap: '선도 웨이브 킥!', kata: '빡!!', rot: .020, aps: 1.80, impact: true, until: 15.70 }
+  ]
+};
+
+function zepS2CineUI(on) {
+  try { document.body.classList.toggle('zep-s2-cine', !!on); } catch (e) {}
+}
+
+function zepS2CineNow(B) {
+  const C = B && B.zepS2Cine;
+  if (!C) return 0;
+  const el = Math.max(0, B.now - C.t0);
+  const at = ZEPVOICE.isPlaying('aws2') ? ZEPVOICE.time('aws2') : -1;
+  if (at >= 0 && Math.abs(at - el) < 1.5) return at;
+  return el;
+}
+
+function zeppeliAwS2(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  if (B.bd || B.zepS2Cine) return false;
+  const S = GS.S, bx = B.bounds;
+  const t = nearestEnemy(B, b, 1600 * S);
+  const from = { x: b.x, y: b.y };
+  if (t) {
+    /* 적앞으로 블링크 — 발차기 거리(몸통 맞닿는 거리 + 30)까지 파고들어 마주 본다 */
+    const n = norm(b.x - t.x || rnd(-1, 1), b.y - t.y || rnd(-1, 1));
+    const d = b.r + t.r + 30 * S;
+    b.x = clamp(t.x + n.x * d, bx.x + b.r, bx.x + bx.w - b.r);
+    b.y = clamp(t.y + n.y * d, bx.y + b.r, bx.y + bx.h - b.r);
+    b.face = Math.atan2(t.y - b.y, t.x - b.x);
+  }
+  b.vx = 0; b.vy = 0; b.charge = null; b.dash = null; b.bdSeek = null;
+  b.castFlash = .6;
+  b.invulnT = Math.max(b.invulnT, 1.1);
+  b.squash = Math.max(b.squash, .12);
+  B.zepS2Cine = { b, t0: B.now, hit: false };
+  B.bubbles.length = 0;
+  try {
+    if (typeof UI !== 'undefined') {
+      if (UI.banner) UI.banner('', 1);
+      if (UI.el && UI.el.hint) UI.el.hint.classList.remove('on');
+    }
+  } catch (e) {}
+  addFx(B, { t: 'blink', x: from.x, y: from.y, r: b.r, life: .5, dur: .5, color: '#ffe38a' });
+  addFx(B, { t: 'blink', x: b.x, y: b.y, r: b.r, life: .4, dur: .4, color: '#fff6cf' });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.2, life: .42, dur: .42, color: '#ffe38a', w: 4 * S });
+  sparks(B, b.x, b.y, 22, '#ffe38a', 1.8);
+  B.flash = Math.max(B.flash, .22); B.flashColor = '#fff6cf';
+  B.shake = Math.max(B.shake, 11 * S);
+  ZEPVOICE.play('aws2');       /* 전체 클립 — 「파문법의 극의는…」부터 */
+  zepS2CineUI(true);
+  if (b.isPlayer) callout(B, '선도 웨이브 킥', '#ffe38a', '용기의 찬가');
+  return true;
+}
+
+function updateZepAwS2(B, dt) {
+  const C = B.zepS2Cine;
+  if (!C) return;
+  const b = C.b;
+  if (!b || b.dead || B.over) { B.zepS2Cine = null; zepS2CineUI(false); return; }
+  const at = zepS2CineNow(B);
+  if (!C.hit && at >= ZEP_AWS2.hitAt) { C.hit = true; zepS2WaveKick(B, C); }
+  if (at >= ZEP_AWS2.endAt) {
+    B.zepS2Cine = null; zepS2CineUI(false);
+    try { ZEPVOICE.stop('aws2', 170); } catch (e) {}
+    b.invulnT = Math.max(b.invulnT, .3);
+  }
+}
+
+/* 「선도 웨이브 킥!」 — 파문 발차기가 터지고 상대가 멀리 날아간다 (벽꿍) */
+function zepS2WaveKick(B, C) {
+  const b = C.b, S = GS.S;
+  const t = nearestEnemy(B, b, 700 * S);
+  const ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : b.face;
+  b.face = ang;
+  /* 발차기 궤적 — 금빛 파문이 앞으로 크게 갈라진다 */
+  addFx(B, { t: 'grandslash', x: b.x, y: b.y, ang, len: 190 * S, thick: 1, life: .34, dur: .34, color: '#ffe38a' });
+  addFx(B, { t: 'shockwave', x: b.x + Math.cos(ang) * 70 * S, y: b.y + Math.sin(ang) * 70 * S, r: 120 * S, life: .5, dur: .5, color: '#ffd23f' });
+  addFx(B, { t: 'ring', x: b.x + Math.cos(ang) * 60 * S, y: b.y + Math.sin(ang) * 60 * S, r: 8 * S, r2: 150 * S, life: .5, dur: .5, color: '#fff6cf', w: 6 * S });
+  sparks(B, b.x + Math.cos(ang) * 70 * S, b.y + Math.sin(ang) * 70 * S, 30, '#ffe38a', 2.2);
+  B.flash = Math.max(B.flash, .4); B.flashColor = '#fff6cf';
+  B.shake = Math.max(B.shake, 22 * S);
+  B.hitStop = Math.max(B.hitStop, .07);
+  SFX.play('clash');
+
+  let hits = 0;
+  for (const o of enemiesOf(B, b)) {
+    if (o.dead) continue;
+    const d = dist(o.x, o.y, b.x, b.y);
+    if (d > ZEP_AWS2.radius * S + o.r) continue;
+    if (Math.abs(angDiff(Math.atan2(o.y - b.y, o.x - b.x), ang)) > 1.3) continue;
+    hits++;
+    dealDamage(B, o, ZEP_AWS2.dmg, b, { defPierce: .35, stun: 1.0 });
+    addFx(B, { t: 'bdimpact', x: o.x, y: o.y, ang, r: o.r * 2.4, life: .5, dur: .5, color: '#ffe38a', style: 'kick', dmg: ZEP_AWS2.dmg });
+    addFx(B, { t: 'shockwave', x: o.x, y: o.y, r: o.r * 3.4, life: .5, dur: .5, color: '#fff6cf' });
+    addFx(B, { t: 'ring', x: o.x, y: o.y, r: o.r * .5, r2: o.r * 5.4, life: .55, dur: .55, color: '#ffe38a', w: 5 * S });
+    sparks(B, o.x, o.y, 30, '#fff6cf', 2.2);
+    sparks(B, o.x, o.y, 16, '#ffd23f', 1.6);
+    if (o.dead) continue;
+    const n = norm(o.x - b.x || rnd(-1, 1), o.y - b.y || rnd(-1, 1));
+    pushBall(o, n.x, n.y, ZEP_AWS2.launch * S);
+    o.stun = Math.max(o.stun, .9);
+    o.knockT = Math.max(o.knockT || 0, 1.2);
+    o.knockSpd = Math.max(o.knockSpd || 0, ZEP_AWS2.launch * S);
+    if (B.nums.length < 18) B.nums.push({ x: o.x, y: o.y - o.r - 10, vx: 0, vy: -66, life: .95, max: .95, text: '선도 웨이브 킥!', color: '#ffe38a', size: 18 });
+  }
+  if (b.isPlayer) callout(B, '선도 웨이브 킥!!', '#ffe38a', hits ? '파문 발차기' : '빗나갔다!');
+}
+
 const SKILLS = {
   /* ---------------- JONATHAN ---------------- */
   jonathan: {
@@ -3392,6 +3531,8 @@ const SKILLS = {
     },
     /* 3번 (각성 전) — 선라이트 옐로우 오버 드라이브 (근거리 방전 + 감전 연결) */
     s3(B, b) { zeppeliS3(B, b); },
+    /* S2 (각성 중) — 선도 웨이브 킥 : 전체 클립 컷신 → 발차기 한 방 */
+    awS2(B, b) { return zeppeliAwS2(B, b); },
     /* ULT — 선라이트 옐로우 오버드라이브 · 파문 연격: 벽튕김 돌진 → “팍!” 붙잡기 → 연격 → “오버 드라이브!” 폭발 */
     ult(B, b) { return zeppeliUlt(B, b); }
   },
@@ -4060,6 +4201,8 @@ function updateBattle(B, dt) {
   updateJonS3(B, dt);
   /* 터콰이즈 블루 오버 드라이브 — 물 차오름 → 수중 컷신 → 퍼억 → 물 빠짐 */
   updateJonAwS2(B, dt);
+  /* 선도 웨이브 킥(체페리 각성 2번) — 전체 클립 컷신 → 발차기 */
+  updateZepAwS2(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -4177,6 +4320,12 @@ function simulate(B, dt) {
   if (B.jonWater && !B.jonWater.hit && (B.jonWater.phase === 'rise' || B.jonWater.phase === 'cine')) {
     const b = B.jonWater.b;
     if (b && !b.dead) { b.vx = 0; b.vy = 0; b.face = b.face; }
+    return;
+  }
+  /* 선도 웨이브 킥 컷신 — 발차기가 터지기 전까지 전장을 멈춘다 */
+  if (B.zepS2Cine && !B.zepS2Cine.hit) {
+    const b = B.zepS2Cine.b;
+    if (b && !b.dead) { b.vx = 0; b.vy = 0; }
     return;
   }
 

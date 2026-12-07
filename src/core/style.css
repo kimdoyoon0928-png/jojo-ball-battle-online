@@ -611,6 +611,13 @@ body.jon-cine #dummy-panel{ opacity:.08; transition:opacity .18s ease; }
 body.jon-cine #hud .actions,
 body.jon-cine #hud #stick{ opacity:.05; pointer-events:none; transition:opacity .18s ease; }
 body.jon-cine #hud .hint{ opacity:0; }
+/* 선도 웨이브 킥 컷신 — 체페리 각성 2번 */
+body.zep-s2-cine #hud .ptag,
+body.zep-s2-cine #hud-opp,
+body.zep-s2-cine #dummy-panel{ opacity:.08; transition:opacity .18s ease; }
+body.zep-s2-cine #hud .actions,
+body.zep-s2-cine #hud #stick{ opacity:.05; pointer-events:none; transition:opacity .18s ease; }
+body.zep-s2-cine #hud .hint{ opacity:0; }
 
 /* ===================== 머리 : 제목 + 온라인 대전(우상단) ===================== */
 .sel-top{position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
