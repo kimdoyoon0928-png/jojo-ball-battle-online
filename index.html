@@ -2948,7 +2948,7 @@ function spawnBall(B, charId, opt) {
     m1Step: 0, m1T: 0,
     reflectT: 0, reflectCd: 0, dash: null, orbit: null, dot: null,
     invulnT: 0, bdLock: false, bdSeek: null, ultWind: false, ultPhase: null, ultT0: 0,
-    wallSlamCd: 0, slamDampT: 0, lastHitBy: null, lastHitT: -9, knockT: 0, knockSpd: 0,
+    wallSlamCd: 0, slamDampT: 0, lastHitBy: null, lastHitT: -9, knockT: 0, knockSpd: 0, kickFly: 0,
     guard: false, guardT: 0, guardG: 100, guardCd: 0, guardFlash: 0,
     guardRegenDelay: 0, guardBrokenT: 0, guardKind: null, gKnockMul: 1,
     dmgDealt: 0, kills: 0, hitCd: {}, ramCd: {}, move: { x: 0, y: 0 },
@@ -6180,16 +6180,30 @@ function jonWaterImpact(B, W) {
      5.10 「인간의 존엄성은 용기의 존엄함!」
      9.15 「아무리 강해도 이 좀비들은 용기를 모르네!」
     12.10 「벼륙이나 마찬가지야!」
-    14.25 「선도 웨이브 킥!」 — 발차기가 터지고 상대가 멀리 날아간다
+    14.25 「선도 웨이브 킥!」 — 발차기가 터진다 (마지막 만화 칸이 화면을 덮는다)
+    15.70 마지막 칸이 걷히는 순간 상대가 금빛 잔상을 끌며 아레나 끝 벽까지 날아가 박힌다
     16.80 카메라 복귀
    누를 때 적 앞으로 블링크해 들어가 마주 선 뒤 컷신이 시작된다.
    ============================================================ */
 const ZEP_AWS2 = {
   hitAt: 14.25,          /* 「선도 웨이브 킥!」 — 발차기 판정 */
+  launchAt: 15.70,       /* 마지막 칸이 걷히는 순간 — 화면이 열리며 상대가 실제로 날아간다 */
   endAt: 16.80,          /* 음성 끝(17.25초) 직전에 걷는다 */
   dmg: 52,               /* 한 방 피해 */
-  launch: 1480,          /* 멀리 날리는 힘 (벽꿍) */
+  launch: 2600,          /* 멀리 날리는 힘 (벽꿍) — KICK_FLY 상한까지 그대로 낸다 */
   radius: 250            /* 발차기가 닿는 거리 */
+};
+
+/* 차인 공만 쓰는 «로켓» 비행.
+   평소 이동 속도 상한(MAXV=760)이 넉백에도 걸려서, 아무리 세게 차도 똑같은 속도로만
+   날아갔다. 이 상태로 날아가는 동안만 상한을 KICK_FLY.max로 올리고 감쇠를 약하게 둬
+   아레나 반대편 벽까지 실제로 날아가 박히게 한다. */
+const KICK_FLY = {
+  t: .95,         /* 이 상태로 날아가는 시간 */
+  drag: .85,      /* 비행 중 감쇠 (평소 DRAG 2.05 보다 훨씬 약하다) */
+  max: 2900,      /* 이 상태에서 허용하는 최대 속도 */
+  slamPow: 2.1,   /* 벽꿍 배율 — 피해 · 균열 · 흔들림 · 히트스톱 */
+  rebound: .34    /* 벽에 박은 뒤 살짝 튕겨 나오는 비율 */
 };
 
 const ZEP_S2_CINE = {
@@ -6234,7 +6248,7 @@ function zeppeliAwS2(B, b) {
   b.castFlash = .6;
   b.invulnT = Math.max(b.invulnT, 1.1);
   b.squash = Math.max(b.squash, .12);
-  B.zepS2Cine = { b, t0: B.now, hit: false };
+  B.zepS2Cine = { b, t0: B.now, hit: false, launched: false, hold: [] };
   B.bubbles.length = 0;
   try {
     if (typeof UI !== 'undefined') {
@@ -6261,6 +6275,7 @@ function updateZepAwS2(B, dt) {
   if (!b || b.dead || B.over) { B.zepS2Cine = null; zepS2CineUI(false); return; }
   const at = zepS2CineNow(B);
   if (!C.hit && at >= ZEP_AWS2.hitAt) { C.hit = true; zepS2WaveKick(B, C); }
+  if (!C.launched && at >= ZEP_AWS2.launchAt) { C.launched = true; zepS2WaveLaunch(B, C); }
   if (at >= ZEP_AWS2.endAt) {
     B.zepS2Cine = null; zepS2CineUI(false);
     try { ZEPVOICE.stop('aws2', 170); } catch (e) {}
@@ -6271,6 +6286,7 @@ function updateZepAwS2(B, dt) {
 /* 「선도 웨이브 킥!」 — 파문 발차기가 터지고 상대가 멀리 날아간다 (벽꿍) */
 function zepS2WaveKick(B, C) {
   const b = C.b, S = GS.S;
+  const at0 = zepS2CineNow(B);
   const t = nearestEnemy(B, b, 700 * S);
   const ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : b.face;
   b.face = ang;
@@ -6285,6 +6301,7 @@ function zepS2WaveKick(B, C) {
   SFX.play('clash');
 
   let hits = 0;
+  C.hold = [];
   for (const o of enemiesOf(B, b)) {
     if (o.dead) continue;
     const d = dist(o.x, o.y, b.x, b.y);
@@ -6298,14 +6315,42 @@ function zepS2WaveKick(B, C) {
     sparks(B, o.x, o.y, 30, '#fff6cf', 2.2);
     sparks(B, o.x, o.y, 16, '#ffd23f', 1.6);
     if (o.dead) continue;
-    const n = norm(o.x - b.x || rnd(-1, 1), o.y - b.y || rnd(-1, 1));
-    pushBall(o, n.x, n.y, ZEP_AWS2.launch * S);
-    o.stun = Math.max(o.stun, .9);
-    o.knockT = Math.max(o.knockT || 0, 1.2);
-    o.knockSpd = Math.max(o.knockSpd || 0, ZEP_AWS2.launch * S);
+    /* 마지막 만화 칸이 화면을 덮고 있는 동안은 발차기에 붙잡힌 그대로 —
+       칸이 걷히는 15.70초에 zepS2WaveLaunch 가 실제로 날려 보낸다 */
+    o.vx = 0; o.vy = 0;
+    o.stun = Math.max(o.stun, (ZEP_AWS2.launchAt - at0) + .55);
+    o.knockT = 0; o.knockSpd = 0;
+    C.hold.push(o);
     if (B.nums.length < 18) B.nums.push({ x: o.x, y: o.y - o.r - 10, vx: 0, vy: -66, life: .95, max: .95, text: '선도 웨이브 킥!', color: '#ffe38a', size: 18 });
   }
   if (b.isPlayer) callout(B, '선도 웨이브 킥!!', '#ffe38a', hits ? '파문 발차기' : '빗나갔다!');
+}
+
+/* 15.70초 — 발차기 임팩트 칸이 걷히는 순간, 차인 상대가 금빛 잔상을 끌며 벽까지 날아간다 */
+function zepS2WaveLaunch(B, C) {
+  const b = C.b, S = GS.S;
+  const list = C.hold || [];
+  let n = 0;
+  for (const o of list) {
+    if (!o || o.dead || o.hp <= 0) continue;
+    const nx = o.x - b.x, ny = o.y - b.y;
+    const d = Math.hypot(nx, ny) || 1;
+    const ux = nx / d, uy = ny / d;
+    o.kickFly = KICK_FLY.t;
+    pushBall(o, ux, uy, ZEP_AWS2.launch * S);
+    o.stun = Math.max(o.stun, 1.15);
+    o.knockT = Math.max(o.knockT || 0, 1.3);
+    o.knockSpd = Math.max(o.knockSpd || 0, ZEP_AWS2.launch * S);
+    addFx(B, { t: 'ring', x: o.x, y: o.y, r: o.r * .6, r2: o.r * 3.6, life: .34, dur: .34, color: '#ffe38a', w: 4 * S });
+    sparks(B, o.x, o.y, 14, '#fff6cf', 1.8);
+    n++;
+  }
+  C.hold = [];
+  if (n) {
+    SFX.play('whirl');
+    B.shake = Math.max(B.shake, 14 * S);
+    B.flash = Math.max(B.flash, .16); B.flashColor = '#ffe38a';
+  }
 }
 
 const SKILLS = {
@@ -6954,7 +6999,8 @@ function updateDummy(B, b, dt) {
   if (flySpd > 140 * S) {
     /* 강하게 날아가는 중 — 실제로 밀려나 벽에 박을 수 있게 한다 */
     b.x += b.vx * dt; b.y += b.vy * dt;
-    b.vx *= Math.exp(-2.1 * dt); b.vy *= Math.exp(-2.1 * dt);
+    const flyD = (b.kickFly || 0) > 0 ? KICK_FLY.drag : 2.1;
+    b.vx *= Math.exp(-flyD * dt); b.vy *= Math.exp(-flyD * dt);
   } else if (dh > 26 * S) {
     const k = Math.min(1, dt * (1.5 + dh / (260 * S)));
     b.x = lerp(b.x, hx, k); b.y = lerp(b.y, hy, k);
@@ -6968,10 +7014,11 @@ function updateDummy(B, b, dt) {
   /* ---- 더미도 벽꿍 — 벽에 박히면 추가 타격 ---- */
   if (b.wallSlamCd <= 0 && b.knockT > 0) {
     const need = (b.knockSpd || 0) > 360 * S, lim = 170 * S;
-    if (need && b.x <= bx.x + b.r + .6 && b.vx < -lim) wallSlam(B, b, -b.vx, 'l');
-    else if (need && b.x >= bx.x + bx.w - b.r - .6 && b.vx > lim) wallSlam(B, b, b.vx, 'r');
-    else if (need && b.y <= bx.y + b.r + .6 && b.vy < -lim) wallSlam(B, b, -b.vy, 't');
-    else if (need && b.y >= bx.y + bx.h - b.r - .6 && b.vy > lim) wallSlam(B, b, b.vy, 'b');
+    const pw = (b.kickFly || 0) > 0 ? KICK_FLY.slamPow : 1;
+    if (need && b.x <= bx.x + b.r + .6 && b.vx < -lim) wallSlam(B, b, -b.vx, 'l', pw);
+    else if (need && b.x >= bx.x + bx.w - b.r - .6 && b.vx > lim) wallSlam(B, b, b.vx, 'r', pw);
+    else if (need && b.y <= bx.y + b.r + .6 && b.vy < -lim) wallSlam(B, b, -b.vy, 't', pw);
+    else if (need && b.y >= bx.y + bx.h - b.r - .6 && b.vy > lim) wallSlam(B, b, b.vy, 'b', pw);
   }
 
   /* ---- 모드: 고정 / 가드 / 탄 발사 ---- */
@@ -7237,6 +7284,7 @@ function simulate(B, dt) {
     b.tapCd = Math.max(0, (b.tapCd || 0) - dt);
     b.wallSlamCd = Math.max(0, (b.wallSlamCd || 0) - dt);
     b.knockT = Math.max(0, (b.knockT || 0) - dt);
+    b.kickFly = Math.max(0, (b.kickFly || 0) - dt);
     b.forcedAimT = Math.max(0, (b.forcedAimT || 0) - dt);
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
@@ -7367,13 +7415,19 @@ function simulate(B, dt) {
     if (!b.dash) {
       b.vx += b.move.x * ACC * GS.S * spdMul * dt;
       b.vy += b.move.y * ACC * GS.S * spdMul * dt;
-      const damp = Math.exp(-DRAG * dt);
+      /* 차여서 날아가는 중(KICK_FLY)에는 상한을 풀고 감쇠를 약하게 — 벽까지 실제로 날아간다 */
+      const rocket = (b.kickFly || 0) > 0;
+      const damp = Math.exp(-(rocket ? KICK_FLY.drag : DRAG) * dt);
       b.vx *= damp; b.vy *= damp;
-      const sp = Math.hypot(b.vx, b.vy), mx = MAXV * GS.S * spdMul;
+      const sp = Math.hypot(b.vx, b.vy), mx = (rocket ? KICK_FLY.max : MAXV) * GS.S * spdMul;
       if (sp > mx) { b.vx *= mx / sp; b.vy *= mx / sp; }
     }
 
     b.x += b.vx * dt; b.y += b.vy * dt;
+    /* 로켓 비행 잔상 — 금빛 궤적이 남아 날아가는 속도가 보이게 */
+    if ((b.kickFly || 0) > 0 && Math.hypot(b.vx, b.vy) > 420 * GS.S) {
+      addFx(B, { t: 'trail', x: b.x, y: b.y, r: b.r * 1.02, life: .3, dur: .3, color: '#ffe38a' });
+    }
 
     // dash trail + hit
     if (b.dash) {
@@ -7406,7 +7460,7 @@ function simulate(B, dt) {
     }
 
     // walls — 돌진 중에는 속도를 잃지 않고 그대로 반사(조준 미리보기의 벽튕김과 같은 궤적)
-    const r = b.r, wallK = b.dash ? 1 : .88;
+    const r = b.r, wallK = b.dash ? 1 : ((b.kickFly || 0) > 0 ? 1 - KICK_FLY.rebound : .88);
     if (b.x - r < bx.x) { b.x = bx.x + r; if (b.vx < 0) { wallBounce(B, b, -b.vx, 'l'); b.vx = -b.vx * wallK; } }
     if (b.x + r > bx.x + bx.w) { b.x = bx.x + bx.w - r; if (b.vx > 0) { wallBounce(B, b, b.vx, 'r'); b.vx = -b.vx * wallK; } }
     if (b.y - r < bx.y) { b.y = bx.y + r; if (b.vy < 0) { wallBounce(B, b, -b.vy, 't'); b.vy = -b.vy * wallK; } }
@@ -7454,31 +7508,32 @@ const WALLSLAM = {
   maxCracks: 14    // 동시에 남는 균열 수 상한 (아레나가 지저분해지지 않게)
 };
 
-function wallSlam(B, b, speed, side) {
+function wallSlam(B, b, speed, side, pow) {
   const S = GS.S, bx = B.bounds;
+  pow = pow || 1;
   b.wallSlamCd = WALLSLAM.cd;
   b.knockT = 0;            // 한 번의 넉백으로 두 번 박히지 않게
   b.lastHitT = -9;
   const px = side === 'l' ? bx.x + 5 : side === 'r' ? bx.x + bx.w - 5 : b.x;
   const py = side === 't' ? bx.y + 5 : side === 'b' ? bx.y + bx.h - 5 : b.y;
   const k = clamp(((b.knockSpd || 0) / (620 * S) - 1) / 1.4, 0, 1);
-  const dmg = WALLSLAM.dmg + Math.round(k * 4);        // 8 ~ 12
+  const dmg = Math.round((WALLSLAM.dmg + Math.round(k * 4)) * pow);   // 8 ~ 12 (선도 웨이브 킥은 2.1배)
 
   dealDamage(B, b, dmg, b.lastHitBy || null, { raw: true, silent: true, bd: true, tag: 'wall' });
-  b.stun = Math.max(b.stun, .5);
+  b.stun = Math.max(b.stun, .5 * pow);
   b.slamDampT = .3;
-  B.hitStop = Math.max(B.hitStop, .085);
-  B.shake = Math.max(B.shake, 26 * S);
+  B.hitStop = Math.max(B.hitStop, .085 + .035 * (pow - 1));
+  B.shake = Math.max(B.shake, 26 * S * Math.min(pow, 1.7));
   B.flash = Math.max(B.flash, .12); B.flashColor = '#fff2cf';
 
   /* 충격 + 돌가루/파편 */
   addFx(B, { t: 'ring', x: px, y: py, r: 6 * S, r2: 62 * S, life: .42, dur: .42, color: '#ffe9a8', w: 4 * S });
   addFx(B, { t: 'impact', x: px, y: py, r: 26 * S, life: .34, dur: .34, color: '#ffd77a' });
-  sparks(B, px, py, 16, '#ffe9a8', 1.7);
-  sparks(B, px, py, 14, '#cfc6b8', 1.4);      // 콘크리트 가루
-  sparks(B, px, py, 9, '#8f8578', 1.15);
-  sparks(B, px, py, 7, '#ffffff', 1.1);
-  addWallCrack(B, px, py, side, clamp(speed / (760 * S), .95, 1.7));
+  sparks(B, px, py, Math.round(16 * pow), '#ffe9a8', 1.7);
+  sparks(B, px, py, Math.round(14 * pow), '#cfc6b8', 1.4);      // 콘크리트 가루
+  sparks(B, px, py, Math.round(9 * pow), '#8f8578', 1.15);
+  sparks(B, px, py, Math.round(7 * pow), '#ffffff', 1.1);
+  addWallCrack(B, px, py, side, clamp(speed / (760 * S), .95, 1.7 * pow));
 
   if (B.nums.length < 16) B.nums.push({ x: px, y: py - 12 * S, vx: 0, vy: -74, life: .95, max: .95, text: '벽꿍!', color: '#ffd23f', size: 18 });
   callout(B, (b.id % 2) ? 'ドン!' : '벽꿍!', '#ffd23f', 'WALL SLAM');
@@ -7525,7 +7580,7 @@ function wallBounce(B, b, speed, side) {
   /* 벽꿍 — 방금 강하게 얻어맞고 날아와 벽에 박으면 추가 타격 */
   if (!b.dash && !b.dead && b.wallSlamCd <= 0 && b.knockT > 0 &&
       (b.knockSpd || 0) > 360 * GS.S && speed > 170 * GS.S) {
-    wallSlam(B, b, speed, side);
+    wallSlam(B, b, speed, side, (b.kickFly || 0) > 0 ? KICK_FLY.slamPow : 1);
   }
   // 선라이트 옐로우 오버드라이브 — 벽에 튕겨도 돌진은 이어진다 (브롤스타즈 대릴 슈퍼식 벽튕김).
   // 실제 궤적이 드래그 미리보기의 반사 경로와 같아지도록 여기서 돌진을 취소하지 않는다.
