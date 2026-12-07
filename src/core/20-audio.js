@@ -228,8 +228,9 @@ const AUDIO_ENGINE = (() => {
                → 재생 호출 즉시 첫 소리가 터져 나온다
    · AudioBuffer 가 아직 없거나 AudioContext 가 없는 브라우저는 <audio> 로 폴백
    ============================================================ */
-function makeVoice(prefix, SRC, defVol, SKIP) {
+function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
   SKIP = SKIP || {};
+  HOLD = HOLD || [];
   const els = {}, live = {}, pend = {}, keys = [];
   let curKey = null, primed = false;
   const last = { key: null, src: null, skip: 0, at: 0, ctxT: 0, state: 'none' };
@@ -303,7 +304,8 @@ function makeVoice(prefix, SRC, defVol, SKIP) {
     const b = AUDIO_ENGINE.buffer(key);
 
     if (c && b && c.createBufferSource) {
-      if (curKey && curKey !== k) stopKey(curKey, 0);
+      /* HOLD 에 있는 음성(디오 «빈약! 빈약!»)은 다른 기술 소리에 잘리지 않는다 */
+      if (curKey && curKey !== k && HOLD.indexOf(curKey) < 0) stopKey(curKey, 0);
       stopKey(k, 0);
       let node = null, g = null;
       try {
@@ -353,7 +355,7 @@ function makeVoice(prefix, SRC, defVol, SKIP) {
     const a = el(k);
     if (!a) return null;
     try {
-      if (curKey && curKey !== k) stopKey(curKey, 0);
+      if (curKey && curKey !== k && HOLD.indexOf(curKey) < 0) stopKey(curKey, 0);
       try { a.pause(); } catch (e) {}
       try { a.currentTime = 0; } catch (e) {}
       try { a.playbackRate = rate; } catch (e) {}
@@ -604,7 +606,7 @@ const DIOVOICE = makeVoice('dio_', (typeof DIO_SRC !== 'undefined' && DIO_SRC) ?
   basic: .010,   /* 앞 10ms 무음 */
   aws1: 0,       /* 각성 1번 「얼빠진 놈들!」 — 영상 소리 그대로 (9.27초) */
   ult: .042      /* DIO_ULT_SYNC.offset 과 같은 값 */
-});
+}, ['aws1']);   /* «빈약! 빈약! 빈약!» 은 다른 기술을 써도 끝까지 */
 
 /* 소리 끄기(♪) 를 누르면 디오 스킬 소리도 즉시 멈춘다 */
 if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
