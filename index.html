@@ -9304,36 +9304,46 @@ function drawZepTethers(c, B) {
     const x0 = b.x + Math.cos(ang) * b.r * .95, y0 = b.y + Math.sin(ang) * b.r * .95;
     const x1 = t.x - Math.cos(ang) * t.r * .9, y1 = t.y - Math.sin(ang) * t.r * .9;
     const L = Math.hypot(x1 - x0, y1 - y0);
-    const amp = Math.max(9 * S, Math.min(L * .16, 34 * S));
+    const amp = Math.max(12 * S, Math.min(L * .2, 46 * S));
     c.save();
     c.lineCap = 'round'; c.lineJoin = 'round';
+    /* 양 끝이 맞부딪는 자리의 빛무리 — 그림 속 손등의 발광 */
+    for (const [ex, ey, er] of [[x0, y0, b.r * 1.5], [x1, y1, t.r * 1.5]]) {
+      const gg = c.createRadialGradient(ex, ey, 0, ex, ey, er);
+      gg.addColorStop(0, 'rgba(255,255,240,.85)');
+      gg.addColorStop(.32, 'rgba(255,214,90,.5)');
+      gg.addColorStop(1, 'rgba(255,176,58,0)');
+      c.globalAlpha = .9 * fade; c.fillStyle = gg;
+      c.beginPath(); c.arc(ex, ey, er, 0, TAU); c.fill();
+    }
     /* 바깥으로 번지는 금빛 기운 */
     c.shadowColor = '#ffd23f'; c.shadowBlur = 22 * S;
-    zepBolt(c, x0, y0, x1, y1, amp * 1.2, '#ffb03a', 9 * S, .18 * fade);
+    zepBolt(c, x0, y0, x1, y1, amp * 1.2, '#ffb03a', 9 * S, .20 * fade);
     /* 굵은 황금 줄기 */
     c.shadowColor = '#ffe38a'; c.shadowBlur = 16 * S;
     zepBolt(c, x0, y0, x1, y1, amp * .9, '#ffd23f', 4.6 * S, .9 * fade);
-    /* 하얀 심 — 여러 가닥이 서로 엇갈리며 탄다 */
-    for (let i = 0; i < 3; i++) {
-      zepBolt(c, x0, y0, x1, y1, amp * (i ? 1.35 : .7),
-        i ? '#fff6cf' : '#ffffff', (i ? 1.6 : 2.8) * S, (i ? .7 : 1) * fade);
+    /* 하얀 심 — 네 가닥이 서로 엇갈리며 탄다 */
+    for (let i = 0; i < 4; i++) {
+      zepBolt(c, x0, y0, x1, y1, amp * (.7 + i * .28),
+        i % 2 ? '#fff6cf' : '#ffffff', (i ? 1.6 : 2.8) * S, (i ? .7 : 1) * fade);
     }
     /* 중간에서 갈라져 나가는 잔가지 */
-    for (let i = 0; i < 3; i++) {
-      const t0 = .2 + i * .3 + rnd(-.06, .06);
+    for (let i = 0; i < 5; i++) {
+      const t0 = .14 + i * .18 + rnd(-.05, .05);
       const mx = x0 + (x1 - x0) * t0, my = y0 + (y1 - y0) * t0;
-      const aa = ang + (i % 2 ? 1 : -1) * rnd(.5, 1.3);
-      const len = (24 + rnd(0, 34)) * S;
-      zepBolt(c, mx, my, mx + Math.cos(aa) * len, my + Math.sin(aa) * len, 7 * S, '#ffe38a', 1.5 * S, .6 * fade);
+      const aa = ang + (i % 2 ? 1 : -1) * rnd(.45, 1.25);
+      const len = (28 + rnd(0, 46)) * S;
+      c.shadowColor = '#ffd23f'; c.shadowBlur = 10 * S;
+      zepBolt(c, mx, my, mx + Math.cos(aa) * len, my + Math.sin(aa) * len, 9 * S, i % 2 ? '#fff6cf' : '#ffe38a', 1.7 * S, .7 * fade);
     }
     c.shadowBlur = 0;
     /* 튀는 불티 — 그림 속 하얀 입자들 */
-    for (let i = 0; i < 7; i++) {
-      const t0 = rnd(.08, .92), off = rnd(-1, 1) * amp * 1.5;
+    for (let i = 0; i < 11; i++) {
+      const t0 = rnd(.06, .94), off = rnd(-1, 1) * amp * 1.7;
       const px = x0 + (x1 - x0) * t0 - Math.sin(ang) * off;
       const py = y0 + (y1 - y0) * t0 + Math.cos(ang) * off;
-      const sz = rnd(1.2, 2.8) * S;
-      c.globalAlpha = (.55 + .45 * Math.sin(B.t * 26 + i)) * fade;
+      const sz = rnd(1.1, 3) * S;
+      c.globalAlpha = (.5 + .5 * Math.sin(B.t * 26 + i)) * fade;
       c.fillStyle = i % 3 ? '#fff6cf' : '#fff';
       c.beginPath(); c.arc(px, py, sz, 0, TAU); c.fill();
     }
