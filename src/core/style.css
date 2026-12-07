@@ -93,6 +93,19 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .stat .bar{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.10);overflow:hidden}
 .stat .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--c),var(--gold2));
   box-shadow:0 0 8px -1px var(--c)}
+/* 🎬 캐릭터 상세 — 명장면 영상 (죠나단 · 체페리) */
+.d-clip{margin:12px 0 2px;border-radius:13px;padding:9px 9px 10px;position:relative;
+  background:linear-gradient(160deg,rgba(0,0,0,.42),rgba(0,0,0,.24));
+  border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.d-clip-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 7px}
+.d-clip-head span{font-size:11px;font-weight:900;letter-spacing:-.01em;color:#ffe9a8}
+.d-clip-head i{font-style:normal;font-size:9px;font-weight:800;color:#cbb8de;
+  padding:2px 7px;border-radius:999px;background:rgba(242,194,48,.16);border:1px solid rgba(242,194,48,.42)}
+.d-clip-v{display:block;width:100%;max-width:520px;margin:0 auto;aspect-ratio:16/9;height:auto;
+  border-radius:10px;background:#07040c;border:1.5px solid rgba(242,194,48,.5);
+  box-shadow:0 12px 30px -16px #000,0 0 26px -12px var(--c)}
+.d-clip-cap{margin:7px 1px 0;font-size:10px;line-height:1.45;color:#bda9d0}
+.d-clip-cap b{display:block;font-size:10.5px;color:#f2e8ff;margin-bottom:2px;letter-spacing:-.01em}
 .skills{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .skills li{display:grid;grid-template-columns:30px 1fr;gap:9px;align-items:start;padding:7px 8px;border-radius:11px;
   background:rgba(0,0,0,.28);border-left:2.5px solid var(--c)}
@@ -618,6 +631,13 @@ body.leaf-cine #dummy-panel{ opacity:.08; transition:opacity .18s ease; }
 body.leaf-cine #hud .actions,
 body.leaf-cine #hud #stick{ opacity:.05; pointer-events:none; transition:opacity .18s ease; }
 body.leaf-cine #hud .hint{ opacity:0; }
+/* 디오 각성 궁극기 컷신 — 빵의 개수 · 체펠리 · 죠나단 «디오!» */
+body.dio-cine #hud .ptag,
+body.dio-cine #hud-opp,
+body.dio-cine #dummy-panel{ opacity:.08; transition:opacity .18s ease; }
+body.dio-cine #hud .actions,
+body.dio-cine #hud #stick{ opacity:.05; pointer-events:none; transition:opacity .18s ease; }
+body.dio-cine #hud .hint{ opacity:0; }
 /* 선도 웨이브 킥 컷신 — 체페리 각성 2번 */
 body.zep-s2-cine #hud .ptag,
 body.zep-s2-cine #hud-opp,
@@ -696,24 +716,4 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   border-top-color:var(--gold);animation:partSpin .8s linear infinite}
 @keyframes partSpin{to{transform:rotate(360deg)}}
 
-/* ===== 각성 컷신 — 실제 애니 영상 오버레이 (죠나단 ⚡ 각성) ===== */
-.awk-video{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(circle at 50% 45%,rgba(24,10,36,.94),rgba(2,1,6,.98) 70%);
-  padding:10px;opacity:0;transition:opacity .18s ease}
-.awk-video.on{opacity:1}
-.awk-video.hidden{display:none}
-.awv-box{position:relative;width:min(100%,560px);border-radius:14px;overflow:hidden;
-  background:#000;border:2px solid rgba(242,194,48,.75);
-  box-shadow:0 0 0 1px rgba(255,246,207,.35) inset,0 22px 60px -18px #000,0 0 46px -10px rgba(242,194,48,.55)}
-.awv-box video{display:block;width:100%;height:auto;background:#000}
-.awv-skip{position:absolute;top:8px;right:8px;appearance:none;display:inline-flex;align-items:center;gap:5px;
-  padding:7px 11px;border-radius:11px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:900;
-  color:#1a0d08;background:linear-gradient(180deg,#ffe38a,#f2c230);border:1.5px solid #fff6cf;
-  box-shadow:0 6px 16px -8px #000}
-.awv-skip b{font-weight:900;color:#4a2607}
-.awv-skip:active{transform:scale(.96)}
-.awv-skip.voted{color:#fff;background:linear-gradient(180deg,#8a5bd6,#5a2fa0);border-color:#d9b3ff}
-.awv-skip.voted b{color:#ffe38a}
-.awv-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.14)}
-.awv-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffe38a,#a8f06a)}
-@media (max-height:520px){ .awv-box{width:min(100%,440px)} }
+

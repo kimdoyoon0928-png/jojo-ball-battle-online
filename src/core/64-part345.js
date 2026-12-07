@@ -129,6 +129,7 @@ var P345 = (function () {
   function renderDetail(part) {
     var d = $('p345-detail'), c = charOf(pick[part].l);
     if (!d || !c) return;
+    if (typeof UI !== 'undefined' && UI.pauseDetailVideos) UI.pauseDetailVideos();
     d.style.setProperty('--c', c.color);
     /* 1부 화면과 같은 상세 카드(능력치 · 기본 공격 · 패시브 · S1 · S2 · 필살기) */
     d.innerHTML = (typeof UI !== 'undefined' && UI.detailMarkup) ? UI.detailMarkup(c.id) : '';
@@ -181,6 +182,7 @@ var P345 = (function () {
     part = String(part);
     var P = PARTS[part];
     if (!P) return false;
+    if (typeof UI !== 'undefined' && UI.pauseDetailVideos) UI.pauseDetailVideos();
     capture();
     active = part;
 
@@ -226,6 +228,7 @@ var P345 = (function () {
   /* 1부 화면으로 되돌린다 (1부 그리드는 손대지 않았으므로 다시 보이기만 하면 된다) */
   function hide() {
     if (!active) return false;
+    if (typeof UI !== 'undefined' && UI.pauseDetailVideos) UI.pauseDetailVideos();
     active = null;
     var grid = $('p345-grid'), det = $('p345-detail'), opp = $('p345-opp');
     var mrow = $('mode-row'), owrap = $('opp-wrap'), tip = $('sel-tip');

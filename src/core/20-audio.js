@@ -625,6 +625,36 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   DIOCINEVOICE — 디오 각성 궁극기 컷신 소리
+   민준 님이 보낸 영상 두 개에서 오디오만 뽑았다 (모노 AAC).
+   · zep   : 체펠리 목소리 5.700초 — 「이놈, 그 상처를 치료하려고 대체 몇 명의 목숨을…」
+   · bpang : 빵 개수 7.400초 — 「먹은 빵의 개수를 기억하나?」 → 휘이용 → 죠나단 «디오!»
+   앞 무음은 그대로 둔다 (체펠리 대사가 0.25초, 디오 대사가 0.05초에 시작한다).
+   ============================================================ */
+const DIOCINEVOICE = makeVoice('diocine_', (typeof DIOCINE_VO !== 'undefined' && DIOCINE_VO) ? DIOCINE_VO : {}, 1, {
+  zep: 0, bpang: 0
+});
+
+/* 소리 끄기(♪) 를 누르면 디오 각성 컷신 소리도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _dioCineToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _dioCineToggle.call(SFX);
+    if (m) DIOCINEVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { DIOCINEVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    ZEPVOICE — 윌 A. 체페리 스킬 음성
    사용자가 보낸 두 영상(mp4)에서 오디오만 뽑아 base64로 심었다.
    · s1 : "파문 커터!" 외침 뒤 네 번의 "파우!" (2.75초)

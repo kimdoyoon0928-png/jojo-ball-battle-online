@@ -222,6 +222,24 @@ def main():
             lcine.append(data_uri(p, 'image/jpeg'))
     lcine_js = 'const LEAFCINE_SRC = ' + json.dumps(lcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 디오 각성 궁극기 「빵의 개수를 기억하나?」 컷신 — 민준 님이 보낸 사진 네 장
+    #   ① 체펠리 「이놈, 그 상처를…」 ② 빵의 개수 ③ 체펠리 2분할 ④ 죠나단 «디오!» 3분할
+    dcine = []
+    for fn in ('dio_cine_1.jpg', 'dio_cine_2.jpg', 'dio_cine_3.jpg', 'dio_cine_4.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            dcine.append(data_uri(p, 'image/jpeg'))
+    dcine_js = 'const DIOCINE_SRC = ' + json.dumps(dcine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 디오 각성 컷신 소리 — 민준 님이 보낸 영상 두 개에서 오디오만 뽑았다
+    #   zep   5.700초 「이놈, 그 상처를 치료하려고…」 / bpang 7.400초 「먹은 빵의 개수를 기억하나?」
+    dcv = {}
+    for key, fn in (('zep', 'dio_cine_vo_zep.m4a'), ('bpang', 'dio_cine_vo_bpang.m4a')):
+        p = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p):
+            dcv[key] = data_uri(p, 'audio/mp4')
+    dcvo_js = 'const DIOCINE_VO = ' + json.dumps(dcv, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 나뭇잎 더미 — 사용자가 보낸 사진에서 흰 배경을 따 낸 투명 PNG (2페이즈 내리꽂기)
     pile = os.path.join(ASSETS, 'leaf_pile.png')
     pile_js = 'const LEAFPILE_SRC = "%s";\n' % data_uri(pile, 'image/png') if os.path.exists(pile) else 'const LEAFPILE_SRC = "";\n'
@@ -304,7 +322,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + leafvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

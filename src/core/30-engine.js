@@ -55,7 +55,7 @@ function newBattle(mode, playerId, oppId) {
     jonCine: null,
     zepS2Cine: null,      /* 체페리 각성 2번 — 선도 웨이브 킥 전체 클립 컷신 */
     leafS1: null,         /* 각성 1번 — 생명 파문 오버드라이브 (컷신 → 나뭇잎 내리꽂기) */
-    awkCine: null,        /* 각성 컷신 영상 — assets/jon_awk.mp4 */
+    dioCine: null,        /* 디오 각성 궁극기 — 빵의 개수 · 체펠리 · 죠나단 «디오!» 컷신 */
     wallCracks: [],
     ultPage: null,
     comboDmg: null,
@@ -69,6 +69,7 @@ function newBattle(mode, playerId, oppId) {
   try { document.body.classList.remove('jon-cine'); } catch (e) {}
   try { document.body.classList.remove('zep-s2-cine'); } catch (e) {}
   try { document.body.classList.remove('leaf-cine'); } catch (e) {}
+  try { document.body.classList.remove('dio-cine'); } catch (e) {}
   B.zepCine = null;
   B.jonWater = null; B.jonCine = null;
   B.zepS2Cine = null;
@@ -878,7 +879,7 @@ function castBasic(B, b, o) {
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
   if (slot === 'basic') return castBasic(B, b, opts);
-  if (b.dead || !B.started || B.over || B.cutin || B.awkCine) return;
+  if (b.dead || !B.started || B.over || B.cutin) return;
   if (b.stun > 0) return;
   if (b.bdLock) return;
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return;          // 비트다운 연출 중에는 다른 기술을 못 쓴다
@@ -1172,6 +1173,13 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
       t0: 0, flurryAt: 0, finAt: DIO_ULT_SYNC.finAt, endAt: DIO_ULT_SYNC.endAt,
       dio: true, caps: [], gap: DIO_ULT_SYNC.gap, soundOn: false
     };
+    /* 각성 중에 맞힌 궁극기 — 빵의 개수 컷신이 먼저 흐르고, 끝난 뒤에 무다러시 */
+    if (isAwakened(a)) {
+      dioCineStart(B, a, v);
+      B.bd.sync.flurryAt = DIO_CINE.endAt;
+      B.bd.sync.cine = true;
+      B.bd.sync.noBand = true;   /* 컷신이 화면을 덮는 동안 위쪽 컷인 배너는 접어 둔다 */
+    }
   }
 }
 
@@ -1181,6 +1189,10 @@ function dioRushStart(bd) {
   bd.sync.soundOn = true;
   bd.a.ultT0 = performance.now();
   bd.sync.t0 = bd.a.ultT0;
+  /* 각성 컷신을 기다린 뒤라면 연타 시간표를 여기서부터 다시 센다 (0 부터) */
+  bd.sync.flurryAt = 0;
+  bd.sync.finAt = DIO_ULT_SYNC.finAt;
+  bd.sync.endAt = DIO_ULT_SYNC.endAt;
   DIOVOICE.play('ult', .95, { offset: DIO_ULT_SYNC.offset });
 }
 
@@ -1241,6 +1253,7 @@ function bdFinisher(B, bd) {
 function updateBeatdown(B, dt) {
   const bd = B.bd;
   if (!bd) return;
+  updateDioCine(B);
   const a = bd.a, v = bd.v, S = GS.S;
   if (!a || !v || a.dead) { endBeatdown(B); return; }
   if (v.dead && bd.phase !== 'outro') { bd.phase = 'outro'; bd.next = BD_OUT; }
@@ -1341,6 +1354,8 @@ function endBeatdown(B) {
   /* 체페리 컷신도 함께 걷힌다 */
   if (B.zepCine && B.zepCine.b === bd.a) B.zepCine = null;
   zepCineUI(false);
+  /* 디오 각성 컷신도 함께 걷힌다 */
+  if (B.dioCine) { B.dioCine = null; dioCineUI(false); DIOCINEVOICE.stopAll(); }
   B.bd = null;
 }
 
@@ -1450,82 +1465,7 @@ function awakenSpecial(B, b) {
 function tryAwaken(B, b) {
   if (!B || !b) return false;
   if (b.netGuest && typeof netGuestAwaken === 'function') return netGuestAwaken(b);
-  /* 죠나단이 직접 ⚡ 각성을 누르면 영상 컷신을 먼저 본다 (AI·오토는 건너뛴다) */
-  if (b.char && b.char.id === 'jonathan' && b.isPlayer && !GS.auto && !b.netCine) {
-    if (jonAwkCine(B, b)) return true;
-  }
   return awaken(B, b);
-}
-
-/* ============================================================
-   죠나단 각성 컷신 — 실제 애니 영상 (assets/jon_awk.mp4, 50.6초)
-     · 체페리 「내 궁극의 오의! 죠죠에게 바친다!」 → 딥 패스 오버드라이브
-     · 이어서 죠죠가 생명 파문을 계승하는 장면
-   영상이 끝나거나 건너뛰기 2/2 가 되면 그때 awaken() — 12초 각성 타이머도 그때 시작된다.
-   AI·더미·난투에서는 나를 제외한 쪽이 자동으로 건너뛰기에 투표해 1/2 로 시작한다.
-   ============================================================ */
-function jonAwkCine(B, b) {
-  if (!B || !b || b.dead || B.awkCine) return false;
-  if (!canAwaken(b)) return false;
-  const online = !!(B.online && typeof NET !== 'undefined' && NET && NET.live);
-  B.awkCine = { b, t0: B.now, need: 2, votes: online ? 0 : 1, online, done: false };
-  b.vx = 0; b.vy = 0; b.charge = null; b.dash = null;
-  b.invulnT = Math.max(b.invulnT, 999);
-  if (typeof AWKVID !== 'undefined') AWKVID.start({ online });
-  if (online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'start' });
-  return true;
-}
-
-/* 건너뛰기 투표 — 막 누른 사람 것만 센다 */
-function awkCineVote(B, who) {
-  const C = B && B.awkCine;
-  if (!C || C.done) return false;
-  C.votes = Math.min(C.need, C.votes + 1);
-  if (typeof AWKVID !== 'undefined') AWKVID.setVotes(C.votes);
-  if (C.votes >= C.need) finishAwkCine(B);
-  return true;
-}
-
-function finishAwkCine(B) {
-  const C = B && B.awkCine;
-  if (!C || C.done) return;
-  C.done = true;
-  const b = C.b, online = C.online;
-  B.awkCine = null;
-  if (typeof AWKVID !== 'undefined') AWKVID.close();
-  if (online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'done' });
-  if (b && !b.dead) { b.invulnT = Math.max(b.invulnT, .5); awaken(B, b); }
-}
-
-/* 플레이어가 영상 위 «건너뛰기» 를 눌렀을 때 (UI → 엔진) */
-function awkVoteByPlayer() {
-  const B = GS.B;
-  const C = B && B.awkCine;
-  if (C) {
-    if (C.online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'vote' });
-    return awkCineVote(B, 'me');
-  }
-  /* 온라인 게스트 — 판정은 호스트가 한다. 화면 표시만 올린다 */
-  if (typeof AWKVID !== 'undefined' && AWKVID.open) {
-    if (AWKVID.online && typeof netSendAwkVid === 'function') netSendAwkVid({ p: 'vote' });
-    AWKVID.setVotes(AWKVID.votes + 1);
-    if (AWKVID.votes >= AWKVID.need) AWKVID.done('skip');
-    return true;
-  }
-  return false;
-}
-
-/* 영상 ended / error — UI 가 알려 준다 */
-function awkVideoDone(reason) {
-  const B = GS.B;
-  if (!B || !B.awkCine) { if (typeof AWKVID !== 'undefined') AWKVID.close(); return; }
-  finishAwkCine(B);
-}
-
-function updateAwkCine(B, dt) {
-  const C = B.awkCine;
-  if (!C) return;
-  if (!C.b || C.b.dead || B.over) { finishAwkCine(B); }
 }
 
 /* 각성 중 스킬 이름 — 버튼 라벨이 이 이름으로 바뀐다 */
@@ -1973,6 +1913,97 @@ const ultNow = b => (b && b.ultT0
 /* 디오 무다무다 러시 음원 시간표 — gap 간격으로 12연타, finAt 마무리, endAt 카메라 복귀
    offset 만큼 건너뛰고 재생하므로 타격·마무리 시각도 그만큼 당긴다 */
 const DIO_ULT_SYNC = { gap: .14, finAt: 1.638, endAt: 1.808, offset: .042, dur: 1.808, warm: .12 };
+
+/* ============================================================
+   디오 각성 궁극기 컷신 — 「빵의 개수를 기억하나?」
+   민준 님이 보낸 사진 네 장과 영상 두 개의 소리로 만든다 (50-render.js 의 drawDioCine).
+     0.00  위 칸에 체펠리 사진(①) — 체펠리 목소리 영상(5.62초) 소리가 같이 흐른다
+     5.62  「너는 지금까지 먹은 빵의 개수를 기억하나?」 — 빵 사진(②)으로 바뀌고
+           7초 영상 소리가 처음부터 이어서 흐른다
+    10.41  첫 번째 «휘이용» — 화면이 갈라지며 아래 칸에 체펠리 2분할 사진(③)
+    11.25  두 번째 «휘이용» + 죠나단 «디오!» — 아래 칸이 3분할 사진(④)으로 바뀐다
+    12.99  컷신 끝 → 그때부터 무다러시 12연타 + 마무리
+   7초 영상 안에서 잰 시각: 대사 끝 3.66 · 첫 «휘이용» 4.79 · 두 번째 «휘이용» 5.63.
+   ============================================================ */
+const DIO_CINE = {
+  zepDur: 5.62,            /* 체펠리 목소리 영상 길이 */
+  bpangDur: 7.369,         /* 빵 개수 영상 길이 */
+  split1At: 5.62 + 4.79,   /* 첫 «휘이용» — ③ 이 아래 칸에 꽂힌다 */
+  split2At: 5.62 + 5.63,   /* 두 번째 «휘이용» + 죠나단 «디오!» — ④ 로 바뀐다 */
+  endAt: 5.62 + 7.369      /* 컷신 끝 */
+};
+
+/* 컷신 시계 — 소리가 흐르는 동안에는 음원 위치를 믿는다 (그림과 소리가 어긋나지 않는다) */
+function dioCineNow(B) {
+  const C = B && B.dioCine;
+  if (!C) return 0;
+  const el = Math.max(0, (performance.now() - C.t0) / 1000);
+  let at = -1;
+  if (DIOCINEVOICE.isPlaying('bpang')) at = DIO_CINE.zepDur + DIOCINEVOICE.time('bpang');
+  else if (DIOCINEVOICE.isPlaying('zep')) at = DIOCINEVOICE.time('zep');
+  if (at >= 0 && Math.abs(at - el) < .9) return at;
+  return el;
+}
+
+/* 1 체펠리 → 2 빵 → 3 체펠리 분할 → 4 죠나단 «디오!» */
+function dioCineStage(at) {
+  return at >= DIO_CINE.split2At ? 4 : at >= DIO_CINE.split1At ? 3 : at >= DIO_CINE.zepDur ? 2 : 1;
+}
+
+function dioCineUI(on) {
+  try { document.body.classList.toggle('dio-cine', !!on); } catch (e) {}
+}
+
+/* 각성한 디오의 궁극기가 상대를 붙잡은 순간 — 컷신을 켠다 */
+function dioCineStart(B, a, v) {
+  const S = GS.S;
+  B.dioCine = { a, v, t0: performance.now(), stage: 1, bpang: false };
+  dioCineUI(true);
+  a.ultT0 = performance.now();          /* 비트다운 시계를 컷신 시작에 맞춘다 */
+  DIOCINEVOICE.play('zep');
+  B.flash = Math.max(B.flash, .30); B.flashColor = '#ffd7f0';
+  B.shake = Math.max(B.shake, 13 * S);
+  B.bubbles.length = 0;
+  /* 방금 뜬 콜아웃(「각성!!」 같은 것)이 만화 칸 위로 비치지 않게 지운다 */
+  if (B.calls) B.calls.length = 0;
+  /* 컷신 위로 지난 안내 띠(「각성!!」 같은 것)가 겹치지 않게 비운다 */
+  try { if (typeof UI !== 'undefined' && UI.banner) UI.banner('', 1); } catch (e) {}
+  try { if (typeof UI !== 'undefined' && UI.el && UI.el.hint) UI.el.hint.classList.remove('on'); } catch (e) {}
+  SFX.play('bdstart');
+}
+
+/* 매 프레임 — 소리 시각에 맞춰 칸을 넘긴다 */
+function updateDioCine(B) {
+  const C = B && B.dioCine;
+  if (!C) return;
+  const a = C.a, S = GS.S;
+  if (!a || a.dead || B.over) { B.dioCine = null; dioCineUI(false); DIOCINEVOICE.stopAll(); return; }
+  const at = dioCineNow(B);
+
+  /* 체펠리 목소리가 끝나면 7초 영상 소리(빵의 개수)로 넘어간다 */
+  if (!C.bpang && at >= DIO_CINE.zepDur) {
+    C.bpang = true;
+    DIOCINEVOICE.play('bpang');
+    B.flash = Math.max(B.flash, .18); B.flashColor = '#ffffff';
+    B.shake = Math.max(B.shake, 9 * S);
+    SFX.play('impact');
+  }
+
+  const st = dioCineStage(at);
+  if (st > C.stage) {
+    C.stage = st;
+    /* 3·4단계 «휘이용» 소리는 민준 님 영상 음원 그대로 들리게 하고, 화면만 맞춘다 */
+    if (st === 3) { B.flash = Math.max(B.flash, .22); B.flashColor = '#ffd0ec'; B.shake = Math.max(B.shake, 14 * S); }
+    if (st === 4) { B.flash = Math.max(B.flash, .26); B.flashColor = '#ffffff'; B.shake = Math.max(B.shake, 17 * S); }
+  }
+
+  /* 컷신이 끝나면 그림을 걷고, 기다리던 무다러시가 이어진다 */
+  if (at >= DIO_CINE.endAt) {
+    B.dioCine = null;
+    dioCineUI(false);
+    DIOCINEVOICE.stop('bpang', .08);
+  }
+}
 
 /* 컷인 배너 글씨 — 음성 클립의 대사 자막 시간표를 따라간다 */
 function ultCaptionFor(a, bd) {
@@ -4482,8 +4513,6 @@ function updateBattle(B, dt) {
   updateZepAwS2(B, dt);
   /* 생명 파문 오버드라이브(각성 1번 · 죠나단·체페리) — 컷신 → 나뭇잎이 모여 내리꽂기 */
   updateLeafS1(B, dt);
-  /* 각성 컷신 영상 상태 확인 */
-  updateAwkCine(B, dt);
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -4614,12 +4643,6 @@ function simulate(B, dt) {
     if (b && !b.dead) { b.vx = 0; b.vy = 0; }
     return;
   }
-  /* 각성 컷신 영상 — 영상이 끝날 때까지 전장을 멈춘다 */
-  if (B.awkCine) {
-    const b = B.awkCine.b;
-    if (b && !b.dead) { b.vx = 0; b.vy = 0; }
-    return;
-  }
   /* 각성 1번 컷신 — 「오버 드라이브!」까지 전장을 멈춘다 (그 뒤 나뭇잎 페이즈는 전장이 살아 움직인다) */
   if (B.leafS1 && B.leafS1.phase === 'cine') {
     const b = B.leafS1.b;
@@ -4709,7 +4732,9 @@ function simulate(B, dt) {
 
     /* ---- 각성 지속 시간 · 오라 ---- */
     if (b.awkT > 0) {
-      b.awkT = Math.max(0, b.awkT - dt);
+      /* 디오 각성 궁극기 컷신이 흐르는 동안에는 각성 시간이 녹지 않는다 —
+         컷신이 끝난 뒤 남은 시간으로 무다러시가 이어진다 */
+      if (!(B.dioCine && B.dioCine.a === b)) b.awkT = Math.max(0, b.awkT - dt);
       b.awkMoteT = (b.awkMoteT || 0) - dt;
       if (b.awkMoteT <= 0) {
         b.awkMoteT = .11;

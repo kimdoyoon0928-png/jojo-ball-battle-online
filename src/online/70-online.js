@@ -175,26 +175,6 @@ function netSend(event, payload) {
   } catch (e) {}
 }
 
-/* 각성 컷신 영상 — 온라인 2P 건너뛰기 투표 (2/2 여야 넘어간다) */
-function netSendAwkVid(payload) {
-  netSend('awkvid', payload || {});
-}
-
-function netOnAwkVid(p) {
-  if (!p) return;
-  const B = GS.B;
-  if (NET.role === 'host') {
-    /* 호스트가 판정을 가진다 — 게스트의 표를 받아 센다 */
-    if (p.p === 'vote' && B && B.awkCine) awkCineVote(B, 'guest');
-    return;
-  }
-  /* 게스트 화면 — 호스트가 시작/Done 을 알려 준다 */
-  if (typeof AWKVID === 'undefined') return;
-  if (p.p === 'start') AWKVID.start({ online: true });
-  else if (p.p === 'vote') AWKVID.remoteVote();
-  else if (p.p === 'done') AWKVID.close();
-}
-
 /* Presence 는 서버가 초당 몇 회로 제한한다. 너무 자주 보내면
    "Client presence rate limit exceeded" 로 채널이 닫혀 매치 시작이 끊긴다.
    → 같은 값은 다시 보내지 않고, 최소 550ms 간격을 지킨다. */
@@ -276,7 +256,6 @@ async function netBindChannel(code) {
   ch.on('broadcast', { event: 'end' }, ({ payload }) => netOnEnd(payload));
   ch.on('broadcast', { event: 'rematch' }, ({ payload }) => netOnRematch(payload));
   ch.on('broadcast', { event: 'bye' }, ({ payload }) => netOnBye(payload));
-  ch.on('broadcast', { event: 'awkvid' }, ({ payload }) => netOnAwkVid(payload));
   /* 서버가 채널을 닫으면(예: presence rate limit) 스스로 다시 붙는다 */
   try {
     ch.on('system', {}, msg => {
@@ -764,8 +743,6 @@ function netOnAction(p) {
         break;
       case 'chg': beginHamonCharge(B, g); break;
       case 'awk':
-        /* 죠나단이면 영상 컷신부터 (온라인 2P — 0/2 에서 두 사람이 눌러야 넘어간다) */
-        if (g.char.id === 'jonathan' && typeof jonAwkCine === 'function' && jonAwkCine(B, g)) break;
         if (typeof awaken === 'function') awaken(B, g);
         break;
       case 's2': castSkill(B, g, 's2', dir ? { dir } : null); break;
