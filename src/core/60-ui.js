@@ -4,6 +4,7 @@
 const UI = {
   el: {},
   emyEls: [],
+  opp: null,
   _bt: 0,
   oppId: null,
 
@@ -24,7 +25,11 @@ const UI = {
       s1: $('act-s1'), s2: $('act-s2'), ult: $('act-ult'), guard: $('act-guard'), basic: $('act-basic'), sp: $('act-sp'),
       m1pips: [...document.querySelectorAll('#act-basic .m1pip b')],
       hudGuard: $('hud-guard'), gdWrap: document.querySelector('.gdwrap'),
-      hamon: $('hud-hamon'), hamonBar: $('hud-hamon-bar'),
+      awkRow: $('hud-awk'), awkBar: $('hud-awk-bar'), awkTxt: $('hud-awk-txt'),
+      oppCard: $('hud-opp'), oppAv: $('opp-av'), oppName: $('opp-name'),
+      oppHp: $('opp-hp'), oppHpText: $('opp-hptext'), oppGuard: $('opp-guard'),
+      oppGdWrap: $('opp-gdwrap'), oppAwk: $('opp-awk'), oppAwkBar: $('opp-awk-bar'),
+      oppAwkTxt: $('opp-awk-txt'),
       dpPanel: $('dummy-panel'), dpMode: $('dp-mode'), dpStat: $('dp-stat'), dpReset: $('dp-reset'),
       dpBtns: [...document.querySelectorAll('.dp-mode')]
     };
@@ -242,11 +247,13 @@ const UI = {
     });
     this.el.guard.classList.remove('on', 'broken');
     this.el.guard.style.setProperty('--gg', '100');
-    // 파문 게이지 (죠나단 전용)
-    const hmOn = p.char.id === 'jonathan';
-    this.el.hamon.classList.toggle('on', hmOn);
-    this.el.hamon.classList.remove('max');
-    this.el.hamonBar.style.width = '0%';
+    this.el.awkRow.classList.remove('full', 'on');
+    this.el.awkBar.style.width = '0%';
+    this.el.awkTxt.textContent = '각성';
+    this.el.sp.classList.remove('full', 'on', 'soon', 'ready', 'used', 'nope');
+    this.el.sp.style.setProperty('--chg', '0');
+    this.el.sp.querySelector('.cdn').textContent = '';
+    this.el.sp.querySelector('.lbl').textContent = '각성';
     this.el.s1.classList.remove('charging', 'recast');
     this.el.s2.classList.remove('recast');
     this.el.s1.style.setProperty('--chg', '0');
@@ -264,6 +271,27 @@ const UI = {
     });
     this.el.result.classList.add('hidden');
     this.banner('', 1);
+
+    /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래) */
+    const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.length === 2;
+    this.opp = solo ? (B.balls.find(b => b !== p) || null) : null;
+    this.el.oppCard.classList.toggle('hidden', !solo);
+    this.el.hudEnemies.classList.toggle('hidden', !!solo);
+    this.el.oppCard.classList.remove('dead');
+    if (this.opp) {
+      const oc = this.opp.char;
+      this.el.oppName.textContent = oc.name;
+      this.el.oppAv.style.setProperty('--c', oc.color);
+      this.el.oppAv.innerHTML = `<img alt="" src="${AVATARS[oc.id]}">`;
+      this.el.oppHp.style.width = '100%';
+      this.el.oppHp.style.background = '';
+      this.el.oppHpText.textContent = Math.max(0, Math.ceil(this.opp.hp));
+      this.el.oppGuard.style.width = '100%';
+      this.el.oppGdWrap.classList.remove('low', 'brk');
+      this.el.oppAwkBar.style.width = '0%';
+      this.el.oppAwk.classList.remove('full', 'on');
+      this.el.oppAwkTxt.textContent = '각성';
+    }
     if (isDummy) {
       // 연습 모드: 안내는 HUD 패널이 대신한다 (아레나를 가리지 않게)
       clearTimeout(this._ht);
@@ -303,6 +331,7 @@ const UI = {
     p.charge = null;
     p.stun = 0;
     p.guardG = GUARD_MAX; p.guardCd = 0; p.guardBrokenT = 0; p.guardRegenDelay = 0;
+    p.awk = AWK.max; p.awkT = 0;          /* 연습 — 각성을 바로 시험할 수 있게 100%로 */
     if (isHamon(p)) { p.hamon = HAMON.max; p.hamonIdle = 0; }
     [this.el.s1, this.el.s2, this.el.ult, this.el.basic].forEach(el => {
       el.classList.remove('used'); el.classList.add('ready');
@@ -312,7 +341,7 @@ const UI = {
     });
     addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 3.2, life: .45, dur: .45, color: '#8fe9ff', w: 3 * GS.S });
     if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 22 * GS.S, vx: 0, vy: -54, life: .9, max: .9, text: '쿨초기화', color: '#8fe9ff', size: 13 });
-    this.banner('⚡ 쿨초기화', 650);
+    this.banner('⚡ 쿨초기화 · 각성 100%', 780);
     SFX.play('buff');
   },
 
@@ -488,21 +517,19 @@ const UI = {
     this.bindAimButton(this.el.s2, 's2');
     this.bindAimButton(this.el.ult, 'ult');
 
-    // 특별 — 누르면 10초 지속 (죠나단만 능력이 있고 나머지는 준비중)
+    // 각성 — 원래 '특별' 버튼 자리. 게이지 100%에서 발동 (12초 강화 + 그 캐릭터의 특별 버프)
     const spEl = this.el.sp;
     spEl.addEventListener('pointerdown', ev => {
       ev.preventDefault();
       if (GS.screen !== 'battle' || !GS.B) return;
       SFX.unlock();
       const p = GS.B.player;
-      const sp = specialOf(p.char.id);
-      if (!sp) {          // 준비중 — 아무 것도 발동하지 않고 짧은 피드백만
-        spEl.classList.add('nope');
-        setTimeout(() => spEl.classList.remove('nope'), 220);
-        castSpecial(GS.B, p);
-        return;
+      if (tryAwaken(GS.B, p)) return;
+      spEl.classList.add('nope');
+      setTimeout(() => spEl.classList.remove('nope'), 220);
+      if (p && p.awkT <= 0 && p.awk < AWK.max - .01 && GS.B.nums.length < 20) {
+        GS.B.nums.push({ x: p.x, y: p.y - p.r - 14, vx: 0, vy: -50, life: .8, max: .8, text: '각성 ' + Math.floor(p.awk) + '%', color: '#c9a6ff', size: 12 });
       }
-      if (castSpecial(GS.B, p)) spEl.classList.add('on');
     });
     spEl.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -608,6 +635,8 @@ const UI = {
         if (GS.B && GS.screen === 'battle') castSkill(GS.B, GS.B.player, 'ult');
       } else if (k === 'x' || k === '4') {
         if (GS.B && GS.screen === 'battle') castSpecial(GS.B, GS.B.player);
+      } else if (k === 'e') {
+        if (GS.B && GS.screen === 'battle') tryAwaken(GS.B, GS.B.player);
       } else if (k === 'm') {
         const m = SFX.toggle();
         this.el.btnSound.classList.toggle('off', m);
@@ -673,6 +702,8 @@ const UI = {
     INPUT.x = 0; INPUT.y = 0; INPUT.active = false; INPUT.guard = false;
     AIM.active = false; AIM.dir = null; AIM.pid = null; AIM.slot = null;
     this.el.guard.classList.remove('on', 'broken');
+    this.el.sp.classList.remove('full', 'on', 'nope', 'num');
+    this.opp = null;
   },
 
   /* ---------------- HUD refresh ---------------- */
@@ -708,21 +739,65 @@ const UI = {
       it.el.classList.toggle('dead', it.ball.dead);
     }
 
-    // 파문 호흡 · 충전 · 재시전 표시
+    // 각성 게이지 · 각성 버튼 · 충전 · 재시전 표시
     const labels = SKILL_LABELS[p.char.id] || ['스킬1', '스킬2'];
+    const awOn = p.awkT > 0;
+    /* 각성 — 체력 아래 · 가드 위 */
+    {
+      const ap = awkPct(p);
+      this.el.awkBar.style.width = ap.toFixed(1) + '%';
+      const full = !awOn && p.awk >= AWK.max - .01;
+      this.el.awkRow.classList.toggle('full', full);
+      this.el.awkRow.classList.toggle('on', awOn);
+      const wantTxt = awOn ? '각성 ' + Math.ceil(p.awkT) : full ? '각성!' : '각성';
+      if (this.el.awkTxt.textContent !== wantTxt) this.el.awkTxt.textContent = wantTxt;
+    }
+    /* 상대 카드 — 체력 · 각성 · 가드 */
+    if (this.opp && !this.el.oppCard.classList.contains('hidden')) {
+      const o = this.opp;
+      const of = clamp(o.hp / o.maxHp, 0, 1) * 100;
+      this.el.oppHp.style.width = of.toFixed(1) + '%';
+      this.el.oppHp.style.background = of > 55 ? '' : of > 28 ? 'linear-gradient(90deg,#e8cf4a,#ffb03a)' : 'linear-gradient(90deg,#ff5d5d,#ff8a3a)';
+      this.el.oppHpText.textContent = Math.max(0, Math.ceil(o.hp));
+      const ogf = clamp(o.guardG / GUARD_MAX, 0, 1) * 100;
+      this.el.oppGuard.style.width = ogf.toFixed(1) + '%';
+      const obrk = o.guardCd > .25 && o.guardG <= .5;
+      this.el.oppGdWrap.classList.toggle('low', ogf < 32 && !obrk);
+      this.el.oppGdWrap.classList.toggle('brk', obrk);
+      const oap = awkPct(o);
+      this.el.oppAwkBar.style.width = oap.toFixed(1) + '%';
+      const ofull = o.awkT <= 0 && o.awk >= AWK.max - .01;
+      this.el.oppAwk.classList.toggle('full', ofull);
+      this.el.oppAwk.classList.toggle('on', o.awkT > 0);
+      const oTxt = o.awkT > 0 ? '각성 ' + Math.ceil(o.awkT) : ofull ? '각성!' : '각성';
+      if (this.el.oppAwkTxt.textContent !== oTxt) this.el.oppAwkTxt.textContent = oTxt;
+      this.el.oppCard.classList.toggle('dead', !!o.dead);
+    }
+    /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
+    const s1Lbl = p.charge ? '' : (awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    const s2Lbl = awOn ? awkSkillLabel(p, 's2') : labels[1];
+    const ultLbl = awOn ? (AWK_SKILLS[p.char.id] && AWK_SKILLS[p.char.id].ult || '궁극') : '궁극';
+    [this.el.s1, this.el.s2, this.el.ult].forEach(el => el.classList.toggle('awaken', awOn));
+    if (!p.charge) {
+      const e1 = this.el.s1.querySelector('.lbl');
+      if (e1.textContent !== s1Lbl) e1.textContent = s1Lbl;
+    }
+    {
+      const e2 = this.el.s2.querySelector('.lbl');
+      if (e2.textContent !== s2Lbl) e2.textContent = s2Lbl;
+      const e3 = this.el.ult.querySelector('.lbl');
+      if (e3.textContent !== ultLbl) e3.textContent = ultLbl;
+    }
     if (p.char.id === 'jonathan') {
-      const hf = clamp(p.hamon / HAMON.max, 0, 1) * 100;
-      this.el.hamonBar.style.width = hf.toFixed(1) + '%';
-      this.el.hamon.classList.toggle('max', hf >= 99.5);
       const chg = p.charge ? clamp(p.charge.t / HAMON_S1.maxHold, 0, 1) * 100 : 0;
       this.el.s1.style.setProperty('--chg', chg.toFixed(1));
       this.el.s1.classList.toggle('charging', !!p.charge);
-      const st = p.charge ? hamonStageOf(p.charge.t) : 0;
-      const s1lbl = this.el.s1.querySelector('.lbl');
-      const wantLbl = p.charge ? st + '단' : labels[0];
-      if (s1lbl.textContent !== wantLbl) s1lbl.textContent = wantLbl;
-    } else if (this.el.s1.querySelector('.lbl').textContent !== labels[0]) {
-      this.el.s1.querySelector('.lbl').textContent = labels[0];
+      if (p.charge) {
+        const st = hamonStageOf(p.charge.t);
+        const s1lbl = this.el.s1.querySelector('.lbl');
+        const wantLbl = st + '단';
+        if (s1lbl.textContent !== wantLbl) s1lbl.textContent = wantLbl;
+      }
     }
     const rcOn = !!p.recast && !p.dead;
     this.el.s2.classList.toggle('recast', rcOn);
@@ -751,36 +826,28 @@ const UI = {
     this.cdVisual(this.el.ult, p.cd.ult, p.char.ult.cd);
     this.cdVisual(this.el.basic, p.cd.basic, basicOf(p.char.id).cd);
 
-    /* ---- 특별 버튼 ---- */
-    const spMeta = specialOf(p.char.id);
-    const spEl = this.el.sp;
-    if (!spMeta) {
-      spEl.classList.add('soon');
-      spEl.classList.remove('on', 'used', 'ready');
+    /* ---- 각성 버튼 (원래 '특별' 버튼 자리) ---- */
+    {
+      const spEl = this.el.sp;
+      spEl.classList.remove('soon', 'used', 'ready');
+      const full = !awOn && p.awk >= AWK.max - .01;
+      spEl.classList.toggle('full', full);
+      spEl.classList.toggle('on', awOn);
+      spEl.style.setProperty('--chg', awkPct(p).toFixed(1));
       const l0 = spEl.querySelector('.lbl');
-      if (l0.textContent !== '특별') l0.textContent = '특별';
-      spEl.querySelector('.dur').style.opacity = '0';
-      spEl.querySelector('.cool').style.opacity = '0';
-      spEl.querySelector('.cdn').textContent = '';
-    } else {
-      spEl.classList.remove('soon');
-      const active = p.specialT > 0;
-      spEl.classList.toggle('on', active);
+      const wantL = awOn ? '각성중' : full ? '각성!' : '각성';
+      if (l0.textContent !== wantL) l0.textContent = wantL;
+      const cd0 = spEl.querySelector('.cdn');
+      const wantCd = awOn ? Math.ceil(p.awkT) + '' : full ? '' : Math.floor(p.awk) + '%';
+      if (cd0.textContent !== wantCd) cd0.textContent = wantCd;
+      spEl.classList.toggle('num', !!wantCd);
       const durEl = spEl.querySelector('.dur');
-      if (active) {
-        durEl.style.setProperty('--dur', (clamp(p.specialT / spMeta.dur, 0, 1) * 100).toFixed(1));
+      if (awOn) {
+        durEl.style.setProperty('--dur', (clamp(p.awkT / AWK.dur, 0, 1) * 100).toFixed(1));
         durEl.style.opacity = '1';
-        spEl.querySelector('.cdn').textContent = Math.ceil(p.specialT) + '';
-        spEl.classList.remove('used');
-        spEl.querySelector('.cool').style.opacity = '0';
-        const l1 = spEl.querySelector('.lbl');
-        if (l1.textContent !== spMeta.punchName) l1.textContent = spMeta.punchName;
-      } else {
-        durEl.style.opacity = '0';
-        const l1 = spEl.querySelector('.lbl');
-        if (l1.textContent !== spMeta.label) l1.textContent = spMeta.label;
-        this.cdVisual(spEl, p.specialCd, spMeta.cd);
-      }
+      } else durEl.style.opacity = '0';
+      const cool0 = spEl.querySelector('.cool');
+      if (cool0) cool0.style.opacity = '0';
     }
   },
 
@@ -936,6 +1003,32 @@ window.__game = {
     return GS.B ? GS.B.dummyMode : null;
   },
   resetCd() { UI.resetCooldowns(); return this.state(); },
+  awaken() { const B = GS.B; if (!B) return false; return tryAwaken(B, B.player); },
+  setAwk(v) {
+    const B = GS.B; const b = B && B.player; if (!b) return null;
+    b.awk = clamp(+v || 0, 0, AWK.max);
+    return +b.awk.toFixed(1);
+  },
+  awkInfo() {
+    const B = GS.B; if (!B) return null;
+    const p = B.player;
+    return {
+      awk: +p.awk.toFixed(1), awkT: +p.awkT.toFixed(2), active: p.awkT > 0,
+      labels: {
+        s1: UI.el.s1.querySelector('.lbl').textContent,
+        s2: UI.el.s2.querySelector('.lbl').textContent,
+        ult: UI.el.ult.querySelector('.lbl').textContent,
+        sp: UI.el.sp.querySelector('.lbl').textContent
+      },
+      button: { full: UI.el.sp.classList.contains('full'), on: UI.el.sp.classList.contains('on'),
+        cdn: UI.el.sp.querySelector('.cdn').textContent },
+      bars: {
+        player: [...document.querySelectorAll('#hud .ptag .hpwrap, #hud .ptag .akwrap, #hud .ptag .gdwrap')].map(e => e.className),
+        opp: [...document.querySelectorAll('#hud-opp .hpwrap, #hud-opp .akwrap, #hud-opp .gdwrap')].map(e => e.className)
+      },
+      special: { t: +p.specialT.toFixed(2), healT: +(p.healHoT ? p.healHoT.t : 0).toFixed(2) }
+    };
+  },
   setGuardFor(id, on) {
     const B = GS.B; if (!B) return false;
     const b = B.balls.find(x => x.char.id === id && !x.dead);
@@ -1027,8 +1120,7 @@ window.__game = {
         tornado: B.player.tornado ? +B.player.tornado.t.toFixed(2) : 0,
         charge: B.player.charge ? +B.player.charge.t.toFixed(2) : null,
         m1Step: B.player.m1Step || 0, m1T: +(B.player.m1T || 0).toFixed(2),
-        specialT: +(B.player.specialT || 0).toFixed(2), specialCd: +(B.player.specialCd || 0).toFixed(2),
-        recast: B.player.recast ? +B.player.recast.t.toFixed(2) : null,
+        specialT: +(B.player.specialT || 0).toFixed(2), specialCd: +(B.player.specialCd || 0).toFixed(2),        recast: B.player.recast ? +B.player.recast.t.toFixed(2) : null,
         domain: B.player.domain ? +B.player.domain.t.toFixed(2) : null,
         stun: +(B.player.stun || 0).toFixed(2),
         guard: { on: !!B.player.guard, g: +B.player.guardG.toFixed(1), t: +B.player.guardT.toFixed(2), cd: +B.player.guardCd.toFixed(2) } },

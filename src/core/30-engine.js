@@ -110,6 +110,7 @@ function spawnBall(B, charId, opt) {
     dmgDealt: 0, kills: 0, hitCd: {}, ramCd: {}, move: { x: 0, y: 0 },
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
+    awk: 0, awkT: 0, awkMoteT: 0,
     forcedAimT: 0, atkAnimT: 0, dioS2: null,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
@@ -371,14 +372,18 @@ function dealDamage(B, target, amount, src, opt) {
   if (!opt.raw && src) {
     dmg *= src.atkMul;
     if (src.buffAtkT > 0) dmg *= 1.25;
+    if (src.awkT > 0) dmg *= AWK.atk;          /* 각성 — 피해 +25% */
   }
   dmg *= target.takenMul;
-  if (opt.defPierce) dmg *= 1 + opt.defPierce;
+  const awkPierce = (!opt.raw && src && src !== target && src.awkT > 0) ? AWK.pierce : 0;
+  if (opt.defPierce || awkPierce) dmg *= 1 + (opt.defPierce || 0) + awkPierce;
   dmg *= (B.dmgScale || 1);
   dmg = Math.max(1, Math.round(dmg));
 
   /* ---- 파문 개화 — 가드를 뚫는다 (저스트 가드는 예외) ---- */
   const hamonBoost = !!(src && src !== target && src.empower > 0 && !opt.noHamon);
+  /* ---- 각성 — 가드 압박(가드 소모 +45%)과 화상 ---- */
+  const awkBoost = !!(src && src !== target && src.awkT > 0 && !opt.noHamon);
   if (hamonBoost && target.guard && !target.dead && isJustGuard(target)) {
     justGuardFx(B, target, src);
     target.gKnockMul = 0;
@@ -397,12 +402,13 @@ function dealDamage(B, target, amount, src, opt) {
     } else if (isJustGuard(target)) {
       justGuardFx(B, target, src);
       target.gKnockMul = 0;
+      addAwk(B, target, AWK.onJust);
       return 0;
     } else {
       target.guardKind = 'block';
       /* 파문 방어(특별 중) — 피해 88% 경감 · 가드 소모도 적다 */
       const hamonGuard = isSpecial(target) && target.char.id === 'jonathan';
-      target.guardG = Math.max(0, target.guardG - (dmg * GUARD.costMul + GUARD.costAdd) * (opt.guardMul || 1) * (hamonGuard ? .6 : 1));
+      target.guardG = Math.max(0, target.guardG - (dmg * GUARD.costMul + GUARD.costAdd) * (opt.guardMul || 1) * (hamonGuard ? .6 : 1) * (awkBoost ? 1.45 : 1));
       target.guardRegenDelay = GUARD.regenDelay;
       target.guardFlash = .2;
       dmg = Math.max(1, Math.round(dmg * (hamonGuard ? .12 : GUARD.reduce)));
@@ -413,6 +419,7 @@ function dealDamage(B, target, amount, src, opt) {
       } else {
         // 방패 파문 + GUARD 표시
         if (target.char.id === 'jonathan') addHamon(B, target, HAMON.onBlock * (hamonGuard ? 1.5 : 1));
+        addAwk(B, target, AWK.onBlock);
         const ang = src ? Math.atan2(src.y - target.y, src.x - target.x) : rnd(0, TAU);
         addFx(B, { t: 'guardripple', x: target.x, y: target.y, ang, r: target.r + 11 * GS.S, life: .42, dur: .42, color: hamonGuard ? '#ffe9a8' : '#dff6ff', color2: hamonGuard ? '#ffd23f' : target.char.color });
         if (B.nums.length < 14) B.nums.push({ x: target.x + rnd(-10, 10), y: target.y - target.r - 22, vx: rnd(-12, 12), vy: -52, life: .55, max: .55, text: hamonGuard ? '파문 방어' : 'GUARD', color: hamonGuard ? '#ffe9a8' : '#bfeaff', size: hamonGuard ? 11 : 12 });
@@ -458,6 +465,16 @@ function dealDamage(B, target, amount, src, opt) {
   target.squash = Math.min(.3, .12 + dmg / 220);
   if (src && src !== target) src.dmgDealt += dmg;
   if (src && src !== target && !opt.noHamon) addHamon(B, src, clamp(dmg * HAMON.perDmg, 1, HAMON.perDmgCap));
+  /* 각성 게이지 — 내가 준 피해 · 내가 받은 피해 (지속 피해는 제외) */
+  if (!opt.raw) {
+    if (src && src !== target) addAwk(B, src, clamp(dmg * AWK.perDeal, 1, AWK.capDeal));
+    addAwk(B, target, clamp(dmg * AWK.perTaken, 1.2, AWK.capTaken));
+  }
+  /* 각성 중 타격 — 화상 압박 */
+  if (awkBoost && !hamonBoost && !target.dead && (!target.dot || target.dot.dmg <= AWK.burn.dmg)) {
+    target.dot = { t: AWK.burn.dur, tick: AWK.burn.tick, dmg: AWK.burn.dmg, src, burn: true };
+    addFx(B, { t: 'burnmark', x: target.x, y: target.y, r: target.r, life: .5, dur: .5, color: '#b478ff' });
+  }
   if (hamonBoost && !target.dead) {
     target.dot = { t: HAMON.burn.dur, tick: HAMON.burn.tick, dmg: HAMON.burn.dmg, src, burn: true };
     addFx(B, { t: 'burnmark', x: target.x, y: target.y, r: target.r, life: .55, dur: .55, color: '#ff7a3a' });
@@ -862,6 +879,7 @@ function castSkill(B, b, slot, opts) {
   const ok = impl[slot](B, b, opts || {});
   if (ok === false) { b.cd[slot] = 0; return; }   // 발동하지 못했으면 쿨다운을 돌려준다
   if (hamonSkill) addHamon(B, b, HAMON.onSkill);
+  addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
   if (boosted) {
     addFx(B, { t: 'hamonmax', x: b.x, y: b.y, r: b.r * 1.2, life: .7, dur: .7, color: '#ffb03a' });
     if (b.isPlayer) callout(B, '파문 개화!', '#ffb03a', '화상 + 가드 관통');
@@ -1262,6 +1280,115 @@ const HAMON_S1 = {
   }
 };
 const SCARLET = { dur: 4.0, r: 258, tick: .5, tickDmg: 9, maxDmg: 46 };
+
+/* ============================================================
+   각성 (Awakening) — 12인 전원 공통 게이지
+   피해를 주고받고 기술을 쓰고 막으면 차오른다. 100%에서 발동하면
+   12초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배 · 가드 압박 + 화상.
+   ============================================================ */
+const AWK = {
+  max: 100,
+  perDeal: .18, capDeal: 6,        // 내가 준 피해 1당
+  perTaken: .24, capTaken: 8,      // 내가 받은 피해 1당
+  onSkill: 7,                      // 기술 발동
+  onBlock: 6, onJust: 12,          // 방어 · 저스트 가드
+  dur: 12,                         // 지속 시간(초)
+  atk: 1.25,                       // 피해 배율
+  spd: 1.18,                       // 이동 배율
+  cdRate: 1.5,                     // 쿨다운 회전 배율
+  pierce: .28,                     // 가드 압박(방어 중 피해 증가)
+  burn: { dur: 2.6, tick: .6, dmg: 3 }
+};
+
+const awkPct = b => !b ? 0 : (b.awkT > 0 ? clamp(b.awkT / AWK.dur, 0, 1) * 100 : clamp(b.awk / AWK.max, 0, 1) * 100);
+const canAwaken = b => !!b && !b.dead && !b.isDummy && b.awkT <= 0 && b.awk >= AWK.max - .01 && b.stun <= 0;
+
+function addAwk(B, b, amt) {
+  if (!b || b.dead || b.isDummy || b.awkT > 0 || amt <= 0) return;
+  if (b.awk >= AWK.max) return;
+  b.awk = Math.min(AWK.max, b.awk + amt);
+  if (b.awk >= AWK.max) awkReadyFx(B, b);
+}
+
+function awkReadyFx(B, b) {
+  const S = GS.S;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.05, r2: b.r * 3.1, life: .5, dur: .5, color: '#c9a6ff', w: 3 * S });
+  sparks(B, b.x, b.y, 22, '#d9b3ff', 1.5);
+  sparks(B, b.x, b.y, 10, '#ffe38a', 1.2);
+  if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 24 * S, vx: 0, vy: -56, life: 1.0, max: 1.0, text: '각성 100%', color: '#d9b3ff', size: 14 });
+  if (b.isPlayer) callout(B, '⚡ 각성 준비!', '#d9b3ff', '⚡ 버튼을 누르세요');
+  SFX.play('buff');
+}
+
+function awaken(B, b) {
+  if (!canAwaken(b)) return false;
+  const S = GS.S;
+  b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0;
+  b.hitFlash = .2; b.squash = .2;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 5.4, life: .62, dur: .62, color: '#d9b3ff', w: 5 * S });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.2, r2: b.r * 3.6, life: .46, dur: .46, color: '#ffe38a', w: 3 * S });
+  addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: 150 * S, life: .5, dur: .5, color: '#c9a6ff' });
+  addFx(B, { t: 'impact', x: b.x, y: b.y, r: b.r, life: .5, dur: .5, color: '#e6d2ff' });
+  sparks(B, b.x, b.y, 34, '#d9b3ff', 1.9);
+  sparks(B, b.x, b.y, 18, '#fff6cf', 1.4);
+  B.shake = Math.max(B.shake, 10 * S);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#efe0ff';
+  /* 원래 '특별' 버튼이 주던 버프를 그대로 — 각성 지속 시간만큼 함께 켠다 */
+  const sp = awakenSpecial(B, b);
+  if (b.isPlayer) {
+    callout(B, '⚡ 각성!!', '#ffe38a', sp ? sp.punchName + ' · 공격 +25%' : '공격 +25% · 이동 +18%');
+    if (typeof UI !== 'undefined' && UI.banner) UI.banner('⚡ 각성!!', 900);
+  }
+  say(B, b, '각성!!', { pri: PRI.ultCry, dur: 1.6, force: true, allowInBd: true });
+  SFX.play('ult');
+  return true;
+}
+
+/* 각성은 특별 버프를 함께 발동한다 (죠나단 파문 펀치·파문 방어 / 체페리 파문 치료·파문 줌 펀치) */
+function awakenSpecial(B, b) {
+  const sp = specialOf(b.char.id);
+  if (!sp || b.dead) return null;
+  const keepCd = b.specialCd, keepT = b.specialT;
+  b.specialCd = 0; b.specialT = 0;           /* 쿨다운과 무관하게 각성과 함께 켜 진다 */
+  const ok = castSpecial(B, b);
+  if (!ok) { b.specialCd = keepCd; b.specialT = keepT; return null; }
+  b.specialT = Math.max(b.specialT, AWK.dur);  /* 지속 시간을 각성에 맞춤 */
+  b.specialCd = Math.min(b.specialCd, sp.cd);
+  return sp;
+}
+
+/* UI · AI · 온라인 공용 — 게스트는 판정 없이 호스트에 입력만 보낸다 */
+function tryAwaken(B, b) {
+  if (!B || !b) return false;
+  if (b.netGuest && typeof netGuestAwaken === 'function') return netGuestAwaken(b);
+  return awaken(B, b);
+}
+
+/* 각성 중 스킬 이름 — 버튼 라벨이 이 이름으로 바뀐다 */
+const AWK_SKILLS = {
+  jonathan: { s1: '진·스칼렛', s2: '진·PLUCK' },
+  zeppeli:  { s1: '초·파문커터', s2: '황금토네이도' },
+  dio:      { s1: '절대영도', s2: '초·공열안자경' },
+  jotaro:   { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  jotaro4:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  jotaro5:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  jotaro6:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  dio3:     { s1: '최고무다', s2: '9연 나이프' },
+  dio6:     { s1: '최고무다', s2: '9연 나이프' },
+  joseph2:  { s1: '초·크랙커', s2: '기관총폭주' },
+  caesar:   { s1: '샤본폭풍', s2: '초·샤본커터' },
+  joseph3:  { s1: '초·허밋채찍', s2: '태양결계' },
+  joseph4:  { s1: '초·허밋채찍', s2: '태양결계' },
+  josuke:   { s1: '초·도라라라', s2: '연쇄수복강타' },
+  giorno:   { s1: '초·무다러쉬', s2: '초·감각폭주' },
+  jolyne:   { s1: '거미줄올가미', s2: '초·오라러쉬' }
+};
+function awkSkillLabel(b, slot) {
+  const m = b && AWK_SKILLS[b.char.id];
+  if (m && m[slot]) return m[slot];
+  const meta = !b ? null : (slot === 'ult' ? b.char.ult : b.char.skills[slot === 's1' ? 0 : 1]);
+  return meta ? '진·' + meta.name : '';
+}
 
 const isHamon = b => !!b && b.char.id === 'jonathan';
 const hamonStageOf = t => (t >= HAMON_S1.stage3 ? 3 : t >= HAMON_S1.stage2 ? 2 : 1);
@@ -3172,8 +3299,9 @@ function simulate(B, dt) {
   for (const b of B.balls) {
     if (b.dead) continue;
 
-    // cooldowns / status
-    for (const k in b.cd) b.cd[k] = Math.max(0, b.cd[k] - dt);
+    // cooldowns / status — 각성 중에는 쿨다운이 1.5배 빨리 돈다
+    const cdk = b.awkT > 0 ? AWK.cdRate : 1;
+    for (const k in b.cd) b.cd[k] = Math.max(0, b.cd[k] - dt * cdk);
     b.invulnT = Math.max(0, b.invulnT - dt);
     b.stun = Math.max(0, b.stun - dt);
     b.slowT = Math.max(0, b.slowT - dt);
@@ -3231,6 +3359,22 @@ function simulate(B, dt) {
     b.forcedAimT = Math.max(0, (b.forcedAimT || 0) - dt);
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
+
+    /* ---- 각성 지속 시간 · 오라 ---- */
+    if (b.awkT > 0) {
+      b.awkT = Math.max(0, b.awkT - dt);
+      b.awkMoteT = (b.awkMoteT || 0) - dt;
+      if (b.awkMoteT <= 0) {
+        b.awkMoteT = .11;
+        const aa = rnd(0, TAU), rr = b.r * rnd(1.15, 1.95);
+        addFx(B, { t: 'hamonmote', x: b.x + Math.cos(aa) * rr, y: b.y + Math.sin(aa) * rr,
+          vx: Math.cos(aa) * 18, vy: -46 - rnd(0, 26), life: .5, dur: .5, color: '#d9b3ff' });
+      }
+      if (b.awkT <= 0) {
+        addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
+        if (b.isPlayer && B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 18, vx: 0, vy: -50, life: .9, max: .9, text: '각성 종료', color: '#cbb8de', size: 12 });
+      }
+    }
 
     /* 시간 정지 중 — 주인공이 아닌 공은 그 자리에 굳는다 (맞을 수는 있다) */
     if (B.ts && b !== B.ts.owner) {
@@ -3336,7 +3480,7 @@ function simulate(B, dt) {
     if (bdLocked) { b.vx = 0; b.vy = 0; }
 
     const px = b.x, py = b.y;
-    const spdMul = b.spdMul * (b.slowT > 0 ? .55 : 1) * (b.buffSpdT > 0 ? 1.22 : 1) * (b.guard ? GUARD.speed : 1) * (b.charge ? .34 : 1);
+    const spdMul = b.spdMul * (b.slowT > 0 ? .55 : 1) * (b.buffSpdT > 0 ? 1.22 : 1) * (b.awkT > 0 ? AWK.spd : 1) * (b.guard ? GUARD.speed : 1) * (b.charge ? .34 : 1);
     if (!b.dash) {
       b.vx += b.move.x * ACC * GS.S * spdMul * dt;
       b.vy += b.move.y * ACC * GS.S * spdMul * dt;

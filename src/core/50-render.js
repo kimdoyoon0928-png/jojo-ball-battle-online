@@ -649,6 +649,39 @@ function drawBall(c, B, b) {
     c.globalAlpha = 1;
   }
 
+  /* 각성 — 회전하는 빛 테 + 일렁이는 보랏빛 오라 + 전기 스파크 */
+  if (b.awkT > 0) {
+    const fade = Math.min(1, b.awkT / .55);
+    const pulse = .5 + .5 * Math.sin(B.t * 7.4);
+    const R = b.r * (1.5 + pulse * .14);
+    const ag = c.createRadialGradient(b.x, b.y, b.r * .82, b.x, b.y, R * 1.35);
+    ag.addColorStop(0, 'rgba(196,148,255,.44)');
+    ag.addColorStop(.55, 'rgba(150,92,255,.22)');
+    ag.addColorStop(1, 'rgba(120,60,220,0)');
+    c.globalAlpha = .9 * fade;
+    c.fillStyle = ag;
+    c.beginPath(); c.arc(b.x, b.y, R * 1.35, 0, TAU); c.fill();
+    c.save();
+    c.translate(b.x, b.y);
+    c.rotate(B.t * 1.6);
+    c.globalAlpha = .85 * fade;
+    c.strokeStyle = '#ffe38a'; c.lineWidth = 2.2 * S;
+    c.setLineDash([10 * S, 8 * S]);
+    c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    c.strokeStyle = 'rgba(238,222,255,.9)'; c.lineWidth = 1.4 * S;
+    for (let i = 0; i < 5; i++) {
+      const a0 = B.t * (2.1 + i * .6) + i * 1.7;
+      const r0 = b.r * 1.04, r1 = b.r * (1.5 + .3 * Math.sin(B.t * 9 + i));
+      c.beginPath();
+      c.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
+      c.lineTo(Math.cos(a0 + .34) * r1, Math.sin(a0 + .34) * r1);
+      c.stroke();
+    }
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
   if (b.tornado || b.tornadoView) drawTornadoBody(c, b);
 
   c.save();

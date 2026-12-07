@@ -78,8 +78,8 @@
         <div class="pmeta">
           <span id="hud-name">—</span>
           <div class="hpwrap"><div class="hp"><i id="hud-hp"></i></div><span id="hud-hptext">0</span></div>
+          <div class="akwrap" id="hud-awk" title="각성 게이지 — 100%에서 ⚡ 각성 발동"><div class="ak"><i id="hud-awk-bar"></i></div><span id="hud-awk-txt">각성</span></div>
           <div class="gdwrap" title="가드 게이지"><div class="gd"><i id="hud-guard"></i></div></div>
-          <div class="hmrow" id="hud-hamon" title="파문 호흡 게이지"><span>파문</span><div class="hmbar"><i id="hud-hamon-bar"></i></div></div>
         </div>
       </div>
       <div class="timer" id="hud-time">0:00</div>
@@ -89,6 +89,16 @@
         <button id="btn-sound" class="mini" title="소리">♪</button>
         <button id="btn-quit" class="mini" title="나가기">✕</button>
       </div>
+    </div>
+    <!-- 1:1 · 연습 더미 상대 카드 — 플레이어 카드의 거울(오른쪽). 체력 · 가드 · 파문 -->
+    <div id="hud-opp" class="oppcard hidden" aria-label="상대 상태">
+      <div class="opmeta">
+        <span id="opp-name" class="oname">—</span>
+        <div class="hpwrap"><span id="opp-hptext">0</span><div class="hp"><i id="opp-hp"></i></div></div>
+        <div class="akwrap" id="opp-awk" title="상대 각성 게이지"><div class="ak"><i id="opp-awk-bar"></i></div><span id="opp-awk-txt">각성</span></div>
+        <div class="gdwrap" id="opp-gdwrap" title="상대 가드 게이지"><div class="gd"><i id="opp-guard"></i></div></div>
+      </div>
+      <div class="pav" id="opp-av"></div>
     </div>
     <div id="hud-enemies" class="enemies"></div>
     <!-- 연습 더미 모드 전용 패널 -->
@@ -110,7 +120,7 @@
       <button class="act" id="act-s2" aria-label="스킬2 (길게 눌러 조준)"><span class="ico">⚔</span><span class="lbl">스킬2</span><i class="cool"></i><b class="cdn"></b><b class="rc">재시전!</b><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act ult" id="act-ult" aria-label="궁극기 (길게 눌러 조준)"><span class="ico">✧</span><span class="lbl">궁극</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act basic" id="act-basic" aria-label="기본 공격 (누르고 끌어 조준 · 4연타)"><i class="m1pip"><b></b><b></b><b></b><b></b></i><span class="ico">👊</span><span class="lbl">공격</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
-      <button class="act sp" id="act-sp" aria-label="특별 능력 (10초 지속)"><span class="ico">✦</span><span class="lbl">특별</span><i class="dur"></i><i class="cool"></i><b class="cdn"></b><b class="soon">준비중</b></button>
+      <button class="act awk" id="act-sp" aria-label="각성 (게이지 100%에서 발동 · 12초 강화)"><span class="ico">⚡</span><span class="lbl">각성</span><i class="chg"></i><i class="cool"></i><b class="cdn"></b><i class="dur"></i></button>
       <button class="act guard" id="act-guard" aria-label="방어 (길게 눌러 가드)"><span class="gauge"></span><span class="ico">🛡</span><span class="lbl">방어</span><b class="gbrk">붕괴</b></button>
     </div>
   </div>

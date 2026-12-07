@@ -213,6 +213,21 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .hmrow.max .hmbar{border-color:#fff2b0}
 .hmrow.max .hmbar i{background:linear-gradient(90deg,#ffb03a,#ffe38a 45%,#fff);box-shadow:0 0 10px #f2c230}
 
+/* ===== 각성 게이지 (모든 캐릭터 공통 · 체력 아래 · 가드 위) ===== */
+.akwrap{display:flex;align-items:center;gap:5px;margin-top:3px}
+.akwrap span{font-size:8px;font-weight:900;letter-spacing:.04em;color:#c9a6ff;text-shadow:0 1px 3px #000;flex:0 0 auto}
+.ak{position:relative;flex:1;height:5px;border-radius:3px;background:rgba(0,0,0,.55);
+  border:1px solid rgba(178,128,255,.40);overflow:hidden}
+.ak i{display:block;height:100%;width:0%;border-radius:2px;
+  background:linear-gradient(90deg,#6f3fc9,#b478ff 58%,#e9c6ff);transition:width .12s linear}
+.akwrap.full span{color:#fff6cf;text-shadow:0 0 8px #ffb03a}
+.akwrap.full .ak{border-color:#ffe38a}
+.akwrap.full .ak i{background:linear-gradient(90deg,#ffb03a,#ffe38a 45%,#fff);box-shadow:0 0 10px #ffb03a;animation:akPulse .8s infinite}
+.akwrap.on .ak{border-color:#ffe38a}
+.akwrap.on .ak i{background:linear-gradient(90deg,#ff9a3a,#ffe38a 42%,#fff);box-shadow:0 0 10px #ffb03a}
+.akwrap.on span{color:#ffe9a8}
+@keyframes akPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5)}}
+
 /* S1 충전 표시 */
 .act .chg{position:absolute;inset:0;border-radius:50%;opacity:0;pointer-events:none;
   background:conic-gradient(#ffe38a calc(var(--chg,0) * 1%),rgba(255,255,255,.10) 0);
@@ -248,6 +263,34 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .emy img{width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 1.5px var(--c)}
 .emy .eb{width:34px;height:4px;border-radius:2px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.14);overflow:hidden}
 .emy .eb i{display:block;height:100%;width:100%;background:var(--c);border-radius:2px;transition:width .12s linear}
+
+/* ===== 1:1 · 연습 더미 — 상대 카드 (플레이어 카드의 거울: 오른쪽 정렬) ===== */
+.oppcard{position:absolute;z-index:4;right:10px;top:calc(env(safe-area-inset-top,0px) + 50px);
+  display:flex;align-items:center;justify-content:flex-end;gap:7px;
+  width:min(46%,190px);padding:1px 3px 1px 7px;border-radius:11px;pointer-events:none;
+  background:linear-gradient(255deg,rgba(62,16,30,.74),rgba(10,5,16,.60) 78%);
+  border:1px solid rgba(255,124,124,.30);box-shadow:0 4px 14px -8px #000;
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);transition:opacity .3s,filter .3s}
+.oppcard.hidden{display:none}
+.oppcard.dead{opacity:.5;filter:grayscale(.65)}
+.oppcard .opmeta{flex:1;min-width:0;text-align:right}
+.oppcard .oname{display:block;font-size:9px;line-height:10px;height:10px;font-weight:800;letter-spacing:-.02em;
+  color:#ffdede;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}
+.oppcard .hpwrap{gap:5px;margin-top:0}
+.oppcard .hp{height:7px;display:flex;justify-content:flex-end;border-color:rgba(255,160,160,.22)}
+.oppcard .hp i{border-radius:3px}
+.oppcard #opp-hptext{min-width:20px;text-align:left;font-size:9px}
+.oppcard .akwrap{gap:4px;margin-top:0;flex-direction:row-reverse;justify-content:flex-start}
+.oppcard .akwrap span{font-size:7px;line-height:8px;height:8px}
+.oppcard .ak{flex:1;height:4px;display:flex;justify-content:flex-end;border-color:rgba(178,128,255,.34)}
+.oppcard .ak i{border-radius:2px}
+.oppcard .gdwrap{height:4px;margin-top:0;border-color:rgba(127,230,255,.22)}
+.oppcard .gdwrap .gd{display:flex;justify-content:flex-end}
+.oppcard .pav{width:26px;height:26px;box-shadow:0 0 0 1.5px var(--c,#fff)}
+/* 세로 화면이 아주 낮을 때(가로 모드) — 한 줄로 더 낮춘다 */
+@media (orientation:landscape) and (max-height:520px){
+  .oppcard{top:calc(env(safe-area-inset-top,0px) + 46px);width:min(38%,200px)}
+}
 
 /* ================= 연습 더미 HUD ================= */
 .dummy-panel{position:absolute;z-index:5;left:10px;top:calc(env(safe-area-inset-top,0px) + 80px);
@@ -397,6 +440,38 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 @keyframes pulseGlow{0%,100%{box-shadow:0 4px 14px rgba(0,0,0,.5)}50%{box-shadow:0 0 16px -2px var(--c,var(--gold))}}
 @keyframes ultGlow{0%,100%{box-shadow:0 0 10px -4px var(--gold)}50%{box-shadow:0 0 26px 0 rgba(242,194,48,.85)}}
 
+/* 각성 버튼 — 게이지 100%에서 빛나고, 누르면 12초 강화 */
+.act.awk{width:58px;height:58px;border-color:rgba(178,128,255,.55);overflow:visible;
+  background:radial-gradient(circle at 35% 28%,rgba(92,44,152,.96),rgba(20,10,34,.98));
+  box-shadow:0 4px 14px rgba(0,0,0,.5),0 0 16px -6px rgba(180,120,255,.85)}
+.act.awk .ico{font-size:22px;color:#d9b3ff;text-shadow:0 0 12px #b478ff}
+.act.awk .lbl{color:#dcc4ff;font-size:8px}
+.act.awk .chg{opacity:.95}
+.act.awk.full{border-color:#ffe38a;animation:awkGlow 1.1s infinite}
+.act.awk.full .ico{color:#fff6cf;text-shadow:0 0 16px #ffd23f}
+.act.awk.full .lbl{color:#fff6cf}
+.act.awk.on{border-color:#fff1c0;
+  background:radial-gradient(circle at 35% 28%,rgba(255,214,110,.98),rgba(96,44,10,.98));
+  box-shadow:0 0 28px -2px rgba(255,210,63,.95),inset 0 0 16px rgba(255,240,190,.5)}
+.act.awk.on .ico{color:#fffbe8;animation:spPulse 1s infinite}
+.act.awk.on .lbl{color:#fffbe8}
+.act.awk.on .chg{opacity:1}
+.act.awk.on .cdn{opacity:1;font-size:13px}
+.act.awk:not(.full):not(.on) .ico{opacity:.78}
+.act.awk .cdn{font-size:13px;color:#e8dcff;letter-spacing:-.03em}
+.act.awk.num .ico{opacity:.20}
+.act.awk.num .lbl{opacity:.85}
+.act.awk.full .cdn{font-size:15px;color:#fff6cf}
+.act.awk.nope{animation:spNope .22s ease}
+/* 각성 중 — 스킬 버튼이 각성기로 바뀐다 */
+.act.awaken{border-color:rgba(255,227,138,.86);
+  box-shadow:0 0 22px -4px rgba(255,210,63,.9),inset 0 0 14px rgba(255,227,138,.22)}
+.act.awaken .lbl{color:#fff6cf;text-shadow:0 0 8px rgba(255,210,63,.75)}
+.act.awaken .ico{color:#fff6cf;text-shadow:0 0 14px #ffd23f}
+.act.ult.awaken{border-color:#fff1c0}
+@keyframes awkGlow{0%,100%{box-shadow:0 4px 14px rgba(0,0,0,.5),0 0 12px -4px #ffd23f}
+  50%{box-shadow:0 0 26px 0 rgba(255,210,63,.9),0 0 46px 6px rgba(180,120,255,.7)}}
+
 /* banner */
 .banner{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:clamp(26px,8vw,44px);font-weight:900;
   color:#fff;letter-spacing:-.04em;text-shadow:0 4px 0 #8c1f41,0 0 30px rgba(242,194,48,.8);opacity:0;
@@ -472,6 +547,8 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
   .act.guard{width:56px;height:56px}
   .act.basic{width:60px;height:60px}
   .act.sp{width:54px;height:54px}
+  .act.awk{width:50px;height:50px}
+  .act.awk .ico{font-size:18px}
   .act.sp .ico{font-size:19px}
   .act.sp .soon{font-size:8.5px}
   .act.basic .ico{font-size:21px}
@@ -845,8 +922,8 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
         <div class="pmeta">
           <span id="hud-name">—</span>
           <div class="hpwrap"><div class="hp"><i id="hud-hp"></i></div><span id="hud-hptext">0</span></div>
+          <div class="akwrap" id="hud-awk" title="각성 게이지 — 100%에서 ⚡ 각성 발동"><div class="ak"><i id="hud-awk-bar"></i></div><span id="hud-awk-txt">각성</span></div>
           <div class="gdwrap" title="가드 게이지"><div class="gd"><i id="hud-guard"></i></div></div>
-          <div class="hmrow" id="hud-hamon" title="파문 호흡 게이지"><span>파문</span><div class="hmbar"><i id="hud-hamon-bar"></i></div></div>
         </div>
       </div>
       <div class="timer" id="hud-time">0:00</div>
@@ -856,6 +933,16 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
         <button id="btn-sound" class="mini" title="소리">♪</button>
         <button id="btn-quit" class="mini" title="나가기">✕</button>
       </div>
+    </div>
+    <!-- 1:1 · 연습 더미 상대 카드 — 플레이어 카드의 거울(오른쪽). 체력 · 가드 · 파문 -->
+    <div id="hud-opp" class="oppcard hidden" aria-label="상대 상태">
+      <div class="opmeta">
+        <span id="opp-name" class="oname">—</span>
+        <div class="hpwrap"><span id="opp-hptext">0</span><div class="hp"><i id="opp-hp"></i></div></div>
+        <div class="akwrap" id="opp-awk" title="상대 각성 게이지"><div class="ak"><i id="opp-awk-bar"></i></div><span id="opp-awk-txt">각성</span></div>
+        <div class="gdwrap" id="opp-gdwrap" title="상대 가드 게이지"><div class="gd"><i id="opp-guard"></i></div></div>
+      </div>
+      <div class="pav" id="opp-av"></div>
     </div>
     <div id="hud-enemies" class="enemies"></div>
     <!-- 연습 더미 모드 전용 패널 -->
@@ -877,7 +964,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
       <button class="act" id="act-s2" aria-label="스킬2 (길게 눌러 조준)"><span class="ico">⚔</span><span class="lbl">스킬2</span><i class="cool"></i><b class="cdn"></b><b class="rc">재시전!</b><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act ult" id="act-ult" aria-label="궁극기 (길게 눌러 조준)"><span class="ico">✧</span><span class="lbl">궁극</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act basic" id="act-basic" aria-label="기본 공격 (누르고 끌어 조준 · 4연타)"><i class="m1pip"><b></b><b></b><b></b><b></b></i><span class="ico">👊</span><span class="lbl">공격</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
-      <button class="act sp" id="act-sp" aria-label="특별 능력 (10초 지속)"><span class="ico">✦</span><span class="lbl">특별</span><i class="dur"></i><i class="cool"></i><b class="cdn"></b><b class="soon">준비중</b></button>
+      <button class="act awk" id="act-sp" aria-label="각성 (게이지 100%에서 발동 · 12초 강화)"><span class="ico">⚡</span><span class="lbl">각성</span><i class="chg"></i><i class="cool"></i><b class="cdn"></b><i class="dur"></i></button>
       <button class="act guard" id="act-guard" aria-label="방어 (길게 눌러 가드)"><span class="gauge"></span><span class="ico">🛡</span><span class="lbl">방어</span><b class="gbrk">붕괴</b></button>
     </div>
   </div>
@@ -2540,6 +2627,7 @@ function spawnBall(B, charId, opt) {
     dmgDealt: 0, kills: 0, hitCd: {}, ramCd: {}, move: { x: 0, y: 0 },
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
+    awk: 0, awkT: 0, awkMoteT: 0,
     forcedAimT: 0, atkAnimT: 0, dioS2: null,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
@@ -2801,14 +2889,18 @@ function dealDamage(B, target, amount, src, opt) {
   if (!opt.raw && src) {
     dmg *= src.atkMul;
     if (src.buffAtkT > 0) dmg *= 1.25;
+    if (src.awkT > 0) dmg *= AWK.atk;          /* 각성 — 피해 +25% */
   }
   dmg *= target.takenMul;
-  if (opt.defPierce) dmg *= 1 + opt.defPierce;
+  const awkPierce = (!opt.raw && src && src !== target && src.awkT > 0) ? AWK.pierce : 0;
+  if (opt.defPierce || awkPierce) dmg *= 1 + (opt.defPierce || 0) + awkPierce;
   dmg *= (B.dmgScale || 1);
   dmg = Math.max(1, Math.round(dmg));
 
   /* ---- 파문 개화 — 가드를 뚫는다 (저스트 가드는 예외) ---- */
   const hamonBoost = !!(src && src !== target && src.empower > 0 && !opt.noHamon);
+  /* ---- 각성 — 가드 압박(가드 소모 +45%)과 화상 ---- */
+  const awkBoost = !!(src && src !== target && src.awkT > 0 && !opt.noHamon);
   if (hamonBoost && target.guard && !target.dead && isJustGuard(target)) {
     justGuardFx(B, target, src);
     target.gKnockMul = 0;
@@ -2827,12 +2919,13 @@ function dealDamage(B, target, amount, src, opt) {
     } else if (isJustGuard(target)) {
       justGuardFx(B, target, src);
       target.gKnockMul = 0;
+      addAwk(B, target, AWK.onJust);
       return 0;
     } else {
       target.guardKind = 'block';
       /* 파문 방어(특별 중) — 피해 88% 경감 · 가드 소모도 적다 */
       const hamonGuard = isSpecial(target) && target.char.id === 'jonathan';
-      target.guardG = Math.max(0, target.guardG - (dmg * GUARD.costMul + GUARD.costAdd) * (opt.guardMul || 1) * (hamonGuard ? .6 : 1));
+      target.guardG = Math.max(0, target.guardG - (dmg * GUARD.costMul + GUARD.costAdd) * (opt.guardMul || 1) * (hamonGuard ? .6 : 1) * (awkBoost ? 1.45 : 1));
       target.guardRegenDelay = GUARD.regenDelay;
       target.guardFlash = .2;
       dmg = Math.max(1, Math.round(dmg * (hamonGuard ? .12 : GUARD.reduce)));
@@ -2843,6 +2936,7 @@ function dealDamage(B, target, amount, src, opt) {
       } else {
         // 방패 파문 + GUARD 표시
         if (target.char.id === 'jonathan') addHamon(B, target, HAMON.onBlock * (hamonGuard ? 1.5 : 1));
+        addAwk(B, target, AWK.onBlock);
         const ang = src ? Math.atan2(src.y - target.y, src.x - target.x) : rnd(0, TAU);
         addFx(B, { t: 'guardripple', x: target.x, y: target.y, ang, r: target.r + 11 * GS.S, life: .42, dur: .42, color: hamonGuard ? '#ffe9a8' : '#dff6ff', color2: hamonGuard ? '#ffd23f' : target.char.color });
         if (B.nums.length < 14) B.nums.push({ x: target.x + rnd(-10, 10), y: target.y - target.r - 22, vx: rnd(-12, 12), vy: -52, life: .55, max: .55, text: hamonGuard ? '파문 방어' : 'GUARD', color: hamonGuard ? '#ffe9a8' : '#bfeaff', size: hamonGuard ? 11 : 12 });
@@ -2888,6 +2982,16 @@ function dealDamage(B, target, amount, src, opt) {
   target.squash = Math.min(.3, .12 + dmg / 220);
   if (src && src !== target) src.dmgDealt += dmg;
   if (src && src !== target && !opt.noHamon) addHamon(B, src, clamp(dmg * HAMON.perDmg, 1, HAMON.perDmgCap));
+  /* 각성 게이지 — 내가 준 피해 · 내가 받은 피해 (지속 피해는 제외) */
+  if (!opt.raw) {
+    if (src && src !== target) addAwk(B, src, clamp(dmg * AWK.perDeal, 1, AWK.capDeal));
+    addAwk(B, target, clamp(dmg * AWK.perTaken, 1.2, AWK.capTaken));
+  }
+  /* 각성 중 타격 — 화상 압박 */
+  if (awkBoost && !hamonBoost && !target.dead && (!target.dot || target.dot.dmg <= AWK.burn.dmg)) {
+    target.dot = { t: AWK.burn.dur, tick: AWK.burn.tick, dmg: AWK.burn.dmg, src, burn: true };
+    addFx(B, { t: 'burnmark', x: target.x, y: target.y, r: target.r, life: .5, dur: .5, color: '#b478ff' });
+  }
   if (hamonBoost && !target.dead) {
     target.dot = { t: HAMON.burn.dur, tick: HAMON.burn.tick, dmg: HAMON.burn.dmg, src, burn: true };
     addFx(B, { t: 'burnmark', x: target.x, y: target.y, r: target.r, life: .55, dur: .55, color: '#ff7a3a' });
@@ -3292,6 +3396,7 @@ function castSkill(B, b, slot, opts) {
   const ok = impl[slot](B, b, opts || {});
   if (ok === false) { b.cd[slot] = 0; return; }   // 발동하지 못했으면 쿨다운을 돌려준다
   if (hamonSkill) addHamon(B, b, HAMON.onSkill);
+  addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
   if (boosted) {
     addFx(B, { t: 'hamonmax', x: b.x, y: b.y, r: b.r * 1.2, life: .7, dur: .7, color: '#ffb03a' });
     if (b.isPlayer) callout(B, '파문 개화!', '#ffb03a', '화상 + 가드 관통');
@@ -3692,6 +3797,115 @@ const HAMON_S1 = {
   }
 };
 const SCARLET = { dur: 4.0, r: 258, tick: .5, tickDmg: 9, maxDmg: 46 };
+
+/* ============================================================
+   각성 (Awakening) — 12인 전원 공통 게이지
+   피해를 주고받고 기술을 쓰고 막으면 차오른다. 100%에서 발동하면
+   12초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배 · 가드 압박 + 화상.
+   ============================================================ */
+const AWK = {
+  max: 100,
+  perDeal: .18, capDeal: 6,        // 내가 준 피해 1당
+  perTaken: .24, capTaken: 8,      // 내가 받은 피해 1당
+  onSkill: 7,                      // 기술 발동
+  onBlock: 6, onJust: 12,          // 방어 · 저스트 가드
+  dur: 12,                         // 지속 시간(초)
+  atk: 1.25,                       // 피해 배율
+  spd: 1.18,                       // 이동 배율
+  cdRate: 1.5,                     // 쿨다운 회전 배율
+  pierce: .28,                     // 가드 압박(방어 중 피해 증가)
+  burn: { dur: 2.6, tick: .6, dmg: 3 }
+};
+
+const awkPct = b => !b ? 0 : (b.awkT > 0 ? clamp(b.awkT / AWK.dur, 0, 1) * 100 : clamp(b.awk / AWK.max, 0, 1) * 100);
+const canAwaken = b => !!b && !b.dead && !b.isDummy && b.awkT <= 0 && b.awk >= AWK.max - .01 && b.stun <= 0;
+
+function addAwk(B, b, amt) {
+  if (!b || b.dead || b.isDummy || b.awkT > 0 || amt <= 0) return;
+  if (b.awk >= AWK.max) return;
+  b.awk = Math.min(AWK.max, b.awk + amt);
+  if (b.awk >= AWK.max) awkReadyFx(B, b);
+}
+
+function awkReadyFx(B, b) {
+  const S = GS.S;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.05, r2: b.r * 3.1, life: .5, dur: .5, color: '#c9a6ff', w: 3 * S });
+  sparks(B, b.x, b.y, 22, '#d9b3ff', 1.5);
+  sparks(B, b.x, b.y, 10, '#ffe38a', 1.2);
+  if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 24 * S, vx: 0, vy: -56, life: 1.0, max: 1.0, text: '각성 100%', color: '#d9b3ff', size: 14 });
+  if (b.isPlayer) callout(B, '⚡ 각성 준비!', '#d9b3ff', '⚡ 버튼을 누르세요');
+  SFX.play('buff');
+}
+
+function awaken(B, b) {
+  if (!canAwaken(b)) return false;
+  const S = GS.S;
+  b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0;
+  b.hitFlash = .2; b.squash = .2;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 5.4, life: .62, dur: .62, color: '#d9b3ff', w: 5 * S });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.2, r2: b.r * 3.6, life: .46, dur: .46, color: '#ffe38a', w: 3 * S });
+  addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: 150 * S, life: .5, dur: .5, color: '#c9a6ff' });
+  addFx(B, { t: 'impact', x: b.x, y: b.y, r: b.r, life: .5, dur: .5, color: '#e6d2ff' });
+  sparks(B, b.x, b.y, 34, '#d9b3ff', 1.9);
+  sparks(B, b.x, b.y, 18, '#fff6cf', 1.4);
+  B.shake = Math.max(B.shake, 10 * S);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#efe0ff';
+  /* 원래 '특별' 버튼이 주던 버프를 그대로 — 각성 지속 시간만큼 함께 켠다 */
+  const sp = awakenSpecial(B, b);
+  if (b.isPlayer) {
+    callout(B, '⚡ 각성!!', '#ffe38a', sp ? sp.punchName + ' · 공격 +25%' : '공격 +25% · 이동 +18%');
+    if (typeof UI !== 'undefined' && UI.banner) UI.banner('⚡ 각성!!', 900);
+  }
+  say(B, b, '각성!!', { pri: PRI.ultCry, dur: 1.6, force: true, allowInBd: true });
+  SFX.play('ult');
+  return true;
+}
+
+/* 각성은 특별 버프를 함께 발동한다 (죠나단 파문 펀치·파문 방어 / 체페리 파문 치료·파문 줌 펀치) */
+function awakenSpecial(B, b) {
+  const sp = specialOf(b.char.id);
+  if (!sp || b.dead) return null;
+  const keepCd = b.specialCd, keepT = b.specialT;
+  b.specialCd = 0; b.specialT = 0;           /* 쿨다운과 무관하게 각성과 함께 켜 진다 */
+  const ok = castSpecial(B, b);
+  if (!ok) { b.specialCd = keepCd; b.specialT = keepT; return null; }
+  b.specialT = Math.max(b.specialT, AWK.dur);  /* 지속 시간을 각성에 맞춤 */
+  b.specialCd = Math.min(b.specialCd, sp.cd);
+  return sp;
+}
+
+/* UI · AI · 온라인 공용 — 게스트는 판정 없이 호스트에 입력만 보낸다 */
+function tryAwaken(B, b) {
+  if (!B || !b) return false;
+  if (b.netGuest && typeof netGuestAwaken === 'function') return netGuestAwaken(b);
+  return awaken(B, b);
+}
+
+/* 각성 중 스킬 이름 — 버튼 라벨이 이 이름으로 바뀐다 */
+const AWK_SKILLS = {
+  jonathan: { s1: '진·스칼렛', s2: '진·PLUCK' },
+  zeppeli:  { s1: '초·파문커터', s2: '황금토네이도' },
+  dio:      { s1: '절대영도', s2: '초·공열안자경' },
+  jotaro:   { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  jotaro4:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  jotaro5:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  jotaro6:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
+  dio3:     { s1: '최고무다', s2: '9연 나이프' },
+  dio6:     { s1: '최고무다', s2: '9연 나이프' },
+  joseph2:  { s1: '초·크랙커', s2: '기관총폭주' },
+  caesar:   { s1: '샤본폭풍', s2: '초·샤본커터' },
+  joseph3:  { s1: '초·허밋채찍', s2: '태양결계' },
+  joseph4:  { s1: '초·허밋채찍', s2: '태양결계' },
+  josuke:   { s1: '초·도라라라', s2: '연쇄수복강타' },
+  giorno:   { s1: '초·무다러쉬', s2: '초·감각폭주' },
+  jolyne:   { s1: '거미줄올가미', s2: '초·오라러쉬' }
+};
+function awkSkillLabel(b, slot) {
+  const m = b && AWK_SKILLS[b.char.id];
+  if (m && m[slot]) return m[slot];
+  const meta = !b ? null : (slot === 'ult' ? b.char.ult : b.char.skills[slot === 's1' ? 0 : 1]);
+  return meta ? '진·' + meta.name : '';
+}
 
 const isHamon = b => !!b && b.char.id === 'jonathan';
 const hamonStageOf = t => (t >= HAMON_S1.stage3 ? 3 : t >= HAMON_S1.stage2 ? 2 : 1);
@@ -5602,8 +5816,9 @@ function simulate(B, dt) {
   for (const b of B.balls) {
     if (b.dead) continue;
 
-    // cooldowns / status
-    for (const k in b.cd) b.cd[k] = Math.max(0, b.cd[k] - dt);
+    // cooldowns / status — 각성 중에는 쿨다운이 1.5배 빨리 돈다
+    const cdk = b.awkT > 0 ? AWK.cdRate : 1;
+    for (const k in b.cd) b.cd[k] = Math.max(0, b.cd[k] - dt * cdk);
     b.invulnT = Math.max(0, b.invulnT - dt);
     b.stun = Math.max(0, b.stun - dt);
     b.slowT = Math.max(0, b.slowT - dt);
@@ -5661,6 +5876,22 @@ function simulate(B, dt) {
     b.forcedAimT = Math.max(0, (b.forcedAimT || 0) - dt);
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
+
+    /* ---- 각성 지속 시간 · 오라 ---- */
+    if (b.awkT > 0) {
+      b.awkT = Math.max(0, b.awkT - dt);
+      b.awkMoteT = (b.awkMoteT || 0) - dt;
+      if (b.awkMoteT <= 0) {
+        b.awkMoteT = .11;
+        const aa = rnd(0, TAU), rr = b.r * rnd(1.15, 1.95);
+        addFx(B, { t: 'hamonmote', x: b.x + Math.cos(aa) * rr, y: b.y + Math.sin(aa) * rr,
+          vx: Math.cos(aa) * 18, vy: -46 - rnd(0, 26), life: .5, dur: .5, color: '#d9b3ff' });
+      }
+      if (b.awkT <= 0) {
+        addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
+        if (b.isPlayer && B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 18, vx: 0, vy: -50, life: .9, max: .9, text: '각성 종료', color: '#cbb8de', size: 12 });
+      }
+    }
 
     /* 시간 정지 중 — 주인공이 아닌 공은 그 자리에 굳는다 (맞을 수는 있다) */
     if (B.ts && b !== B.ts.owner) {
@@ -5766,7 +5997,7 @@ function simulate(B, dt) {
     if (bdLocked) { b.vx = 0; b.vy = 0; }
 
     const px = b.x, py = b.y;
-    const spdMul = b.spdMul * (b.slowT > 0 ? .55 : 1) * (b.buffSpdT > 0 ? 1.22 : 1) * (b.guard ? GUARD.speed : 1) * (b.charge ? .34 : 1);
+    const spdMul = b.spdMul * (b.slowT > 0 ? .55 : 1) * (b.buffSpdT > 0 ? 1.22 : 1) * (b.awkT > 0 ? AWK.spd : 1) * (b.guard ? GUARD.speed : 1) * (b.charge ? .34 : 1);
     if (!b.dash) {
       b.vx += b.move.x * ACC * GS.S * spdMul * dt;
       b.vy += b.move.y * ACC * GS.S * spdMul * dt;
@@ -6316,6 +6547,9 @@ function aiControl(B, b, dt) {
   const pref = AI_PREF[b.char.id] || { near: 60, far: 260 };
   const S = GS.S;
 
+  /* 각성 — 게이지가 100%면 전투 중에 바로 틀어 올린다 */
+  if (b.awkT <= 0 && b.awk >= AWK.max - .01 && d < 460 * S && Math.random() < .35) awaken(B, b);
+
   let mx = nx, my = ny;
   if (d < pref.near) { mx = -nx * .55 + -ny * .35; my = -ny * .55 + nx * .35; }
   else if (d < pref.far) {
@@ -6466,12 +6700,6 @@ function aiTryCast(B, b, tgt, d) {
 
   let choice = null;
 
-  /* 체페리 — 몸이 덜 때 파문 치료를 먼저 켜 둔다 */
-  const spMeta = typeof specialOf === 'function' ? specialOf(b.char.id) : null;
-  if (b.char.id === 'zeppeli' && spMeta && b.specialT <= 0 && b.specialCd <= 0 && !B.cutin &&
-      hpFrac < .82 && (d < 380 * GS.S || hpFrac < .5) && Math.random() < .55) {
-    if (castSpecial(B, b)) { b.ai.castGap = rnd(.6, 1.2); return; }
-  }
 
   const crowd = B.balls.length > 8;
   const ultPace = crowd ? (B.t - (B.lastBdT === undefined ? -9 : B.lastBdT) > 4.5) : true;
@@ -7196,6 +7424,39 @@ function drawBall(c, B, b) {
     c.globalAlpha = (.78 + .22 * pulse) * alpha;
     c.fillStyle = rg;
     c.beginPath(); c.arc(b.x, b.y, b.r * (1.82 + pulse * .18), 0, TAU); c.fill();
+    c.globalAlpha = 1;
+  }
+
+  /* 각성 — 회전하는 빛 테 + 일렁이는 보랏빛 오라 + 전기 스파크 */
+  if (b.awkT > 0) {
+    const fade = Math.min(1, b.awkT / .55);
+    const pulse = .5 + .5 * Math.sin(B.t * 7.4);
+    const R = b.r * (1.5 + pulse * .14);
+    const ag = c.createRadialGradient(b.x, b.y, b.r * .82, b.x, b.y, R * 1.35);
+    ag.addColorStop(0, 'rgba(196,148,255,.44)');
+    ag.addColorStop(.55, 'rgba(150,92,255,.22)');
+    ag.addColorStop(1, 'rgba(120,60,220,0)');
+    c.globalAlpha = .9 * fade;
+    c.fillStyle = ag;
+    c.beginPath(); c.arc(b.x, b.y, R * 1.35, 0, TAU); c.fill();
+    c.save();
+    c.translate(b.x, b.y);
+    c.rotate(B.t * 1.6);
+    c.globalAlpha = .85 * fade;
+    c.strokeStyle = '#ffe38a'; c.lineWidth = 2.2 * S;
+    c.setLineDash([10 * S, 8 * S]);
+    c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    c.strokeStyle = 'rgba(238,222,255,.9)'; c.lineWidth = 1.4 * S;
+    for (let i = 0; i < 5; i++) {
+      const a0 = B.t * (2.1 + i * .6) + i * 1.7;
+      const r0 = b.r * 1.04, r1 = b.r * (1.5 + .3 * Math.sin(B.t * 9 + i));
+      c.beginPath();
+      c.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
+      c.lineTo(Math.cos(a0 + .34) * r1, Math.sin(a0 + .34) * r1);
+      c.stroke();
+    }
+    c.restore();
     c.globalAlpha = 1;
   }
 
@@ -10199,6 +10460,7 @@ function drawBeatdownUI(c, B) {
 const UI = {
   el: {},
   emyEls: [],
+  opp: null,
   _bt: 0,
   oppId: null,
 
@@ -10219,7 +10481,11 @@ const UI = {
       s1: $('act-s1'), s2: $('act-s2'), ult: $('act-ult'), guard: $('act-guard'), basic: $('act-basic'), sp: $('act-sp'),
       m1pips: [...document.querySelectorAll('#act-basic .m1pip b')],
       hudGuard: $('hud-guard'), gdWrap: document.querySelector('.gdwrap'),
-      hamon: $('hud-hamon'), hamonBar: $('hud-hamon-bar'),
+      awkRow: $('hud-awk'), awkBar: $('hud-awk-bar'), awkTxt: $('hud-awk-txt'),
+      oppCard: $('hud-opp'), oppAv: $('opp-av'), oppName: $('opp-name'),
+      oppHp: $('opp-hp'), oppHpText: $('opp-hptext'), oppGuard: $('opp-guard'),
+      oppGdWrap: $('opp-gdwrap'), oppAwk: $('opp-awk'), oppAwkBar: $('opp-awk-bar'),
+      oppAwkTxt: $('opp-awk-txt'),
       dpPanel: $('dummy-panel'), dpMode: $('dp-mode'), dpStat: $('dp-stat'), dpReset: $('dp-reset'),
       dpBtns: [...document.querySelectorAll('.dp-mode')]
     };
@@ -10437,11 +10703,13 @@ const UI = {
     });
     this.el.guard.classList.remove('on', 'broken');
     this.el.guard.style.setProperty('--gg', '100');
-    // 파문 게이지 (죠나단 전용)
-    const hmOn = p.char.id === 'jonathan';
-    this.el.hamon.classList.toggle('on', hmOn);
-    this.el.hamon.classList.remove('max');
-    this.el.hamonBar.style.width = '0%';
+    this.el.awkRow.classList.remove('full', 'on');
+    this.el.awkBar.style.width = '0%';
+    this.el.awkTxt.textContent = '각성';
+    this.el.sp.classList.remove('full', 'on', 'soon', 'ready', 'used', 'nope');
+    this.el.sp.style.setProperty('--chg', '0');
+    this.el.sp.querySelector('.cdn').textContent = '';
+    this.el.sp.querySelector('.lbl').textContent = '각성';
     this.el.s1.classList.remove('charging', 'recast');
     this.el.s2.classList.remove('recast');
     this.el.s1.style.setProperty('--chg', '0');
@@ -10459,6 +10727,27 @@ const UI = {
     });
     this.el.result.classList.add('hidden');
     this.banner('', 1);
+
+    /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래) */
+    const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.length === 2;
+    this.opp = solo ? (B.balls.find(b => b !== p) || null) : null;
+    this.el.oppCard.classList.toggle('hidden', !solo);
+    this.el.hudEnemies.classList.toggle('hidden', !!solo);
+    this.el.oppCard.classList.remove('dead');
+    if (this.opp) {
+      const oc = this.opp.char;
+      this.el.oppName.textContent = oc.name;
+      this.el.oppAv.style.setProperty('--c', oc.color);
+      this.el.oppAv.innerHTML = `<img alt="" src="${AVATARS[oc.id]}">`;
+      this.el.oppHp.style.width = '100%';
+      this.el.oppHp.style.background = '';
+      this.el.oppHpText.textContent = Math.max(0, Math.ceil(this.opp.hp));
+      this.el.oppGuard.style.width = '100%';
+      this.el.oppGdWrap.classList.remove('low', 'brk');
+      this.el.oppAwkBar.style.width = '0%';
+      this.el.oppAwk.classList.remove('full', 'on');
+      this.el.oppAwkTxt.textContent = '각성';
+    }
     if (isDummy) {
       // 연습 모드: 안내는 HUD 패널이 대신한다 (아레나를 가리지 않게)
       clearTimeout(this._ht);
@@ -10498,6 +10787,7 @@ const UI = {
     p.charge = null;
     p.stun = 0;
     p.guardG = GUARD_MAX; p.guardCd = 0; p.guardBrokenT = 0; p.guardRegenDelay = 0;
+    p.awk = AWK.max; p.awkT = 0;          /* 연습 — 각성을 바로 시험할 수 있게 100%로 */
     if (isHamon(p)) { p.hamon = HAMON.max; p.hamonIdle = 0; }
     [this.el.s1, this.el.s2, this.el.ult, this.el.basic].forEach(el => {
       el.classList.remove('used'); el.classList.add('ready');
@@ -10507,7 +10797,7 @@ const UI = {
     });
     addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 3.2, life: .45, dur: .45, color: '#8fe9ff', w: 3 * GS.S });
     if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 22 * GS.S, vx: 0, vy: -54, life: .9, max: .9, text: '쿨초기화', color: '#8fe9ff', size: 13 });
-    this.banner('⚡ 쿨초기화', 650);
+    this.banner('⚡ 쿨초기화 · 각성 100%', 780);
     SFX.play('buff');
   },
 
@@ -10683,21 +10973,19 @@ const UI = {
     this.bindAimButton(this.el.s2, 's2');
     this.bindAimButton(this.el.ult, 'ult');
 
-    // 특별 — 누르면 10초 지속 (죠나단만 능력이 있고 나머지는 준비중)
+    // 각성 — 원래 '특별' 버튼 자리. 게이지 100%에서 발동 (12초 강화 + 그 캐릭터의 특별 버프)
     const spEl = this.el.sp;
     spEl.addEventListener('pointerdown', ev => {
       ev.preventDefault();
       if (GS.screen !== 'battle' || !GS.B) return;
       SFX.unlock();
       const p = GS.B.player;
-      const sp = specialOf(p.char.id);
-      if (!sp) {          // 준비중 — 아무 것도 발동하지 않고 짧은 피드백만
-        spEl.classList.add('nope');
-        setTimeout(() => spEl.classList.remove('nope'), 220);
-        castSpecial(GS.B, p);
-        return;
+      if (tryAwaken(GS.B, p)) return;
+      spEl.classList.add('nope');
+      setTimeout(() => spEl.classList.remove('nope'), 220);
+      if (p && p.awkT <= 0 && p.awk < AWK.max - .01 && GS.B.nums.length < 20) {
+        GS.B.nums.push({ x: p.x, y: p.y - p.r - 14, vx: 0, vy: -50, life: .8, max: .8, text: '각성 ' + Math.floor(p.awk) + '%', color: '#c9a6ff', size: 12 });
       }
-      if (castSpecial(GS.B, p)) spEl.classList.add('on');
     });
     spEl.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -10803,6 +11091,8 @@ const UI = {
         if (GS.B && GS.screen === 'battle') castSkill(GS.B, GS.B.player, 'ult');
       } else if (k === 'x' || k === '4') {
         if (GS.B && GS.screen === 'battle') castSpecial(GS.B, GS.B.player);
+      } else if (k === 'e') {
+        if (GS.B && GS.screen === 'battle') tryAwaken(GS.B, GS.B.player);
       } else if (k === 'm') {
         const m = SFX.toggle();
         this.el.btnSound.classList.toggle('off', m);
@@ -10868,6 +11158,8 @@ const UI = {
     INPUT.x = 0; INPUT.y = 0; INPUT.active = false; INPUT.guard = false;
     AIM.active = false; AIM.dir = null; AIM.pid = null; AIM.slot = null;
     this.el.guard.classList.remove('on', 'broken');
+    this.el.sp.classList.remove('full', 'on', 'nope', 'num');
+    this.opp = null;
   },
 
   /* ---------------- HUD refresh ---------------- */
@@ -10903,21 +11195,65 @@ const UI = {
       it.el.classList.toggle('dead', it.ball.dead);
     }
 
-    // 파문 호흡 · 충전 · 재시전 표시
+    // 각성 게이지 · 각성 버튼 · 충전 · 재시전 표시
     const labels = SKILL_LABELS[p.char.id] || ['스킬1', '스킬2'];
+    const awOn = p.awkT > 0;
+    /* 각성 — 체력 아래 · 가드 위 */
+    {
+      const ap = awkPct(p);
+      this.el.awkBar.style.width = ap.toFixed(1) + '%';
+      const full = !awOn && p.awk >= AWK.max - .01;
+      this.el.awkRow.classList.toggle('full', full);
+      this.el.awkRow.classList.toggle('on', awOn);
+      const wantTxt = awOn ? '각성 ' + Math.ceil(p.awkT) : full ? '각성!' : '각성';
+      if (this.el.awkTxt.textContent !== wantTxt) this.el.awkTxt.textContent = wantTxt;
+    }
+    /* 상대 카드 — 체력 · 각성 · 가드 */
+    if (this.opp && !this.el.oppCard.classList.contains('hidden')) {
+      const o = this.opp;
+      const of = clamp(o.hp / o.maxHp, 0, 1) * 100;
+      this.el.oppHp.style.width = of.toFixed(1) + '%';
+      this.el.oppHp.style.background = of > 55 ? '' : of > 28 ? 'linear-gradient(90deg,#e8cf4a,#ffb03a)' : 'linear-gradient(90deg,#ff5d5d,#ff8a3a)';
+      this.el.oppHpText.textContent = Math.max(0, Math.ceil(o.hp));
+      const ogf = clamp(o.guardG / GUARD_MAX, 0, 1) * 100;
+      this.el.oppGuard.style.width = ogf.toFixed(1) + '%';
+      const obrk = o.guardCd > .25 && o.guardG <= .5;
+      this.el.oppGdWrap.classList.toggle('low', ogf < 32 && !obrk);
+      this.el.oppGdWrap.classList.toggle('brk', obrk);
+      const oap = awkPct(o);
+      this.el.oppAwkBar.style.width = oap.toFixed(1) + '%';
+      const ofull = o.awkT <= 0 && o.awk >= AWK.max - .01;
+      this.el.oppAwk.classList.toggle('full', ofull);
+      this.el.oppAwk.classList.toggle('on', o.awkT > 0);
+      const oTxt = o.awkT > 0 ? '각성 ' + Math.ceil(o.awkT) : ofull ? '각성!' : '각성';
+      if (this.el.oppAwkTxt.textContent !== oTxt) this.el.oppAwkTxt.textContent = oTxt;
+      this.el.oppCard.classList.toggle('dead', !!o.dead);
+    }
+    /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
+    const s1Lbl = p.charge ? '' : (awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    const s2Lbl = awOn ? awkSkillLabel(p, 's2') : labels[1];
+    const ultLbl = awOn ? (AWK_SKILLS[p.char.id] && AWK_SKILLS[p.char.id].ult || '궁극') : '궁극';
+    [this.el.s1, this.el.s2, this.el.ult].forEach(el => el.classList.toggle('awaken', awOn));
+    if (!p.charge) {
+      const e1 = this.el.s1.querySelector('.lbl');
+      if (e1.textContent !== s1Lbl) e1.textContent = s1Lbl;
+    }
+    {
+      const e2 = this.el.s2.querySelector('.lbl');
+      if (e2.textContent !== s2Lbl) e2.textContent = s2Lbl;
+      const e3 = this.el.ult.querySelector('.lbl');
+      if (e3.textContent !== ultLbl) e3.textContent = ultLbl;
+    }
     if (p.char.id === 'jonathan') {
-      const hf = clamp(p.hamon / HAMON.max, 0, 1) * 100;
-      this.el.hamonBar.style.width = hf.toFixed(1) + '%';
-      this.el.hamon.classList.toggle('max', hf >= 99.5);
       const chg = p.charge ? clamp(p.charge.t / HAMON_S1.maxHold, 0, 1) * 100 : 0;
       this.el.s1.style.setProperty('--chg', chg.toFixed(1));
       this.el.s1.classList.toggle('charging', !!p.charge);
-      const st = p.charge ? hamonStageOf(p.charge.t) : 0;
-      const s1lbl = this.el.s1.querySelector('.lbl');
-      const wantLbl = p.charge ? st + '단' : labels[0];
-      if (s1lbl.textContent !== wantLbl) s1lbl.textContent = wantLbl;
-    } else if (this.el.s1.querySelector('.lbl').textContent !== labels[0]) {
-      this.el.s1.querySelector('.lbl').textContent = labels[0];
+      if (p.charge) {
+        const st = hamonStageOf(p.charge.t);
+        const s1lbl = this.el.s1.querySelector('.lbl');
+        const wantLbl = st + '단';
+        if (s1lbl.textContent !== wantLbl) s1lbl.textContent = wantLbl;
+      }
     }
     const rcOn = !!p.recast && !p.dead;
     this.el.s2.classList.toggle('recast', rcOn);
@@ -10946,36 +11282,28 @@ const UI = {
     this.cdVisual(this.el.ult, p.cd.ult, p.char.ult.cd);
     this.cdVisual(this.el.basic, p.cd.basic, basicOf(p.char.id).cd);
 
-    /* ---- 특별 버튼 ---- */
-    const spMeta = specialOf(p.char.id);
-    const spEl = this.el.sp;
-    if (!spMeta) {
-      spEl.classList.add('soon');
-      spEl.classList.remove('on', 'used', 'ready');
+    /* ---- 각성 버튼 (원래 '특별' 버튼 자리) ---- */
+    {
+      const spEl = this.el.sp;
+      spEl.classList.remove('soon', 'used', 'ready');
+      const full = !awOn && p.awk >= AWK.max - .01;
+      spEl.classList.toggle('full', full);
+      spEl.classList.toggle('on', awOn);
+      spEl.style.setProperty('--chg', awkPct(p).toFixed(1));
       const l0 = spEl.querySelector('.lbl');
-      if (l0.textContent !== '특별') l0.textContent = '특별';
-      spEl.querySelector('.dur').style.opacity = '0';
-      spEl.querySelector('.cool').style.opacity = '0';
-      spEl.querySelector('.cdn').textContent = '';
-    } else {
-      spEl.classList.remove('soon');
-      const active = p.specialT > 0;
-      spEl.classList.toggle('on', active);
+      const wantL = awOn ? '각성중' : full ? '각성!' : '각성';
+      if (l0.textContent !== wantL) l0.textContent = wantL;
+      const cd0 = spEl.querySelector('.cdn');
+      const wantCd = awOn ? Math.ceil(p.awkT) + '' : full ? '' : Math.floor(p.awk) + '%';
+      if (cd0.textContent !== wantCd) cd0.textContent = wantCd;
+      spEl.classList.toggle('num', !!wantCd);
       const durEl = spEl.querySelector('.dur');
-      if (active) {
-        durEl.style.setProperty('--dur', (clamp(p.specialT / spMeta.dur, 0, 1) * 100).toFixed(1));
+      if (awOn) {
+        durEl.style.setProperty('--dur', (clamp(p.awkT / AWK.dur, 0, 1) * 100).toFixed(1));
         durEl.style.opacity = '1';
-        spEl.querySelector('.cdn').textContent = Math.ceil(p.specialT) + '';
-        spEl.classList.remove('used');
-        spEl.querySelector('.cool').style.opacity = '0';
-        const l1 = spEl.querySelector('.lbl');
-        if (l1.textContent !== spMeta.punchName) l1.textContent = spMeta.punchName;
-      } else {
-        durEl.style.opacity = '0';
-        const l1 = spEl.querySelector('.lbl');
-        if (l1.textContent !== spMeta.label) l1.textContent = spMeta.label;
-        this.cdVisual(spEl, p.specialCd, spMeta.cd);
-      }
+      } else durEl.style.opacity = '0';
+      const cool0 = spEl.querySelector('.cool');
+      if (cool0) cool0.style.opacity = '0';
     }
   },
 
@@ -11131,6 +11459,32 @@ window.__game = {
     return GS.B ? GS.B.dummyMode : null;
   },
   resetCd() { UI.resetCooldowns(); return this.state(); },
+  awaken() { const B = GS.B; if (!B) return false; return tryAwaken(B, B.player); },
+  setAwk(v) {
+    const B = GS.B; const b = B && B.player; if (!b) return null;
+    b.awk = clamp(+v || 0, 0, AWK.max);
+    return +b.awk.toFixed(1);
+  },
+  awkInfo() {
+    const B = GS.B; if (!B) return null;
+    const p = B.player;
+    return {
+      awk: +p.awk.toFixed(1), awkT: +p.awkT.toFixed(2), active: p.awkT > 0,
+      labels: {
+        s1: UI.el.s1.querySelector('.lbl').textContent,
+        s2: UI.el.s2.querySelector('.lbl').textContent,
+        ult: UI.el.ult.querySelector('.lbl').textContent,
+        sp: UI.el.sp.querySelector('.lbl').textContent
+      },
+      button: { full: UI.el.sp.classList.contains('full'), on: UI.el.sp.classList.contains('on'),
+        cdn: UI.el.sp.querySelector('.cdn').textContent },
+      bars: {
+        player: [...document.querySelectorAll('#hud .ptag .hpwrap, #hud .ptag .akwrap, #hud .ptag .gdwrap')].map(e => e.className),
+        opp: [...document.querySelectorAll('#hud-opp .hpwrap, #hud-opp .akwrap, #hud-opp .gdwrap')].map(e => e.className)
+      },
+      special: { t: +p.specialT.toFixed(2), healT: +(p.healHoT ? p.healHoT.t : 0).toFixed(2) }
+    };
+  },
   setGuardFor(id, on) {
     const B = GS.B; if (!B) return false;
     const b = B.balls.find(x => x.char.id === id && !x.dead);
@@ -11222,8 +11576,7 @@ window.__game = {
         tornado: B.player.tornado ? +B.player.tornado.t.toFixed(2) : 0,
         charge: B.player.charge ? +B.player.charge.t.toFixed(2) : null,
         m1Step: B.player.m1Step || 0, m1T: +(B.player.m1T || 0).toFixed(2),
-        specialT: +(B.player.specialT || 0).toFixed(2), specialCd: +(B.player.specialCd || 0).toFixed(2),
-        recast: B.player.recast ? +B.player.recast.t.toFixed(2) : null,
+        specialT: +(B.player.specialT || 0).toFixed(2), specialCd: +(B.player.specialCd || 0).toFixed(2),        recast: B.player.recast ? +B.player.recast.t.toFixed(2) : null,
         domain: B.player.domain ? +B.player.domain.t.toFixed(2) : null,
         stun: +(B.player.stun || 0).toFixed(2),
         guard: { on: !!B.player.guard, g: +B.player.guardG.toFixed(1), t: +B.player.guardT.toFixed(2), cd: +B.player.guardCd.toFixed(2) } },
@@ -12240,7 +12593,8 @@ function netSnapshot(B) {
     tw: (b.tornado || b.tornadoView) ? 1 : 0,
     d2: b.dioS2 ? NR2(b.dioS2.el) : -1,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
-    df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0)
+    df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
+    aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0)
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
@@ -12355,6 +12709,12 @@ function netGuestCast(b, slot, o) {
   return false;
 }
 
+function netGuestAwaken(b) {
+  if (!NET.live) return false;
+  netSend('a', { a: 'awk' });
+  return true;
+}
+
 function netGuestCharge(b, on, dir) {
   if (!NET.live) return false;
   if (on) { netSend('a', { a: 'chg' }); return true; }
@@ -12403,6 +12763,7 @@ function netOnAction(p) {
         else castSkill(B, g, 's1', { stage: p.h ? hamonStageOf(+p.h) : 1, holdT: +p.h || 0, dir: dir || null });
         break;
       case 'chg': beginHamonCharge(B, g); break;
+      case 'awk': if (typeof awaken === 'function') awaken(B, g); break;
       case 's2': castSkill(B, g, 's2', dir ? { dir } : null); break;
       case 'ult': castSkill(B, g, 'ult', dir ? { dir } : null); break;
       case 'sp': castSpecial(B, g); break;
@@ -12459,6 +12820,7 @@ function netApplyState(B, s) {
     b.dioS2 = (typeof p.d2 === 'number' && p.d2 >= 0) ? { el: p.d2, fired: false } : null;
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
+    b.awk = p.aw || 0; b.awkT = p.awt || 0;
     b.maxHp = b.maxHp || b.char.hp;
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);

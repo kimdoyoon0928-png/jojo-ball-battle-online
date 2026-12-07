@@ -572,7 +572,8 @@ function netSnapshot(B) {
     tw: (b.tornado || b.tornadoView) ? 1 : 0,
     d2: b.dioS2 ? NR2(b.dioS2.el) : -1,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
-    df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0)
+    df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
+    aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0)
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
@@ -687,6 +688,12 @@ function netGuestCast(b, slot, o) {
   return false;
 }
 
+function netGuestAwaken(b) {
+  if (!NET.live) return false;
+  netSend('a', { a: 'awk' });
+  return true;
+}
+
 function netGuestCharge(b, on, dir) {
   if (!NET.live) return false;
   if (on) { netSend('a', { a: 'chg' }); return true; }
@@ -735,6 +742,7 @@ function netOnAction(p) {
         else castSkill(B, g, 's1', { stage: p.h ? hamonStageOf(+p.h) : 1, holdT: +p.h || 0, dir: dir || null });
         break;
       case 'chg': beginHamonCharge(B, g); break;
+      case 'awk': if (typeof awaken === 'function') awaken(B, g); break;
       case 's2': castSkill(B, g, 's2', dir ? { dir } : null); break;
       case 'ult': castSkill(B, g, 'ult', dir ? { dir } : null); break;
       case 'sp': castSpecial(B, g); break;
@@ -791,6 +799,7 @@ function netApplyState(B, s) {
     b.dioS2 = (typeof p.d2 === 'number' && p.d2 >= 0) ? { el: p.d2, fired: false } : null;
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
+    b.awk = p.aw || 0; b.awkT = p.awt || 0;
     b.maxHp = b.maxHp || b.char.hp;
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);

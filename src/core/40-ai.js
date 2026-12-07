@@ -69,6 +69,9 @@ function aiControl(B, b, dt) {
   const pref = AI_PREF[b.char.id] || { near: 60, far: 260 };
   const S = GS.S;
 
+  /* 각성 — 게이지가 100%면 전투 중에 바로 틀어 올린다 */
+  if (b.awkT <= 0 && b.awk >= AWK.max - .01 && d < 460 * S && Math.random() < .35) awaken(B, b);
+
   let mx = nx, my = ny;
   if (d < pref.near) { mx = -nx * .55 + -ny * .35; my = -ny * .55 + nx * .35; }
   else if (d < pref.far) {
@@ -219,12 +222,6 @@ function aiTryCast(B, b, tgt, d) {
 
   let choice = null;
 
-  /* 체페리 — 몸이 덜 때 파문 치료를 먼저 켜 둔다 */
-  const spMeta = typeof specialOf === 'function' ? specialOf(b.char.id) : null;
-  if (b.char.id === 'zeppeli' && spMeta && b.specialT <= 0 && b.specialCd <= 0 && !B.cutin &&
-      hpFrac < .82 && (d < 380 * GS.S || hpFrac < .5) && Math.random() < .55) {
-    if (castSpecial(B, b)) { b.ai.castGap = rnd(.6, 1.2); return; }
-  }
 
   const crowd = B.balls.length > 8;
   const ultPace = crowd ? (B.t - (B.lastBdT === undefined ? -9 : B.lastBdT) > 4.5) : true;
