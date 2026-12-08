@@ -959,7 +959,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
         <button class="pb" type="button" data-part="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
         <button class="pb" type="button" data-part="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
       </nav>
-      <div class="sec-label" id="sec-chars"><span>1부 캐릭터 선택</span><i>3인 해금 — 죠나단 · 체페리 · 디오</i></div>
+      <div class="sec-label" id="sec-chars"><span>1부 캐릭터 선택</span><i>4인 해금 — 죠나단 · 체페리 · 디오 · 브루포드</i></div>
       <div id="char-grid" class="char-grid"></div>
       <div id="p345-grid" class="char-grid hidden"></div>
       <div id="detail" class="detail"></div>
@@ -2030,11 +2030,12 @@ const CHAR_BY_ID = {};
 CHARS.forEach(c => { CHAR_BY_ID[c.id] = c; });
 
 /* ============================================================
-   해금 로스터 — 1부 화면은 죠나단 · 체페리 · 디오 3인만 선택 가능.
+   해금 로스터 — 1부 화면은 죠나단 · 체페리 · 디오 · 브루포드 4인만 선택 가능.
    나머지는 카드에 자물쇠가 붙고 선택·상대·난투 편성에서 빠진다.
    3·4·5부 캐릭터는 1부 화면에는 나오지 않고, 부를 골랐을 때만 그려진다.
+   ※ 브루포드(#브루포드 잠금해제) — 2026-12-08 사용자 요청으로 해금.
    ============================================================ */
-const UNLOCKED_IDS = ['jonathan', 'zeppeli', 'dio'];
+const UNLOCKED_IDS = ['jonathan', 'zeppeli', 'dio', 'bruford'];
 const P345_IDS = ['jotaro', 'dio3', 'josuke', 'giorno',
   'jotaro4', 'jotaro5', 'jotaro6', 'joseph2', 'joseph3', 'joseph4', 'caesar', 'jolyne', 'dio6'];
 const isUnlocked = id => UNLOCKED_IDS.indexOf(id) >= 0 || P345_IDS.indexOf(id) >= 0;
@@ -15523,7 +15524,7 @@ const UI = {
   buildSelect() {
     const grid = this.el.grid;
     grid.innerHTML = '';
-    /* 1부 화면은 1부 로스터 12인(3인 해금 + 9인 잠김)만 보여 준다.
+    /* 1부 화면은 1부 로스터 9인(4인 해금 + 5인 잠김)만 보여 준다.
        3·4·5부 캐릭터는 부를 골랐을 때 P345 가 따로 그린다. */
     const roster = (typeof PART1_CHARS === 'function') ? PART1_CHARS() : CHARS;
     roster.forEach(c => {
