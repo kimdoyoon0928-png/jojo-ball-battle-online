@@ -5994,8 +5994,8 @@ function dioSummonStart(B, b) {
       B.summons.push(s);
     }
     if (s.dead) revived++;
-    const off = (i - 1) * 1.02;
-    const ang = base + off, rr = b.r + s.r + 30 * S;
+    const off = (i - 1) * 1.15;
+    const ang = base + off, rr = b.r + s.r + 36 * S;
     s.x = clamp(b.x + Math.cos(ang) * rr, B.bounds.x + s.r, B.bounds.x + B.bounds.w - s.r);
     s.y = clamp(b.y + Math.sin(ang) * rr, B.bounds.y + s.r, B.bounds.y + B.bounds.h - s.r);
     s.vx = 0; s.vy = 0;
@@ -6054,11 +6054,11 @@ function summonControl(B, b, dt) {
   for (const o of B.balls) {
     if (o === b || o.dead || o.team !== b.team) continue;
     const dx = b.x - o.x, dy = b.y - o.y, dd = Math.hypot(dx, dy) || 1;
-    const want = b.r + o.r + (o.isSummon ? 14 * S : 20 * S);
+    const want = b.r + o.r + (o.isSummon ? 24 * S : 20 * S);
     if (dd < want) {
       const kk = (want - dd) / want;
-      b.move.x += dx / dd * kk * 1.8;
-      b.move.y += dy / dd * kk * 1.8;
+      b.move.x += dx / dd * kk * 2.2;
+      b.move.y += dy / dd * kk * 2.2;
     }
   }
   /* 벽에 몰리지 않게 안쪽으로 살짝 민다 */
