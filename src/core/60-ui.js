@@ -93,7 +93,7 @@ const UI = {
   buildSelect() {
     const grid = this.el.grid;
     grid.innerHTML = '';
-    /* 1부 화면은 1부 로스터 9인(4인 해금 + 5인 잠김)만 보여 준다.
+    /* 1부 화면은 1부 로스터 6인(5인 해금 + 타커스 잠김)만 보여 준다.
        3·4·5부 캐릭터는 부를 골랐을 때 P345 가 따로 그린다. */
     const roster = (typeof PART1_CHARS === 'function') ? PART1_CHARS() : CHARS;
     roster.forEach(c => {

@@ -786,7 +786,7 @@ function m1SwingFx(B, b, ang, step, L, S, pow) {
 function castBasic(B, b, o) {
   /* 온라인 — 게스트 화면에서는 판정을 돌리지 않고 입력만 호스트로 보낸다 */
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, 'basic', o);
-  if (b.dead || !B.started || B.over || B.cutin) return false;
+  if (b.dead || !B.started || B.over || B.cutin || B.awkCine) return false;
   if (b.stun > 0 || b.bdLock) return false;
   if (b.dioS3Root) return false;                              /* 3번 럿시 중에는 주먹만 나간다 */
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;   // 비트다운 연출 중에는 다른 기술을 못 쓴다
@@ -794,6 +794,7 @@ function castBasic(B, b, o) {
   if (b.cd.basic > 0) return false;
   const S = GS.S;
   if (o && o.dir) { b.aim = { x: o.dir.x, y: o.dir.y }; b.forcedAimT = .3; }
+  else tapAutoAim(B, b);          /* 끌지 않고 탭했으면 가장 가까운 적을 향해 (모든 캐릭터) */
   const a = aimOf(b);
   const ang = Math.atan2(a.y, a.x);
   b.cd.basic = cfg.cd;
@@ -967,6 +968,8 @@ function castSkill(B, b, slot, opts) {
   if (b.guard) lowerGuard(b);   // 공격 모션을 잡으면 가드가 풀린다
   // 드래그로 정해진 방향 — 이번 스킬은 그 방향을 따른다
   if (opts && opts.dir) { b.aim = { x: opts.dir.x, y: opts.dir.y }; b.forcedAimT = .32; }
+  /* 끌지 않고 탭했으면 가장 가까운 적을 향해 — 체페리처럼 모든 캐릭터 공통 */
+  else tapAutoAim(B, b);
   // 파문 호흡 100% — 이번 스킬이 게이지를 태운다
   const hamonSkill = isHamon(b) && !recast;
   const boosted = hamonSkill && b.hamon >= HAMON.max - .01;
@@ -1006,7 +1009,7 @@ function castSkill(B, b, slot, opts) {
 /* ---- 특별 : 파문 개화 — 10초 동안 기본 공격·방어가 강화된다 ---- */
 function castSpecial(B, b) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, 'special', null);
-  if (b.dead || !B.started || B.over || B.cutin) return false;
+  if (b.dead || !B.started || B.over || B.cutin || B.awkCine) return false;
   if (b.stun > 0 || b.bdLock) return false;
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;
   const sp = specialOf(b.char.id);
@@ -1034,21 +1037,17 @@ function castSpecial(B, b) {
   B.hitStop = Math.max(B.hitStop, .05);
 
   if (b.char.id === 'zeppeli') {
-    /* 파문 특별 — 파문 공격 + 파문 치료 (방어는 평소 그대로) */
-    const burst = sp.healBurst || 55;
-    b.healHoT = { t: sp.dur, tick: sp.healTickGap || .5, amt: sp.healTick || 3.5 };
+    /* 파문 특별 — 파문 강화 (방어는 평소 그대로). 회복은 없다 — 체페리는 각성해도 HP가 차지 않는다 */
     b.hamonIdle = 0;
-    /* 초록·금빛 파문 치료 고리 */
-    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 4.2, life: .8, dur: .8, color: '#8ff0b0', w: 4 * S });
-    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 3.1, life: .95, dur: .95, color: '#ffe38a', w: 2.6 * S });
+    /* 황금 파문이 몸을 감싸는 연출 */
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 4.2, life: .8, dur: .8, color: '#ffe38a', w: 4 * S });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 3.1, life: .95, dur: .95, color: '#fff6cf', w: 2.6 * S });
     for (let i = 0; i < 10; i++) {
       const a = rnd(0, TAU), rr = b.r * rnd(.5, 1.4);
       addFx(B, { t: 'hamonmote', x: b.x + Math.cos(a) * rr, y: b.y + Math.sin(a) * rr,
-        vx: Math.cos(a) * 24, vy: -40 - rnd(0, 50), life: rnd(.4, .7), dur: .7, color: i % 3 ? '#8ff0b0' : '#ffe38a' });
+        vx: Math.cos(a) * 24, vy: -40 - rnd(0, 50), life: rnd(.4, .7), dur: .7, color: i % 3 ? '#ffe38a' : '#fff6cf' });
     }
-    healBall(B, b, burst);
-    if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 30, vx: 0, vy: -60, life: 1.1, max: 1.1, text: '파문 치료!', color: '#8ff0b0', size: 15 });
-    callout(B, '파문 치료', '#8ff0b0', '파문 공격 · ' + sp.dur + '초');
+    callout(B, '파문 강화', '#ffe38a', '파문 공격 · ' + sp.dur + '초');
     say(B, b, (b.char.lines || {}).sp || '파문은… 생명의 에너지다!', { pri: PRI.playerSkill, dur: 1.6 });
   } else {
     callout(B, sp.name, '#ffe38a', '파문 개화 · ' + sp.dur + '초');
@@ -1077,6 +1076,24 @@ function nearestEnemy(B, b, maxD) {
     if (d < bd) { bd = d; best = o; }
   }
   return best;
+}
+
+/* ---- 탭 자동 조준 — 모든 캐릭터 공통 (#4958) ----
+   버튼을 끌지 않고 «짧게 탭»해 기술을 내면 가장 가까운 살아 있는 적을 바라본다.
+   끌어서 조준한 방향(AIM.dir · opts.dir)과 방금 정한 방향(forcedAimT)은 그대로 둔다.
+   조준 벡터(b.aim)와 얼굴(b.face)을 함께 맞춰두므로, 이어지는 기술·연출도 그 쪽을 본다. */
+function tapAutoAim(B, b) {
+  if (!b || !B || !b.isPlayer) return null;
+  if (typeof GS !== 'undefined' && GS.auto) return null;            /* 자동 플레이 중에는 AI 조준을 따른다 */
+  if (b.forcedAimT > 0) return null;                               /* 방금 드래그로 정한 방향 유지 */
+  if (typeof AIM !== 'undefined' && AIM.active && AIM.dir) return null;   /* 드래그 조준 중 */
+  const t = nearestEnemy(B, b);
+  if (!t) return null;
+  const n = norm(t.x - b.x, t.y - b.y);
+  if (!n.x && !n.y) return null;
+  b.aim = { x: n.x, y: n.y };
+  b.face = Math.atan2(n.y, n.x);
+  return n;
 }
 
 function lineHit(B, owner, x1, y1, x2, y2, halfW, dmg, opt) {
@@ -1518,6 +1535,14 @@ function awaken(B, b) {
   B.flash = Math.max(B.flash, .12); B.flashColor = '#efe0ff';
   /* 원래 '특별' 버튼이 주던 버프를 그대로 — 각성 지속 시간만큼 함께 켠다 */
   const sp = awakenSpecial(B, b);
+  /* ⚡ 각성 컷신 — 디오·죠나단은 만화 칸 + 실제 애니 음성이 먼저 흐른다 (#4990 · #5028) */
+  const cine = startAwkCine(B, b);
+  if (cine) {
+    if (typeof UI !== 'undefined' && UI.banner) UI.banner('', 1);
+    try { B.bubbles.length = 0; } catch (e) {}
+    if (typeof UI !== 'undefined' && UI.el && UI.el.hint) UI.el.hint.classList.remove('on');
+    return true;
+  }
   if (b.isPlayer) {
     callout(B, '⚡ 각성!!', '#ffe38a', sp ? sp.punchName + ' · 공격 +25%' : '공격 +25% · 이동 +18%');
     if (typeof UI !== 'undefined' && UI.banner) UI.banner('⚡ 각성!!', 900);
@@ -1527,7 +1552,120 @@ function awaken(B, b) {
   return true;
 }
 
-/* 각성은 특별 버프를 함께 발동한다 (죠나단 파문 펀치·파문 방어 / 체페리 파문 치료·파문 줌 펀치) */
+/* 각성은 특별 버프를 함께 발동한다 (죠나단 파문 펀치·파문 방어 / 체페리 파문 강화·파문 줌 펀치) *//* ============================================================
+   ⚡ 각성 컷신 — 디오 · 죠나단 (#4990 · #5028)
+   각성 버튼을 누른 그 순간, 만화 칸과 실제 애니 음성이 흐른 뒤에 각성이 이어진다.
+   · dio      : 사용자가 보낸 3.764초 클립 — 「나는 인간을 그만두겠다!」→「죠죠!!」→ 돌가면
+   · jonathan : 사용자가 보낸 7.71초 클립 — 「죠조에게 바친다!」→「죠조, 계승해 주게!」→「나의 의지를!」
+   컷신이 흐르는 동안에는 전장이 멈춘다 — 각성 12초는 녹지 않고, 맞지도 않는다.
+   ============================================================ */
+const AWK_CINE = {
+  dio: {
+    dur: 3.764, tone: '#ff5a6a', bg: '#150509',
+    cuts: [
+      { t: 0.00, img: 0, cap: '나는 인간을 그만두겠다!', kata: 'ゴゴゴ', rot: -.035, until: 1.42 },
+      { t: 1.42, img: 1, cap: '죠죠!!',                 kata: 'ドン',  rot: .028, until: 2.52, impact: true },
+      { t: 2.52, img: 2, cap: '',                       kata: 'ズドン', rot: -.026, until: 3.20 },
+      { t: 3.20, img: 3, cap: '',                       kata: 'ゴゴゴ', rot: .020, until: 3.764 }
+    ]
+  },
+  jonathan: {
+    dur: 7.71, tone: '#ffd23f', bg: '#120b03',
+    cuts: [
+      { t: 0.00, img: 0, cap: '죠조에게 바친다!',     kata: 'ゴゴゴ', rot: -.030, until: 2.30 },
+      { t: 2.30, img: 2, cap: '죠조, 계승해 주게!',   kata: 'ザワ',  rot: .026, until: 6.40 },
+      { t: 6.40, img: 3, cap: '나의 의지를!',         kata: 'ズドン', rot: .018, until: 7.71, impact: true }
+    ]
+  },
+  zeppeli: {
+    dur: 11.444, tone: '#c9a6ff', bg: '#100713',
+    cuts: [
+      { t: 0.00, img: 0, cap: '가겠네, 죠죠!', kata: 'ゴゴゴ', rot: -.030, until: 2.30 },
+      { t: 2.30, img: 1, cap: '',              kata: 'ザワ',  rot: .024, until: 5.95 },
+      { t: 5.95, img: 2, cap: '사슬에 묶인 젊은 사자를|미래로 해방시키기 위해!', kata: 'ズドン', rot: -.020, until: 11.444, impact: true }
+    ]
+  }
+};
+
+/* 각성 컷신 음성 — 캐릭터마다 다른 음성 세트를 쓴다 (모두 'awk' 키) */
+function awkCineVoice(id) {
+  if (id === 'dio') return DIOVOICE;
+  if (id === 'zeppeli') return ZEPVOICE;
+  return VOICE;
+}
+
+/* 그 캐릭터의 각성 컷신 시작 — 없으면 아무것도 하지 않는다 */
+function startAwkCine(B, b) {
+  const cfg = b && AWK_CINE[b.char.id];
+  if (!cfg || !B || b.dead) return false;
+  if (B.bd) return false;          /* 비트다운 연출 중이면 컷신을 끼워 넣지 않는다 */
+  const S = GS.S;
+  B.awkCine = { b, id: b.char.id, t0: B.now, dur: cfg.dur, stage: -1 };
+  /* 컷신 내내 무적 — 각성 직후에 맞고 시작하지 않게 */
+  b.invulnT = Math.max(b.invulnT, cfg.dur + .35);
+  b.vx = 0; b.vy = 0; b.charge = null; b.tornado = null;
+  b.castFlash = Math.max(b.castFlash, .6);
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 5.2, life: .7, dur: .7, color: cfg.tone, w: 5 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 3, life: .7, dur: .7, color: cfg.tone });
+  sparks(B, b.x, b.y, 30, cfg.tone, 1.8);
+  B.flash = Math.max(B.flash, .18); B.flashColor = cfg.tone;
+  B.shake = Math.max(B.shake, 10 * S);
+  try { awkCineVoice(b.char.id).play('awk'); } catch (e) {}
+  try { document.body.classList.add('awk-cine'); } catch (e) {}
+  return true;
+}
+
+/* 컷신 시각 — 음원이 흐르는 동안은 음원 위치를 그대로 따라간다 */
+function awkCineNow(B) {
+  const C = B && B.awkCine;
+  if (!C) return 0;
+  const el = Math.max(0, B.now - C.t0);
+  try {
+    const voice = awkCineVoice(C.id);
+    if (voice && voice.isPlaying && voice.isPlaying('awk')) {
+      const at = voice.time('awk');
+      if (at >= 0 && Math.abs(at - el) < 1.5) return at;
+    }
+  } catch (e) {}
+  return el;
+}
+
+/* 컷신 진행 — 끝나면 스스로 걷힌다 */
+function updateAwkCine(B, dt) {
+  const C = B.awkCine;
+  if (!C) return false;
+  const b = C.b;
+  if (!b || b.dead || B.over) { endAwkCine(B); return false; }
+  b.invulnT = Math.max(b.invulnT, .2);
+  const at = awkCineNow(B);
+  const cfg = AWK_CINE[C.id];
+  const cuts = cfg ? cfg.cuts : null;
+  if (cuts) {
+    let idx = 0;
+    for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+    if (idx > C.stage) {
+      C.stage = idx;
+      const cut = cuts[idx];
+      B.flash = Math.max(B.flash, cut.impact ? .2 : .12); B.flashColor = cut.impact ? '#fff6cf' : cfg.tone;
+      if (cut.impact) { B.shake = Math.max(B.shake, 12 * GS.S); SFX.play('heavy'); }
+      else SFX.play('hit');
+    }
+  }
+  if (at >= C.dur - .02) { endAwkCine(B); return false; }
+  return true;
+}
+
+function endAwkCine(B) {
+  const C = B && B.awkCine;
+  B.awkCine = null;
+  try { document.body.classList.remove('awk-cine'); } catch (e) {}
+  if (!C) return;
+  try {
+    const voice = awkCineVoice(C.id);
+    if (voice && voice.stop) voice.stop('awk', .22);
+  } catch (e) {}
+}
+
 function awakenSpecial(B, b) {
   const sp = specialOf(b.char.id);
   if (!sp || b.dead) return null;
@@ -5314,6 +5452,13 @@ function updateBattle(B, dt) {
   updateLeafS1(B, dt);
   /* 디오 각성 1번 「얼빠진 놈들!」 — 컷신 → 기화냉동법(얼리기 → 깨기) */
   updateDioS1(B, dt);
+  /* ⚡ 각성 컷신 — 만화 칸 + 실제 애니 음성. 연출이 끝날 때까지 전장을 멈춘다
+     (각성 12초도 녹지 않고, 그 사이에는 아무도 맞지 않는다) */
+  if (B.awkCine) {
+    updateAwkCine(B, dt);
+    updateVisuals(B, dt);
+    return;
+  }
   /* 연타로 눌렀지만 잠금(컷인·비트다운·디오 3번 러시) 때문에 못 나간 스킬의 남은 시간 */
   for (const b of B.balls) if (b.pendCast) b.pendCast.t -= dt;
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
@@ -5604,20 +5749,6 @@ function simulate(B, dt) {
         if (b.dead) continue;
       }
       if (b.dot.t <= 0) b.dot = null;
-    }
-
-    /* ---- 체페리 파문 치료 — 특별 중 서서히 회복 ---- */
-    if (b.healHoT) {
-      const h = b.healHoT;
-      h.t -= dt; h.tick -= dt;
-      if (h.tick <= 0) {
-        h.tick += .5;
-        healBall(B, b, h.amt);
-        addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 2.3, life: .5, dur: .5, color: '#8ff0b0', w: 2.4 * GS.S });
-        addFx(B, { t: 'hamonmote', x: b.x + rnd(-b.r, b.r) * .7, y: b.y + rnd(-b.r, b.r) * .7,
-          vx: rnd(-14, 14), vy: -52, life: .5, dur: .5, color: '#b6ffca' });
-      }
-      if (h.t <= 0) b.healHoT = null;
     }
 
     /* ---- 체페리 토네이도 오버 드라이브 ---- */
@@ -6241,7 +6372,7 @@ function resetRoundState(B) {
   B.bubbles.length = 0;
   B.bd = null; B.cutin = null; B.ultPage = null; B.comboDmg = null;
   B.zepCine = null; B.jonWater = null; B.jonCine = null; B.zepS2Cine = null;
-  B.leafS1 = null; B.dioS1 = null; B.dioCine = null; B.dioSummonSeq = null;
+  B.leafS1 = null; B.dioS1 = null; B.dioCine = null; B.dioSummonSeq = null; B.awkCine = null;
   B.iceFields.length = 0; B.beamFields.length = 0; B.wallCracks.length = 0; B.summons.length = 0;
   B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;
   B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
@@ -6300,7 +6431,7 @@ function resetBallForRound(b) {
   b.dioS3Root = false; b.dioUltPending = false;
   b.jonS3 = null; b.zepS1 = null; b.zepS2 = null; b.zepS3 = null; b.zepTether = null;
   b.zepS2El0 = 0; b.zepDashNow = 0; b.zepS2Log = null; b.zepLog = null;
-  b.dioS1 = null; b.leafS1 = null; b.healHoT = null;
+  b.dioS1 = null; b.leafS1 = null;
   b.tornado = null; b.tornadoView = false;
   b.sumCd = null; b.sumShot = 0;
   b.sayCd = 0; b.nameT = 0;

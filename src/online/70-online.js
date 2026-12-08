@@ -610,7 +610,9 @@ function netSnapshot(B) {
       an: NR(B.bd.ang || 0), ln: B.bd.launched ? 1 : 0,
       a: B.balls.indexOf(B.bd.a), v: B.balls.indexOf(B.bd.v)
     } : null,
-    cu: B.cutin ? { t: NR2(B.cutin.t), d: NR2(B.cutin.dur), ci: B.cutin.charId || '' } : null
+    cu: B.cutin ? { t: NR2(B.cutin.t), d: NR2(B.cutin.dur), ci: B.cutin.charId || '' } : null,
+    /* ⚡ 각성 컷신 — 게스트 화면도 같은 순간에 같은 만화 칸을 보도록 남은 시간을 보낸다 (#4990) */
+    ac: B.awkCine ? { ci: B.awkCine.id, t: NR2(Math.max(0, B.awkCine.dur - awkCineNow(B))), d: NR2(B.awkCine.dur) } : null
   };
   /* 피해 숫자 — 아직 안 보낸 것만 */
   if (!NET.sentNums) NET.sentNums = new Set();
@@ -873,6 +875,21 @@ function netApplyState(B, s) {
       frozen: !!p.fz, frozenT: p.fz ? 1 : 0
     }));
   }
+  /* ⚡ 각성 컷신 — 호스트가 시작하면 게스트 화면도 같은 만화 칸과 음성으로 맞춘다 (#4990) */
+  if (s.ac) {
+    if (!B.awkCine || B.awkCine.id !== s.ac.ci) {
+      const dur = s.ac.d || 3.76;
+      const passed = clamp(dur - (s.ac.t != null ? s.ac.t : dur), 0, dur);
+      B.awkCine = { b: B.player, id: s.ac.ci, t0: B.now - passed, dur, stage: -1 };
+      try { if (typeof awkCineVoice === 'function') awkCineVoice(s.ac.ci).play('awk'); } catch (e) {}
+      try { document.body.classList.add('awk-cine'); } catch (e) {}
+    }
+  } else if (B.awkCine) {
+    const id = B.awkCine.id;
+    B.awkCine = null;
+    try { document.body.classList.remove('awk-cine'); } catch (e) {}
+    try { if (typeof awkCineVoice === 'function') awkCineVoice(id).stop('awk', .2); } catch (e) {}
+  }
   if (s.bd) {
     if (!B.bd) B.bd = {};
     const bd = B.bd;
@@ -968,6 +985,13 @@ function netGuestStep(B, dt) {
   if (B.cutin) {
     B.cutin.t = Math.max(0, B.cutin.t - dt);
     if (B.cutin.t <= 0) B.cutin = null;
+  }
+  /* ⚡ 각성 컷신 — 남은 시간이 다하면 걷는다 */
+  if (B.awkCine && B.now - B.awkCine.t0 >= B.awkCine.dur - .02) {
+    const id = B.awkCine.id;
+    B.awkCine = null;
+    try { document.body.classList.remove('awk-cine'); } catch (e) {}
+    try { if (typeof awkCineVoice === 'function') awkCineVoice(id).stop('awk', .2); } catch (e) {}
   }
   if (B.bd) {
     B.bd.t += dt;

@@ -116,8 +116,9 @@ def main():
     # s3 — 죠나단 3번(각성 전) 「선도 파문 오버 드라이브」. 사용자가 보낸 애니 영상에서 오디오만 땄다.
     # aws2 — 죠나단 각성 2번 「터콰이즈 블루 오버 드라이브」. 사용자가 보낸 수중 파문 영상에서
     #         「파문은 물속에서 쉽게 전해진다!」부터 파동 "퍼억!"까지(0 ~ 13.60초)만 담았다.
+    #   awk  — ⚡ 각성 컷신 「죠조에게 바친다!」…「나의 의지를!」 (7.71초 · #5028)
     for key, fn in (('s1', 'vo_s1.m4a'), ('s2', 'vo_s2.m4a'), ('ult', 'vo_ult.m4a'), ('s3', 'jon_s3.m4a'),
-                    ('aws2', 'jon_aw_s2.m4a'), ('m1', 'jon_m1.m4a')):
+                    ('aws2', 'jon_aw_s2.m4a'), ('m1', 'jon_m1.m4a'), ('awk', 'jon_awk_cut.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             vo[key] = data_uri(p, 'audio/mp4')
@@ -132,7 +133,7 @@ def main():
     dvo = {}
     for key, fn in (('s1', 'dio_s1.m4a'), ('s2', 'dio_s2.m4a'), ('ult', 'dio_ult.m4a'), ('basic', 'dio_basic.m4a'),
                     ('aws1', 'dio_aw_s1.m4a'), ('aws2', 'dio_aw_s2.m4a'), ('m1', 'dio_m1_4.m4a'),
-                    ('s3', 'dio_s3.m4a')):
+                    ('s3', 'dio_s3.m4a'), ('awk', 'dio_awk.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             dvo[key] = data_uri(p, 'audio/mp4')
@@ -143,7 +144,7 @@ def main():
     #   aws2 — 각성 2번 「선도 웨이브 킥」 전체 클립(17.25초) 음성
     zvo = {}
     for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a'), ('s3', 'zep_s3.m4a'), ('ult', 'zep_ult.m4a'),
-                    ('m1', 'zep_m1_4.m4a'), ('aws2', 'zep_aw_s2.m4a')):
+                    ('m1', 'zep_m1_4.m4a'), ('aws2', 'zep_aw_s2.m4a'), ('awk', 'zep_awk_cut.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             zvo[key] = data_uri(p, 'audio/mp4')
@@ -244,6 +245,32 @@ def main():
         if os.path.exists(p):
             d1cine.append(data_uri(p, 'image/jpeg'))
     d1cine_js = 'const DIOA1_SRC = ' + json.dumps(d1cine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # ⚡ 각성 컷신(#4990 · #5028) — 사용자가 보낸 클립에서 뽑은 16:9 만화 칸 네 장씩.
+    #   아래쪽에 구워진 자막 띠와 양옆 레터박스를 잘라 내고, 1120×630 으로 키워 담는다.
+    #   dio      : 나는 인간을 그만두겠다! → 죠죠!! → 돌가면 (3.76초)
+    #   jonathan : 죠조에게 바친다! → 죠조, 계승해 주게! → 나의 의지를! (7.71초)
+    dioaw = []
+    for fn in ('dio_awk_1.jpg', 'dio_awk_2.jpg', 'dio_awk_3.jpg', 'dio_awk_4.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            dioaw.append(data_uri(p, 'image/jpeg'))
+    dioaw_js = 'const DIOAWK_SRC = ' + json.dumps(dioaw, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    jonaw = []
+    for fn in ('jon_awk_1.jpg', 'jon_awk_2.jpg', 'jon_awk_3.jpg', 'jon_awk_4.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            jonaw.append(data_uri(p, 'image/jpeg'))
+    jonaw_js = 'const JONAWK_SRC = ' + json.dumps(jonaw, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # ⚡ 체페리 각성 컷신(#5054) — 「가겠네, 죠죠!」→ 홀을 가로질러→「사슬에 묶인 젊은 사자를…」 (11.44초)
+    zepaw = []
+    for fn in ('zep_awk_1.jpg', 'zep_awk_2.jpg', 'zep_awk_3.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            zepaw.append(data_uri(p, 'image/jpeg'))
+    zepaw_js = 'const ZEPAWK_SRC = ' + json.dumps(zepaw, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     # 디오 각성 3번 컷신 — 사용자가 보낸 사진 세 장 (양옆 레터박스만 잘라 16:9 로 맞춘 것)
     #   ① 죠나단이 주먹을 세운다 ② 「아무리 발버둥 쳐도 인간의 노력엔 한계가 있다」
@@ -346,7 +373,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

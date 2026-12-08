@@ -18,6 +18,10 @@ const JONW_IMG = (typeof JONW_SRC !== 'undefined' ? JONW_SRC : []).map(src => { 
 const ZEP2_IMG = (typeof ZEP2CINE_SRC !== 'undefined' ? ZEP2CINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 각성 1번 «생명 파문 오버드라이브» 컷신 — 사용자가 보낸 클립(6793)에서 뽑은 여섯 장 (죠나단·체페리 공용) */
 const LEAFCINE_IMG = (typeof LEAFCINE_SRC !== 'undefined' ? LEAFCINE_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* ⚡ 각성 컷신 — 디오(#4990) · 죠나단(#5028) 의 만화 칸 네 장씩 */
+const DIOAWK_IMG = (typeof DIOAWK_SRC !== 'undefined' ? DIOAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+const JONAWK_IMG = (typeof JONAWK_SRC !== 'undefined' ? JONAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+const ZEPAWK_IMG = (typeof ZEPAWK_SRC !== 'undefined' ? ZEPAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 각성 1번 2페이즈 — 눌끼한 나뭇잎 더미 (사용자가 보낸 사진에서 배경을 따 낸 PNG) */
 const LEAFPILE_IMG = (typeof LEAFPILE_SRC === 'string' && LEAFPILE_SRC) ? new Image() : null;
 if (LEAFPILE_IMG) LEAFPILE_IMG.src = LEAFPILE_SRC;
@@ -61,7 +65,7 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -87,6 +91,9 @@ function loadImages() {
     DIOA1_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (DIOA2_IMG) { if (DIOA2_IMG.complete) done(); else DIOA2_IMG.onload = DIOA2_IMG.onerror = done; }
     LEAFCINE_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    DIOAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    JONAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    ZEPAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (LEAFPILE_IMG) { if (LEAFPILE_IMG.complete) done(); else LEAFPILE_IMG.onload = LEAFPILE_IMG.onerror = done; }
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
@@ -292,6 +299,7 @@ function render() {
   drawZepS2Cine(c, B);
   drawLeafS1Cine(c, B);
   drawDioS1Cine(c, B);
+  drawAwkCine(c, B);
   drawDioSummonSeq(c, B);
   drawTimeStop(c, B);
 
@@ -6119,5 +6127,174 @@ function drawLeafS1Cine(c, B) {
       (5 + (i % 3) * 2.4) * S, a * 1.4, i % 3 ? '#d9a83c' : '#a8d95e',
       .16 + .2 * Math.abs(Math.sin(now * 1.7 + i)));
   }
+  c.globalAlpha = 1;
+}
+
+/* ============================================================
+   ⚡ 각성 컷신 — 디오(#4990) · 죠나단(#5028)
+   각성 버튼을 누르면 사용자가 보낸 애니 클립에서 뽑은 만화 칸 네 장이
+   음성 시각에 맞춰 차례로 꽂히고, 대사가 자막 띠로 따라간다.
+   ============================================================ */
+const AWK_CINE_SKIN = {
+  dio:      { rim: ['#ff8a7a', '#fff6cf', '#6a0812'], cap: '#fff0ee', capEdge: '#5a0a12' },
+  jonathan: { rim: ['#ffe38a', '#fff6cf', '#7a5306'], cap: '#fffbe8', capEdge: '#5a3c06' },
+  zeppeli:  { rim: ['#d7b8ff', '#fff6cf', '#4a2a80'], cap: '#f7f1ff', capEdge: '#3a1f6a' }
+};
+
+function awkCineImg(id, i) {
+  const arr = id === 'dio' ? DIOAWK_IMG : (id === 'zeppeli' ? ZEPAWK_IMG : JONAWK_IMG);
+  const im = arr[i];
+  return (im && im.complete && im.naturalWidth) ? im : null;
+}
+
+function drawAwkCine(c, B) {
+  const C = B.awkCine;
+  if (!C || !C.b) return;
+  if (typeof AWK_CINE === 'undefined' || !AWK_CINE[C.id]) return;
+  const cfg = AWK_CINE[C.id], cuts = cfg.cuts;
+  const skin = AWK_CINE_SKIN[C.id] || AWK_CINE_SKIN.dio;
+  const W = GS.W, H = GS.H, S = GS.S, now = B.now;
+  const at = awkCineNow(B);
+  let idx = -1;
+  for (let i = 0; i < cuts.length; i++) if (at >= cuts[i].t) idx = i;
+  if (idx < 0) return;
+  const cut = cuts[idx];
+  const endT = (cut.until != null) ? cut.until : ((idx + 1 < cuts.length) ? cuts[idx + 1].t : C.dur);
+  if (at >= endT) return;
+  const img = awkCineImg(C.id, cut.img);
+  const acc = cfg.tone;
+
+  /* 1) 배경 — 캐릭터 색의 어둠 + 집중선 */
+  c.save();
+  c.fillStyle = cfg.bg;
+  c.fillRect(0, 0, W, H);
+  const bg = c.createRadialGradient(W * .5, H * .46, Math.min(W, H) * .08, W * .5, H * .5, Math.max(W, H) * .82);
+  bg.addColorStop(0, C.id === 'dio' ? 'rgba(190,20,40,.30)' : (C.id === 'zeppeli' ? 'rgba(150,90,230,.30)' : 'rgba(210,150,30,.30)'));
+  bg.addColorStop(.55, 'rgba(10,4,8,.55)');
+  bg.addColorStop(1, 'rgba(0,0,0,.94)');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  c.save(); c.lineCap = 'round';
+  for (let i = 0; i < 32; i++) {
+    const ang = i / 32 * TAU + Math.sin(now * 1.3 + i) * .03;
+    const r0 = Math.min(W, H) * .30;
+    const r1 = Math.hypot(W, H) * (.48 + .12 * ((i * 7) % 5) / 4);
+    c.globalAlpha = .04 + .07 * ((i * 3) % 4) / 3;
+    c.strokeStyle = i % 4 === 0 ? acc : '#fff6cf';
+    c.lineWidth = (i % 3 === 0 ? 2 : 1) * S;
+    c.beginPath();
+    c.moveTo(W * .5 + Math.cos(ang) * r0, H * .46 + Math.sin(ang) * r0);
+    c.lineTo(W * .5 + Math.cos(ang) * r1, H * .46 + Math.sin(ang) * r1);
+    c.stroke();
+  }
+  c.restore(); c.globalAlpha = 1;
+
+  /* 2) 만화 칸 — 16:9 */
+  const pw = Math.min(W * 1.14, 580);
+  const ph = pw * 9 / 16;
+  const inP = clamp((at - cut.t) / .18, 0, 1);
+  const ep = 1 - Math.pow(1 - inP, 3);
+  const sc = 1.24 - .24 * ep;
+  const rot = (cut.rot || -.03) + (1 - ep) * .08;
+  const cx = W * .5 - (1 - ep) * W * .15;
+  const cy = H * .46;
+
+  c.save();
+  c.translate(cx, cy); c.rotate(rot); c.scale(sc, sc);
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,.88)'; c.shadowBlur = 28 * S; c.shadowOffsetY = 7 * S;
+  c.fillStyle = '#0a0508';
+  c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
+  c.restore();
+  const rim = c.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
+  rim.addColorStop(0, skin.rim[0]); rim.addColorStop(.45, skin.rim[1]); rim.addColorStop(1, skin.rim[2]);
+  c.fillStyle = rim;
+  c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
+
+  c.save();
+  c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
+  if (img) {
+    const push = 1 + .05 * clamp((at - cut.t) / Math.max(.3, endT - cut.t), 0, 1);
+    const kk = Math.max(pw / img.naturalWidth, ph / img.naturalHeight) * push;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(img, -img.naturalWidth * kk / 2, -img.naturalHeight * kk / 2, img.naturalWidth * kk, img.naturalHeight * kk);
+  } else {
+    const g2 = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+    g2.addColorStop(0, '#2a1016'); g2.addColorStop(1, '#0a0508');
+    c.fillStyle = g2; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  }
+  const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
+  vg.addColorStop(0, 'rgba(6,2,4,.42)');
+  vg.addColorStop(.26, 'rgba(0,0,0,0)');
+  vg.addColorStop(.74, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(6,2,4,.58)');
+  c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
+  c.restore();
+
+  c.strokeStyle = 'rgba(8,3,5,.92)'; c.lineWidth = 1.4 * S;
+  c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
+
+  /* 3) 자막 띠 — 대사가 있는 칸에만 */
+  if (cut.cap) {
+    /* '|' 로 줄을 나눈 자막도 받는다 (긴 대사용) */
+    const lines = String(cut.cap).split('|');
+    const many = lines.length > 1;
+    const bh = ph * (many ? .235 : .19);
+    const by = ph / 2 - bh;
+    c.fillStyle = 'rgba(10,4,7,.94)';
+    c.fillRect(-pw / 2 + 2 * S, by, pw - 4 * S, bh);
+    c.strokeStyle = acc; c.lineWidth = 1.6 * S;
+    c.strokeRect(-pw / 2 + 5 * S, by + 3 * S, pw - 10 * S, bh - 6 * S);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    const longest = lines.reduce((a, b) => (b.length > a.length ? b : a), '');
+    const maxFs = many ? Math.min(bh * .38, pw * .082) : Math.min(bh * .5, pw * .105);
+    const fs = (typeof cineCaptionSize === 'function')
+      ? cineCaptionSize(c, longest, maxFs, Math.min(pw, W) - 30 * S)
+      : maxFs;
+    c.font = '900 ' + fs + 'px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif';
+    c.lineWidth = fs * .22; c.strokeStyle = skin.capEdge;
+    lines.forEach((ln, i) => {
+      const ly = by + bh * (i + .5) / lines.length + 1 * S;
+      c.strokeText(ln, 0, ly);
+      c.fillStyle = skin.cap;
+      c.fillText(ln, 0, ly);
+    });
+  }
+  const ks = Math.max(20, Math.min(46, W * .1));
+  if (typeof drawMangaKata === 'function') {
+    drawMangaKata(c, cut.kata || 'ゴゴゴ', -pw / 2 + ks * 1.1, -ph / 2 + ks * .8, ks, .14,
+      C.id === 'dio' ? '#ffe9e6' : '#fffbe6', C.id === 'dio' ? '#52060e' : '#4a3204');
+  }
+  c.restore();
+
+  /* 4) 마지막 칸 — 화면을 가르는 섬광 */
+  if (cut.impact) {
+    const k = clamp((at - cut.t) / .42, 0, 1);
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 24; i++) {
+      const a = i / 24 * TAU + .15;
+      const len = Math.max(W, H) * (.18 + .55 * k) * (.7 + .3 * ((i * 5) % 7) / 6);
+      c.globalAlpha = (1 - k) * .45;
+      c.strokeStyle = i % 3 ? acc : '#fff6cf';
+      c.lineWidth = (2 + (i % 4)) * S * (1 - k * .5);
+      c.beginPath();
+      c.moveTo(W * .5 + Math.cos(a) * W * .05, H * .5 + Math.sin(a) * H * .05);
+      c.lineTo(W * .5 + Math.cos(a) * len, H * .5 + Math.sin(a) * len);
+      c.stroke();
+    }
+    c.restore();
+  }
+  /* 5) 이름 띠 — 누구의 각성인지 */
+  const nm = C.id === 'dio' ? 'DIO BRANDO' : (C.id === 'zeppeli' ? 'WILL A. ZEPPELI' : 'JONATHAN JOESTAR');
+  c.save();
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const nf = Math.max(11, Math.min(17, W * .042));
+  c.font = '900 ' + nf + 'px system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif';
+  c.globalAlpha = .92;
+  c.lineWidth = nf * .3; c.strokeStyle = 'rgba(0,0,0,.85)';
+  c.strokeText('⚡ ' + nm, W * .5, H * .148);
+  c.fillStyle = acc;
+  c.fillText('⚡ ' + nm, W * .5, H * .148);
+  c.restore();
   c.globalAlpha = 1;
 }
