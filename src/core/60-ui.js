@@ -298,14 +298,15 @@ const UI = {
     this.el.sp.querySelector('.lbl').textContent = '각성';
     this.el.s1.classList.remove('charging', 'recast');
     this.el.s2.classList.remove('recast');
-    /* 2번 자리가 비어 있는 캐릭터(디오) — 점선 '준비중' 버튼 */
+    /* 2번 자리가 아직 비어 있는 캐릭터 — 점선 '준비중' 버튼 (디오는 이제 공열안자경이라 해당 없음) */
     this.el.s2.classList.toggle('s2soon', !!(p.char.skills[1] && p.char.skills[1].soon));
     this.el.s1.style.setProperty('--chg', '0');
 
     // enemy chips
     this.el.hudEnemies.innerHTML = '';
-    this.el.hudEnemies.classList.toggle('many', B.balls.length > 9);
-    this.emyEls = B.balls.filter(b => b !== p).map(b => {
+    const foes = B.balls.filter(b => b !== p && !b.isSummon);
+    this.el.hudEnemies.classList.toggle('many', foes.length > 8);
+    this.emyEls = foes.map(b => {
       const el = document.createElement('div');
       el.className = 'emy';
       el.style.setProperty('--c', b.char.color);
@@ -316,9 +317,10 @@ const UI = {
     this.el.result.classList.add('hidden');
     this.banner('', 1);
 
-    /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래) */
-    const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.length === 2;
-    this.opp = solo ? (B.balls.find(b => b !== p) || null) : null;
+    /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래).
+       소환수가 불려나와도 진짜 상대(Dio/P1) 카드는 그대로 유지된다 */
+    const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.filter(b => !b.isSummon).length === 2;
+    this.opp = solo ? (B.balls.find(b => b !== p && !b.isSummon) || null) : null;
     this.el.oppCard.classList.toggle('hidden', !solo);
     this.el.hudEnemies.classList.toggle('hidden', !!solo);
     this.el.oppCard.classList.remove('dead');
@@ -849,7 +851,7 @@ const UI = {
     /* 각성 1번 — 죠나단·체페리는 「생명 파문 오버드라이브」로 바뀐다 */
     const awS1 = awOn && p.char.awS1 ? p.char.awS1 : null;
     const s1Lbl = p.charge ? '' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
-    /* 각성 2번 — 죠나단은 「터콰이즈 블루 오버 드라이브」(수중파문)로 바뀐다 */
+    /* 각성 2번 — 각성기(디오 시생인 소환 · 죠나단 수중파문 등)로 바뀐다 */
     const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
     const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
@@ -866,7 +868,7 @@ const UI = {
     if (awS2) {
       const i2 = this.el.s2.querySelector('.ico');
       if (i2.textContent !== awS2.ico) i2.textContent = awS2.ico;
-      this.el.s2.setAttribute('aria-label', awS2.name + ' (각성 중 2번 자리 · 수중 파문)');
+      this.el.s2.setAttribute('aria-label', awS2.name + ' (각성 중 2번 자리)');
     } else {
       const i2 = this.el.s2.querySelector('.ico');
       const baseIco = (p.char.skills[1] || {}).ico || '⚔';
@@ -1054,7 +1056,7 @@ const UI = {
         for (const b of GS.B.balls) {
           b.x = nb.x + (b.x - old.x) / old.w * nb.w;
           b.y = nb.y + (b.y - old.y) / old.h * nb.h;
-          b.r = b.char.r * GS.S;
+          b.r = b.char.r * GS.S * (b.rMul || 1);
         }
         for (const p of GS.B.projs) {
           p.x = nb.x + (p.x - old.x) / old.w * nb.w;
@@ -1306,20 +1308,35 @@ window.__game = {
     const B = GS.B; const b = B && B.balls.find(x => x.char.id === 'dio');
     const st = b && b.dioS2;
     const bm = b && b.dioBeam;
-    return { charging: !!st, el: st ? +st.el.toFixed(3) : null,
+    return { charging: !!st, el: st ? +st.el.toFixed(3) : null, aw: !!(st && st.aw),
              dur: DIO_S2_SYNC.dur, fireAt: DIO_S2_SYNC.fireAt,
              playing: DIOVOICE.isPlaying('s2'), at: +DIOVOICE.time('s2').toFixed(3),
              beam: bm ? {
-               t: +bm.t.toFixed(3), dur: +bm.dur.toFixed(2),
+               t: +bm.t.toFixed(3), dur: +bm.dur.toFixed(2), aw: !!bm.aw,
                base: +bm.base.toFixed(3), ang: +bm.ang.toFixed(3),
                sweep: +(bm.ang - bm.base).toFixed(3),
                span: +(bm.maxA - bm.minA).toFixed(3),
                ticks: bm.ticks, hits: bm.hits
              } : null,
              sync: { dur: DIO_S2_BEAM.dur, sweep: DIO_S2_BEAM.sweep, cycle: DIO_S2_BEAM.cycle,
-                     tick: DIO_S2_BEAM.tick, dmg: DIO_S2_BEAM.dmg, len: DIO_S2_BEAM.len },
+                     tick: DIO_S2_BEAM.tick, dmg: DIO_S2_BEAM.dmg, dmgBase: DIO_S2_BEAM.dmgBase,
+                     len: DIO_S2_BEAM.len },
              lasers: B ? B.fx.filter(f => f.t === 'laser').length : 0,
              beams: B ? (B.beamFields || []).length : 0 };
+  },
+  /* 디오 각성 2번 시생인 소환 검증 — 셋의 체력·기술·생존 상태 */
+  summons() {
+    const B = GS.B;
+    if (!B) return null;
+    const list = (B.summons || []).map(s => ({
+      id: s.char.id, name: s.char.short, hp: Math.round(s.hp), maxHp: s.maxHp,
+      dead: !!s.dead, cd: +(s.sumCd || 0).toFixed(2), spd: +(s.spdMul || 1).toFixed(2),
+      x: Math.round(s.x), y: Math.round(s.y), ui: B.balls.indexOf(s)
+    }));
+    const projs = B.projs.reduce((m, p) => (m[p.kind] = (m[p.kind] || 0) + 1, m), {});
+    return { list, count: list.length, alive: list.filter(s => !s.dead).length,
+             team: list.length ? B.summons[0].team : null, projs,
+             cfg: DIO_SUMMONS.map(s => ({ id: s.id, hp: s.hp, spd: s.spd, cd: s.cd })) };
   },
   dioVoice() {
     const b = GS.B && GS.B.balls.find(x => x.char.id === 'dio');

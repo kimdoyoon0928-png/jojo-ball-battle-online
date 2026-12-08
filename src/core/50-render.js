@@ -732,6 +732,41 @@ function drawBalls(c, B) {
   c.globalAlpha = 1;
 
   for (const b of B.balls) { if (b.dead && b.koT > 1.1) continue; drawBall(c, B, b); }
+  drawSummonPlates(c, B);
+}
+
+/* 디오의 시생인 — 머리 위에 이름 · 체력 바 · «HP 숫자»를 한 줄 핑으로 그린다 */
+function drawSummonPlates(c, B) {
+  const S = GS.S;
+  for (const b of B.balls) {
+    if (!b.isSummon || (b.dead && b.koT > 1.1)) continue;
+    const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
+    const frac = clamp(b.hp / b.maxHp, 0, 1);
+    const w = 62 * S, h = 12 * S, r = h / 2;
+    const x = b.x - w / 2, y = b.y - b.r - 14 * S - h;
+    c.save();
+    c.globalAlpha = alpha;
+    /* 바탕 핑 + 테두리 */
+    roundedTag(c, x, y, w, h, r, 'rgba(8,4,14,.82)', 'rgba(180,140,230,.6)');
+    /* 체력 채움 */
+    c.save();
+    roundRect(c, x, y, w, h, r);
+    c.clip();
+    c.fillStyle = frac > .55 ? 'rgba(120,240,120,.85)' : frac > .28 ? 'rgba(255,210,63,.9)' : 'rgba(255,93,93,.92)';
+    c.fillRect(x, y, Math.max(0, w * frac), h);
+    c.restore();
+    /* 이름 + 체력 숫자 */
+    c.font = `900 ${Math.max(7, Math.round(8.6 * S))}px system-ui,-apple-system,sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const tx = '🧟 ' + (b.char.short || b.char.name) + ' ' + Math.max(0, Math.round(b.hp)) + '/' + Math.round(b.maxHp);
+    c.lineWidth = 2.6 * S; c.strokeStyle = 'rgba(0,0,0,.9)';
+    c.strokeText(tx, b.x, y + h / 2 + .5 * S);
+    c.fillStyle = '#fff';
+    c.fillText(tx, b.x, y + h / 2 + .5 * S);
+    c.textBaseline = 'alphabetic';
+    c.restore();
+  }
 }
 
 /* 공열안자경 차징 — 눈에 진한 빨간 빛이 모이고, 조준 방향 예고선이 뻗는다 */
@@ -1215,7 +1250,7 @@ function drawBall(c, B, b) {
   const nearBottom = b.y + b.r + 26 * S > B.bounds.y + B.bounds.h;
   const hmOff = isHamon(b) ? 11 * S : 0;
   const ny = nearBottom ? b.y - b.r - 10 * S - hmOff : b.y + b.r + 20 * S + hmOff;
-  if (!b.charge && !(b.isPlayer && AIM.active)) {
+  if (!b.charge && !b.isSummon && !(b.isPlayer && AIM.active)) {
     c.font = `800 ${Math.max(9, Math.round(10.5 * S))}px system-ui,-apple-system,sans-serif`;
     c.textAlign = 'center';
     c.lineWidth = 3 * S; c.strokeStyle = 'rgba(0,0,0,.85)';
@@ -1390,12 +1425,12 @@ const AIM_SKILL_SHAPE = {
                 s2:{ t:'capsule', len:520, halfW:30 } },
   tonpetty:   { s1:{ t:'self', r:60 },
                 s2:{ t:'circle', r:158 } },
-  /* 디오 — 1번 나이프 투척(3자루 부채꼴) · 각성하면 1번 절대영도(냉기 원) · 2번 공열안자경(광선)
+  /* 디오 — 1번 나이프 투척(3자루 부채꼴) · 2번 공열안자경(좌우 «윙~» 광선) · 각성하면 1번 절대영도(냉기 원)
      기본 공격은 주먹 4연타라서 모양을 따로 둘 필요가 없다. */
   dio:        { s1:{ t:'fan', n:3, spread:.14, len:780 * 1.05, halfW:9 },
-                s2:{ t:'none' },
+                s2:{ t:'sweep', len:540, halfW:27, sweep:.78 },
                 awS1:{ t:'icecircle', r:290 },
-                awS2:{ t:'sweep', len:540, halfW:27, sweep:.78 } },
+                awS2:{ t:'self', r:190 } },
   bruford:    { s1:{ t:'fan', n:3, spread:.32, len:260, halfW:13 },
                 s2:{ t:'dash', len:280 } },
   tarkus:     { s1:{ t:'capsule', len:430, halfW:22 },
@@ -1813,7 +1848,7 @@ function drawAimGuide(c, B) {
     if (shapes[key]) sh = shapes[key];
   }
 
-  /* 빈 자리(디오의 각성 전 2번) — 틀린 궤적을 그리느니 아무것도 그리지 않는다 */
+  /* 빈 자리(3번 스킬이 없는 캐릭터의 각성 전 3번) — 틀린 궤적을 그리느니 아무것도 그리지 않는다 */
   if (!sh || sh.t === 'none') { c.restore(); return; }
 
   if (sh.t === 'hamondash' || sh.t === 'zeppult') {
@@ -2095,7 +2130,7 @@ function drawAimGuide(c, B) {
     aimCircleArea(c, p.x, p.y, sh.r * S, col, S, phase);
     if (sh.tag) aimTag(c, B, p.x, p.y + p.r + 26 * S, sh.tag, col, S);
   } else if (sh.t === 'sweep') {
-    /* 각성 2번 «공열안자경» — 조준 방향을 중심으로 좌우로 «윙~» 쓸고 지나가는 광선.
+    /* 2번 «공열안자경»(각성 전 기본판 · 각성 중 초·공열안자경) — 조준 방향을 중심으로 좌우로 «윙~» 쓸고 지나가는 광선.
        실제 판정(사거리 540 · 좌우 ±0.78rad)을 부채꼴로 보여 주고, 가운데에 지금 나갈 두 줄기를 표시한다. */
     const len = sh.len * S, sweep = sh.sweep || .78;
     c.save();

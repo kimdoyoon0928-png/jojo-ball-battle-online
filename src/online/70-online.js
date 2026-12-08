@@ -575,7 +575,10 @@ function netSnapshot(B) {
     bm: b.dioBeam ? [NR2(b.dioBeam.t), NR(b.dioBeam.ang)] : null,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
-    aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0)
+    aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0),
+    /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다 */
+    sm: b.isSummon ? b.char.id : '',
+    mh: Math.round(b.maxHp || b.char.hp || 0)
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
@@ -788,12 +791,19 @@ function netApplyState(B, s) {
   }
   if (typeof s.ov === 'number') B.over = !!s.ov;
   (s.b || []).forEach((p, i) => {
-    const b = B.balls[i];
+    let b = B.balls[i];
+    /* 디오의 시생인 — 호스트가 불려낸 소환수를 게스트도 같은 순서(잭·두비·왕첸)로 만든다 */
+    if (!b && p.sm) {
+      b = spawnSummonBall(B, p.sm, 0, null, { maxHp: p.mh || undefined });
+      B.summons = B.summons || [];
+      B.summons.push(b);
+    }
     if (!b) return;
     p = Object.assign({}, p, { x: MX(p.x), y: MY(p.y), vx: (p.vx || 0) * kx, vy: (p.vy || 0) * ky, r: (p.r || b.r) * km });
     b.tgt = p;
     b.r = p.r;
     b.hp = p.hp; b.dead = !!p.fd; b.koT = p.ko || 0;
+    if (p.mh) b.maxHp = p.mh;
     b.guard = !!p.g; b.guardG = p.gg; b.guardCd = p.gc;
     b.stun = p.st || 0; b.face = p.fc;
     b.hamon = p.hs || 0; b.specialT = p.sp || 0; b.specialCd = p.sc || 0;

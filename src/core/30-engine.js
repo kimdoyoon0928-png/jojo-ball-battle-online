@@ -62,6 +62,7 @@ function newBattle(mode, playerId, oppId) {
     comboDmg: null,
     iceFields: [],        /* 기화냉동법 냉기 결장 */
     beamFields: [],       /* 공열안자경 소거 경로 */
+    summons: [],          /* 디오 각성 2번 시생인 소환 — 잭 · 두비 · 왕첸 */
     dummyMode: 'idle', dummyState: null
   };
   GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
@@ -575,7 +576,8 @@ function ballCollide(B, a, b) {
     sparks(B, (a.x + b.x) / 2, (a.y + b.y) / 2, 4, '#ffe9c0', .8);
   }
   if (!B.started) return;
-
+  /* 같은 편(디오와 그의 시생인)끼리는 부딪혀도 물리 반동만 하고 피해는 없다 */
+  if (a.team === b.team) return;
   // dash bonus
   if (a.dash && impact > 30) dashBonus(B, a, b, nx, ny);
   if (b.dash && impact > 30) dashBonus(B, b, a, -nx, -ny);
@@ -903,7 +905,7 @@ function castSkill(B, b, slot, opts) {
     : awS1 ? impl.awS1
     : awS2 ? impl.awS2 : impl[slot];
   if (!meta || !run || meta.soon) {
-    /* 아직 비어 있는 자리 — 3번(각성 전)·디오의 각성 전 2번 — 버튼만 있고 능력은 없다 */
+    /* 아직 비어 있는 자리 — 3번(각성 전) — 버튼만 있고 능력은 없다 */
     if (b.isPlayer && (slot === 'ult' || slot === 's2')) {
       const txt = slot === 'ult' ? '3번 스킬 준비중!' : '2번 스킬 준비중!';
       if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -52, life: .8, max: .8, text: txt, color: '#cbb8de', size: 13 });
@@ -1502,7 +1504,7 @@ function tryAwaken(B, b) {
 const AWK_SKILLS = {
   jonathan: { s1: '진·스칼렛', s2: '진·PLUCK' },
   zeppeli:  { s1: '초·파문커터', s2: '황금토네이도' },
-  dio:      { s1: '절대영도', s2: '초·공열안자경' },
+  dio:      { s1: '절대영도', s2: '시생인 소환' },
   jotaro:   { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
   jotaro4:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
   jotaro5:  { s1: '초·오라러쉬', s2: '더블핑거', ult: '4초 정지' },
@@ -2871,26 +2873,46 @@ const DIO_S2_SYNC = {
    · 지금   : 2.45초 동안 계속 나가며 0.1초마다 판정(피해·넉백·화상),
               조준(조이스틱) 쪽으로 천천히 돌면서 그 위에 좌우 ±0.78rad 사인 스윕이 얹힌다.
               (자동으로 한 번 왕복에 1.22초 — 2.45초 동안 «윙~» 두 번)
+   사용자 요청(#4407) "디오의 공열안자경을 일반공격 2번에 넣어줘" —
+     이 광선이 각성 전 2번 자리(공열안자경)로 내려왔다. 그 뒤 #4421 에서
+     각성 2번 자리는 «시생인 소환»이 되었으므로, 지금 레이저를 쏘는 자리는 기본 2번 하나다.
+     (aw 플래그는 옛 각성판 수치를 남겨 둔 것으로, 스냅샷에 함께 실려 온라인에서도 유지된다)
    ============================================================ */
 const DIO_S2_BEAM = {
   dur: 2.45,        /* 레이저가 계속 나가는 시간 (초) */
   sweep: .78,       /* 좌우로 쓸어내는 각도(rad) — ±45° */
   cycle: 1.22,      /* 한 번 왕복(좌→우→좌)에 걸리는 시간 (초) */
   tick: .1,         /* 판정 주기 (초) */
-  dmg: 5.5,         /* 한 틱 피해 — 쓸고 지나갈 때 제대로 아프게 */
+  dmg: 5.5,         /* 옛 각성판 한 틱 피해 (지금은 기본판만 쓴다) */
   knock: 48,        /* 한 틱 넉백 */
+  dmgBase: 3.6,     /* 각성 전 2번(공열안자경) 한 틱 피해 — 같은 광선의 기본판 */
+  knockBase: 44,    /* 각성 전 한 틱 넉백 */
   len: 540,         /* 사거리 */
   halfW: 27,        /* 광선 한 줄기 폭 */
   follow: 3.4       /* 조이스틱·조준 방향을 따라 도는 각속도 (rad/s) */
 };
+/* 지금 광선이 기본판인지 각성판인지에 따른 한 틱 수치 */
+const dioBeamCfg = st => (st && st.aw)
+  ? { dmg: DIO_S2_BEAM.dmg, knock: DIO_S2_BEAM.knock }
+  : { dmg: DIO_S2_BEAM.dmgBase, knock: DIO_S2_BEAM.knockBase };
+
+/* 차징 시작 — 각성 전 2번(aw=false)과 각성 2번(aw=true)이 같은 차징을 쓴다 */
+function dioS2Start(B, b, aw) {
+  if (b.dioS2) return false;                 /* 이미 차징 중이면 쿨다운을 쓰지 않는다 */
+  b.dioS2 = { el: 0, fired: false, aw: !!aw };
+  DIOVOICE.play('s2');                       /* 0ms — 차징 소리부터 */
+  const S = GS.S;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 1.7, life: .32, dur: .32, color: '#c4000e', w: 2.2 * S });
+  return true;
+}
 
 /* 실제 레이저 발사 — 진한 빨간 레이저 두 줄기 (여기서 «삐용!» 과 함께 빔이 켜진다) */
-function dioS2Fire(B, b) {
+function dioS2Fire(B, b, aw) {
   const S = GS.S;
   const a = aimOf(b), ang0 = Math.atan2(a.y, a.x), L = DIO_S2_BEAM.len * S;
   b.face = ang0;
   b.dioBeam = {
-    t: 0, dur: DIO_S2_BEAM.dur, base: ang0, ang: ang0,
+    t: 0, dur: DIO_S2_BEAM.dur, base: ang0, ang: ang0, aw: !!aw,
     acc: 0, ticks: 0, hits: 0, sfx: 0, minA: ang0, maxA: ang0
   };
   const px = Math.cos(ang0 + Math.PI / 2), py = Math.sin(ang0 + Math.PI / 2);
@@ -2942,17 +2964,18 @@ function updateDioBeam(B, dt) {
   }
 }
 
-/* 한 틱 — 지금 각도의 광선 경로에 있는 적에게 피해·넉백(각성 중이라 화상은 자동으로 붙는다) */
+/* 한 틱 — 지금 각도의 광선 경로에 있는 적에게 피해·넉백(각성판이면 화상도 붙는다) */
 function dioBeamTick(B, b, st) {
   const S = GS.S, L = DIO_S2_BEAM.len * S, ang = st.ang;
+  const cfgTick = dioBeamCfg(st);
   const x0 = b.x + Math.cos(ang) * b.r * .5, y0 = b.y + Math.sin(ang) * b.r * .5;
   const x1 = b.x + Math.cos(ang) * L, y1 = b.y + Math.sin(ang) * L;
   st.ticks++;
   /* 온라인 게스트는 판정을 내지 않는다 — 피해는 호스트가 정하고 스냅샷으로 받는다 */
   const guest = (typeof NET !== 'undefined' && NET && NET.live && NET.role === 'guest');
   /* 피해 숫자는 세 틱에 한 번만 — 0.1초마다 숫자가 쏟아지지 않게 */
-  const n = guest ? 0 : lineHit(B, b, x0, y0, x1, y1, DIO_S2_BEAM.halfW * S, DIO_S2_BEAM.dmg,
-    { knock: DIO_S2_BEAM.knock, pierce: 1, silent: true, noNum: st.ticks % 3 !== 1, tag: 'dio_s2' });
+  const n = guest ? 0 : lineHit(B, b, x0, y0, x1, y1, DIO_S2_BEAM.halfW * S, cfgTick.dmg,
+    { knock: cfgTick.knock, pierce: 1, silent: true, noNum: st.ticks % 3 !== 1, tag: 'dio_s2' });
   if (n) {
     st.hits++;
     for (const e of enemiesOf(B, b)) {
@@ -2968,6 +2991,181 @@ function dioBeamTick(B, b, st) {
   B.beamFields.push({
     x1: b.x, y1: b.y, x2: x1, y2: y1, halfW: 36 * S, t: .22, owner: b
   });
+}
+
+/* ============================================================
+   디오 각성 2번 «시생인 소환» — 잭 · 두비 · 왕첸 (사용자 요청 #4421)
+   "잭, 두비, 왕첸을 캐릭터 선택창에서 빼고 디오 각성 2번 스킬에 이 세명을
+    소환하는걸로 바꿔줘"
+     · 셋은 디오와 같은 편(team)으로 B.balls 에 들어가므로 적 AI·탄의 대상이 된다.
+     · B.summons 에도 같은 공을 담아 두어 다시 쓸 때 자리만 잡고 체력을 채운다(무한 증식 없음).
+     · 죽으면 dead 로 남아 KO 연출만 하고, 다시 쓰면 살아난다.
+   ============================================================ */
+function spawnSummonBall(B, charId, team, owner, opt) {
+  const cfg = DIO_SUMMON_CFG[charId] || { hp: 50, rMul: .78, spd: 1, cd: 3 };
+  const o = opt || {};
+  const s = spawnBall(B, charId, { team: team, isPlayer: false });
+  s.isSummon = true;
+  s.summonOwner = owner || null;
+  s.maxHp = o.maxHp || cfg.hp;
+  s.hp = o.hp === undefined ? s.maxHp : Math.min(s.maxHp, o.hp);
+  s.r = s.char.r * GS.S * (cfg.rMul || .78);
+  s.rMul = cfg.rMul || .78;
+  s.spdMul = cfg.spd || 1;
+  s.mass = .5;
+  s.guard = false; s.guardG = 0; s.guardCd = 999; s.guardBrokenT = 0;
+  s.awk = 0; s.awkT = 0; s.hamon = 0; s.empower = 0; s.specialT = 0; s.specialCd = 99;
+  s.sumCd = o.sumCd === undefined ? .55 + Math.random() * .5 : o.sumCd;
+  s.sumShot = 0;
+  s.spawnT = .4;
+  return s;
+}
+
+/* 소환 — 이미 있으면 최대 체력으로 채우고 디오 앞쪽에 다시 세운다 */
+function dioSummonStart(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  const S = GS.S;
+  B.summons = B.summons || [];
+  const a0 = aimOf(b), base = Math.atan2(a0.y, a0.x);
+  let revived = 0;
+  DIO_SUMMONS.forEach((cfg, i) => {
+    let s = B.summons.find(x => x.char.id === cfg.id);
+    const isNew = !s;
+    if (isNew) {
+      s = spawnSummonBall(B, cfg.id, b.team, b, { sumCd: .45 + i * .35 });
+      B.summons.push(s);
+    }
+    if (s.dead) revived++;
+    const off = (i - 1) * 1.02;
+    const ang = base + off, rr = b.r + s.r + 30 * S;
+    s.x = clamp(b.x + Math.cos(ang) * rr, B.bounds.x + s.r, B.bounds.x + B.bounds.w - s.r);
+    s.y = clamp(b.y + Math.sin(ang) * rr, B.bounds.y + s.r, B.bounds.y + B.bounds.h - s.r);
+    s.vx = 0; s.vy = 0;
+    s.dead = false; s.koT = 0; s.hp = s.maxHp;
+    s.spawnT = .45; s.hitFlash = 0; s.stun = 0; s.dot = null; s.slowT = 0; s.knockT = 0;
+    s.sumCd = .45 + i * .35;
+    if (isNew) {
+      addFx(B, { t: 'ring', x: s.x, y: s.y, r: 3 * S, r2: s.r * 3.4, life: .5, dur: .5, color: '#b259ff', w: 3 * S });
+      addFx(B, { t: 'aura', x: s.x, y: s.y, r: s.r * 2.2, life: .5, dur: .5, color: s.char.color });
+      sparks(B, s.x, s.y, 8, s.char.color, 1.1);
+    }
+  });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 4.2, life: .55, dur: .55, color: '#b259ff', w: 4 * S });
+  B.shake = Math.max(B.shake, 7 * S);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#b259ff';
+  if (b.isPlayer) callout(B, '시생인 소환!', '#b259ff', '잭 · 두비 · 왕첸');
+  SFX.play('buff');
+  return true;
+}
+
+/* 소환수 조종 — 적에게 다가가 저마다의 기술을 쓴다 (일반 AI와 다른 전용 동작) */
+function summonControl(B, b, dt) {
+  b.sumCd = Math.max(0, (b.sumCd || 0) - dt);
+  /* 디오가 쓰러지면 시생인도 함께 무너진다 */
+  if (!b.summonOwner || b.summonOwner.dead) {
+    b.hp = 0; b.dead = true; b.koT = 0;
+    b.move.x = 0; b.move.y = 0;
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 2.4, life: .4, dur: .4, color: b.char.color, w: 2.4 * GS.S });
+    return;
+  }
+  const t = nearestEnemy(B, b);
+  b.ai.target = t;
+  if (!t) { b.move.x *= .7; b.move.y *= .7; return; }
+  const S = GS.S, d = dist(b.x, b.y, t.x, t.y) || 1;
+  const nx = (t.x - b.x) / d, ny = (t.y - b.y) / d;
+  if (b.char.id === 'wangchan') {
+    /* 왕첸 — 디오 곁을 따라다니며 힐한다 (적과는 거리를 둔다) */
+    const o = b.summonOwner;
+    const dx = o.x - b.x, dy = o.y - b.y, dd = Math.hypot(dx, dy) || 1;
+    const want = o.r + b.r + 46 * S;
+    const k = dd > want ? 1 : (dd < want * .6 ? -.6 : 0);
+    b.move.x = dx / dd * k - ny * .22;
+    b.move.y = dy / dd * k + nx * .22;
+    if (b.sumCd <= 0) summonHeal(B, b);
+  } else {
+    /* 잭·두비 — 적에게 다가가서 기술. 서로 다른 거리를 유지해 한덩어리로 뭉치지 않는다 */
+    const near = (b.char.id === 'doobie' ? 285 : 205) * S;
+    const drift = (b.char.id === 'doobie' ? .34 : -.3);
+    const k = d > near ? 1 : (d < near * .6 ? -.45 : 0);
+    b.move.x = nx * k - ny * drift;
+    b.move.y = ny * k + nx * drift;
+    if (b.char.id === 'jack') { if (b.sumCd <= 0 && d < 520 * S) summonJackKnives(B, b); }
+    else if (b.char.id === 'doobie') { if (b.sumCd <= 0 && d < 620 * S) summonDoobieSnakes(B, b); }
+  }
+  /* 동료끼리 겹치지 않게 — 가까우면 서로 밀아낸다 (디오와도 붙지 않는다) */
+  for (const o of B.balls) {
+    if (o === b || o.dead || o.team !== b.team) continue;
+    const dx = b.x - o.x, dy = b.y - o.y, dd = Math.hypot(dx, dy) || 1;
+    const want = b.r + o.r + (o.isSummon ? 14 * S : 20 * S);
+    if (dd < want) {
+      const kk = (want - dd) / want;
+      b.move.x += dx / dd * kk * 1.8;
+      b.move.y += dy / dd * kk * 1.8;
+    }
+  }
+  /* 벽에 몰리지 않게 안쪽으로 살짝 민다 */
+  const bx = B.bounds, m = 60 * S;
+  if (b.x < bx.x + m) b.move.x += .9;
+  if (b.x > bx.x + bx.w - m) b.move.x -= .9;
+  if (b.y < bx.y + m) b.move.y += .9;
+  if (b.y > bx.y + bx.h - m) b.move.y -= .9;
+}
+
+/* 잭 — 사방 360°로 나이프 12자루를 뿌린다 */
+function summonJackKnives(B, b) {
+  const S = GS.S, n = 12;
+  b.sumCd = DIO_SUMMON_CFG.jack.cd;
+  b.castFlash = .3;
+  const off = (b.sumShot || 0) * .13;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + off;
+    addProj(B, {
+      kind: 'knife', x: b.x + Math.cos(a) * (b.r + 4), y: b.y + Math.sin(a) * (b.r + 4),
+      vx: Math.cos(a) * 620 * S, vy: Math.sin(a) * 620 * S,
+      dmg: 6, owner: b, color: '#e6eef8', life: .95, r: 8 * S,
+      pierce: 0, bounces: 0, knock: 110, spin: a
+    });
+  }
+  b.sumShot = (b.sumShot || 0) + 1;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.2, life: .35, dur: .35, color: '#dbe9ff', w: 3 * S });
+  sparks(B, b.x, b.y, 8, '#dbe9ff', 1);
+  SFX.play('shoot');
+  B.shake = Math.max(B.shake, 3 * S);
+}
+
+/* 두비 — 자루(머리)에서 독사 3마리. 뱀은 적을 물면 그 자리에서 사라진다(pierce 0) */
+function summonDoobieSnakes(B, b) {
+  const S = GS.S;
+  b.sumCd = DIO_SUMMON_CFG.doobie.cd;
+  b.castFlash = .3;
+  const t = (b.ai.target && !b.ai.target.dead) ? b.ai.target : nearestEnemy(B, b);
+  const base = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(b.aim.y, b.aim.x);
+  for (let i = -1; i <= 1; i++) {
+    const ang = base + i * .34;
+    addProj(B, {
+      kind: 'snake', x: b.x + Math.cos(ang) * (b.r + 5), y: b.y + Math.sin(ang) * (b.r + 5),
+      vx: Math.cos(ang) * 380 * S, vy: Math.sin(ang) * 380 * S,
+      dmg: 9, owner: b, color: '#c06bd8', life: 2.8, r: 9.5 * S, home: 3.4,
+      poison: { dur: 2.6, dmg: 2 }, knock: 40, pierce: 0, bounces: 0
+    });
+  }
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 2.6, life: .3, dur: .3, color: '#c06bd8', w: 2.6 * S });
+  SFX.play('hiss');
+}
+
+/* 왕첸 — 반경 안의 아군(디오 · 다른 시생인 · 자기)을 회복. 다친 아군이 없으면 쿨만 조금 흘린다 */
+function summonHeal(B, b) {
+  const S = GS.S, R = 300 * S;
+  const mates = B.balls.filter(o => !o.dead && o.team === b.team && dist(b.x, b.y, o.x, o.y) <= R + o.r);
+  const hurt = mates.filter(o => o.hp < o.maxHp - .5);
+  if (!hurt.length) { b.sumCd = .35; return; }
+  b.sumCd = DIO_SUMMON_CFG.wangchan.cd;
+  b.castFlash = .32;
+  hurt.forEach(o => healBall(B, o, 9));
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: R, life: .55, dur: .55, color: '#7bf5a0', w: 4 * S });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: R * .7, life: .7, dur: .7, color: '#ffe38a', w: 2.4 * S });
+  sparks(B, b.x, b.y, 14, '#b6ffca', 1.2);
+  SFX.play('buff');
 }
 
 /* ============================================================
@@ -3144,12 +3342,13 @@ function updateDioS2(B, dt) {
     const due = at >= 0 ? at >= DIO_S2_SYNC.fireAt : st.el >= DIO_S2_SYNC.dur;
     if (due || st.el >= DIO_S2_SYNC.dur + .35) {
       st.fired = true;
+      const aw = !!st.aw;
       b.dioS2 = null;
       /* 차징 중 다른 소리에 밀려 음원이 끊겼으면 "삐용!" 부분만 다시 얻는다 */
       if (at < 0 || at < DIO_S2_SYNC.fireAt - .30) {
         try { DIOVOICE.play('s2', .95, { offset: DIO_S2_SYNC.fireAt }); } catch (e) {}
       }
-      dioS2Fire(B, b);
+      dioS2Fire(B, b, aw);
     }
   }
 }
@@ -4245,15 +4444,12 @@ const SKILLS = {
     },
     /* ⚡ 각성 1번 기화냉동법 — 「얼빠진 놈들!」 컷신 뒤 얼려 붙잡고, 얼음이 깨진다 */
     awS1(B, b) { return dioAwS1(B, b); },
-    /* ⚡ 각성 2번 공열안자경 — 누른 그 프레임에 "위요잉~" 이 시작되고 차징에 들어간다.
-       "삐용!"(음원 1.330초)이 들리는 순간 updateDioS2 가 레이저를 쏜다. */
-    awS2(B, b) {
-      if (b.dioS2) return false;                 /* 이미 차징 중이면 쿨다운을 쓰지 않는다 */
-      b.dioS2 = { el: 0, fired: false };
-      DIOVOICE.play('s2');                       /* 0ms — 차징 소리부터 */
-      const S = GS.S;
-      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 1.7, life: .32, dur: .32, color: '#c4000e', w: 2.2 * S });
-    },
+    /* ⚡ 각성 2번 시생인 소환 — 사용자 요청(#4421). 잭·두비·왕첸을 디오 편으로 불러낸다.
+       (공열안자경은 이제 각성 전 2번 자리로 내려갔다) */
+    awS2(B, b) { return dioSummonStart(B, b); },
+    /* S2 공열안자경 — 사용자 요청(#4407) "디오의 공열안자경을 일반공격 2번에 넣어줘".
+       각성 전에는 이 자리가 비어 있었는데, 같은 차징·광선을 기본판 수치로 쓴다. */
+    s2(B, b) { return dioS2Start(B, b, false); },
     /* ULT 무다무다 러시 — 첫 타격이 들어간 순간부터 소리가 난다 (헛치면 무음) */
     ult(B, b) {
       if (B.bd) return;
@@ -5111,6 +5307,9 @@ function simulate(B, dt) {
     } else if (b.netCtl) {
       /* 온라인 — 게스트가 보낸 이동 입력 (호스트가 물리·판정을 담당) */
       b.move.x = b.netCtl.x; b.move.y = b.netCtl.y;
+    } else if (b.isSummon) {
+      /* 디오의 시생인 — 일반 AI 대신 전용 동작(접근 · 360° 나이프 · 독사 · 힐) */
+      summonControl(B, b, dt);
     } else {
       aiControl(B, b, dt);
     }
@@ -5586,7 +5785,8 @@ function updateAim(B, b, dt) {
 /* ---------- end of battle ---------- */
 function checkEnd(B) {
   if (B.over) return;
-  const alive = B.balls.filter(b => !b.dead);
+  /* 소환수(디오의 시생인)는 승패 계산에서 뺍다 — 디오가 죽으면 소환수가 남아 있어도 판은 끝난다 */
+  const alive = B.balls.filter(b => !b.dead && !b.isSummon);
   const player = B.player;
   if (!player) return;
   if (B.mode === 'dummy') return;      // 연습 모드에는 승패가 없다 — ✕ 로 직접 나간다
@@ -5602,7 +5802,7 @@ function checkEnd(B) {
 function endBattle(B, win, rank) {
   if (B.over) return;
   B.over = true; B.endDelay = 1.05;
-  const ranks = B.balls.slice().sort((a, b) => {
+  const ranks = B.balls.filter(b => !b.isSummon).sort((a, b) => {
     if (a.dead !== b.dead) return a.dead ? 1 : -1;
     if (a.dead && b.dead) return b.koT - a.koT;
     return b.hp - a.hp;
