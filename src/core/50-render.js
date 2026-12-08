@@ -741,7 +741,7 @@ function drawDioSummonSeq(c, B) {
     const inT = clamp((at - DIO_AWS2.lead) / .20, 0, 1);
     const ep = 1 - Math.pow(1 - inT, 3);
     const sc = 1.20 - .20 * ep;
-    const cx = W * .5, cy = H * .34;
+    const cx = W * .5, cy = H * .375;
     c.save();
     c.translate(cx, cy); c.rotate(-.030 + (1 - ep) * .05); c.scale(sc, sc);
     /* 검은 사판 → 분홍 테두리 → 그림 */
@@ -803,6 +803,13 @@ function drawDioSummonSeq(c, B) {
     c.strokeText(capTxt, W * .5, capY + bh / 2 + 1 * S);
     c.fillStyle = '#fff1f4';
     c.fillText(capTxt, W * .5, capY + bh / 2 + 1 * S);
+    /* 그 아래 — 불려 나올 셋의 이름 */
+    const subF = Math.min(W * .042, 16 * S);
+    c.font = `900 ${Math.round(subF)}px system-ui,-apple-system,sans-serif`;
+    c.lineWidth = subF * .3; c.strokeStyle = '#2a0410';
+    c.strokeText('잭 · 두비 · 왕첸', W * .5, capY + bh + 16 * S);
+    c.fillStyle = '#e6bbff';
+    c.fillText('잭 · 두비 · 왕첸', W * .5, capY + bh + 16 * S);
     c.restore();
     c.restore();
     return;
