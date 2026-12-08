@@ -26,7 +26,9 @@ const AI_PREF = {
   joseph2  : { near: 120, far: 330 },
   joseph3  : { near: 140, far: 340 },
   joseph4  : { near: 145, far: 340 },
-  caesar   : { near: 170, far: 380 }
+  caesar   : { near: 170, far: 380 },
+  straizo2 : { near: 150, far: 360 },
+  lisalisa : { near: 80,  far: 300 }
 };
 const AI_RANGE = {
   jonathan : { s1: [0, 300], s2: [0, 210], ult: [0, 430] },
@@ -53,7 +55,9 @@ const AI_RANGE = {
   joseph2  : { s1: [80, 460], s2: [100, 560], ult: [0, 430] },
   joseph3  : { s1: [70, 330], s2: [0, 175], ult: [0, 430] },
   joseph4  : { s1: [70, 330], s2: [0, 175], ult: [0, 430] },
-  caesar   : { s1: [110, 520], s2: [110, 560], ult: [0, 430] }
+  caesar   : { s1: [110, 520], s2: [110, 560], ult: [0, 430] },
+  straizo2 : { s1: [90, 540], s2: [120, 600], ult: [0, 430] },
+  lisalisa : { s1: [60, 330], s2: [0, 190], ult: [0, 430] }
 };
 
 function aiControl(B, b, dt) {

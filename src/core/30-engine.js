@@ -5281,6 +5281,63 @@ const SKILLS = {
     },
     ult(B, b) { beatdownUlt(B, b); }
   },
+  /* ---------------- 2부 흡혈귀 스트레이초 (#5075) ---------------- */
+  straizo2: {
+    /* S1 공열안자경 — 눈에서 시공을 가르는 압축 액체 광선 (관통 + 탄 소거) */
+    s1(B, b) {
+      const S = GS.S, a = aimOf(b), ang = Math.atan2(a.y, a.x), L = 540 * S;
+      b.face = ang;
+      b.castFlash = Math.max(b.castFlash, .26);
+      const px = Math.cos(ang + Math.PI / 2), py = Math.sin(ang + Math.PI / 2);
+      [-10, 10].forEach(off => {
+        addFx(B, { t: 'beam', x: b.x + px * off * S, y: b.y + py * off * S, ang, len: L,
+          life: .36, dur: .36, color: '#ff5d7a' });
+      });
+      lineHit(B, b, b.x, b.y, b.x + a.x * L, b.y + a.y * L, 26 * S, 26, { knock: 300, pierce: 1 });
+      /* 지나간 자리의 탄환을 지운다 */
+      B.beamFields.push({ x1: b.x, y1: b.y, x2: b.x + a.x * L, y2: b.y + a.y * L, halfW: 40 * S, t: .2, owner: b });
+      B.shake = Math.max(B.shake, 11 * S); B.flash = Math.max(B.flash, .18); B.flashColor = '#ff7a8a';
+      sparks(B, b.x + a.x * b.r, b.y + a.y * b.r, 12, '#ffb3c0', 1.3);
+      SFX.play('beam'); SFX.play('zap');
+    },
+    /* S2 수류탄 함정 — 파문을 봉인한 수류탄. 0.85초 뒤 그 자리에서 터진다 */
+    s2(B, b) {
+      const S = GS.S, a = aimOf(b);
+      const t = nearestEnemy(B, b, 620 * S);
+      const ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : Math.atan2(a.y, a.x);
+      const d = t ? Math.min(dist(b.x, b.y, t.x, t.y), 460 * S) : 320 * S;
+      const tx = b.x + Math.cos(ang) * d, ty = b.y + Math.sin(ang) * d;
+      b.face = ang;
+      b.castFlash = Math.max(b.castFlash, .2);
+      /* 날아가는 수류탄 — 던진 방향으로 0.85초 동안 날아가 그 자리에서 터진다 */
+      addFx(B, { t: 'spark', x: b.x + Math.cos(ang) * b.r, y: b.y + Math.sin(ang) * b.r,
+        vx: (tx - b.x) / .85, vy: (ty - b.y) / .85, size: 13 * S, life: .85, dur: .85, color: '#cfd6e2' });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .4, r2: b.r * 1.8, life: .26, dur: .26, color: '#ffd76a', w: 2.4 * S });
+      SFX.play('shoot');
+      schedule(B, .85, () => {
+        if (!B.started || B.over || b.dead) return;
+        const R = 130 * S;
+        addFx(B, { t: 'shockwave', x: tx, y: ty, r: R * 1.15, life: .5, dur: .5, color: '#ff9a3a' });
+        addFx(B, { t: 'ring', x: tx, y: ty, r: 8 * S, r2: R * 1.3, life: .45, dur: .45, color: '#ffd76a', w: 6 * S });
+        addFx(B, { t: 'impact', x: tx, y: ty, r: R * .5, life: .35, dur: .35, color: '#fff0c0' });
+        sparks(B, tx, ty, 26, '#ffb04a', 2);
+        B.flash = Math.max(B.flash, .2); B.flashColor = '#ffd28a';
+        B.shake = Math.max(B.shake, 12 * S);
+        SFX.play('heavy'); SFX.play('clash');
+        for (const e of enemiesOf(B, b)) {
+          if (e.dead || dist(e.x, e.y, tx, ty) > R + e.r) continue;
+          dealDamage(B, e, 24, b, { knock: 640, breakGuard: true });
+        }
+      });
+    },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
+  /* ---------------- 2부 리사리사 (#5075) ---------------- */
+  lisalisa: {
+    s1(B, b) { hermitWhip(B, b, { dmg: 18, pull: 940, color: '#ff6a9a' }); },
+    s2(B, b) { hamonBurst(B, b, { r: 158, dmg: 14, burnDur: 3, burnDmg: 3, color: '#ff8fb0' }); },
+    ult(B, b) { beatdownUlt(B, b); }
+  },
   /* ---------------- 3부 죠셉 죠스타 (허밋 퍼플) ---------------- */
   joseph3: {
     s1(B, b) { hermitWhip(B, b, { dmg: 16, pull: 900, color: '#b98cff' }); },

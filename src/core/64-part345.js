@@ -25,10 +25,10 @@ var P345 = (function () {
   var PARTS = {
     '2': {
       cap: '2부 캐릭터 선택',
-      sub: '전투조류 — 죠셉 죠스타 · 시저 A. 체페리',
+      sub: '전투조류 — 죠셉 죠스타 · 시저 A. 체페리 · 스트레이초 · 리사리사',
       oppCap: '상대 선택',
-      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 크랙커 볼리 / 토미건 난사 / 샤본 러시 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
-      list: ['joseph2', 'caesar'], defL: 'joseph2', defR: 'caesar'
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 크랙커 볼리 / 토미건 난사 / 공열안자경 / 스네이크 머플러 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: ['joseph2', 'caesar', 'straizo2', 'lisalisa'], defL: 'joseph2', defR: 'caesar'
     },
     '3': {
       cap: '3부 캐릭터 선택',
