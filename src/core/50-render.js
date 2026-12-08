@@ -1583,7 +1583,8 @@ const AIM_SKILL_SHAPE = {
    여기에 없는 캐릭터는 모양을 모르므로 아무것도 그리지 않는다(틀린 궤적보다 낫다). */
 const AIM_S3_SHAPE = {
   jonathan:   { t:'sendo' },
-  zeppeli:    { t:'zapsector' }
+  zeppeli:    { t:'zapsector' },
+  dio:        { t:'rushcone' }
 };
 
 function aimRGBA(hex, a) {
@@ -2098,6 +2099,79 @@ function drawAimGuide(c, B) {
     c.restore();
     aimTag(c, B, ctr.x + Math.cos(ang) * (R + 14 * S), ctr.y + Math.sin(ang) * (R + 14 * S),
       '선도파문 · R' + Math.round(JON_S3.radius) + ' · 벽꿍', gold, S);
+  } else if (sh.t === 'rushcone') {
+    /* 디오 · 각성 전 3번 «무다무다 러시» — 주먹이 쏟아지는 부채꼴 그대로.
+       몸 앞 DIO_S3.center 를 중심으로 R190 · 앞 126°(±1.10rad).
+       반지름·각도·중심을 엔진의 DIO_S3 에서 읽어 표시와 판정이 어긋나지 않는다.
+       넉바이 0 이라 “맞으면 여기서 밀리지 않는다”가 이 표시의 핵심이다. */
+    const R = DIO_S3.radius * S, half = DIO_S3.half;
+    const ctr = dioS3AimCenter(p, ang);
+    const vi = '#c77bff', hot = '#ffd7f0';
+    const pulse = .5 + .5 * Math.sin(phase * 12);
+    c.save();
+    /* 몸 → 부채꼴 중심 : 주먹이 뻗어 나가는 짧은 통로 */
+    c.globalAlpha = .22; c.fillStyle = vi;
+    c.beginPath();
+    c.moveTo(p.x + Math.cos(ang - .34) * p.r * .6, p.y + Math.sin(ang - .34) * p.r * .6);
+    c.lineTo(ctr.x + Math.cos(ang - .34) * p.r * .5, ctr.y + Math.sin(ang - .34) * p.r * .5);
+    c.lineTo(ctr.x + Math.cos(ang + .34) * p.r * .5, ctr.y + Math.sin(ang + .34) * p.r * .5);
+    c.lineTo(p.x + Math.cos(ang + .34) * p.r * .6, p.y + Math.sin(ang + .34) * p.r * .6);
+    c.closePath(); c.fill();
+    /* 판정 부채꼴 — 이 밖으로 나가면 맞지 않는다 */
+    c.globalCompositeOperation = 'lighter';
+    const g = c.createRadialGradient(ctr.x, ctr.y, R * .05, ctr.x, ctr.y, R);
+    g.addColorStop(0, 'rgba(233,200,255,.30)');
+    g.addColorStop(.5, 'rgba(178,89,255,.18)');
+    g.addColorStop(.86, 'rgba(199,123,255,.10)');
+    g.addColorStop(1, 'rgba(199,123,255,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.moveTo(ctr.x, ctr.y);
+    c.arc(ctr.x, ctr.y, R, ang - half, ang + half);
+    c.closePath(); c.fill();
+    c.globalCompositeOperation = 'source-over';
+    /* 부채꼴 안으로 빠르게 지나가는 주먹 결 — «따라라라라» 의 잔상 */
+    c.lineCap = 'round';
+    for (let i = 0; i < 7; i++) {
+      const a2 = ang + (i / 6 - .5) * 2 * half * .92;
+      const ph = (phase * 3.4 + i * .37) % 1;            // 0→1 로 밖으로 흘러간다
+      const r0 = R * (.18 + ph * .66), r1 = Math.min(R * .97, r0 + R * .17);
+      c.globalAlpha = .16 + .34 * Math.sin(Math.PI * ph);
+      c.strokeStyle = i % 2 ? hot : vi; c.lineWidth = (2.4 + (i % 3)) * S;
+      c.beginPath();
+      c.moveTo(ctr.x + Math.cos(a2) * r0, ctr.y + Math.sin(a2) * r0);
+      c.lineTo(ctr.x + Math.cos(a2) * r1, ctr.y + Math.sin(a2) * r1);
+      c.stroke();
+    }
+    c.lineCap = 'butt';
+    /* 두 갈래 경계선 — 판정이 여기서 끊긴다 */
+    c.globalAlpha = .6; c.strokeStyle = hot; c.lineWidth = 1.8 * S;
+    c.setLineDash([10 * S, 8 * S]); c.lineDashOffset = -phase * 40 * S;
+    [-1, 1].forEach(k => {
+      const a2 = ang + k * half;
+      c.beginPath();
+      c.moveTo(ctr.x + Math.cos(a2) * p.r * .5, ctr.y + Math.sin(a2) * p.r * .5);
+      c.lineTo(ctr.x + Math.cos(a2) * R, ctr.y + Math.sin(a2) * R); c.stroke();
+    });
+    c.setLineDash([]);
+    /* 바깥 호 — 여기까지 주먹이 닿는다 */
+    c.globalAlpha = .38 + .22 * pulse;
+    c.strokeStyle = vi; c.lineWidth = 9 * S; c.lineCap = 'round';
+    c.beginPath(); c.arc(ctr.x, ctr.y, R - 4 * S, ang - half + .03, ang + half - .03); c.stroke();
+    c.globalAlpha = .85 + .15 * pulse;
+    c.strokeStyle = '#fff0ff'; c.lineWidth = 3.2 * S;
+    c.shadowColor = vi; c.shadowBlur = (12 + 12 * pulse) * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, R - 2 * S, ang - half + .03, ang + half - .03); c.stroke();
+    c.shadowBlur = 0;
+    /* 중심의 주먹 고리 */
+    c.globalAlpha = .95; c.strokeStyle = '#fffdf5'; c.lineWidth = 3 * S;
+    c.shadowColor = vi; c.shadowBlur = 12 * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .5, 0, TAU); c.stroke();
+    c.shadowBlur = 0;
+    c.globalAlpha = .42; c.strokeStyle = vi; c.lineWidth = 1.8 * S;
+    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .88, 0, TAU); c.stroke();
+    c.restore();
+    aimTag(c, B, p.x, p.y + p.r + 26 * S,
+      '무다무다 · R' + Math.round(DIO_S3.radius) + ' · ' + DIO_S3.hits + '연타 · 넉백 없음', vi, S);
   } else if (sh.t === 'zapsector') {
     /* 체페리 · 각성 전 3번 '선라이트 옐로우 오버 드라이브' — 근거리 방전 판정 그대로.
        손끝 앞을 중심으로 R124 · 앞 117°(±1.02rad) 부채꼴. 엔진의 ZEP_S3 에서 읽는다.
@@ -3160,6 +3234,34 @@ function drawFx(c, B) {
       c.fillStyle = 'rgba(244,253,255,.92)';
       c.beginPath(); c.arc(0, 0, sz * .16, 0, TAU); c.fill();
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'rushline') {
+      /* 주먹이 지나간 자리 — 디오 3번 럿시의 «챡챡» 잔상 */
+      const q = 1 - k;
+      const x1 = f.x + Math.cos(f.ang) * f.len, y1 = f.y + Math.sin(f.ang) * f.len;
+      c.save();
+      c.globalAlpha = .5 * q;
+      c.strokeStyle = f.color || '#d9aaff'; c.lineCap = 'round';
+      c.shadowColor = f.color || '#d9aaff'; c.shadowBlur = 12 * S;
+      c.lineWidth = (f.w || 3) * S * (.4 + q * .8);
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x1, y1); c.stroke();
+      c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'petal') {
+      /* 장미꽃잎 — 디오 3번 «무다무다 러시» 마지막에 흩날린다 (클립의 장미) */
+      const sz = (f.size || 9 * S) * (.75 + k * .35);
+      c.save();
+      c.translate(f.x, f.y);
+      c.rotate((f.rot || 0) + (f.spin || 0) * k);
+      c.globalAlpha = Math.min(1, k * 3.2) * .95;
+      c.fillStyle = f.color || '#e0234a';
+      c.beginPath();
+      c.moveTo(0, -sz);
+      c.bezierCurveTo(sz * .92, -sz * .72, sz * .78, sz * .62, 0, sz);
+      c.bezierCurveTo(-sz * .78, sz * .62, -sz * .92, -sz * .72, 0, -sz);
+      c.fill();
+      c.globalAlpha *= .55;
+      c.strokeStyle = 'rgba(255,225,240,.9)'; c.lineWidth = Math.max(.7, 1.1 * S);
+      c.beginPath(); c.moveTo(0, -sz * .82); c.lineTo(0, sz * .78); c.stroke();
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'bigslash') {
       c.save();
       c.translate(f.x, f.y); c.rotate(f.ang);
@@ -3188,7 +3290,7 @@ function drawFx(c, B) {
       const pr = 1 - k;                       // 0(발생) → 1(끝)
       const fin = !!f.fin;
       const ham = !!f.hamon;                  // 파문 펀치 (특별 중)
-      const R = (fin ? 18.5 : 14) * S * (ham ? 1.12 : 1);   // 주먹 반지름
+      const R = (fin ? 18.5 : 14) * S * (f.sc || 1) * (ham ? 1.12 : 1);   // 주먹 반지름
       const ext = Math.min(1, .30 + pr * 3.6); // 뻗는 정도 (빠르게 쭉)
       const L = f.len * (.66 + .34 * ext);     // 주먹 중심까지의 거리
       const push = (1 - ext) * R * 1.6;        // 뻗기 전에는 몸 가까이

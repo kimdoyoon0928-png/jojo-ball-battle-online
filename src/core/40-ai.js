@@ -35,7 +35,7 @@ const AI_RANGE = {
   dire     : { s1: [30, 400], s2: [90, 560], ult: [0, 430] },
   straizo  : { s1: [0, 165], s2: [90, 540], ult: [0, 430] },
   tonpetty : { s1: [0, 280], s2: [0, 175], ult: [0, 430] },
-  dio      : { s1: [0, 620], s2: [90, 540], ult: [0, 430] },
+  dio      : { s1: [0, 620], s2: [90, 540], ult: [0, 430], ultS3: [0, 225] },
   bruford  : { s1: [50, 270], s2: [20, 380], ult: [0, 430] },
   tarkus   : { s1: [60, 430], s2: [0, 195], ult: [0, 420] },
   jack     : { s1: [110, 520], s2: [30, 400], ult: [0, 430] },
@@ -225,8 +225,11 @@ function aiTryCast(B, b, tgt, d) {
 
 
   const crowd = B.balls.length > 8;
+  /* 3번 자리 — 각성 전 «무다무다 러시» 는 몸 앞 부채꼴(R190)이라 그보다 멀면 헛수고다 */
+  const ultRange = (!isAwakened(b) && b.char.s3 && range.ultS3) ? range.ultS3 : range.ult;
   const ultPace = crowd ? (B.t - (B.lastBdT === undefined ? -9 : B.lastBdT) > 4.5) : true;
-  if (ready.ult && !B.bd && ultPace && B.t > 5 && inR('ult') && (d < 400 * GS.S || hpFrac < .5 || Math.random() < .35)) choice = 'ult';
+  if (ready.ult && !B.bd && ultPace && B.t > 5 && d >= ultRange[0] && d <= ultRange[1] * GS.S
+      && (d < 400 * GS.S || hpFrac < .5 || Math.random() < .35)) choice = 'ult';
 
   if (!choice && ready.s2 && inR('s2')) {
     if (b.char.id === 'speedwagon') {
