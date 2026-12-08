@@ -127,9 +127,10 @@ def main():
     #   aws1 — 각성 1번 「얼빠진 놈들!」 컷신 + 얼음 (9.27초)
     #   aws2 — 각성 2번 「시생인 소환」. 사용자가 보낸 네 클립(#4465)을 한 음원으로 이었다 (5.78초)
     #          「이 디오에게 복종해라!」→「그 친구의 이름은 괴인 두비」→「이봐, 왕첸」→「마음에 들었다, 어둠의 잭」
+    #   m1   — 기본 공격 4타(마지막 강타). 사용자가 보낸 1초 클립(#4617)에서 목소리만 뗐다 (0.37초)
     dvo = {}
     for key, fn in (('s1', 'dio_s1.m4a'), ('s2', 'dio_s2.m4a'), ('ult', 'dio_ult.m4a'), ('basic', 'dio_basic.m4a'),
-                    ('aws1', 'dio_aw_s1.m4a'), ('aws2', 'dio_aw_s2.m4a')):
+                    ('aws1', 'dio_aw_s1.m4a'), ('aws2', 'dio_aw_s2.m4a'), ('m1', 'dio_m1_4.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             dvo[key] = data_uri(p, 'audio/mp4')

@@ -811,6 +811,10 @@ function castBasic(B, b, o) {
     if (b.char.id === 'zeppeli' && step >= 4) {
       try { ZEPVOICE.play('m1', .95); } catch (e) {}
     }
+    /* 디오 4타 — 사용자가 보낸 클립의 외침. 마지막 강타에서만, 누른 그 프레임에 0ms 로 */
+    if (b.char.id === 'dio' && step >= 4) {
+      try { DIOVOICE.play('m1', .95); } catch (e) {}
+    }
     b.m1Step = step;
     b.m1T = step >= 4 ? .5 : M1.window;      // 막타 뒤에는 핍 표시만 잠깐 유지
     b.cd.basic = step >= 4 ? M1.finCd : M1.cd;
