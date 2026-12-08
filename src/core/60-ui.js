@@ -1329,12 +1329,16 @@ window.__game = {
     const B = GS.B;
     if (!B) return null;
     const list = (B.summons || []).map(s => ({
-      id: s.char.id, name: s.char.short, hp: Math.round(s.hp), maxHp: s.maxHp,
+      id: s.char.id, sumId: s.sumId || '', cast: s.sumCast || 1,
+      name: s.char.short, hp: Math.round(s.hp), maxHp: s.maxHp,
       dead: !!s.dead, cd: +(s.sumCd || 0).toFixed(2), spd: +(s.spdMul || 1).toFixed(2),
       x: Math.round(s.x), y: Math.round(s.y), ui: B.balls.indexOf(s)
     }));
+    const alive = list.filter(s => !s.dead);
+    const byKind = alive.reduce((m, s) => (m[s.id] = (m[s.id] || 0) + 1, m), {});
     const projs = B.projs.reduce((m, p) => (m[p.kind] = (m[p.kind] || 0) + 1, m), {});
-    return { list, count: list.length, alive: list.filter(s => !s.dead).length,
+    return { list, count: list.length, alive: alive.length, byKind,
+             cast: B.dioSummonCast || 0,
              team: list.length ? B.summons[0].team : null, projs,
              cfg: DIO_SUMMONS.map(s => ({ id: s.id, hp: s.hp, spd: s.spd, cd: s.cd })) };
   },
@@ -1345,6 +1349,8 @@ window.__game = {
     const Q = B.dioSummonSeq;
     return {
       active: !!Q,
+      cast: Q ? (Q.cast || 1) : null,
+      casts: B.dioSummonCast || 0,
       at: Q ? +(Q.at || 0).toFixed(3) : null,
       voice: DIOVOICE.isPlaying('aws2'),
       voiceAt: +DIOVOICE.time('aws2').toFixed(3),

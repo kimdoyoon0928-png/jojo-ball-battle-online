@@ -3002,8 +3002,14 @@ function dioBeamTick(B, b, st) {
    "잭, 두비, 왕첸을 캐릭터 선택창에서 빼고 디오 각성 2번 스킬에 이 세명을
     소환하는걸로 바꿔줘"
      · 셋은 디오와 같은 편(team)으로 B.balls 에 들어가므로 적 AI·탄의 대상이 된다.
-     · B.summons 에도 같은 공을 담아 두어 다시 쓸 때 자리만 잡고 체력을 채운다(무한 증식 없음).
-     · 죽으면 dead 로 남아 KO 연출만 하고, 다시 쓰면 살아난다.
+     · B.summons 에 담아 두어 소환수를 관리한다.
+     · 죽으면 dead 로 남아 KO 연출만 하고, 다시 쓰면 그 자리를 새로 세운다.
+   사용자 요청(#4509) — "한번 소환하고 다음소환할때 부하들이 살아있어도 또 소환할수 있게".
+     이제 다시 쓸 때 앞서 세운 시생인이 살아 있어도 그대로 두고 **한 세트(3명)를 더** 세운다.
+     두 번 쓰면 두비·왕첸·잭이 각각 둘씩, 여섯이 함께 싸운다.
+     · 새로 세우는 소환수마다 고유 번호(sumId = sum_<디오id>_<종류>_<seq>)를 붙인다.
+     · 죽어 있는 같은 종류의 소환수가 있으면 그 자리(공 목록의 같은 칸)를 다시 써서
+       무한정 쌓이지 않게 한다 — 살아 있는 수만큼만 늘어난다.
    사용자 요청(#4465) — 이제 셋을 한꺼번에 세우지 않고, 디오가 이름을 부르는
    그 순간에 하나씩 «똭!» 하고 세운다. 소리는 사용자가 보낸 네 클립을 이어 붙인
    dio_aw_s2.m4a(5.78초)이고, 아래 DIO_AWS2 가 그 시간표다.
@@ -3023,6 +3029,8 @@ const DIO_AWS2 = {
 };
 /* 셋이 뭉치지 않게 — 디오가 보는 쪽을 기준으로 두비는 정면, 잭은 왼쪽, 왕첸은 오른쪽 */
 const DIO_AWS2_SLOT = { doobie: 0, jack: -1.15, wangchan: 1.15 };
+/* 소환수마다 붙는 고유 번호 — 같은 종류를 여러 번 불러도 서로 구별된다 */
+const DIO_SUMMON_SEQ = { n: 0 };
 
 /* 소리 시계 — 음원이 흐르는 동안에는 음원 위치를 믿는다 */
 function dioSummonNow(B) {
@@ -3041,6 +3049,8 @@ function spawnSummonBall(B, charId, team, owner, opt) {
   const s = spawnBall(B, charId, { team: team, isPlayer: false });
   s.isSummon = true;
   s.summonOwner = owner || null;
+  s.sumKind = charId;
+  s.sumId = 'sum_' + (owner ? owner.id : 0) + '_' + charId + '_' + (++DIO_SUMMON_SEQ.n);
   s.maxHp = o.maxHp || cfg.hp;
   s.hp = o.hp === undefined ? s.maxHp : Math.min(s.maxHp, o.hp);
   s.r = s.char.r * GS.S * (cfg.rMul || .78);
@@ -3056,16 +3066,22 @@ function spawnSummonBall(B, charId, team, owner, opt) {
 }
 
 /* 소환 — 디오가 이름을 부를 때마다 한 명씩 «똭!» 하고 세운다.
-   이미 있으면(죽었거나 살아 있으면) 최대 체력으로 채워 그 자리에 다시 세운다. */
+   살아 있는 같은 종류가 있어도 새로 한 명 더 세우고(#4509), 죽어 있는 자리가
+   있으면 그 자리를 다시 쓴다(무한정 쌓이지 않게). */
 function dioSummonSpawn(B, b, id, idx, label) {
   const S = GS.S, cfg = DIO_SUMMON_CFG[id];
   if (!cfg) return null;
-  let s = B.summons.find(x => x.char.id === id);
+  let s = B.summons.find(x => x.char.id === id && x.dead);
   const isNew = !s;
   if (isNew) {
     s = spawnSummonBall(B, id, b.team, b, { sumCd: .45 + idx * .35 });
     B.summons.push(s);
   }
+  s.summonOwner = b;                 /* 다시 쓴 자리도 지금 디오를 주인으로 */
+  s.team = b.team;
+  s.sumCast = (B.dioSummonSeq && B.dioSummonSeq.cast) || 1;
+  /* 이번에 부른 소환수로서 새 고유 번호 — 자리를 다시 써도 번호는 새로 붙인다 */
+  s.sumId = 'sum_' + b.id + '_' + id + '_' + (++DIO_SUMMON_SEQ.n);
   const a0 = aimOf(b), base = Math.atan2(a0.y, a0.x);
   const ang = base + (DIO_AWS2_SLOT[id] || 0), rr = b.r + s.r + 36 * S;
   s.x = clamp(b.x + Math.cos(ang) * rr, B.bounds.x + s.r, B.bounds.x + B.bounds.w - s.r);
@@ -3097,7 +3113,8 @@ function dioSummonSpawn(B, b, id, idx, label) {
   /* 검증용 — 어느 시각에 누가 튀어나왔는지 */
   if (B.dioSummonSeq) {
     B.dioSummonSeq.log = B.dioSummonSeq.log || {};
-    B.dioSummonSeq.log[id] = { at: +(B.dioSummonSeq.at || 0).toFixed(3), x: Math.round(s.x), y: Math.round(s.y) };
+    B.dioSummonSeq.log[id] = { at: +(B.dioSummonSeq.at || 0).toFixed(3), x: Math.round(s.x), y: Math.round(s.y),
+      sumId: s.sumId, cast: s.sumCast || 1 };    /* 같은 종류를 여러 번 불러도 기록이 겹치지 않게 */
   }
   return s;
 }
@@ -3107,7 +3124,9 @@ function dioSummonStart(B, b) {
   if (!b || b.dead || !B.started || B.over) return false;
   if (B.dioSummonSeq) return false;       /* 이미 부르는 중 — 쿨다운을 쓰지 않는다 */
   B.summons = B.summons || [];
-  B.dioSummonSeq = { b, t0: performance.now(), at: 0, popped: {}, lastId: null };
+  /* 몇 번째 소환인지 — 두 번째부터는 앞서 세운 시생인이 살아 있어도 한 세트 더 세운다 */
+  B.dioSummonCast = (B.dioSummonCast || 0) + 1;
+  B.dioSummonSeq = { b, t0: performance.now(), at: 0, popped: {}, lastId: null, cast: B.dioSummonCast };
   DIOVOICE.play('aws2');                  /* 0ms — 「이 디오에게 복종해라!」부터 */
   /* 이전 안내 띠·말풍선이 만화 칸 위로 비치지 않게 */
   try { if (typeof UI !== 'undefined' && UI.el && UI.el.hint) UI.el.hint.classList.remove('on'); } catch (e) {}
