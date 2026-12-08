@@ -871,7 +871,7 @@ function netApplyState(B, s) {
   if (Array.isArray(s.pr)) {
     B.projs = s.pr.map(p => ({
       x: MX(p.x), y: MY(p.y), r: p.r * km, color: p.c, kind: p.k, rot: p.a, life: p.li,
-      vx: 0, vy: 0, dmg: 0, pierce: 0,
+      spin: p.a || 0, vx: 0, vy: 0, dmg: 0, pierce: 0,
       frozen: !!p.fz, frozenT: p.fz ? 1 : 0
     }));
   }

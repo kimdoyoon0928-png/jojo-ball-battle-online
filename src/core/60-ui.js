@@ -1435,6 +1435,43 @@ window.__game = {
              team: list.length ? B.summons[0].team : null, projs,
              cfg: DIO_SUMMONS.map(s => ({ id: s.id, hp: s.hp, spd: s.spd, cd: s.cd })) };
   },
+  /* 스피드왜건 3번 «오거 스트리트 소환» 검증 — 타투·아마토의 상태와 타격 (#5158) */
+  swS3() {
+    const B = GS.B; if (!B) return null;
+    const list = (B.summons || []).filter(s => s.char.id === 'tattoo' || s.char.id === 'amato').map(s => ({
+      id: s.char.id, hp: Math.round(s.hp), maxHp: s.maxHp, dead: !!s.dead, gone: !!s.poofGone,
+      state: s.swState || null, hit: s.swHit || 0, age: +(s.swAge || 0).toFixed(2),
+      x: Math.round(s.x), y: Math.round(s.y), spd: Math.round(Math.hypot(s.vx, s.vy))
+    }));
+    const e = B.balls.find(o => !o.isSummon && o.team !== (B.player ? B.player.team : 0));
+    return {
+      summons: list, count: list.length, alive: list.filter(s => !s.dead).length,
+      label: UI.el.ult.querySelector('.lbl').textContent,
+      name: (B.player && B.player.char.s3) ? B.player.char.s3.name : null,
+      cd: B.player ? +B.player.cd.ult.toFixed(2) : null,
+      enemy: e ? { hp: Math.round(e.hp), dead: !!e.dead, stun: +(e.stun || 0).toFixed(2),
+                   knockT: +(e.knockT || 0).toFixed(2), spd: Math.round(Math.hypot(e.vx, e.vy)),
+                   x: Math.round(e.x), y: Math.round(e.y) } : null,
+      cracks: (B.wallCracks || []).length,
+      nums: B.nums.map(n => n.text).slice(-8)
+    };
+  },
+  /* 스피드왜건 1번 «톱니 모자» 검증 — 붙어서 도는 중인지, 몇 타 남았는지 (#5170 · #5184) */
+  hat() {
+    const B = GS.B; if (!B) return null;
+    const p = B.projs.find(x => x.kind === 'hat');
+    const e = p && p.spinTgt;
+    return p ? {
+      phase: p.phase, latched: !!p.latched, ticks: p.ticks || 0,
+      orbitT: +(p.orbitT || 0).toFixed(2), spin: +p.spin.toFixed(1),
+      x: Math.round(p.x), y: Math.round(p.y),
+      dist: e ? Math.round(dist(p.x, p.y, e.x, e.y)) : null,
+      orbitR: e ? Math.round(e.r + SW_S1.orbitR * GS.S) : null,
+      dmg: p.dmg, ticksLeft: p.ticks || 0,
+      target: e ? { hp: Math.round(e.hp), dead: !!e.dead } : null,
+      life: +p.life.toFixed(2)
+    } : null;
+  },
   /* 디오 각성 2번 «시생인 소환» 검증 — 이름이 불린 시각에 하나씩 튀어나왔는지 */
   dioSummon() {
     const B = GS.B;

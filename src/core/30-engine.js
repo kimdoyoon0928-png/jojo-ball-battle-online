@@ -3402,9 +3402,9 @@ function spawnSummonBall(B, charId, team, owner, opt) {
   s.sumId = 'sum_' + (owner ? owner.id : 0) + '_' + charId + '_' + (++DIO_SUMMON_SEQ.n);
   s.maxHp = o.maxHp || cfg.hp;
   s.hp = o.hp === undefined ? s.maxHp : Math.min(s.maxHp, o.hp);
-  s.r = s.char.r * GS.S * (cfg.rMul || .78);
-  s.rMul = cfg.rMul || .78;
-  s.spdMul = cfg.spd || 1;
+  s.r = s.char.r * GS.S * (o.rMul || cfg.rMul || .78);
+  s.rMul = o.rMul || cfg.rMul || .78;
+  s.spdMul = o.spd || cfg.spd || 1;
   s.mass = .5;
   s.guard = false; s.guardG = 0; s.guardCd = 999; s.guardBrokenT = 0;
   s.awk = 0; s.awkT = 0; s.hamon = 0; s.empower = 0; s.specialT = 0; s.specialCd = 99;
@@ -3534,7 +3534,15 @@ function summonControl(B, b, dt) {
   if (!t) { b.move.x *= .7; b.move.y *= .7; return; }
   const S = GS.S, d = dist(b.x, b.y, t.x, t.y) || 1;
   const nx = (t.x - b.x) / d, ny = (t.y - b.y) / d;
-  if (b.char.id === 'wangchan') {
+  if (b.char.id === 'tattoo') {
+    /* 스피드왜건의 건달 — 돌진해서 박치기 (#5158) */
+    swTattooMove(B, b, dt, t, d, nx, ny);
+    if (b.dead) return;
+  } else if (b.char.id === 'amato') {
+    /* 스피드왜건의 건달 — 붙어서 4연타 (#5158) */
+    swAmatoMove(B, b, dt, t, d, nx, ny);
+    if (b.dead) return;
+  } else if (b.char.id === 'wangchan') {
     /* 왕첸 — 디오 곁을 따라다니며 힐한다 (적과는 거리를 둔다) */
     const o = b.summonOwner;
     const dx = o.x - b.x, dy = o.y - b.y, dd = Math.hypot(dx, dy) || 1;
@@ -3627,6 +3635,182 @@ function summonHeal(B, b) {
   addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: R * .7, life: .7, dur: .7, color: '#ffe38a', w: 2.4 * S });
   sparks(B, b.x, b.y, 14, '#b6ffca', 1.2);
   SFX.play('buff');
+}
+
+/* ============================================================
+   스피드왜건 3번(각성 전) «오거 스트리트 소환» — 타투 · 아마토 (사용자 요청 #5158)
+   "타투는 돌진해서 박치기해 40데미지에 벽꿍까지 하고 박치기해서 맞췄을때 사라지게
+    아마토는 일반공격 4타를 다 때리고 사라지게 해줘 딜은 6-7-8-15로"
+   · 둘은 디오의 시생인과 같은 소환수(isSummon)라 적 AI·탄의 대상이 되고,
+     체력 80을 다 잃거나 주인이 쓰러지면 함께 사라진다.
+   · 타투 — 가장 가까운 적에게 돌진 → 박치기(40) → 크게 날려 벽꿍 → 그 자리에서 연기로 사라짐
+   · 아마토 — 적에게 붙어 4연타(6 · 7 · 8 · 15) → 마지막 타 뒤 연기로 사라짐
+   ============================================================ */
+const SW_SUMMON_SEQ = { n: 0 };
+
+/* 한 명을 부른다 — 죽어 있는 같은 건달이 있으면 그 자리를 다시 쓴다(계속 쌓이지 않게) */
+function swSummonOne(B, charId, owner, idx) {
+  const S = GS.S, cfg = SW_SUMMON_CFG[charId];
+  if (!cfg) return null;
+  B.summons = B.summons || [];
+  let s = B.summons.find(x => x.char.id === charId && x.dead);
+  if (!s) {
+    s = spawnSummonBall(B, charId, owner.team, owner, { maxHp: cfg.hp, rMul: cfg.rMul, spd: cfg.spd });
+    B.summons.push(s);
+  }
+  s.summonOwner = owner;
+  s.team = owner.team;
+  s.sumKind = charId;
+  s.sumId = 'sum_' + owner.id + '_' + charId + '_' + (++SW_SUMMON_SEQ.n);
+  s.sumCast = (s.sumCast || 0) + 1;
+  /* 주인 앞쪽 좌우에 나란히 — 두 건달이 서로 붙지 않게 */
+  const a0 = aimOf(owner), base = Math.atan2(a0.y, a0.x);
+  const ang = base + (idx ? .95 : -.95), rr = owner.r + s.r + 26 * S;
+  s.x = clamp(owner.x + Math.cos(ang) * rr, B.bounds.x + s.r, B.bounds.x + B.bounds.w - s.r);
+  s.y = clamp(owner.y + Math.sin(ang) * rr, B.bounds.y + s.r, B.bounds.y + B.bounds.h - s.r);
+  s.vx = 0; s.vy = 0;
+  s.dead = false; s.koT = 0; s.hp = s.maxHp;
+  s.spawnT = 0; s.hitFlash = 0; s.stun = 0; s.dot = null; s.slowT = 0;
+  s.knockT = 0; s.knockSpd = 0; s.kickFly = 0; s.wallSlamCd = 0; s.slamDampT = 0;
+  s.guard = false; s.guardG = 0; s.guardCd = 999; s.guardBrokenT = 0;
+  s.poofGone = false; s.sumCd = 0; s.sumShot = 0;
+  /* 전용 동작 상태 — rush(달려든다) → hit/combo → 사라짐 */
+  s.swState = 'rush'; s.swT = 0; s.swHit = 0; s.swAge = 0;
+  s.face = base; s.nameT = 1.05;
+  /* «똭!» — 디오의 시생인과 같은 등장 연출 */
+  addFx(B, { t: 'summonpop', x: s.x, y: s.y, r: s.r * 4.0, life: .28, dur: .28, color: '#ffe6c4', seed: idx * 1.9 + .6 });
+  addFx(B, { t: 'ring', x: s.x, y: s.y, r: s.r * .5, r2: s.r * 3.6, life: .32, dur: .32, color: '#ffffff', w: 3.4 * S });
+  addFx(B, { t: 'aura', x: s.x, y: s.y, r: s.r * 1.5, life: .3, dur: .3, color: s.char.color });
+  sparks(B, s.x, s.y, 12, '#fff2b0', 1.5);
+  addFx(B, { t: 'summonname', x: s.x, y: s.y - s.r * 3.2, id: charId,
+    name: cfg.label || s.char.short, life: 1.05, dur: 1.05 });
+  if (B.nums.length <= 22) B.nums.push({
+    x: s.x, y: s.y - s.r * 1.25, vx: 0, vy: -18, life: .5, max: .5,
+    text: '똭!', color: '#fffbc2', size: 26
+  });
+  return s;
+}
+
+/* 3번 발동 — 타투와 아마토를 한꺼번에 부른다 */
+function speedwagonS3(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  const t = swSummonOne(B, 'tattoo', b, 0);
+  const a = swSummonOne(B, 'amato', b, 1);
+  if (!t && !a) return false;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r, r2: b.r * 4.4, life: .5, dur: .5, color: '#ffcf8a', w: 4 * GS.S });
+  B.shake = Math.max(B.shake, 7 * GS.S);
+  SFX.play('whirl');
+  return true;
+}
+
+/* 사라진다 — 연기·반짝이와 함께 그 자리에서 즉시 (KO 연출 없이) */
+function swPoof(B, b) {
+  if (b.dead) return;
+  b.dead = true; b.hp = 0; b.koT = 0; b.poofGone = true;
+  b.move.x = 0; b.move.y = 0; b.vx = 0; b.vy = 0;
+  b.swState = 'gone';
+  addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2.0, life: .46, dur: .46, color: '#e8ddf2', seed: b.id });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 2.6, life: .32, dur: .32, color: '#ffffff', w: 2.6 * GS.S });
+  sparks(B, b.x, b.y, 10, '#efe8f8', 1.1);
+  SFX.play('hiss');
+  SFX.play('whiff');
+}
+
+/* 타투 — 돌진해서 박치기. 맞히면 40 피해 + 멀리 날려 벽꿍, 그리고 사라진다 */
+function swTattooMove(B, b, dt, t, d, nx, ny) {
+  const S = GS.S, cfg = SW_S3.tattoo;
+  if (b.swState === 'hit' || b.swState === 'gone') {
+    b.move.x = 0; b.move.y = 0;
+    b.swT -= dt;
+    if (b.swT <= 0) swPoof(B, b);
+    return;
+  }
+  if (!t) { b.move.x *= .6; b.move.y *= .6; return; }
+  b.swAge = (b.swAge || 0) + dt;
+  b.face = Math.atan2(t.y - b.y, t.x - b.x);
+  if (d <= b.r + t.r + cfg.reach * S) { swHeadbutt(B, b, t, nx, ny); return; }
+  b.move.x = nx; b.move.y = ny;
+  if (Math.random() < .34) addFx(B, { t: 'trail', x: b.x, y: b.y, r: b.r * .8, life: .2, dur: .2, color: b.char.color });
+  if (b.swAge > cfg.rushMax) swPoof(B, b);      /* 끝내 못 닿으면 그냥 물러난다 */
+}
+
+function swHeadbutt(B, b, t, nx, ny) {
+  const S = GS.S, cfg = SW_S3.tattoo;
+  b.swState = 'hit'; b.swT = cfg.poof;
+  b.hitFlash = .22; b.vx = 0; b.vy = 0;
+  dealDamage(B, t, cfg.dmg, b, { raw: true, tag: 'tattoo' });
+  addFx(B, { t: 'impact', x: t.x, y: t.y, r: t.r * 1.15, life: .32, dur: .32, color: '#ffd27a' });
+  addFx(B, { t: 'ring', x: t.x, y: t.y, r: b.r * .5, r2: b.r * 3.4, life: .42, dur: .42, color: '#ffe38a', w: 4 * S });
+  sparks(B, t.x, t.y, 18, '#ffe38a', 1.8);
+  B.shake = Math.max(B.shake, 11 * S);
+  B.hitStop = Math.max(B.hitStop, .06);
+  if (B.nums.length < 16) B.nums.push({ x: t.x, y: t.y - t.r - 18, vx: 0, vy: -60, life: .9, max: .9, text: '박치기!', color: '#ffd27a', size: 17 });
+  SFX.play('crunch');
+  if (!t.dead) {
+    /* 무거운 넉백 — 로켓 비행으로 아레나 끝 벽까지 날아가 벽꿍 */
+    t.kickFly = Math.max(t.kickFly || 0, KICK_FLY.t);
+    pushBall(t, nx, ny, cfg.launch * S);
+    t.stun = Math.max(t.stun, .6);
+    t.knockT = Math.max(t.knockT || 0, 1.25);
+    t.knockSpd = Math.max(t.knockSpd || 0, cfg.launch * S);
+  }
+}
+
+/* 아마토 — 적에게 붙어 4연타 6 · 7 · 8 · 15, 마지막 타 뒤 사라진다 */
+function swAmatoMove(B, b, dt, t, d, nx, ny) {
+  const S = GS.S, cfg = SW_S3.amato;
+  if (b.swState === 'hit' || b.swState === 'gone') {
+    b.move.x = 0; b.move.y = 0;
+    b.swT -= dt;
+    if (b.swT <= 0) swPoof(B, b);
+    return;
+  }
+  if (!t) { b.move.x *= .6; b.move.y *= .6; return; }
+  b.swAge = (b.swAge || 0) + dt;
+  b.face = Math.atan2(t.y - b.y, t.x - b.x);
+  if (b.swState === 'combo') {
+    /* 붙어서 계속 따라가며 때린다 — 적이 밀려나도 놓치지 않게 */
+    const want = b.r + t.r + 4 * S;
+    const k = d > want ? 1 : (d < want * .72 ? -.4 : 0);
+    b.move.x = nx * k; b.move.y = ny * k;
+    b.swT -= dt;
+    if (b.swT <= 0) {
+      swAmatoHit(B, b, t, b.swHit);
+      b.swHit++;
+      if (b.swState === 'hit') return;              /* 적이 쓰러졌다 → 곧 사라진다 */
+      if (b.swHit >= cfg.dmg.length) { b.swState = 'hit'; b.swT = cfg.poof; }
+      else b.swT = cfg.gap;
+    }
+    return;
+  }
+  if (d <= b.r + t.r + cfg.reach * S) {
+    b.swState = 'combo'; b.swHit = 0; b.swT = .05;
+    b.move.x = 0; b.move.y = 0;
+    return;
+  }
+  b.move.x = nx; b.move.y = ny;
+  if (Math.random() < .3) addFx(B, { t: 'trail', x: b.x, y: b.y, r: b.r * .8, life: .2, dur: .2, color: b.char.color });
+  if (b.swAge > cfg.rushMax) swPoof(B, b);
+}
+
+function swAmatoHit(B, b, t, i) {
+  const S = GS.S, cfg = SW_S3.amato, last = i >= cfg.dmg.length - 1;
+  const dmg = cfg.dmg[i] || 0;
+  b.hitFlash = .14; b.atkAnimT = .12;
+  dealDamage(B, t, dmg, b, { raw: true, tag: 'amato' });
+  const fx = Math.cos(b.face) * t.r * .55, fy = Math.sin(b.face) * t.r * .55;
+  addFx(B, { t: 'impact', x: t.x + fx, y: t.y + fy, r: (last ? 30 : 20) * S, life: .24, dur: .24, color: '#ffe38a' });
+  sparks(B, t.x + fx, t.y + fy, last ? 14 : 7, '#fff2c0', last ? 1.6 : 1.0);
+  B.shake = Math.max(B.shake, (last ? 9 : 3.5) * S);
+  B.hitStop = Math.max(B.hitStop, last ? .05 : .022);
+  SFX.play(last ? 'heavy' : 'hit');
+  if (t.dead) { b.swState = 'hit'; b.swT = cfg.poof; return; }
+  pushBall(t, Math.cos(b.face), Math.sin(b.face), (last ? cfg.knock : 55) * S);
+  if (last) {
+    t.stun = Math.max(t.stun, .45);
+    /* 넉백은 주되 «벽꿍 판정» 은 세우지 않는다 — 6·7·8·15 네 방이 딜의 전부 */
+    addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .6, r2: t.r * 3.2, life: .4, dur: .4, color: '#ffe38a', w: 4 * S });
+  }
 }
 
 /* ============================================================
@@ -4793,8 +4977,9 @@ const SKILLS = {
       const a = aimOf(b);
       addProj(B, {
         kind: 'hat', x: b.x + a.x * (b.r + 10), y: b.y + a.y * (b.r + 10),
-        vx: a.x * 560 * GS.S, vy: a.y * 560 * GS.S, dmg: 11, owner: b,
-        color: '#ffcf8a', life: 4.2, r: 15 * GS.S, range: 250 * GS.S, knock: 240
+        vx: a.x * 560 * GS.S, vy: a.y * 560 * GS.S, dmg: SW_S1.latch, owner: b,
+        color: '#ffcf8a', life: 5.2, r: 15 * GS.S, range: 380 * GS.S, knock: 240,
+        phase: 'out', latched: false, ticks: 0
       });
       SFX.play('slash');
     },
@@ -4805,6 +4990,8 @@ const SKILLS = {
       B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -50, life: 1, max: 1, text: '해설 개시!', color: '#ffcf8a', size: 15 });
       SFX.play('heal'); SFX.play('buff');
     },
+    /* 3번 (각성 전) — 오거 스트리트 소환 : 타투 · 아마토 (#5158) */
+    s3(B, b) { return speedwagonS3(B, b); },
     ult(B, b) { beatdownUlt(B, b); }
   },
   /* ---------------- DIRE ---------------- */
@@ -6182,9 +6369,26 @@ function updateProjs(B, dt) {
     if (p.kind === 'hat') {
       const own = p.owner;
       if (!own || own.dead) { B.projs.splice(i, 1); continue; }
-      if (p.phase === 'out') {
+      if (p.phase === 'spin') {
+        /* 적에게 붙어 빙글빙글 돌며 톱니를 갈아 넣는다 (#5170) */
+        const tg = p.spinTgt;
+        if (!tg || tg.dead || p.ticks <= 0) { p.phase = 'back'; }
+        else {
+          p.orbitT -= dt;
+          p.orbitA += dt * SW_S1.orbitSpin;
+          p.spin += dt * SW_S1.orbitSpin * 5.2;
+          const R = tg.r + SW_S1.orbitR * GS.S;
+          p.x = tg.x + Math.cos(p.orbitA) * R;
+          p.y = tg.y + Math.sin(p.orbitA) * R;
+          p.vx = 0; p.vy = 0;
+          p.tickT -= dt;
+          if (p.tickT <= 0) { p.tickT += SW_S1.gap; hatSpinTick(B, p, tg); }
+          if (p.orbitT <= 0) p.phase = 'back';       /* 회전이 끝나면 주인에게 되돌아간다 */
+        }
+      } else if (p.phase === 'out') {
         const d = dist(p.x, p.y, own.x, own.y);
-        if (p.t > .34 || d > p.range) p.phase = 'back';
+        /* 나가서 0.68초(≈350px) 안에 못 붙으면 그대로 되돌아온다 — 붙으면 그 자리에서 회전 */
+        if (p.t > .68 || d > p.range) p.phase = 'back';
       } else {
         const dx = own.x - p.x, dy = own.y - p.y, d = Math.hypot(dx, dy) || 1;
         const sp = Math.max(520 * GS.S, d * 5);
@@ -6222,6 +6426,7 @@ function updateProjs(B, dt) {
 
     // hit balls
     for (const t of B.balls) {
+      if (p.kind === 'hat' && p.phase === 'spin') break;   /* 도는 동안은 회전 타격만 들어간다 */
       if (t.dead || t.team === p.owner.team) continue;
       if (dist(p.x, p.y, t.x, t.y) > p.r + t.r) continue;
       if ((p.hitcd[t.id] || 0) > B.t) continue;
@@ -6263,6 +6468,7 @@ function updateProjs(B, dt) {
       pushBall(t, n.x, n.y, (p.knock || 180) * GS.S);
       sparks(B, p.x, p.y, 5, p.color, .9);
       if (blocked) {                 // 가드로 막힌 탄은 독·둔화를 남기지 않는다
+        if (p.kind === 'hat') { p.phase = 'back'; p.vx = -p.vx * .6; p.vy = -p.vy * .6; break; }  // 막히면 그대로 돌아온다
         if (p.pierce > 0) p.pierce--;
         else B.projs.splice(i, 1);
         break;
@@ -6279,12 +6485,50 @@ function updateProjs(B, dt) {
         B.projs.splice(i, 1);
         break;
       }
-      if (p.kind === 'hat') { B.hitStop = Math.max(B.hitStop, .025); continue; }
+      if (p.kind === 'hat') {
+        B.hitStop = Math.max(B.hitStop, .025);
+        /* 처음 맞힌 순간 — 그 적에게 붙어 빙글빙글 돌기 시작한다 */
+        if (p.phase === 'out' && !p.latched) {
+          p.latched = true;
+          p.phase = 'spin';
+          p.spinTgt = t;
+          p.orbitA = Math.atan2(p.y - t.y, p.x - t.x);
+          p.orbitT = SW_S1.spinDur;
+          p.ticks = SW_S1.ticks;
+          p.tickT = SW_S1.gap;
+          const R = t.r + SW_S1.orbitR * GS.S;
+          p.x = t.x + Math.cos(p.orbitA) * R;
+          p.y = t.y + Math.sin(p.orbitA) * R;
+          p.vx = 0; p.vy = 0;
+          /* 붙은 상대에게는 되돌아오는 길에 또 맞지 않게 — 회전 타격만 들어간다 */
+          p.hitcd = {}; p.hitcd[t.id] = 1e9;
+          addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .7, r2: t.r * 2.8, life: .3, dur: .3, color: '#ffcf8a', w: 3 * GS.S });
+          sparks(B, t.x, t.y, 8, '#ffe0a8', 1.2);
+          SFX.play('slash');
+        }
+        continue;
+      }
       if (p.pierce > 0) { p.pierce--; continue; }
       B.projs.splice(i, 1);
       break;
     }
   }
+}
+
+/* 톱니 모자가 적에게 붙어 도는 동안의 한 타 — 10씩, 8타 합계 80 (#5184) */
+function hatSpinTick(B, p, t) {
+  const S = GS.S, own = p.owner;
+  if (!t || t.dead || !own) return;
+  if (p.ticks > 0) p.ticks--;
+  dealDamage(B, t, SW_S1.tick, own, { knock: 0, tag: 'hatSpin' });
+  if (!t.dead) pushBall(t, Math.cos(p.orbitA), Math.sin(p.orbitA), 46 * S);
+  /* 금속이 갈리는 불티 — 톱날이 돌아가는 느낌 */
+  sparks(B, p.x, p.y, 5, '#ffe0a8', 1.1);
+  sparks(B, p.x, p.y, 3, '#ffffff', .85);
+  addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .45, r2: p.r * 1.7, life: .16, dur: .16, color: '#ffcf8a', w: 1.8 * S });
+  B.hitStop = Math.max(B.hitStop, .016);
+  B.shake = Math.max(B.shake, 2.2 * S);
+  SFX.play('slash');
 }
 
 function updateAim(B, b, dt) {

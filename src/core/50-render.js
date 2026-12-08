@@ -874,7 +874,12 @@ function drawBalls(c, B) {
   }
   c.globalAlpha = 1;
 
-  for (const b of B.balls) { if (b.dead && b.koT > 1.1) continue; drawBall(c, B, b); }
+  for (const b of B.balls) {
+    if (b.dead && b.koT > 1.1) continue;
+    /* 스피드왜건의 건달(타투·아마토) — 쓰러지면 KO 연출 없이 그 자리에서 사라진다 */
+    if (b.dead && b.isSummon && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
+    drawBall(c, B, b);
+  }
   drawSummonPlates(c, B);
 }
 
@@ -883,6 +888,7 @@ function drawSummonPlates(c, B) {
   const S = GS.S;
   for (const b of B.balls) {
     if (!b.isSummon || (b.dead && b.koT > 1.1)) continue;
+    if (b.dead && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
     if (b.nameT > 0 && !b.dead) continue;   /* «똭!» 로 나오는 순간에는 큰 이름 띠가 대신한다 */
     const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
     const frac = clamp(b.hp / b.maxHp, 0, 1);
@@ -3666,6 +3672,24 @@ function drawFx(c, B) {
       c.lineWidth = 8 * S * k;
       c.beginPath(); c.arc(f.x, f.y, f.r * (1 + (1 - k) * 4), 0, TAU); c.stroke();
       c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'poof') {
+      /* 소환수가 연기와 함께 사라진다 (#5158) — 부풀어 오르는 연기 뭉치 + 짧은 흰 섬광 */
+      const t = 1 - k;                       /* 0 = 막 생김 → 1 = 다 사라짐 */
+      const R = f.r * (.38 + .92 * Math.pow(t, .6));
+      c.save(); c.translate(f.x, f.y);
+      c.globalAlpha = k * .5;
+      c.fillStyle = f.color || '#e8ddf2';
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * TAU + (f.seed || 0) * .37;
+        const rr = R * (.26 + .20 * ((i % 3) + 1));
+        c.beginPath();
+        c.arc(Math.cos(a) * R * .40, Math.sin(a) * R * .40 - t * 10 * S, rr * (.72 + t * .5), 0, TAU);
+        c.fill();
+      }
+      c.globalAlpha = k * k * .85;
+      c.fillStyle = '#ffffff';
+      c.beginPath(); c.arc(0, 0, R * .40 * (1 - t * .55), 0, TAU); c.fill();
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'ice') {
       const rad = (f.r2 || f.r * 2) * (1.15 - k * .15);
       c.save(); c.translate(f.x, f.y);
