@@ -283,6 +283,7 @@ function render() {
   drawCalls(c, B);
   drawComboDamage(c, B);
   drawCountdown(c, B);
+  drawRoundBanner(c, B);
   drawBeatdownUI(c, B);
   drawCutin(c, B);
   drawZepCine(c, B);
@@ -1584,7 +1585,7 @@ const AIM_SKILL_SHAPE = {
 const AIM_S3_SHAPE = {
   jonathan:   { t:'sendo' },
   zeppeli:    { t:'zapsector' },
-  dio:        { t:'rushcone' }
+  dio:        { t:'rushcircle' }
 };
 
 function aimRGBA(hex, a) {
@@ -2099,79 +2100,73 @@ function drawAimGuide(c, B) {
     c.restore();
     aimTag(c, B, ctr.x + Math.cos(ang) * (R + 14 * S), ctr.y + Math.sin(ang) * (R + 14 * S),
       '선도파문 · R' + Math.round(JON_S3.radius) + ' · 벽꿍', gold, S);
-  } else if (sh.t === 'rushcone') {
-    /* 디오 · 각성 전 3번 «무다무다 러시» — 주먹이 쏟아지는 부채꼴 그대로.
-       몸 앞 DIO_S3.center 를 중심으로 R190 · 앞 126°(±1.10rad).
-       반지름·각도·중심을 엔진의 DIO_S3 에서 읽어 표시와 판정이 어긋나지 않는다.
-       넉바이 0 이라 “맞으면 여기서 밀리지 않는다”가 이 표시의 핵심이다. */
-    const R = DIO_S3.radius * S, half = DIO_S3.half;
-    const ctr = dioS3AimCenter(p, ang);
-    const vi = '#c77bff', hot = '#ffd7f0';
+  } else if (sh.t === 'rushcircle') {
+    /* 디오 · 각성 전 3번 «WRYYYY!» — 디오를 중심으로 한 360° 원 (사용자 요청 #4793).
+       사용자가 보낸 화면(디오를 감싼 흰 원) 그대로, 반경은 엔진의 DIO_S3.radius.
+       이 원 밖으로 나가면 맞지 않고, 안에 있으면 스무 번 다 맞는다(넉백 0). */
+    const R = DIO_S3.radius * S;
+    const vi = '#c77bff', hot = '#ffd7f0', red = '#ff2e5b';
     const pulse = .5 + .5 * Math.sin(phase * 12);
     c.save();
-    /* 몸 → 부채꼴 중심 : 주먹이 뻗어 나가는 짧은 통로 */
-    c.globalAlpha = .22; c.fillStyle = vi;
-    c.beginPath();
-    c.moveTo(p.x + Math.cos(ang - .34) * p.r * .6, p.y + Math.sin(ang - .34) * p.r * .6);
-    c.lineTo(ctr.x + Math.cos(ang - .34) * p.r * .5, ctr.y + Math.sin(ang - .34) * p.r * .5);
-    c.lineTo(ctr.x + Math.cos(ang + .34) * p.r * .5, ctr.y + Math.sin(ang + .34) * p.r * .5);
-    c.lineTo(p.x + Math.cos(ang + .34) * p.r * .6, p.y + Math.sin(ang + .34) * p.r * .6);
-    c.closePath(); c.fill();
-    /* 판정 부채꼴 — 이 밖으로 나가면 맞지 않는다 */
+    /* 영역 안쪽 — 옅은 보랏빛 물들 */
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(ctr.x, ctr.y, R * .05, ctr.x, ctr.y, R);
-    g.addColorStop(0, 'rgba(233,200,255,.30)');
-    g.addColorStop(.5, 'rgba(178,89,255,.18)');
-    g.addColorStop(.86, 'rgba(199,123,255,.10)');
-    g.addColorStop(1, 'rgba(199,123,255,0)');
+    const g = c.createRadialGradient(p.x, p.y, R * .04, p.x, p.y, R);
+    g.addColorStop(0, 'rgba(233,200,255,.22)');
+    g.addColorStop(.55, 'rgba(178,89,255,.14)');
+    g.addColorStop(.9, 'rgba(255,46,91,.10)');
+    g.addColorStop(1, 'rgba(255,46,91,0)');
     c.fillStyle = g;
-    c.beginPath(); c.moveTo(ctr.x, ctr.y);
-    c.arc(ctr.x, ctr.y, R, ang - half, ang + half);
-    c.closePath(); c.fill();
+    c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.fill();
     c.globalCompositeOperation = 'source-over';
-    /* 부채꼴 안으로 빠르게 지나가는 주먹 결 — «따라라라라» 의 잔상 */
+    /* 원 안을 비스듬히 가로지르는 참격 미리보기 */
     c.lineCap = 'round';
-    for (let i = 0; i < 7; i++) {
-      const a2 = ang + (i / 6 - .5) * 2 * half * .92;
-      const ph = (phase * 3.4 + i * .37) % 1;            // 0→1 로 밖으로 흘러간다
-      const r0 = R * (.18 + ph * .66), r1 = Math.min(R * .97, r0 + R * .17);
-      c.globalAlpha = .16 + .34 * Math.sin(Math.PI * ph);
-      c.strokeStyle = i % 2 ? hot : vi; c.lineWidth = (2.4 + (i % 3)) * S;
+    for (let i = 0; i < 6; i++) {
+      const a2 = (i / 6) * Math.PI + .18 + (phase * .1);
+      const ph = (phase * 2.2 + i * .31) % 1;
+      const L = R * (1.5 + .35 * Math.sin(i * 2.1));
+      const ox = Math.cos(a2 + 1.57) * R * (ph - .5) * .7, oy = Math.sin(a2 + 1.57) * R * (ph - .5) * .7;
+      c.globalAlpha = .16 + .30 * Math.sin(Math.PI * ph);
+      c.strokeStyle = i % 3 === 0 ? '#fff' : i % 3 === 1 ? red : vi;
+      c.lineWidth = (1.6 + (i % 3) * .9) * S;
       c.beginPath();
-      c.moveTo(ctr.x + Math.cos(a2) * r0, ctr.y + Math.sin(a2) * r0);
-      c.lineTo(ctr.x + Math.cos(a2) * r1, ctr.y + Math.sin(a2) * r1);
+      c.moveTo(p.x + ox - Math.cos(a2) * L * .5, p.y + oy - Math.sin(a2) * L * .5);
+      c.lineTo(p.x + ox + Math.cos(a2) * L * .5, p.y + oy + Math.sin(a2) * L * .5);
       c.stroke();
     }
     c.lineCap = 'butt';
-    /* 두 갈래 경계선 — 판정이 여기서 끊긴다 */
-    c.globalAlpha = .6; c.strokeStyle = hot; c.lineWidth = 1.8 * S;
-    c.setLineDash([10 * S, 8 * S]); c.lineDashOffset = -phase * 40 * S;
-    [-1, 1].forEach(k => {
-      const a2 = ang + k * half;
+    /* 원 테두리 — 사용자가 보낸 화면처럼 굵은 흰 고리 + 안쪽 보랏빛 */
+    c.globalAlpha = .30 + .18 * pulse;
+    c.strokeStyle = red; c.lineWidth = 10 * S;
+    c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.stroke();
+    c.globalAlpha = .92 + .08 * pulse;
+    c.strokeStyle = '#fffdf5'; c.lineWidth = 3.4 * S;
+    c.shadowColor = vi; c.shadowBlur = (14 + 12 * pulse) * S;
+    c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.stroke();
+    c.shadowBlur = 0;
+    /* 테두리를 도는 짧은 눈금 — 영역이 살아 있다는 느낌 */
+    c.globalAlpha = .55; c.strokeStyle = hot; c.lineWidth = 2 * S;
+    const spin = phase * 1.4;
+    for (let i = 0; i < 12; i++) {
+      const a2 = spin + i / 12 * TAU;
       c.beginPath();
-      c.moveTo(ctr.x + Math.cos(a2) * p.r * .5, ctr.y + Math.sin(a2) * p.r * .5);
-      c.lineTo(ctr.x + Math.cos(a2) * R, ctr.y + Math.sin(a2) * R); c.stroke();
-    });
-    c.setLineDash([]);
-    /* 바깥 호 — 여기까지 주먹이 닿는다 */
-    c.globalAlpha = .38 + .22 * pulse;
-    c.strokeStyle = vi; c.lineWidth = 9 * S; c.lineCap = 'round';
-    c.beginPath(); c.arc(ctr.x, ctr.y, R - 4 * S, ang - half + .03, ang + half - .03); c.stroke();
-    c.globalAlpha = .85 + .15 * pulse;
-    c.strokeStyle = '#fff0ff'; c.lineWidth = 3.2 * S;
-    c.shadowColor = vi; c.shadowBlur = (12 + 12 * pulse) * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, R - 2 * S, ang - half + .03, ang + half - .03); c.stroke();
-    c.shadowBlur = 0;
-    /* 중심의 주먹 고리 */
-    c.globalAlpha = .95; c.strokeStyle = '#fffdf5'; c.lineWidth = 3 * S;
-    c.shadowColor = vi; c.shadowBlur = 12 * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .5, 0, TAU); c.stroke();
-    c.shadowBlur = 0;
-    c.globalAlpha = .42; c.strokeStyle = vi; c.lineWidth = 1.8 * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .88, 0, TAU); c.stroke();
+      c.moveTo(p.x + Math.cos(a2) * (R - 7 * S), p.y + Math.sin(a2) * (R - 7 * S));
+      c.lineTo(p.x + Math.cos(a2) * (R - 1.5 * S), p.y + Math.sin(a2) * (R - 1.5 * S));
+      c.stroke();
+    }
+    /* 드래그 방향 화살 — 어느 쪽을 보고 눌러도 범위는 원 그대로라는 표시 */
+    c.globalAlpha = .7; c.fillStyle = hot;
+    const ax = p.x + Math.cos(ang) * (R + 12 * S), ay = p.y + Math.sin(ang) * (R + 12 * S);
+    c.beginPath();
+    c.moveTo(ax + Math.cos(ang) * 8 * S, ay + Math.sin(ang) * 8 * S);
+    c.lineTo(ax + Math.cos(ang + 2.5) * 8 * S, ay + Math.sin(ang + 2.5) * 8 * S);
+    c.lineTo(ax + Math.cos(ang - 2.5) * 8 * S, ay + Math.sin(ang - 2.5) * 8 * S);
+    c.closePath(); c.fill();
+    /* 디오 몸의 중심 고리 */
+    c.globalAlpha = .9; c.strokeStyle = '#fffdf5'; c.lineWidth = 2.6 * S;
+    c.beginPath(); c.arc(p.x, p.y, p.r * .86, 0, TAU); c.stroke();
     c.restore();
-    aimTag(c, B, p.x, p.y + p.r + 26 * S,
-      '무다무다 · R' + Math.round(DIO_S3.radius) + ' · ' + DIO_S3.hits + '연타 · 넉백 없음', vi, S);
+    aimTag(c, B, p.x, p.y - R - 13 * S,
+      'WRYYYY · 반경 ' + Math.round(DIO_S3.radius) + ' · ' + DIO_S3.hits + '연타 · 넉백 없음', vi, S);
   } else if (sh.t === 'zapsector') {
     /* 체페리 · 각성 전 3번 '선라이트 옐로우 오버 드라이브' — 근거리 방전 판정 그대로.
        손끝 앞을 중심으로 R124 · 앞 117°(±1.02rad) 부채꼴. 엔진의 ZEP_S3 에서 읽는다.
@@ -3050,6 +3045,59 @@ function drawFx(c, B) {
       c.shadowColor = f.color; c.shadowBlur = 14 * S;
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
       c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'dioslash') {
+      /* WRYYYY — 영역 안을 가로지르는 칼날 같은 참격선 (싱싱싱) */
+      const a = f.ang || 0;
+      const L = (f.len || 90) * (.72 + .28 * k);
+      const x0 = f.x - Math.cos(a) * L * .5, y0 = f.y - Math.sin(a) * L * .5;
+      const x1 = f.x + Math.cos(a) * L * .5, y1 = f.y + Math.sin(a) * L * .5;
+      c.save();
+      c.lineCap = 'round';
+      const w = (f.w || 2.6 * S) * (.4 + .6 * k);
+      /* 바깥 번짐 — 칼날이 지나간 자리의 보랏빛 안개 */
+      c.globalAlpha = k * .26;
+      c.strokeStyle = f.color || '#ff2e5b';
+      c.lineWidth = w * 3.4;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      /* 칼날 본선 */
+      c.globalAlpha = Math.min(1, k * 1.7);
+      c.lineWidth = w * .55;
+      c.shadowColor = f.color || '#ff2e5b'; c.shadowBlur = 10 * S;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      /* 한가운데 흰 심 — 예리한 하이라이트 */
+      c.shadowBlur = 0;
+      c.globalAlpha = Math.min(1, k * 2.2);
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = Math.max(.7, w * .2);
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.restore(); c.globalAlpha = 1;
+    } else if (f.t === 'diocircle') {
+      /* WRYYYY — 디오를 중심으로 도는 영역 원 (참격이 도는 동안 계속 떠 있다) */
+      const t = 1 - k;                       /* 0 → 1 로 흐른 시간 */
+      const pulse = .5 + .5 * Math.sin(t * 22);
+      c.save();
+      c.globalAlpha = (0.28 + .30 * k) * Math.min(1, t / .06);
+      c.strokeStyle = f.color || '#ff2e5b';
+      c.lineWidth = (f.w || 3.2 * S) * (1 + .5 * pulse);
+      c.shadowColor = f.color || '#ff2e5b'; c.shadowBlur = 20 * S;
+      c.beginPath(); c.arc(f.x, f.y, f.r, 0, TAU); c.stroke();
+      c.shadowBlur = 0;
+      /* 안쪽 보랏빛 고리 */
+      c.globalAlpha = (0.20 + .16 * k) * Math.min(1, t / .06);
+      c.strokeStyle = f.color2 || '#b259ff';
+      c.lineWidth = 1.8 * S;
+      c.beginPath(); c.arc(f.x, f.y, f.r * .93, 0, TAU); c.stroke();
+      /* 테두리를 도는 눈금 */
+      c.globalAlpha = (0.35 + .25 * k) * Math.min(1, t / .06);
+      c.strokeStyle = '#ffd7f0'; c.lineWidth = 2 * S;
+      for (let i = 0; i < 16; i++) {
+        const a2 = t * 2.2 + i / 16 * TAU;
+        c.beginPath();
+        c.moveTo(f.x + Math.cos(a2) * (f.r - 9 * S), f.y + Math.sin(a2) * (f.r - 9 * S));
+        c.lineTo(f.x + Math.cos(a2) * (f.r - 2 * S), f.y + Math.sin(a2) * (f.r - 2 * S));
+        c.stroke();
+      }
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'spark') {
       c.globalAlpha = k;
       c.fillStyle = f.color;
@@ -3246,7 +3294,7 @@ function drawFx(c, B) {
       c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x1, y1); c.stroke();
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
     } else if (f.t === 'petal') {
-      /* 장미꽃잎 — 디오 3번 «무다무다 러시» 마지막에 흩날린다 (클립의 장미) */
+      /* 장미꽃잎 — 디오 3번 «WRYYYY!» 마지막에 흩날린다 (클립의 장미) */
       const sz = (f.size || 9 * S) * (.75 + k * .35);
       c.save();
       c.translate(f.x, f.y);
@@ -4355,8 +4403,39 @@ function drawComboDamage(c, B) {
 }
 
 /* ---------- countdown numeral (canvas, big) ---------- */
+function drawRoundBanner(c, B) {
+  const rb = B.roundBanner;
+  if (!rb || rb.t <= 0) return;
+  const S = GS.S;
+  const k = 1 - clamp(rb.t / (rb.dur || 1.7), 0, 1);
+  const pop = k < .16 ? .72 + (k / .16) * .34 : 1.06 - Math.min(.06, (k - .16) * .12);
+  const alpha = rb.t < .28 ? rb.t / .28 : 1;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(GS.W / 2, GS.H * .40);
+  c.scale(pop, pop);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `900 ${Math.round(44 * S)}px system-ui,-apple-system,sans-serif`;
+  c.lineWidth = 9 * S; c.strokeStyle = 'rgba(0,0,0,.78)';
+  c.strokeText(rb.text, 0, 0);
+  c.fillStyle = rb.color || '#ffe38a';
+  c.shadowColor = rb.color || '#f2c230'; c.shadowBlur = 28 * S;
+  c.fillText(rb.text, 0, 0);
+  if (rb.sub) {
+    c.shadowBlur = 0;
+    c.font = `900 ${Math.round(19 * S)}px system-ui,-apple-system,sans-serif`;
+    c.lineWidth = 6 * S;
+    c.strokeText(rb.sub, 0, 34 * S);
+    c.fillStyle = '#fff4d0';
+    c.fillText(rb.sub, 0, 34 * S);
+  }
+  c.restore();
+  c.globalAlpha = 1; c.textBaseline = 'alphabetic';
+}
+
 function drawCountdown(c, B) {
   if (B.countdown <= 0) return;
+  if (B.roundBanner && B.roundBanner.t > 0) return;   /* ROUND n 배너와 겹치지 않게 */
   const n = Math.ceil(B.countdown);
   const t = B.countdown - Math.floor(B.countdown);
   const scale = .8 + t * .5;

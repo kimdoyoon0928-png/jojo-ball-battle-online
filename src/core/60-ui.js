@@ -31,6 +31,7 @@ const UI = {
       autoCheck: $('auto-check'), talkCheck: $('talk-check'),
       hud: $('hud'), hudAv: $('hud-av'), hudName: $('hud-name'), hudHp: $('hud-hp'),
       hudHpText: $('hud-hptext'), hudTime: $('hud-time'), hudEnemies: $('hud-enemies'),
+      hudRounds: $('hud-rounds'), rdMe: $('rd-me'), rdOp: $('rd-op'),
       stick: $('stick'), stickBase: document.querySelector('.stick-base'),
       stickKnob: document.querySelector('.stick-knob'),
       banner: $('banner'), hint: $('hint'), result: $('scr-result'), resTitle: $('res-title'),
@@ -316,6 +317,13 @@ const UI = {
     });
     this.el.result.classList.add('hidden');
     this.banner('', 1);
+    /* 3판 2선승 — 판 스코어 0 : 0 */
+    if (this.el.hudRounds) {
+      this.el.hudRounds.classList.toggle('on', !!(B.bestOf && B.mode === '1v1'));
+      if (this.el.rdMe) { this.el.rdMe.textContent = '0'; this.el.rdMe.classList.remove('win'); }
+      if (this.el.rdOp) { this.el.rdOp.textContent = '0'; this.el.rdOp.classList.add('op'); }
+      if (this.el.hudTime) this.el.hudTime.parentNode.classList.toggle('bo3', !!(B.bestOf && B.mode === '1v1'));
+    }
 
     /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래).
        소환수가 불려나와도 진짜 상대(Dio/P1) 카드는 그대로 유지된다 */
@@ -807,6 +815,21 @@ const UI = {
     const t = Math.floor(B.t);
     this.el.hudTime.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 
+    /* 3판 2선승 — 판 스코어 (내 판 : 상대 판) */
+    if (this.el.hudRounds) {
+      const best = !!(B.bestOf && B.mode === '1v1');
+      this.el.hudRounds.classList.toggle('on', best);
+      if (best) {
+        const w = B.roundWins || { 0: 0, 1: 0 };
+        const my = p.team | 0;
+        const mine = w[my] | 0, opp = w[1 - my] | 0;
+        if (this.el.rdMe.textContent !== String(mine)) this.el.rdMe.textContent = String(mine);
+        if (this.el.rdOp.textContent !== String(opp)) this.el.rdOp.textContent = String(opp);
+        this.el.rdMe.classList.toggle('win', mine >= 2);
+        this.el.rdOp.classList.toggle('op', true);
+      }
+    }
+
     for (const it of this.emyEls) {
       const f = clamp(it.ball.hp / it.ball.maxHp, 0, 1) * 100;
       it.bar.style.width = f + '%';
@@ -850,11 +873,14 @@ const UI = {
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
     /* 각성 1번 — 죠나단·체페리는 「생명 파문 오버드라이브」로 바뀐다 */
     const awS1 = awOn && p.char.awS1 ? p.char.awS1 : null;
-    const s1Lbl = p.charge ? '' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    const s1Lbl = p.charge ? '' : (awS1 && p.awkSkillUsed) ? '사용 완료' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
     /* 각성 2번 — 각성기(디오 시생인 소환 · 죠나단 수중파문 등)로 바뀐다 */
     const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
-    const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
+    const s2Lbl = (awS2 && p.awkSkillUsed) ? '사용 완료' : awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
+    /* 이번 각성에서 이미 각성 스킬 하나를 썼다 — 남은 각성 버튼은 잠긴다 */
+    this.el.s1.classList.toggle('awused', !!(awS1 && p.awkSkillUsed));
+    this.el.s2.classList.toggle('awused', !!(awS2 && p.awkSkillUsed));
     if (awS1) {
       const i1 = this.el.s1.querySelector('.ico');
       if (i1.textContent !== awS1.ico) i1.textContent = awS1.ico;
@@ -963,13 +989,15 @@ const UI = {
     if (!el || !p) return;
     const aw = p.awkT > 0;
     const s3 = p.char.s3;
+    const locked = aw && !!p.awkSkillUsed;
     const ico = aw ? p.char.ult.ico : (s3 ? s3.ico : '③');
-    const lbl = aw ? ultLabel(p.char) : s3Label(p.char);
+    const lbl = aw ? (locked ? '사용 완료' : ultLabel(p.char)) : s3Label(p.char);
     const i0 = el.querySelector('.ico');
     if (i0.textContent !== ico) i0.textContent = ico;
     const l0 = el.querySelector('.lbl');
     if (l0.textContent !== lbl) l0.textContent = lbl;
     el.classList.toggle('awaken', aw);
+    el.classList.toggle('awused', locked);
     el.classList.toggle('s3soon', !aw && !s3);
     el.setAttribute('aria-label', aw
       ? p.char.ult.name + (p.char.id === 'dio'
@@ -1008,6 +1036,8 @@ const UI = {
     this.el.resSub.textContent = win
       ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : '상대를 K.O.했다.')
       : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : '상대에게 K.O.당했다.');
+    /* 3판 2선승 — 최종 판 스코어를 결과 화면에 남긴다 */
+    if (B.bestOf && R.score) this.el.resSub.textContent = `3판 2선승 · ${R.score}  ·  ` + this.el.resSub.textContent;
     this.el.resRanks.innerHTML = R.ranks.map((r, i) =>
       `<div class="rr ${r.isPlayer ? 'me' : ''}" style="--c:${r.char.color}">
         <span class="rk">${i + 1}</span>

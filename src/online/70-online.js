@@ -582,6 +582,9 @@ function netSnapshot(B) {
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
+    /* 3판 2선승 — 판 스코어·판 번호 (양쪽 HUD 가 같게 보이도록) */
+    rw: [B.roundWins ? (B.roundWins[0] | 0) : 0, B.roundWins ? (B.roundWins[1] | 0) : 0],
+    rd: B.round | 0,
     /* 호스트 아레나 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그리기 위해 보낸다 */
     bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
     b: B.balls.map(pack),
@@ -790,6 +793,33 @@ function netApplyState(B, s) {
     }
   }
   if (typeof s.ov === 'number') B.over = !!s.ov;
+  /* 3판 2선승 — 호스트의 판 스코어·판 번호를 그대로 따른다 */
+  if (Array.isArray(s.rw)) {
+    if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
+    const before = (B.roundWins[0] | 0) + ':' + (B.roundWins[1] | 0);
+    B.roundWins[0] = s.rw[0] | 0; B.roundWins[1] = s.rw[1] | 0;
+    const after = B.roundWins[0] + ':' + B.roundWins[1];
+    if (before !== after && B.player) {
+      const my = B.player.team | 0;
+      B.roundBanner = { text: (B.roundWins[my] > (before.split(':')[my] | 0) ? 'ROUND ' + B.round + ' WIN!' : 'ROUND ' + B.round + ' LOSE…'),
+        sub: B.roundWins[my] + ' : ' + B.roundWins[1 - my], t: 1.7, dur: 1.7,
+        color: B.roundWins[my] > B.roundWins[1 - my] ? '#ffe38a' : '#ff8a8a' };
+    }
+  }
+  if (typeof s.rd === 'number' && s.rd !== (B.round | 0)) {
+    B.round = s.rd;
+    B.roundPause = 0;
+    /* 새 판 — 남은 소환수를 거둬내고 자리·체력을 스냅샷에 맞춘다 */
+    if (B.balls.length > 2) {
+      for (let i = B.balls.length - 1; i >= 2; i--) if (B.balls[i].isSummon) B.balls.splice(i, 1);
+    }
+    B.summons = [];
+    B.projs = []; B.fx = []; B.bd = null; B.cutin = null; B.comboDmg = null;
+    if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
+    const myT = B.player ? (B.player.team | 0) : 0;
+    B.roundBanner = { text: 'ROUND ' + B.round, sub: (B.roundWins[myT] | 0) + ' : ' + (B.roundWins[1 - myT] | 0) + ' · 2선승',
+      t: 1.7, dur: 1.7, color: '#ffe38a' };
+  }
   (s.b || []).forEach((p, i) => {
     let b = B.balls[i];
     /* 디오의 시생인 — 호스트가 불려낸 소환수를 게스트도 같은 순서(잭·두비·왕첸)로 만든다 */
@@ -893,6 +923,7 @@ function netOnState(payload) {
 
 function netGuestStep(B, dt) {
   B.now += dt;
+  if (B.roundBanner && B.roundBanner.t > 0) B.roundBanner.t = Math.max(0, B.roundBanner.t - dt);
   const me = B.player;
   for (const b of B.balls) {
     const t = b.tgt;
@@ -948,7 +979,10 @@ function netOnEnd(p) {
   })).filter(r => r.char);
   const guestWon = !p.win;
   B.over = true;
-  B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks };
+  /* 3판 2선승 — 게스트 화면에도 마지막 판 스코어를 남긴다 */
+  const w = B.roundWins || { 0: 0, 1: 0 };
+  B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks,
+    score: (w[1] | 0) + ' : ' + (w[0] | 0) };
   B.shown = true;
   UI.showResult(B);
   if (!NET.statsDone) { NET.statsDone = true; netRecordResult(guestWon); }

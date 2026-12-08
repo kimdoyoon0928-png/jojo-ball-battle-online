@@ -259,7 +259,19 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .act.recast .ico,.act.recast .lbl{opacity:.22}
 @keyframes recastGlow{0%,100%{box-shadow:0 0 12px -4px #f2c230}50%{box-shadow:0 0 26px 0 rgba(255,227,138,.9)}}
 .timer{font-size:12px;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums;
-  padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.45);border:1px solid rgba(242,194,48,.28);flex:0 0 auto}
+  padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.45);border:1px solid rgba(242,194,48,.28);flex:0 0 auto;
+  display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.05}
+/* 3판 2선승 — 타이머 아래 판 스코어 (내 판 : 상대 판) */
+.rsc{display:none;font-style:normal;font-size:10px;font-weight:900;letter-spacing:.02em;
+  font-variant-numeric:tabular-nums;line-height:1}
+.rsc.on{display:flex;align-items:center;gap:2px}
+.rsc b{color:#ffe38a;font-weight:900}
+.rsc b.op{color:#ff9a9a}
+.rsc u{text-decoration:none;color:rgba(255,255,255,.45);font-weight:700}
+.rsc b.win{color:#fff}
+/* ⚡ 각성 1회당 각성 스킬 하나 — 이미 하나 썼으면 남은 각성 버튼은 잠긴다 */
+.act.awused{opacity:.42;filter:grayscale(.65)}
+.act.awused .lbl{font-size:9px}
 .topbtns{display:flex;gap:5px;flex:0 0 auto;pointer-events:auto}
 .mini{padding:0;width:30px;height:30px;border-radius:9px;font-family:inherit;font-size:10px;font-weight:800;
   color:#d9c8ea;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);cursor:pointer;
@@ -1011,7 +1023,9 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
           <div class="gdwrap" title="가드 게이지"><div class="gd"><i id="hud-guard"></i></div></div>
         </div>
       </div>
-      <div class="timer" id="hud-time">0:00</div>
+      <div class="timer" id="hud-timer"><span id="hud-time">0:00</span>
+        <i class="rsc" id="hud-rounds" aria-label="라운드 스코어"><b id="rd-me">0</b><u>:</u><b id="rd-op">0</b></i>
+      </div>
       <div class="topbtns">
         <button id="btn-auto" class="mini" title="관전 모드">AUTO</button>
         <button id="btn-talk" class="mini" title="말풍선 켜기/끄기">💬</button>
@@ -1222,7 +1236,7 @@ const CHARS = [
       lose:'…모두를 지켜내지 못했어…'
     },
     color:'#ffd23f', color2:'#b8860b',
-    r:30, mass:1.10, hp:460, atk:1.06, taken:0.90, spd:1.00,
+    r:30, mass:1.10, hp:1000, atk:1.06, taken:0.90, spd:1.00,
     stats:{'체력':5,'파워':5,'스피드':3,'기술':4},
     passive:{ico:'🫁', name:'파문 호흡',
       desc:'피해를 주거나 막아내면 파문 게이지가 차오른다(최대 100%). 100%에서 다음 스킬이 게이지를 태워 화상 지속 피해 + 가드 관통을 얻는다.'},
@@ -1236,7 +1250,7 @@ const CHARS = [
        각성하면 이 자리가 원래 궁극기(아래 ult)로 바뀐다. */
     s3:{k:'S3', ico:'🌀', short:'선도파문', name:'선도 파문 오버 드라이브', cd:9,
       tag:'황금 소용돌이 · 0.35초 “팡!!” · 벽꿍',
-      desc:'파문을 황금 소용돌이로 감아 올리며 “선도 파문 오버 드라이브!!” — 실제 애니 음성(3.74초) 그대로다. 클립의 0.35초 “팡!!” 순간에 주먹이 터지며 황금 파문 충격파가 앞을 덮치고, 맞은 적은 크게 날아가 벽에 부딪한다(벽꿍). 피해 30 · 화상. 각성 전 3번 자리에서만 쓰고, 각성하면 이 자리가 원래 궁극기로 바뀐다.'},
+      desc:'파문을 황금 소용돌이로 감아 올리며 “선도 파문 오버 드라이브!!” — 실제 애니 음성(3.74초) 그대로다. 클립의 0.35초 “팡!!” 순간에 주먹이 터지며 황금 파문 충격파가 앞을 덮치고, 맞은 적은 크게 날아가 벽에 부딪한다(벽꿍). 피해 52 · 화상. 각성 전 3번 자리에서만 쓰고, 각성하면 이 자리가 원래 궁극기로 바뀐다.'},
     /* 각성 2번 — 사용자가 보낸 수중 파문 영상(?6777) 그대로.
        누르면 물이 차오르고, 다 차면 「파문은 물속에서 쉽게 전해진다!」부터 컷신이 흐른다.
        마지막 「터콰이즈 블루 오버 드라이브!!」에 물결이 슈욱 → 퍼억, 상대가 멀리 날아간다. */
@@ -1271,13 +1285,13 @@ const CHARS = [
       lose:'이것이… 나의 최후인가…'
     },
     color:'#a98bff', color2:'#5b3fa0',
-    r:27.5, mass:0.94, hp:374, atk:1.02, taken:1.05, spd:1.06,
+    r:27.5, mass:0.94, hp:1000, atk:1.02, taken:1.05, spd:1.06,
     stats:{'체력':3,'파워':4,'스피드':4,'기술':5},
     skills:[
       {k:'S1', ico:'⌁', name:'파문 커터', cd:4.2,
-       desc:'와인을 파문으로 응축한 칼날 6자루를 던진다. 실제 애니 음성 그대로 "파문 커터!" 외침이 시작되고, 이어지는 네 번의 "파우!"에 맞춰 조준선 세 갈래(왼쪽 · 가운데 · 오른쪽)로 앞의 세 번은 한 자루씩, 마지막 "파우!"에서는 세 갈래에서 한꺼번에 날아간다(1·1·1·3, 총 6자루). 칼날마다 5 피해(총 30), 적을 관통하고 벽에 두 번까지 튕긴다. 누르고 끌면 날아갈 궤적이 미리 보인다.'},
+       desc:'와인을 파문으로 응축한 칼날 6자루를 던진다. 실제 애니 음성 그대로 "파문 커터!" 외침이 시작되고, 이어지는 네 번의 "파우!"에 맞춰 조준선 세 갈래(왼쪽 · 가운데 · 오른쪽)로 앞의 세 번은 한 자루씩, 마지막 "파우!"에서는 세 갈래에서 한꺼번에 날아간다(1·1·1·3, 총 6자루). 칼날마다 6 피해(총 36), 적을 관통하고 벽에 두 번까지 튕긴다. 누르고 끌면 날아갈 궤적이 미리 보인다.'},
       {k:'S2', ico:'🌪', name:'토네이도 오버 드라이브', cd:7.5,
-       desc:'실제 애니 음성 그대로 "토네이도 오버 드라이브!" 외침이 끝나면 황금 파문 회오리와 함께 조준 방향으로 돌진한다. 스치는 적에게 최대 5연타(회당 7)를 넣고, 음성 마지막의 폭발 순간에 강하게 날려 벽꿍까지 노릴 수 있다.'}
+       desc:'실제 애니 음성 그대로 "토네이도 오버 드라이브!" 외침이 끝나면 황금 파문 회오리와 함께 조준 방향으로 돌진한다. 스치는 적에게 최대 5연타(회당 8 · 합계 40)를 넣고, 음성 마지막의 폭발 순간에 강하게 날려 벽꿍까지 노릴 수 있다.'}
     ],
     /* 3번 (각성 전) — 사용자가 보낸 애니 클립(3.83초) 그대로.
        "선라이트 옐로우 오버 드라이브!" 외침이 끝나고 손에서 황금 파문이 방전된다.
@@ -1315,7 +1329,7 @@ const CHARS = [
       lose:'이봐… 아직 끝난 거 아니야…?'
     },
     color:'#ff9b3d', color2:'#a4500f',
-    r:28.5, mass:1.00, hp:407, atk:0.96, taken:1.00, spd:1.02,
+    r:28.5, mass:1.00, hp:1000, atk:0.96, taken:1.00, spd:1.02,
     stats:{'체력':4,'파워':3,'스피드':4,'기술':4},
     skills:[
       {k:'S1', ico:'🎩', name:'톱니 모자 투척', cd:4.5,
@@ -1343,7 +1357,7 @@ const CHARS = [
       lose:'이런… 곳에서…'
     },
     color:'#ff6b7a', color2:'#a01028',
-    r:27, mass:0.92, hp:378, atk:1.10, taken:1.06, spd:1.10,
+    r:27, mass:0.92, hp:1000, atk:1.10, taken:1.06, spd:1.10,
     stats:{'체력':3,'파워':5,'스피드':5,'기술':3},
     skills:[
       {k:'S1', ico:'✖', name:'썬더 크로스 스플릿 어택', cd:6,
@@ -1371,7 +1385,7 @@ const CHARS = [
       lose:'부끄러운… 꼴을 보였군…'
     },
     color:'#4fd6c0', color2:'#14776c',
-    r:27.5, mass:0.95, hp:385, atk:1.04, taken:1.03, spd:1.05,
+    r:27.5, mass:0.95, hp:1000, atk:1.04, taken:1.03, spd:1.05,
     stats:{'체력':3,'파워':4,'스피드':4,'기술':4},
     skills:[
       {k:'S1', ico:'◎', name:'파문 연격', cd:4.2,
@@ -1399,7 +1413,7 @@ const CHARS = [
       lose:'이 또한… 운명인가…'
     },
     color:'#b6d46a', color2:'#5d6f1e',
-    r:31, mass:1.14, hp:440, atk:0.98, taken:0.88, spd:0.94,
+    r:31, mass:1.14, hp:1000, atk:0.98, taken:0.88, spd:0.94,
     stats:{'체력':5,'파워':4,'스피드':2,'기술':5},
     skills:[
       {k:'S1', ico:'◈', name:'미래 예지', cd:7,
@@ -1432,21 +1446,23 @@ const CHARS = [
       lose:'말도 안 돼… 이 디오가…!'
     },
     color:'#b259ff', color2:'#4a1470',
-    r:29, mass:1.08, hp:440, atk:1.08, taken:0.92, spd:1.02,
+    r:29, mass:1.08, hp:1000, atk:1.08, taken:0.92, spd:1.02,
     stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
     skills:[
       {k:'S1', ico:'🔪', name:'나이프 투척', cd:2.72, cry:'WRYYYYYY!',
-       desc:'나이프 3자루를 부채꼴로 던집니다. 던지는 순간 “WRYYYYYY!” — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보입니다.'},
+       desc:'나이프 3자루를 부채꼴로 던집니다(자루당 30 · 세 자루 90). 던지는 순간 “WRYYYYYY!” — 쿨타임은 그 외침이 끝날 때까지(2.72초). 길게 누르고 끌면 세 갈래 궤적과 범위가 보입니다.'},
       {k:'S2', ico:'👁', name:'공열안자경', cd:5.2, cry:'공열안자경!',
        desc:'“위요잉~” 하고 1.2초 동안 눈에 빛을 모은 뒤 “삐용!” 진한 빨간 광선 두 줄기를 내보냅니다. 2.45초 동안 계속 나가며 좌우 ±45°로 «윙~» 쓸어내고(0.1초마다 피해·날리기), 조준을 움직이면 광선도 따라 돕니다. 경로에 닿은 적 탄환은 그 자리에서 사라집니다. 사거리 540. ⚡ 각성 중에는 같은 자리가 더 아픈 「초·공열안자경」으로 바뀌고, 각성 1번은 「기화냉동법」이 됩니다.'}
     ],
-    /* 3번 (각성 전) — 사용자 요청(#4647). 사용자가 보낸 클립(1.97초)의 소리 그대로.
-       "이걸 디오 3번스킬로 넣어서 범위 안에 있으면 넉백 없이 엄청빠르게 따라라라라하면서 맞게 해줘"
-       앞 부채꼴 안의 적을 0.078초마다 한 대씩 스무 번 때린다 — 넉백은 0이라 한 발짝도 밀리지 않는다.
+    /* 3번 (각성 전) — 사용자 요청(#4793). 사용자가 보낸 클립(1.97초)의 «WRYYYYY!» 소리 그대로.
+       "무다러쉬 아니고 wryyy고 주먹 없에고 범위 이것처럼 해서 스쿠나 영역전개 참격마냥
+        선이 싱싱싱 하는걸로 해주고 따라라라라 하면서 해달라그랬다고 진짜 자막으로 넣냐"
+       → 디오 몸을 중심으로 한 360° 원(반경 175) 안의 적을 0.078초마다 한 대씩 스무 번.
+         주먹 대신 칼날 같은 참격선이 사방으로 «싱싱싱» 교차한다. 넉백은 0.
        ⚡ 각성하면 이 자리가 원래 궁극기(«무다무다 러시 · 비트다운» → 「노력 따윈」 컷신)로 바뀐다. */
-    s3:{k:'S3', ico:'👊', short:'무다러시', name:'무다무다 러시', cd:8,
-      tag:'앞 부채꼴 R190 · 0.078초마다 20연타 · 합계 40 피해 · 넉백 0',
-      desc:'«WRYYYYYY!» 하고 외치며 주먹을 세우고, 앞 126° 부채꼴(반지름 190) 안의 적을 0.078초마다 한 대씩 — 스무 대, 합계 40 피해를 넣습니다. 실제 애니 음성(1.95초)의 주먹 소리에 맞춰 «따라라라라» 하고 빠르게 들어가며, 맞은 적은 한 발짝도 밀리지 않습니다(넉백 0) — 범위 안에 있으면 그대로 서서 스무 대를 다 맞습니다. 그동안 디오는 제자리에 못 박히고, 마지막 주먹에 장미꽃잎이 흩날립니다. 누르고 끌면 주먹이 쏟아질 부채꼴이 미리 보입니다. 각성 전 3번 자리에서만 쓰고, ⚡ 각성 중에는 이 자리가 「인간의 노력엔 한계가 있다」 컷신 → 무다무다 연타로 바뀝니다.'},
+    s3:{k:'S3', ico:'⚔', short:'WRYYYY', name:'WRYYYY!', cd:8,
+      tag:'디오 중심 360° 원 R175 · 0.078초마다 20연타 · 합계 120 피해 · 넉백 0',
+      desc:'«WRYYYYY!» 하고 외치면 디오를 중심으로 보랏빛 원이 퍼지고, 그 원(반경 175) 안이 영역처럼 된다. 원 안의 적은 0.078초마다 한 대씩 — 스무 대, 합계 120 피해를 받고, 칼날 같은 참격선이 사방에서 «싱싱싱» 교차하며 지나간다. 주먹은 없고, 맞은 적은 한 발짝도 밀리지 않는다(넉백 0) — 원 안에 있으면 그대로 서서 스무 대를 다 맞는다. 그동안 디오는 제자리에 못 박히고, 마지막에 장미꽃잎이 흩날린다. 누르고 끌면 그 원이 미리 보인다. 각성 전 3번 자리에서만 쓰고, ⚡ 각성 중에는 이 자리가 「인간의 노력엔 한계가 있다」 컷신 → 무다무다 연타로 바뀐다.'},
     /* ⚡ 각성하면 1번은 기화냉동법, 2번은 같은 광선의 강화판 초·공열안자경이 된다 */
     awS1:{ico:'❄', name:'기화냉동법', short:'절대영도', cd:6,
       desc:'피부에 닿는 순간 체액을 얼려 붙잡습니다. 넓아진 냉기 범위(290) 안의 적을 모두 얼려 18 피해 + 3초간 이동 60% 감소, 범위 안의 탄환은 얼어붙습니다. 얼음이 깨지면 한 번 더(12 피해 + 날려 벽꿍).'},
@@ -1472,7 +1488,7 @@ const CHARS = [
       lose:'이 검을… 너에게…'
     },
     color:'#6ea8ff', color2:'#1b3f70',
-    r:28, mass:1.02, hp:410, atk:1.10, taken:1.00, spd:1.06,
+    r:28, mass:1.02, hp:1000, atk:1.10, taken:1.00, spd:1.06,
     stats:{'체력':3,'파워':5,'스피드':4,'기술':3},
     skills:[
       {k:'S1', ico:'〰', name:'댄스 마카브르 헤어', cd:6.5,
@@ -1500,7 +1516,7 @@ const CHARS = [
       lose:'이… 몸이…!'
     },
     color:'#d08a4a', color2:'#5a3212',
-    r:32.5, mass:1.30, hp:505, atk:1.04, taken:0.86, spd:0.88,
+    r:32.5, mass:1.30, hp:1000, atk:1.04, taken:0.86, spd:0.88,
     stats:{'체력':5,'파워':5,'스피드':2,'기술':2},
     skills:[
       {k:'S1', ico:'⛓', name:'사슬 목조르기 데스매치', cd:7,
@@ -1528,7 +1544,7 @@ const CHARS = [
       lose:'이런… 밤은… 처음이야…'
     },
     color:'#9fb0c0', color2:'#2c3540',
-    r:26.5, mass:0.92, hp:370, atk:1.12, taken:1.08, spd:1.14,
+    r:26.5, mass:0.92, hp:1000, atk:1.12, taken:1.08, spd:1.14,
     stats:{'체력':2,'파워':4,'스피드':5,'기술':3},
     skills:[
       {k:'S1', ico:'🔪', name:'메스 난무', cd:4,
@@ -1556,7 +1572,7 @@ const CHARS = [
       lose:'말도… 안 되는…'
     },
     color:'#3fd97f', color2:'#0d4a2a',
-    r:27, mass:0.95, hp:385, atk:1.00, taken:1.04, spd:1.04,
+    r:27, mass:0.95, hp:1000, atk:1.00, taken:1.04, spd:1.04,
     stats:{'체력':3,'파워':3,'스피드':3,'기술':5},
     skills:[
       {k:'S1', ico:'☠', name:'독침', cd:4,
@@ -1583,7 +1599,7 @@ const CHARS = [
       lose:'내… 머리가…!'
     },
     color:'#e27ad2', color2:'#6b1a5e',
-    r:28.5, mass:1.05, hp:415, atk:1.02, taken:0.98, spd:1.00,
+    r:28.5, mass:1.05, hp:1000, atk:1.02, taken:0.98, spd:1.00,
     stats:{'체력':4,'파워':3,'스피드':3,'기술':4},
     skills:[
       {k:'S1', ico:'🐍', name:'독사 소환', cd:4.6,
@@ -1620,7 +1636,7 @@ const CHARS = [
       lose:'…내가 진 건가. 인정하지.'
     },
     color:'#c9a4ff', color2:'#6a3fb0',
-    r:30, mass:1.06, hp:430, atk:1.06, taken:0.94, spd:1.02,
+    r:30, mass:1.06, hp:1000, atk:1.06, taken:0.94, spd:1.02,
     stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
     passive:{ico:'⭐', name:'스타 플래티나',
       desc:'스탠드가 본체 위에 떠서 함께 싸운다. 러시(오라오라)와 스타 핑거로 압박하고, 궁극기 「스타 플래티나 더 월드」로 세계를 멈춘다.'},
@@ -1652,7 +1668,7 @@ const CHARS = [
       lose:'…재미있는 녀석이군.'
     },
     color:'#ffd35c', color2:'#a5601a',
-    r:30, mass:1.08, hp:420, atk:1.08, taken:0.93, spd:1.04,
+    r:30, mass:1.08, hp:1000, atk:1.08, taken:0.93, spd:1.04,
     stats:{'체력':4,'파워':5,'스피드':5,'기술':4},
     passive:{ico:'🌍', name:'더 월드',
       desc:'시간을 멈추는 스탠드. 러시(무다무다)와 나이프로 압박하고, 궁극기 「로드롤러다!」로 시간을 멈추고 압살한다.'},
@@ -1684,7 +1700,7 @@ const CHARS = [
       lose:'이봐… 이건 좀 아니잖아…'
     },
     color:'#6ff0dc', color2:'#178a7c',
-    r:29, mass:1.00, hp:440, atk:1.03, taken:0.95, spd:1.03,
+    r:29, mass:1.00, hp:1000, atk:1.03, taken:0.95, spd:1.03,
     stats:{'체력':4,'파워':4,'스피드':3,'기술':5},
     passive:{ico:'🔧', name:'크레이지 다이아몬드',
       desc:'부서진 것을 되돌리는 스탠드. 도라라라 러시와 유리병 수복 강타로 싸우고, 궁극기 「도라라라라 피니시」로 12연격을 퍼붓는다.'},
@@ -1716,7 +1732,7 @@ const CHARS = [
       lose:'…아직 끝나지 않았어.'
     },
     color:'#ff9ad4', color2:'#b0306f',
-    r:29, mass:1.02, hp:425, atk:1.04, taken:0.96, spd:1.04,
+    r:29, mass:1.02, hp:1000, atk:1.04, taken:0.96, spd:1.04,
     stats:{'체력':4,'파워':4,'스피드':4,'기술':5},
     passive:{ico:'🌸', name:'골드 익스피리언스',
       desc:'생명을 만들어 내는 스탠드. 무다무다 러시와 감각 폭주 강펀치로 싸우고, 궁극기 「무다무다 피니시」로 12연격을 퍼붓는다.'},
@@ -1754,7 +1770,7 @@ const CHARS = [
       lose:'…내가 진 건가. 인정하지.'
     },
     color:'#c9a4ff', color2:'#6a3fb0',
-    r:30, mass:1.06, hp:430, atk:1.06, taken:0.94, spd:1.02,
+    r:30, mass:1.06, hp:1000, atk:1.06, taken:0.94, spd:1.02,
     stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
     passive:{ico:'⭐', name:'스타 플래티나',
       desc:'4부의 죠타로. 스탠드가 본체 위에 떠서 함께 싸운다. 러시(오라오라)와 스타 핑거로 압박하고, 궁극기 「스타 플래티나 더 월드」로 세계를 멈춘다.'},
@@ -1786,7 +1802,7 @@ const CHARS = [
       lose:'…내가 진 건가. 인정하지.'
     },
     color:'#b3d4ff', color2:'#3f68b0',
-    r:30, mass:1.06, hp:430, atk:1.06, taken:0.94, spd:1.02,
+    r:30, mass:1.06, hp:1000, atk:1.06, taken:0.94, spd:1.02,
     stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
     passive:{ico:'⭐', name:'스타 플래티나',
       desc:'5부의 죠타로. 스탠드가 본체 위에 떠서 함께 싸운다. 러시(오라오라)와 스타 핑거로 압박하고, 궁극기 「스타 플래티나 더 월드」로 세계를 멈춘다.'},
@@ -1818,7 +1834,7 @@ const CHARS = [
       lose:'…내가 진 건가. 인정하지.'
     },
     color:'#8de8c8', color2:'#1f7f68',
-    r:30, mass:1.06, hp:425, atk:1.06, taken:0.94, spd:1.02,
+    r:30, mass:1.06, hp:1000, atk:1.06, taken:0.94, spd:1.02,
     stats:{'체력':4,'파워':5,'스피드':4,'기술':5},
     passive:{ico:'⭐', name:'스타 플래티나',
       desc:'6부의 죠타로. 스탠드가 본체 위에 떠서 함께 싸운다. 러시(오라오라)와 스타 핑거로 압박하고, 궁극기 「스타 플래티나 더 월드」로 세계를 멈춘다.'},
@@ -1850,7 +1866,7 @@ const CHARS = [
       lose:'…재미있는 녀석이군.'
     },
     color:'#ffd35c', color2:'#a5601a',
-    r:30, mass:1.08, hp:420, atk:1.08, taken:0.93, spd:1.04,
+    r:30, mass:1.08, hp:1000, atk:1.08, taken:0.93, spd:1.04,
     stats:{'체력':4,'파워':5,'스피드':5,'기술':4},
     passive:{ico:'🌍', name:'더 월드',
       desc:'6부의 DIO. 시간을 멈추는 스탠드. 러시(무다무다)와 나이프로 압박하고, 궁극기 「로드롤러다!」로 시간을 멈추고 압살한다.'},
@@ -1882,7 +1898,7 @@ const CHARS = [
       lose:'…아직 포기하지 않아.'
     },
     color:'#9dff7a', color2:'#3f9a22',
-    r:28.5, mass:0.98, hp:420, atk:1.03, taken:0.96, spd:1.07,
+    r:28.5, mass:0.98, hp:1000, atk:1.03, taken:0.96, spd:1.07,
     stats:{'체력':4,'파워':4,'스피드':4,'기술':4},
     passive:{ico:'🧵', name:'스톤 프리',
       desc:'몸을 실로 풀어내는 스탠드. 실 올가미로 끌어당기고 오라러쉬로 몰아붙인다. 궁극기 「1,000구 오라러쉬」로 14연격 비트다운을 퍼붓는다.'},
@@ -1914,7 +1930,7 @@ const CHARS = [
       lose:'쳇… 이 몸이 지다니…'
     },
     color:'#ffcf5c', color2:'#a8731a',
-    r:29.5, mass:1.04, hp:445, atk:1.05, taken:0.93, spd:1.00,
+    r:29.5, mass:1.04, hp:1000, atk:1.05, taken:0.93, spd:1.00,
     stats:{'체력':4,'파워':4,'스피드':3,'기술':5},
     passive:{ico:'🫁', name:'파문의 사나이',
       desc:'2부의 파문 전사. 스탠드 없이 파문과 기개로 싸운다. 크랙커와 토미건으로 견제하고, 궁극기 「파문 오버드라이브」로 12연격을 퍼붓는다.'},
@@ -1946,7 +1962,7 @@ const CHARS = [
       lose:'…아직… 부족한 건가…'
     },
     color:'#c98bff', color2:'#5b2fa0',
-    r:28, mass:0.96, hp:405, atk:1.04, taken:1.02, spd:1.05,
+    r:28, mass:0.96, hp:1000, atk:1.04, taken:1.02, spd:1.05,
     stats:{'체력':3,'파워':4,'스피드':4,'기술':5},
     passive:{ico:'🫧', name:'샤본 파문',
       desc:'비눗방울에 파문을 실어 날리는 파문 전사. 샤본 런처로 적을 가두고 샤본 커터로 베어 낸다. 궁극기 「샤본 렌즈」로 파문 광선을 퍼붓는다.'},
@@ -1978,7 +1994,7 @@ const CHARS = [
       lose:'쳇… 다음엔 안 진다!'
     },
     color:'#b98cff', color2:'#4d2a8a',
-    r:29, mass:1.02, hp:430, atk:1.03, taken:0.95, spd:1.00,
+    r:29, mass:1.02, hp:1000, atk:1.03, taken:0.95, spd:1.00,
     stats:{'체력':4,'파워':3,'스피드':3,'기술':5},
     passive:{ico:'🌿', name:'허밋 퍼플',
       desc:'가시덩굴 스탠드 허밋 퍼플. 채찍으로 끌어당기고 파문 결계로 밀어낸다. 궁극기 「허밋 퍼플 오버드라이브」로 12연타 파문 일격을 퍼붓는다.'},
@@ -2010,7 +2026,7 @@ const CHARS = [
       lose:'쳇… 늙었나…'
     },
     color:'#c8a86a', color2:'#7a5a1e',
-    r:29, mass:1.02, hp:420, atk:1.04, taken:0.95, spd:0.98,
+    r:29, mass:1.02, hp:1000, atk:1.04, taken:0.95, spd:0.98,
     stats:{'체력':4,'파워':3,'스피드':3,'기술':5},
     passive:{ico:'🌿', name:'허밋 퍼플',
       desc:'4부의 죠셉. 늙었어도 허밋 퍼플은 아직 쓸 수 있다. 채찍으로 끌어당기고 파문 결계로 밀어낸다. 궁극기 「허밋 퍼플 오버드라이브」.'},
@@ -2810,7 +2826,7 @@ if (typeof SFX !== 'undefined' && SFX) {
    · basic : WRYYYYYY! — 2.95초 원본에서 앞 무음만 자른 2.72초 전체
    · m1    : 기본 공격 4타(마지막 강타) — 사용자가 보낸 1초 클립(#4617)의 목소리만 (0.37초)
              앞의 칼날 소리는 덜고 «하압!» 하는 외침 구간(원본 0.29~0.66초)만 −16 LUFS 로 맞췄다.
-   · s3    : 각성 전 3번 «무다무다 러시» — 사용자가 보낸 클립(#4647) 1.95초의 소리 전체.
+   · s3    : 각성 전 3번 «WRYYYY!» — 사용자가 보낸 클립(#4647 · #4793) 1.95초의 소리 전체.
              «WRYYYYY!» 외침과 주먹이 쏟아지는 소리 그대로, −16 LUFS · 모노 AAC 112kbps.
    ============================================================ */
 const DIOVOICE = makeVoice('dio_', (typeof DIO_SRC !== 'undefined' && DIO_SRC) ? DIO_SRC : {}, .95, {
@@ -2821,7 +2837,7 @@ const DIOVOICE = makeVoice('dio_', (typeof DIO_SRC !== 'undefined' && DIO_SRC) ?
   aws2: 0,       /* 각성 2번 「시생인 소환」 — 이은 음원 그대로. 0.03초 무음 뒤 첫 대사 */
   ult: .042,     /* DIO_ULT_SYNC.offset 과 같은 값 */
   m1: 0,         /* 기본 공격 4타 — 목소리가 바로 터진다 */
-  s3: .045       /* 3번 «무다무다 러시» — 앞 45ms 무음만 덜고 «WRYYYYY!» 부터 (DIO_S3.skip) */
+  s3: .045       /* 3번 «WRYYYY!» — 앞 45ms 무음만 덜고 «WRYYYYY!» 부터 (DIO_S3.skip) */
 }, ['aws1', 'aws2']);   /* «빈약! 빈약! 빈약!»·«시생인 소환» 은 다른 기술을 써도 끝까지 */
 
 /* 소리 끄기(♪) 를 누르면 디오 스킬 소리도 즉시 멈춘다 */
@@ -3030,6 +3046,9 @@ function newBattle(mode, playerId, oppId) {
     mode, balls: [], projs: [], fx: [], nums: [], calls: [], timers: [],
     t: 0, hitStop: 0, shake: 0, flash: 0, flashColor: '#fff',
     countdown: 3.4, started: false, over: false, endDelay: 0, result: null, shown: false,
+    /* 3판 2선승 — 1:1 대전만 해당 (연습 더미·난투는 한 판) */
+    bestOf: mode === '1v1' ? 3 : 0, round: 1, roundWins: { 0: 0, 1: 0 },
+    roundPause: 0, roundWinner: null, roundBanner: null,
     bubbles: [], now: 0, lastSayT: -9,
     bounds: computeBounds(), player: null, lastCount: 4, ramCd: {},
     dmgScale: mode === 'ffa12' ? .55 : mode === 'ffa' ? .55 : mode === 'dummy' ? 1 : .8,
@@ -3117,7 +3136,7 @@ function spawnBall(B, charId, opt) {
     dmgDealt: 0, kills: 0, hitCd: {}, ramCd: {}, move: { x: 0, y: 0 },
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
-    awk: 0, awkT: 0, awkMoteT: 0,
+    awk: 0, awkT: 0, awkMoteT: 0, awkSkillUsed: false,   /* 각성 1회당 각성 스킬은 하나 */
     forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null, dioS3: null, dioS3Root: false,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
@@ -3906,6 +3925,15 @@ function castSkill(B, b, slot, opts) {
     }
     return;
   }
+  /* ⚡ 각성 — 각성 1회당 각성 스킬은 딱 하나.
+     이미 하나 썼으면 남은 각성 스킬 버튼은 눌러도 나가지 않는다(쿨다운도 쓰지 않는다). */
+  if ((aw || awS1 || awS2) && b.awkSkillUsed) {
+    if (b.isPlayer) {
+      if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -52, life: .8, max: .8, text: '각성 스킬 사용 완료', color: '#cbb8de', size: 12 });
+      SFX.play('ui');
+    }
+    return;
+  }
   // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만) — 각성 2번(수중 파문)에는 없다
   const recast = slot === 's2' && !awS2 && isHamon(b) && b.recast && markedTarget(B, b);
   if (b.cd[slot] > 0 && !recast) return;
@@ -3927,6 +3955,8 @@ function castSkill(B, b, slot, opts) {
   if (ok === false) { b.cd[slot] = 0; return; }   // 발동하지 못했으면 쿨다운을 돌려준다
   if (hamonSkill) addHamon(B, b, HAMON.onSkill);
   addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
+  /* 각성 스킬(각성 1번·2번·원래 궁극기)을 하나 내보냈다 → 이번 각성의 몫을 다 썼다 */
+  if (aw || awS1 || awS2) b.awkSkillUsed = true;
   if (boosted) {
     addFx(B, { t: 'hamonmax', x: b.x, y: b.y, r: b.r * 1.2, life: .7, dur: .7, color: '#ffb03a' });
     if (b.isPlayer) callout(B, '파문 개화!', '#ffb03a', '화상 + 가드 관통');
@@ -4414,10 +4444,12 @@ const SCARLET = { dur: 4.0, r: 258, tick: .5, tickDmg: 9, maxDmg: 46 };
    ============================================================ */
 const AWK = {
   max: 100,
-  perDeal: .18, capDeal: 6,        // 내가 준 피해 1당
-  perTaken: .24, capTaken: 8,      // 내가 받은 피해 1당
-  onSkill: 7,                      // 기술 발동
-  onBlock: 6, onJust: 12,          // 방어 · 저스트 가드
+  /* 2026-12-08(#4759) — 체력 1000 · 3판 2선승에 맞춰 각성이 너무 빨리 차지 않게
+     예전 값의 약 55%(= 45% 감소)로 낮췄다 */
+  perDeal: .10, capDeal: 3.3,       // 내가 준 피해 1당 (예전 .18 / 6)
+  perTaken: .13, capTaken: 4.4,     // 내가 받은 피해 1당 (예전 .24 / 8)
+  onSkill: 3.8,                     // 기술 발동 (예전 7)
+  onBlock: 3.3, onJust: 6.6,        // 방어 · 저스트 가드 (예전 6 · 12)
   dur: 12,                         // 지속 시간(초)
   atk: 1.25,                       // 피해 배율
   spd: 1.18,                       // 이동 배율
@@ -4452,6 +4484,7 @@ function awaken(B, b) {
   if (!canAwaken(b)) return false;
   const S = GS.S;
   b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0;
+  b.awkSkillUsed = false;      /* 이번 각성에서 쓸 수 있는 각성 스킬은 하나 */
   /* 각성과 동시에 3번 자리가 원래 궁극기로 바뀐다 — 쿨다운을 0으로 돌려 바로 쓸 수 있게 */
   if (b.cd) b.cd.ult = 0;
   b.hitFlash = .2; b.squash = .2;
@@ -4744,7 +4777,7 @@ const JON_S3 = {
   thrust: .30,           /* 주먹이 나가는 시각 */
   hit: .35,              /* “팡!!” — 여기서 터진다 */
   fist: 3.10,            /* 클립 마지막 주먹 클로즈업 */
-  dmg: 30, radius: 170, knock: 1080,
+  dmg: 49, radius: 170, knock: 1080,      /* 한 방 피해 — 배율(1.06)을 거쳐 52 */
   /* --- 판정 모양 (조준 표시와 판정이 같은 값을 쓴다) ---
      center : 충격파 중심 = 몸 중심에서 바라보는 방향으로 r * center
      half   : 앞 132°(±1.15rad) 부채꼴 — 이 각도 밖은 맞지 않는다
@@ -5988,57 +6021,58 @@ function dioBeamTick(B, b, st) {
 }
 
 /* ============================================================
-   디오 · 각성 전 3번 «무다무다 러시» — 범위 안을 넉백 없이 스무 번
-   사용자 요청(#4647)
-     "이걸 디오 3번스킬로 넣어서 범위 안에 있으면 넉백 없이
-      엄청빠르게 따라라라라하면서 맞게 해줘"
-   소리 — assets/vo/dio_s3.m4a (1.95초). 사용자가 보낸 클립의 소리를 그대로 쓴다.
+   디오 · 각성 전 3번 «WRYYYY!» — 디오를 중심으로 한 360° 원 안을
+   칼날 같은 참격선이 «싱싱싱» 교차한다 (사용자 요청 #4793)
+     "무다러쉬 아니고 wryyy고 주먹 없에고 범위 이것처럼 해서
+      스쿠나 영역전개 참격마냥 선이 싱싱싱 하는걸로 해주고
+      따라라라라 하면서 해달라그랬다고 진짜 자막으로 넣냐"
+   소리 — assets/vo/dio_s3.m4a (1.95초). 사용자가 보낸 클립의 «WRYYYYY!» 그대로.
      (모노 AAC 44.1kHz 112kbps · −16 LUFS · 앞 45ms 무음)
-     0.045  «WRYYYYY!» — 디오가 주먹을 세우고 외친다 (재생은 여기서부터)
-     0.130  첫 주먹 — 여기서부터 0.078초마다 한 대씩, 스무 대(합계 40 피해)
-     1.612  스무 번째 주먹 — 마지막에 장미꽃잎이 흩날린다
+     0.045  «WRYYYYY!»
+     0.130  첫 참격 — 여기서부터 0.078초마다 한 번, 스무 번(합계 120 피해)
+     1.612  스무 번째 — 마지막에 장미꽃잎이 흩날린다
      1.950  클립 끝 — 제자리 고정이 풀린다
-   판정 — 몸 앞 center(0.62r) 를 중심으로 반지름 190 · 앞 126°(±1.10rad) 부채꼴.
-          범위 안의 적은 매 타격마다 맞고, 넉백은 0 이라 한 발짝도 밀리지 않는다
-          (맞는 동안 계속 범위 안에 남아 스무 대를 다 맞는다).
-   조준 표시(50-render.js 의 'rushcone')가 이 부채꼴을 그대로 그린다.
+   판정 — 디오 몸 중심 반지름 175 의 **360° 원**.
+          원 안의 적은 매 타격마다 맞고, 넉백은 0 이라 한 발짝도 밀리지 않는다.
+   조준 표시(50-render.js 의 'rushcircle')가 이 원을 그대로 그린다.
    ============================================================ */
 const DIO_S3 = {
   skip: .045,           /* 음원 앞 무음 — 이 자리부터 재생 (DIOVOICE.s3 와 같은 값) */
-  rushAt: .130,         /* 첫 주먹 (음원 안 시각) */
+  rushAt: .130,         /* 첫 참격 (음원 안 시각) */
   gap: .078,            /* 타격 간격 — 초당 12.8대 */
-  hits: 20,             /* 스무 대 */
-  dmg: 1.9,             /* 한 대 피해 — 배율을 거쳐 2씩, 합계 40 */
+  hits: 20,             /* 스무 번 */
+  dmg: 5.6,             /* 한 대 피해 — 배율을 거쳐 6씩, 합계 120 */
   stun: .06,            /* 한 대마다 아주 짧게 움찔 — 밀려나지는 않는다 */
   finAt: 1.70,          /* 장미꽃잎 */
   end: 1.98,            /* 제자리 고정 해제 (음원 길이) */
   /* --- 판정 모양 (조준 표시와 판정이 같은 값을 쓴다) --- */
-  radius: 190, half: 1.10, center: .62,
-  fist: 210             /* 주먹이 뻗는 최대 길이 */
+  radius: 175,          /* 디오 몸 중심 원의 반지름 */
+  center: 0             /* 중심은 디오 자신 (예전 부채꼴의 몸 앞 중심은 없어졌다) */
 };
 
-/* 부채꼴의 중심 — 디오 몸 앞 (조준 표시도 이 함수를 쓴다) */
+/* 원의 중심 — 이제 디오 몸 자체다 (조준 표시도 이 함수를 쓴다) */
 function dioS3AimCenter(b, ang) {
-  const S = GS.S, d = b.r * DIO_S3.center;
-  return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d };
+  return { x: b.x, y: b.y, d: 0 };
 }
 
-/* 누른 순간 — 부채꼴 방향을 정하고 제자리에 못 박은 뒤 소리부터 튼다 */
+/* 누른 순간 — 원을 펼치고 제자리에 못 박은 뒤 «WRYYYYY!» 부터 튼다 */
 function dioS3Start(B, b) {
   const S = GS.S, a = aimOf(b);
-  /* 자동 조준 — 누른 순간 사거리 안에서 가장 가까운 적을 향해 주먹을 겨눈다 */
-  const tgt = nearestEnemy(B, b, 420 * S);
+  /* 자동 조준 — 누른 순간 사거리 안에서 가장 가까운 적 쪽을 본다 */
+  const tgt = nearestEnemy(B, b, 460 * S);
   const ang = tgt ? Math.atan2(tgt.y - b.y, tgt.x - b.x) : Math.atan2(a.y, a.x);
   b.face = ang;
   b.castFlash = Math.max(b.castFlash, .36);
   b.vx = 0; b.vy = 0;
-  b.dioS3Root = true;                    /* 러시가 끝날 때까지 제자리 */
+  b.dioS3Root = true;                    /* 참격이 끝날 때까지 제자리 */
   b.dioS3 = { el: 0, ang, n: 0, on: 0, fin: false };
   DIOVOICE.play('s3');                   /* 0ms — «WRYYYYY!» 가 누른 그 프레임에 */
-  const ctr = dioS3AimCenter(b, ang);
-  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.4, life: .5, dur: .5, color: '#b259ff' });
-  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.4, life: .38, dur: .38, color: '#e9b7ff', w: 3.6 * S });
-  addFx(B, { t: 'ring', x: ctr.x, y: ctr.y, r: b.r * .5, r2: DIO_S3.radius * S, life: .42, dur: .42, color: '#c77bff', w: 2.6 * S });
+  /* 영역 원 — 참격이 도는 동안 계속 떠 있는 보랏빛 원 */
+  addFx(B, { t: 'diocircle', x: b.x, y: b.y, r: DIO_S3.radius * S, life: DIO_S3.end, dur: DIO_S3.end,
+    color: '#ff2e5b', color2: '#b259ff', w: 3.2 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.6, life: .5, dur: .5, color: '#b259ff' });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 4.2, life: .42, dur: .42, color: '#e9b7ff', w: 3.6 * S });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: DIO_S3.radius * S, life: .38, dur: .38, color: '#ff2e5b', w: 2.6 * S });
   sparks(B, b.x, b.y, 14, '#e9c8ff', 1.4);
   B.shake = Math.max(B.shake, 6 * S);
   return true;
@@ -6071,76 +6105,79 @@ function updateDioS3(B, dt) {
   }
 }
 
-/* 한 대 — 부채꼴 안의 적 모두에게 넉백 0 으로 들어간다 */
+/* 한 번 — 원 안의 적 모두에게 넉백 0 으로 들어가고, 사방으로 참격선이 교차한다 */
 function dioS3Hit(B, b, st, i) {
-  const S = GS.S, ang = st.ang, ctr = dioS3AimCenter(b, ang), R = DIO_S3.radius * S;
-  const inFan = [];
+  const S = GS.S, R = DIO_S3.radius * S;
+  const inRing = [];
   for (const t of enemiesOf(B, b)) {
     if (t.dead) continue;
-    if (dist(ctr.x, ctr.y, t.x, t.y) > R + t.r) continue;
-    if (Math.abs(angDiff(Math.atan2(t.y - ctr.y, t.x - ctr.x), ang)) > DIO_S3.half) continue;
-    inFan.push(t);
+    if (dist(b.x, b.y, t.x, t.y) > R + t.r) continue;      /* 360° 원 — 각도 제한 없음 */
+    inRing.push(t);
   }
-  inFan.sort((p, q) => dist(b.x, b.y, p.x, p.y) - dist(b.x, b.y, q.x, q.y));
+  inRing.sort((p, q) => dist(b.x, b.y, p.x, p.y) - dist(b.x, b.y, q.x, q.y));
   let hit = 0;
-  /* 여러 명이 범위에 있으면 가까운 셋까지 함께 맞는다 (넉백은 모두 0) */
-  for (const t of inFan.slice(0, 3)) {
+  /* 원 안에 여러 명이 있으면 가까운 셋까지 함께 맞는다 (넉백은 모두 0) */
+  for (const t of inRing.slice(0, 3)) {
     const d = dealDamage(B, t, DIO_S3.dmg, b, { silent: true, noNum: true, stun: DIO_S3.stun, tag: 'dio_s3' });
     if (!d) continue;
     hit++;
-    /* 주먹이 나가는 자리 — 좌우로 조금씩 번갈아, 상대를 둘러싸고 퍼붓는 것처럼 */
-    const side = (i % 2 ? 1 : -1) * b.r * .5;
-    const ox = b.x + Math.cos(ang + Math.PI / 2) * side, oy = b.y + Math.sin(ang + Math.PI / 2) * side;
-    const aa = Math.atan2(t.y - oy, t.x - ox) + (i % 2 ? .11 : -.11) + rnd(-.03, .03);
-    const dd = dist(ox, oy, t.x, t.y);
-    /* 주먹은 상대 몸통 앞에서 멈춘다 — 너클이 상대 테두리에 닿는 위치 */
-    const L = Math.max(58 * S, Math.min(dd - t.r * .5, DIO_S3.fist * S));
-    addFx(B, { t: 'fist', x: ox, y: oy, ang: aa, len: L, sr: b.r, sc: 1.3, step: 1 + (i % 3), fin: (i % 5 === 0) ? 1 : 0, hamon: 0, dio: 1,
-      life: .17, dur: .17, color: '#c77bff' });
-    /* 주먹이 지나간 잔상 — 디오 몸에서 너클까지 «챡» */
-    addFx(B, { t: 'rushline', x: ox, y: oy, ang: aa, len: L, w: 2.6 + (i % 3) * .8,
-      life: .13, dur: .13, color: '#d9aaff' });
-    const hx = ox + Math.cos(aa) * L, hy = oy + Math.sin(aa) * L;
-    addFx(B, { t: 'spark', x: hx, y: hy, vx: 0, vy: 0, size: (8 + (i % 3) * 3) * S, life: .16, dur: .16, color: '#fff0ff' });
-    sparks(B, hx, hy, 4, '#e9c8ff', .9);
-    if (i % 3 === 0) addFx(B, { t: 'impact', x: hx, y: hy, r: t.r * .85, life: .2, dur: .2, color: '#f3d6ff' });
-    if (i % 4 === 0) addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .5, r2: t.r * 2.1, life: .22, dur: .22, color: '#c77bff', w: 2.4 * S });
-    if (B.nums.length < 18 && i % 4 === 2) {
-      B.nums.push({ x: t.x + rnd(-10, 10), y: t.y - t.r - 12, vx: rnd(-14, 14), vy: -58, life: .5, max: .5,
-        text: '따라라라라!', color: '#f3d6ff', size: 12 });
-    }
+    /* 맞은 적을 가로지르는 참격 — 몸집보다 길게 그어 «싹» 베인 느낌 */
+    dioSlash(B, b, t.x, t.y, t.r * 3.0, i, true);
+    if (i % 2 === 0) dioSlash(B, b, t.x, t.y, t.r * 2.2, i + 3, true);
   }
-  /* 맞는 상대가 없어도 주먹은 계속 — 부채꼴 안 허공으로 «따라라라라» */
-  if (!inFan.length) {
-    for (let k = 0; k < 2; k++) {
-      const aa = ang + rnd(-DIO_S3.half * .82, DIO_S3.half * .82);
-      addFx(B, { t: 'fist', x: b.x, y: b.y, ang: aa, len: rnd(.55, .95) * DIO_S3.fist * S, sr: b.r,
-        step: 1 + (i % 3), fin: 0, hamon: 0, dio: 1, life: .15, dur: .15, color: '#b259ff' });
-    }
+  /* 원 안 허공 — 맞는 상대가 없어도 칼날은 계속 사방으로 «싱싱싱».
+     한 대에 세 줄: 원을 가로지르는 긴 선 둘과 짧은 선 하나 */
+  for (let k = 0; k < 3; k++) {
+    const long = k < 2;
+    const aa = rnd(0, TAU), rr = rnd(.10, long ? .55 : .92) * R;
+    dioSlash(B, b, b.x + Math.cos(aa) * rr, b.y + Math.sin(aa) * rr,
+      long ? R * rnd(1.55, 2.05) : R * rnd(.35, .7), i + k * 2, false);
   }
   if (hit) {
     B.hitStop = Math.max(B.hitStop, .012);
     B.shake = Math.max(B.shake, 2.8 * S);
-    SFX.play(['m1a', 'm1b', 'm1c'][i % 3]);    /* 사용자가 보낸 주먹 소리 1·2·3 */
+    SFX.play('slash');
   }
   return hit;
 }
 
-/* 스무 번째 주먹 뒤 — 장미꽃잎이 흩날린다 (클립 마지막의 장미) */
+/* 참격선 한 줄 — 스쿠나 영역전개 참격처럼 원을 비스듬히 가로지르는 칼날 */
+function dioSlash(B, b, x, y, len, i, onHit) {
+  const S = GS.S;
+  /* 사선 위주로 각도를 골라 서로 크게 교차하게 한다 */
+  const base = (i % 6) * (Math.PI / 3) + (i % 2 ? .34 : -.22);
+  const ang = base + rnd(-.16, .16);
+  const col = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ff2e5b' : '#d9aaff';
+  addFx(B, { t: 'dioslash', x, y, ang, len: Math.max(46 * S, len), w: (1.5 + (i % 3) * .7) * S,
+    life: onHit ? .24 : .2, dur: onHit ? .24 : .2, color: col });
+  /* «싱» 하고 칼날이 지나간 자리에 남는 흰 섬광 한 줄 */
+  if (onHit || i % 3 === 0) {
+    addFx(B, { t: 'dioslash', x, y, ang: ang + rnd(-.05, .05), len: Math.max(40 * S, len * .82),
+      w: .9 * S, life: .12, dur: .12, color: '#ffffff' });
+  }
+  if (onHit) {
+    addFx(B, { t: 'spark', x: x + rnd(-7, 7), y: y + rnd(-7, 7), vx: 0, vy: 0,
+      size: (7 + (i % 3) * 3) * S, life: .15, dur: .15, color: '#fff0ff' });
+    sparks(B, x, y, 3, '#ffd7f0', .85);
+    if (i % 4 === 0) addFx(B, { t: 'ring', x, y, r: 6 * S, r2: Math.max(22 * S, len * .42),
+      life: .22, dur: .22, color: '#ff2e5b', w: 2.2 * S });
+  }
+}
+
+/* 스무 번째 참격 뒤 — 장미꽃잎이 흩날린다 (클립 마지막의 장미) */
 function dioS3Finish(B, b, st) {
-  const S = GS.S, ang = st.ang, ctr = dioS3AimCenter(b, ang);
-  const R = DIO_S3.radius * S;
+  const S = GS.S, R = DIO_S3.radius * S, ctr = { x: b.x, y: b.y };
   addFx(B, { t: 'ring', x: ctr.x, y: ctr.y, r: b.r * .6, r2: R * .95, life: .45, dur: .45, color: '#ff9ae4', w: 4 * S });
   sparks(B, ctr.x, ctr.y, 16, '#ffd7f0', 1.6);
   for (let i = 0; i < 18; i++) {
-    const aa = ang + rnd(-DIO_S3.half, DIO_S3.half), rr = rnd(.35, 1) * R;
+    const aa = rnd(0, TAU), rr = rnd(.25, 1) * R;
     addFx(B, { t: 'petal', x: ctr.x + Math.cos(aa) * rr, y: ctr.y + Math.sin(aa) * rr,
       vx: Math.cos(aa) * rnd(20, 90) * S, vy: -rnd(30, 90) * S + rnd(-20, 20) * S,
       rot: rnd(0, TAU), spin: rnd(-2.6, 2.6), size: rnd(6, 12) * S,
       life: rnd(.55, 1.05), dur: 1.05, color: i % 3 ? '#e0234a' : '#b259ff' });
   }
   if (st.on) B.shake = Math.max(B.shake, 5 * S);
-  if (b.isPlayer) callout(B, '따라라라라!!', '#f3d6ff', st.on ? '무다무다 러시 · ' + st.on + '대 명중' : '무다무다 러시 · 빗나갔다');
+  if (b.isPlayer) callout(B, 'WRYYYY!!', '#f3d6ff', st.on ? 'WRYYYY · ' + st.on + '대 명중' : 'WRYYYY · 빗나갔다');
 }
 
 /* ============================================================
@@ -6450,7 +6487,7 @@ const ZEP_S1_SYNC = {
      조준에 보이는 세 갈래 선을 그대로 쓴다 — 1번선 −.18 · 2번선 0 · 3번선 +.18.
      앞 세 번은 1 → 2 → 3번선으로 한 자루씩, 마지막 "파우!"는 세 선에서 한꺼번에. */
   shots: [[-.18], [0], [.18], [-.18, 0, .18]],
-  dmg: 5,                                /* 한 자루 피해 — 5×6=30 (앞 세 발 5+5+5, 막타 세 자루 15) */
+  dmg: 6,                                /* 한 자루 피해 — 6×6=36 (앞 세 발 6+6+6, 막타 세 자루 18) */
   blades: 6,                             /* 총 칼날 수 */
   home: 3.1                              /* 유도 각속도(rad/s) — 벽에 튕겨도 적을 따라간다 */
 };
@@ -6535,7 +6572,7 @@ const ZEP_S2_SYNC = {
   skip: .010,                  /* 음원 앞 디코더 프라이밍 무음 */
   dashAt: 1.06,                /* 회오리 소리와 동시에 돌진 시작 (버퍼 시각) */
   endAt: 1.65,                 /* 마지막 한 바퀴 — 강한 넉백 (버퍼 시각) */
-  dmg: 7
+  dmg: 8                       /* 한 바퀴 피해 — 8×5연타 = 40 */
 };
 
 /* 회오리 돌진 시작 — 예전 s2 본체. 음원의 회오리 소리 시각에 불린다 */
@@ -7699,7 +7736,7 @@ const SKILLS = {
         addProj(B, {
           kind: 'knife', x: hx, y: hy,
           vx: Math.cos(aa) * 780 * S, vy: Math.sin(aa) * 780 * S,
-          dmg: 14, owner: b, color: '#e6eef8', life: 1.05,
+          dmg: 28, owner: b, color: '#e6eef8', life: 1.05,
           r: 9 * S, pierce: 0, bounces: 0, knock: 130, spin: aa
         });
       });
@@ -7716,8 +7753,8 @@ const SKILLS = {
     /* S2 공열안자경 — 사용자 요청(#4407) "디오의 공열안자경을 일반공격 2번에 넣어줘".
        각성 전에는 이 자리가 비어 있었는데, 같은 차징·광선을 기본판 수치로 쓴다. */
     s2(B, b) { return dioS2Start(B, b, false); },
-    /* S3 (각성 전 3번) — 무다무다 러시. 사용자 요청(#4647) "이걸 디오 3번스킬로 넣어서
-       범위 안에 있으면 넉백 없이 엄청빠르게 따라라라라하면서 맞게 해줘" */
+    /* S3 (각성 전 3번) — «WRYYYY!». 사용자 요청(#4793) "무다러쉬 아니고 wryyy고 주먹 없에고
+       범위 이것처럼 해서 스쿠나 영역전개 참격마냥 선이 싱싱싱 하는걸로" */
     s3(B, b) { return dioS3Start(B, b); },
     /* ULT 무다무다 러시 — 첫 타격이 들어간 순간부터 소리가 난다 (헛치면 무음) */
     ult(B, b) {
@@ -8233,7 +8270,7 @@ function updateBattle(B, dt) {
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
   updateDioS2(B, dt);
-  /* 3번 «무다무다 러시» — 음원의 주먹 소리에 맞춰 0.078초마다 한 대씩 (넉백 0) */
+  /* 3번 «WRYYYY!» — 음원에 맞춰 0.078초마다 원 안을 한 번씩 벤다 (넉백 0) */
   updateDioS3(B, dt);
   // 공열안자경 — 나간 레이저가 2.45초 동안 좌우로 «윙~» 쓸며 계속 판정한다
   updateDioBeam(B, dt);
@@ -8307,11 +8344,19 @@ function updateBattle(B, dt) {
     B.endDelay -= dt;
     if (B.endDelay <= 0) { B.shown = true; UI.showResult(B); }
   }
+
+  /* 3판 2선승 — 판 사이 멈춤이 끝나면 다음 판을 세팅한다 */
+  if (B.roundPause > 0) {
+    B.roundPause -= dt;
+    if (B.roundPause <= 0) nextRound(B);
+  }
 }
 
 function updateVisuals(B, dt) {
   B.shake = Math.max(0, B.shake - dt * 46);
   B.flash = Math.max(0, B.flash - dt * 2.4);
+  /* ROUND n WIN / LOSE 배너 */
+  if (B.roundBanner && B.roundBanner.t > 0) B.roundBanner.t = Math.max(0, B.roundBanner.t - dt);
   /* 콤보 대미지 카드 — 마지막 타격에서 1초가 지나면 사라진다 */
   if (B.comboDmg) {
     const C = B.comboDmg;
@@ -8496,6 +8541,7 @@ function simulate(B, dt) {
           vx: Math.cos(aa) * 18, vy: -46 - rnd(0, 26), life: .5, dur: .5, color: '#d9b3ff' });
       }
       if (b.awkT <= 0) {
+        b.awkSkillUsed = false;      /* 각성이 끝나면 다음 각성에 다시 하나 */
         addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
         /* 각성 종료 — 3번 자리는 다시 3번 스킬로 돌아간다 (남은 궁극기 쿨다운도 지운다) */
         if (b.cd) b.cd.ult = 0;
@@ -9063,14 +9109,51 @@ function updateAim(B, b, dt) {
   }
 }
 
+/* ============================================================
+   3판 2선승제 (2026-12-08 #4759)
+   · 1:1 대전(1P vs AI · 2P 온라인)은 먼저 2판을 이기면 매치 승리.
+   · 한 판이 끝나면 ROUND n WIN/LOSE 를 띄우고 잠깐 멈춘 뒤, 체력 1000 으로
+     자리·쿨다운·투사체·소환수·컷신을 모두 되돌려 다음 판을 시작한다.
+   · 각성 게이지(b.awk)는 판이 넘어가도 그대로 이어진다.
+   · 연습 더미 · 6인/12인 난투는 그대로 한 판이다.
+   ============================================================ */
+const ROUND = {
+  wins: 2,            /* 먼저 2판 = 매치 승리 */
+  total: 3,           /* 최대 3판 */
+  gap: 1.9,           /* 판이 끝난 뒤 다음 판까지 멈추는 시간(초) */
+  countdown: 3.6,     /* 새 판 카운트다운 */
+  banner: 1.7         /* ROUND n 배너가 떠 있는 시간 */
+};
+
+function isBestOf(B) { return !!(B && B.bestOf && B.mode === '1v1'); }
+function roundScoreText(B) {
+  const w = B.roundWins || { 0: 0, 1: 0 };
+  const my = B.player ? B.player.team : 0;
+  return (w[my] | 0) + ' : ' + (w[1 - my] | 0);
+}
+
 /* ---------- end of battle ---------- */
 function checkEnd(B) {
-  if (B.over) return;
+  if (B.over || B.roundPause > 0) return;
   /* 소환수(디오의 시생인)는 승패 계산에서 뺍다 — 디오가 죽으면 소환수가 남아 있어도 판은 끝난다 */
   const alive = B.balls.filter(b => !b.dead && !b.isSummon);
   const player = B.player;
   if (!player) return;
   if (B.mode === 'dummy') return;      // 연습 모드에는 승패가 없다 — ✕ 로 직접 나간다
+  if (isBestOf(B)) {
+    /* 3판 2선승 — 한 쪽 팀이 전부 쓰러지면 그 판은 끝난다 */
+    const t0 = alive.some(b => b.team === 0), t1 = alive.some(b => b.team === 1);
+    if (t0 && t1) return;
+    let winner;
+    if (t0 !== t1) winner = t0 ? 0 : 1;
+    else {
+      /* 동시에 쓰러짐 — 늦게 쓰러진 쪽(koT 가 작은 쪽)이 그 판을 가져간다 */
+      const d0 = B.balls.find(b => b.team === 0), d1 = B.balls.find(b => b.team === 1);
+      winner = (d0 && d1 && d0.koT > d1.koT) ? 1 : 0;
+    }
+    roundWon(B, winner);
+    return;
+  }
   if (B.mode === '1v1') {
     if (player.dead) endBattle(B, false, 2);
     else if (alive.length <= 1) endBattle(B, true, 1);
@@ -9079,6 +9162,132 @@ function checkEnd(B) {
     else if (player.dead) endBattle(B, false, alive.length + 1);
   }
 }
+
+/* 한 판이 끝났다 — 판 스코어를 올리고, 2판째면 매치 종료 · 아니면 잠시 뒤 다음 판 */
+function roundWon(B, team) {
+  if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
+  B.roundWins[team] = (B.roundWins[team] | 0) + 1;
+  const myTeam = B.player ? B.player.team : 0;
+  const iWon = team === myTeam;
+  const S = GS.S;
+  B.roundWinner = team;
+  B.flash = Math.max(B.flash, iWon ? .16 : .1); B.flashColor = iWon ? '#ffe38a' : '#ff7a7a';
+  B.shake = Math.max(B.shake, (iWon ? 11 : 7) * S);
+
+  if (B.roundWins[team] >= ROUND.wins) {
+    /* 매치 종결 */
+    B.roundBanner = { text: iWon ? 'MATCH WIN!' : 'MATCH LOSE…', sub: roundScoreTextMatch(B),
+                      t: ROUND.banner, dur: ROUND.banner, color: iWon ? '#ffe38a' : '#ff8a8a' };
+    endBattle(B, iWon, iWon ? 1 : 2);
+    if (B.result) B.result.score = roundScoreTextMatch(B);
+    return;
+  }
+  /* 다음 판 — 결과 화면 없이 잠깐 멈춘다 (B.over 로 아무도 못 움직이게) */
+  B.roundPause = ROUND.gap;
+  B.over = true; B.endDelay = 1e9; B.shown = false; B.result = null;
+  B.roundBanner = { text: 'ROUND ' + B.round + (iWon ? ' WIN!' : ' LOSE…'),
+                    sub: roundScoreTextMatch(B), t: ROUND.gap, dur: ROUND.gap,
+                    color: iWon ? '#ffe38a' : '#ff8a8a' };
+  if (iWon) SFX.play('win'); else SFX.play('lose');
+  if (B.player) say(B, B.player, iWon ? (B.player.char.lines || {}).win : (B.player.char.lines || {}).lose,
+                    { pri: PRI.win, dur: 1.6, cd: 0, force: true, allowDead: true, allowInBd: true });
+}
+
+/* 판 스코어를 팀 0 · 팀 1 순서로 (결과·스냅샷용) */
+function roundScoreTextMatch(B) {
+  const w = B.roundWins || { 0: 0, 1: 0 };
+  return (w[0] | 0) + ' : ' + (w[1] | 0);
+}
+
+/* 다음 판 시작 — 체력·자리·쿨다운·연출을 모두 되돌리고 각성 게이지만 이어 간다 */
+function nextRound(B) {
+  B.roundPause = 0;
+  B.round = (B.round | 0) + 1;
+  resetRoundState(B);
+  B.roundBanner = { text: 'ROUND ' + B.round, sub: roundScoreText(B) + ' · 2선승',
+                    t: ROUND.banner, dur: ROUND.banner, color: '#ffe38a' };
+}
+
+function resetRoundState(B) {
+  const S = GS.S;
+  /* 소환수는 거둬들이고, 날아가던 것·연출은 전부 지운다 */
+  B.balls = B.balls.filter(b => !b.isSummon);
+  B.projs.length = 0; B.fx.length = 0; B.nums.length = 0; B.calls.length = 0; B.timers.length = 0;
+  B.bubbles.length = 0;
+  B.bd = null; B.cutin = null; B.ultPage = null; B.comboDmg = null;
+  B.zepCine = null; B.jonWater = null; B.jonCine = null; B.zepS2Cine = null;
+  B.leafS1 = null; B.dioS1 = null; B.dioCine = null; B.dioSummonSeq = null;
+  B.iceFields.length = 0; B.beamFields.length = 0; B.wallCracks.length = 0; B.summons.length = 0;
+  B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;
+  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
+  B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
+  B.roundWinner = null;
+  /* 만화 컷신 DOM·음성 정리 */
+  try {
+    ['zep-cine', 'jon-cine', 'zep-s2-cine', 'leaf-cine', 'dio-cine', 'dio-s1-cine', 'dio-s2-cine']
+      .forEach(k => document.body.classList.remove(k));
+  } catch (e) {}
+  try { if (typeof zepCineUI === 'function') zepCineUI(false); } catch (e) {}
+  try { if (typeof jonCineUI === 'function') jonCineUI(false); } catch (e) {}
+  try { if (typeof zepS2CineUI === 'function') zepS2CineUI(false); } catch (e) {}
+  try { if (typeof leafS1CineUI === 'function') leafS1CineUI(false); } catch (e) {}
+  try { if (typeof dioCineUI === 'function') dioCineUI(false); } catch (e) {}
+  try { if (typeof dioS1CineUI === 'function') dioS1CineUI(false); } catch (e) {}
+  try { if (typeof VOICE !== 'undefined' && VOICE.stopAll) VOICE.stopAll(); } catch (e) {}
+  try { if (typeof ZEPVOICE !== 'undefined' && ZEPVOICE.stopAll) ZEPVOICE.stopAll(); } catch (e) {}
+  try { if (typeof DIOVOICE !== 'undefined' && DIOVOICE.stopAll) DIOVOICE.stopAll(); } catch (e) {}
+  try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
+  for (const b of B.balls) resetBallForRound(b);
+  B.bounds = computeBounds(B.balls.length);
+  placeBalls(B);
+  /* HUD(상대 카드·체력 바·각성 바)를 새 판 상태로 */
+  try { if (typeof UI !== 'undefined' && UI && UI.setupHud) UI.setupHud(); } catch (e) {}
+}
+
+/* 한 공을 새 판 상태로 — 각성 게이지(b.awk)만 그대로 들고 간다 */
+function resetBallForRound(b) {
+  const c = b.char;
+  b.hp = b.maxHp = c.hp;
+  b.dead = false; b.koT = 0;
+  b.vx = 0; b.vy = 0;
+  b.atkMul = c.atk; b.takenMul = c.taken; b.mass = c.mass; b.spdMul = c.spd;
+  b.cd = { s1: 0, s2: 0, ult: 0, basic: 0 };
+  b.aim = { x: 0, y: -1 }; b.face = -Math.PI / 2;
+  b.lean = 0; b.squash = 0; b.hitFlash = 0; b.castFlash = 0;
+  b.stun = 0; b.slowT = 0; b.buffAtkT = 0; b.buffSpdT = 0;
+  b.m1Step = 0; b.m1T = 0; b.reflectT = 0; b.reflectCd = 0;
+  b.invulnT = 0; b.bdLock = false; b.bdSeek = null;
+  b.ultWind = false; b.ultPhase = null; b.ultT0 = 0;
+  b.wallSlamCd = 0; b.slamDampT = 0; b.lastHitBy = null; b.lastHitT = -9;
+  b.knockT = 0; b.knockSpd = 0; b.kickFly = 0; b.tapCd = 0;
+  b.guard = false; b.guardT = 0; b.guardG = GUARD_MAX; b.guardCd = 0; b.guardFlash = 0;
+  b.guardRegenDelay = 0; b.guardBrokenT = 0; b.guardKind = null; b.gKnockMul = 1;
+  b.hitCd = {}; b.ramCd = {}; b.trail = []; b.spawnT = .55;
+  b.hamon = 0; b.hamonIdle = 0; b.hamonReadyT = 0; b.empower = 0;
+  /* 각성 — 판이 끝날 때 각성 중이었다면 그 각성은 깔끔히 끝내고, 게이지는 그대로 이어진다 */
+  b.awkT = 0; b.awkMoteT = 0; b.awkSkillUsed = false;
+  b.forcedAimT = 0; b.atkAnimT = 0;
+  b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
+  b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;
+  /* 기술 진행 상태 */
+  b.dash = null; b.orbit = null; b.dot = null; b.charge = null; b.recast = null;
+  b.domain = null; b.swordMark = null; b.dioS2 = null; b.dioBeam = null; b.dioS3 = null;
+  b.dioS3Root = false; b.dioUltPending = false;
+  b.jonS3 = null; b.zepS1 = null; b.zepS2 = null; b.zepS3 = null; b.zepTether = null;
+  b.zepS2El0 = 0; b.zepDashNow = 0; b.zepS2Log = null; b.zepLog = null;
+  b.dioS1 = null; b.leafS1 = null; b.healHoT = null;
+  b.tornado = null; b.tornadoView = false;
+  b.sumCd = null; b.sumShot = 0;
+  b.sayCd = 0; b.nameT = 0;
+  b.ai = {
+    think: .3 + Math.random() * .4, mag: .55 + Math.random() * .45,
+    err: rnd(-.22, .22), aggr: rnd(.4, 1), target: null,
+    castGap: rnd(1.2, 2.6), dodgeT: 0, drift: rnd(0, TAU),
+    guardWant: false, guardHold: 0, guardCd: rnd(.6, 1.8)
+  };
+  if (b.netCtl) b.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
+}
+
 
 function endBattle(B, win, rank) {
   if (B.over) return;
@@ -9135,7 +9344,7 @@ const AI_RANGE = {
   dire     : { s1: [30, 400], s2: [90, 560], ult: [0, 430] },
   straizo  : { s1: [0, 165], s2: [90, 540], ult: [0, 430] },
   tonpetty : { s1: [0, 280], s2: [0, 175], ult: [0, 430] },
-  dio      : { s1: [0, 620], s2: [90, 540], ult: [0, 430], ultS3: [0, 225] },
+  dio      : { s1: [0, 620], s2: [90, 540], ult: [0, 430], ultS3: [0, 168] },
   bruford  : { s1: [50, 270], s2: [20, 380], ult: [0, 430] },
   tarkus   : { s1: [60, 430], s2: [0, 195], ult: [0, 420] },
   jack     : { s1: [110, 520], s2: [30, 400], ult: [0, 430] },
@@ -9325,7 +9534,7 @@ function aiTryCast(B, b, tgt, d) {
 
 
   const crowd = B.balls.length > 8;
-  /* 3번 자리 — 각성 전 «무다무다 러시» 는 몸 앞 부채꼴(R190)이라 그보다 멀면 헛수고다 */
+  /* 3번 자리 — 각성 전 «WRYYYY!» 는 디오 중심 360° 원(R175)이라 그보다 멀면 헛수고다 */
   const ultRange = (!isAwakened(b) && b.char.s3 && range.ultS3) ? range.ultS3 : range.ult;
   const ultPace = crowd ? (B.t - (B.lastBdT === undefined ? -9 : B.lastBdT) > 4.5) : true;
   if (ready.ult && !B.bd && ultPace && B.t > 5 && d >= ultRange[0] && d <= ultRange[1] * GS.S
@@ -9687,6 +9896,7 @@ function render() {
   drawCalls(c, B);
   drawComboDamage(c, B);
   drawCountdown(c, B);
+  drawRoundBanner(c, B);
   drawBeatdownUI(c, B);
   drawCutin(c, B);
   drawZepCine(c, B);
@@ -10988,7 +11198,7 @@ const AIM_SKILL_SHAPE = {
 const AIM_S3_SHAPE = {
   jonathan:   { t:'sendo' },
   zeppeli:    { t:'zapsector' },
-  dio:        { t:'rushcone' }
+  dio:        { t:'rushcircle' }
 };
 
 function aimRGBA(hex, a) {
@@ -11503,79 +11713,73 @@ function drawAimGuide(c, B) {
     c.restore();
     aimTag(c, B, ctr.x + Math.cos(ang) * (R + 14 * S), ctr.y + Math.sin(ang) * (R + 14 * S),
       '선도파문 · R' + Math.round(JON_S3.radius) + ' · 벽꿍', gold, S);
-  } else if (sh.t === 'rushcone') {
-    /* 디오 · 각성 전 3번 «무다무다 러시» — 주먹이 쏟아지는 부채꼴 그대로.
-       몸 앞 DIO_S3.center 를 중심으로 R190 · 앞 126°(±1.10rad).
-       반지름·각도·중심을 엔진의 DIO_S3 에서 읽어 표시와 판정이 어긋나지 않는다.
-       넉바이 0 이라 “맞으면 여기서 밀리지 않는다”가 이 표시의 핵심이다. */
-    const R = DIO_S3.radius * S, half = DIO_S3.half;
-    const ctr = dioS3AimCenter(p, ang);
-    const vi = '#c77bff', hot = '#ffd7f0';
+  } else if (sh.t === 'rushcircle') {
+    /* 디오 · 각성 전 3번 «WRYYYY!» — 디오를 중심으로 한 360° 원 (사용자 요청 #4793).
+       사용자가 보낸 화면(디오를 감싼 흰 원) 그대로, 반경은 엔진의 DIO_S3.radius.
+       이 원 밖으로 나가면 맞지 않고, 안에 있으면 스무 번 다 맞는다(넉백 0). */
+    const R = DIO_S3.radius * S;
+    const vi = '#c77bff', hot = '#ffd7f0', red = '#ff2e5b';
     const pulse = .5 + .5 * Math.sin(phase * 12);
     c.save();
-    /* 몸 → 부채꼴 중심 : 주먹이 뻗어 나가는 짧은 통로 */
-    c.globalAlpha = .22; c.fillStyle = vi;
-    c.beginPath();
-    c.moveTo(p.x + Math.cos(ang - .34) * p.r * .6, p.y + Math.sin(ang - .34) * p.r * .6);
-    c.lineTo(ctr.x + Math.cos(ang - .34) * p.r * .5, ctr.y + Math.sin(ang - .34) * p.r * .5);
-    c.lineTo(ctr.x + Math.cos(ang + .34) * p.r * .5, ctr.y + Math.sin(ang + .34) * p.r * .5);
-    c.lineTo(p.x + Math.cos(ang + .34) * p.r * .6, p.y + Math.sin(ang + .34) * p.r * .6);
-    c.closePath(); c.fill();
-    /* 판정 부채꼴 — 이 밖으로 나가면 맞지 않는다 */
+    /* 영역 안쪽 — 옅은 보랏빛 물들 */
     c.globalCompositeOperation = 'lighter';
-    const g = c.createRadialGradient(ctr.x, ctr.y, R * .05, ctr.x, ctr.y, R);
-    g.addColorStop(0, 'rgba(233,200,255,.30)');
-    g.addColorStop(.5, 'rgba(178,89,255,.18)');
-    g.addColorStop(.86, 'rgba(199,123,255,.10)');
-    g.addColorStop(1, 'rgba(199,123,255,0)');
+    const g = c.createRadialGradient(p.x, p.y, R * .04, p.x, p.y, R);
+    g.addColorStop(0, 'rgba(233,200,255,.22)');
+    g.addColorStop(.55, 'rgba(178,89,255,.14)');
+    g.addColorStop(.9, 'rgba(255,46,91,.10)');
+    g.addColorStop(1, 'rgba(255,46,91,0)');
     c.fillStyle = g;
-    c.beginPath(); c.moveTo(ctr.x, ctr.y);
-    c.arc(ctr.x, ctr.y, R, ang - half, ang + half);
-    c.closePath(); c.fill();
+    c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.fill();
     c.globalCompositeOperation = 'source-over';
-    /* 부채꼴 안으로 빠르게 지나가는 주먹 결 — «따라라라라» 의 잔상 */
+    /* 원 안을 비스듬히 가로지르는 참격 미리보기 */
     c.lineCap = 'round';
-    for (let i = 0; i < 7; i++) {
-      const a2 = ang + (i / 6 - .5) * 2 * half * .92;
-      const ph = (phase * 3.4 + i * .37) % 1;            // 0→1 로 밖으로 흘러간다
-      const r0 = R * (.18 + ph * .66), r1 = Math.min(R * .97, r0 + R * .17);
-      c.globalAlpha = .16 + .34 * Math.sin(Math.PI * ph);
-      c.strokeStyle = i % 2 ? hot : vi; c.lineWidth = (2.4 + (i % 3)) * S;
+    for (let i = 0; i < 6; i++) {
+      const a2 = (i / 6) * Math.PI + .18 + (phase * .1);
+      const ph = (phase * 2.2 + i * .31) % 1;
+      const L = R * (1.5 + .35 * Math.sin(i * 2.1));
+      const ox = Math.cos(a2 + 1.57) * R * (ph - .5) * .7, oy = Math.sin(a2 + 1.57) * R * (ph - .5) * .7;
+      c.globalAlpha = .16 + .30 * Math.sin(Math.PI * ph);
+      c.strokeStyle = i % 3 === 0 ? '#fff' : i % 3 === 1 ? red : vi;
+      c.lineWidth = (1.6 + (i % 3) * .9) * S;
       c.beginPath();
-      c.moveTo(ctr.x + Math.cos(a2) * r0, ctr.y + Math.sin(a2) * r0);
-      c.lineTo(ctr.x + Math.cos(a2) * r1, ctr.y + Math.sin(a2) * r1);
+      c.moveTo(p.x + ox - Math.cos(a2) * L * .5, p.y + oy - Math.sin(a2) * L * .5);
+      c.lineTo(p.x + ox + Math.cos(a2) * L * .5, p.y + oy + Math.sin(a2) * L * .5);
       c.stroke();
     }
     c.lineCap = 'butt';
-    /* 두 갈래 경계선 — 판정이 여기서 끊긴다 */
-    c.globalAlpha = .6; c.strokeStyle = hot; c.lineWidth = 1.8 * S;
-    c.setLineDash([10 * S, 8 * S]); c.lineDashOffset = -phase * 40 * S;
-    [-1, 1].forEach(k => {
-      const a2 = ang + k * half;
+    /* 원 테두리 — 사용자가 보낸 화면처럼 굵은 흰 고리 + 안쪽 보랏빛 */
+    c.globalAlpha = .30 + .18 * pulse;
+    c.strokeStyle = red; c.lineWidth = 10 * S;
+    c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.stroke();
+    c.globalAlpha = .92 + .08 * pulse;
+    c.strokeStyle = '#fffdf5'; c.lineWidth = 3.4 * S;
+    c.shadowColor = vi; c.shadowBlur = (14 + 12 * pulse) * S;
+    c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.stroke();
+    c.shadowBlur = 0;
+    /* 테두리를 도는 짧은 눈금 — 영역이 살아 있다는 느낌 */
+    c.globalAlpha = .55; c.strokeStyle = hot; c.lineWidth = 2 * S;
+    const spin = phase * 1.4;
+    for (let i = 0; i < 12; i++) {
+      const a2 = spin + i / 12 * TAU;
       c.beginPath();
-      c.moveTo(ctr.x + Math.cos(a2) * p.r * .5, ctr.y + Math.sin(a2) * p.r * .5);
-      c.lineTo(ctr.x + Math.cos(a2) * R, ctr.y + Math.sin(a2) * R); c.stroke();
-    });
-    c.setLineDash([]);
-    /* 바깥 호 — 여기까지 주먹이 닿는다 */
-    c.globalAlpha = .38 + .22 * pulse;
-    c.strokeStyle = vi; c.lineWidth = 9 * S; c.lineCap = 'round';
-    c.beginPath(); c.arc(ctr.x, ctr.y, R - 4 * S, ang - half + .03, ang + half - .03); c.stroke();
-    c.globalAlpha = .85 + .15 * pulse;
-    c.strokeStyle = '#fff0ff'; c.lineWidth = 3.2 * S;
-    c.shadowColor = vi; c.shadowBlur = (12 + 12 * pulse) * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, R - 2 * S, ang - half + .03, ang + half - .03); c.stroke();
-    c.shadowBlur = 0;
-    /* 중심의 주먹 고리 */
-    c.globalAlpha = .95; c.strokeStyle = '#fffdf5'; c.lineWidth = 3 * S;
-    c.shadowColor = vi; c.shadowBlur = 12 * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .5, 0, TAU); c.stroke();
-    c.shadowBlur = 0;
-    c.globalAlpha = .42; c.strokeStyle = vi; c.lineWidth = 1.8 * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .88, 0, TAU); c.stroke();
+      c.moveTo(p.x + Math.cos(a2) * (R - 7 * S), p.y + Math.sin(a2) * (R - 7 * S));
+      c.lineTo(p.x + Math.cos(a2) * (R - 1.5 * S), p.y + Math.sin(a2) * (R - 1.5 * S));
+      c.stroke();
+    }
+    /* 드래그 방향 화살 — 어느 쪽을 보고 눌러도 범위는 원 그대로라는 표시 */
+    c.globalAlpha = .7; c.fillStyle = hot;
+    const ax = p.x + Math.cos(ang) * (R + 12 * S), ay = p.y + Math.sin(ang) * (R + 12 * S);
+    c.beginPath();
+    c.moveTo(ax + Math.cos(ang) * 8 * S, ay + Math.sin(ang) * 8 * S);
+    c.lineTo(ax + Math.cos(ang + 2.5) * 8 * S, ay + Math.sin(ang + 2.5) * 8 * S);
+    c.lineTo(ax + Math.cos(ang - 2.5) * 8 * S, ay + Math.sin(ang - 2.5) * 8 * S);
+    c.closePath(); c.fill();
+    /* 디오 몸의 중심 고리 */
+    c.globalAlpha = .9; c.strokeStyle = '#fffdf5'; c.lineWidth = 2.6 * S;
+    c.beginPath(); c.arc(p.x, p.y, p.r * .86, 0, TAU); c.stroke();
     c.restore();
-    aimTag(c, B, p.x, p.y + p.r + 26 * S,
-      '무다무다 · R' + Math.round(DIO_S3.radius) + ' · ' + DIO_S3.hits + '연타 · 넉백 없음', vi, S);
+    aimTag(c, B, p.x, p.y - R - 13 * S,
+      'WRYYYY · 반경 ' + Math.round(DIO_S3.radius) + ' · ' + DIO_S3.hits + '연타 · 넉백 없음', vi, S);
   } else if (sh.t === 'zapsector') {
     /* 체페리 · 각성 전 3번 '선라이트 옐로우 오버 드라이브' — 근거리 방전 판정 그대로.
        손끝 앞을 중심으로 R124 · 앞 117°(±1.02rad) 부채꼴. 엔진의 ZEP_S3 에서 읽는다.
@@ -12454,6 +12658,59 @@ function drawFx(c, B) {
       c.shadowColor = f.color; c.shadowBlur = 14 * S;
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
       c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'dioslash') {
+      /* WRYYYY — 영역 안을 가로지르는 칼날 같은 참격선 (싱싱싱) */
+      const a = f.ang || 0;
+      const L = (f.len || 90) * (.72 + .28 * k);
+      const x0 = f.x - Math.cos(a) * L * .5, y0 = f.y - Math.sin(a) * L * .5;
+      const x1 = f.x + Math.cos(a) * L * .5, y1 = f.y + Math.sin(a) * L * .5;
+      c.save();
+      c.lineCap = 'round';
+      const w = (f.w || 2.6 * S) * (.4 + .6 * k);
+      /* 바깥 번짐 — 칼날이 지나간 자리의 보랏빛 안개 */
+      c.globalAlpha = k * .26;
+      c.strokeStyle = f.color || '#ff2e5b';
+      c.lineWidth = w * 3.4;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      /* 칼날 본선 */
+      c.globalAlpha = Math.min(1, k * 1.7);
+      c.lineWidth = w * .55;
+      c.shadowColor = f.color || '#ff2e5b'; c.shadowBlur = 10 * S;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      /* 한가운데 흰 심 — 예리한 하이라이트 */
+      c.shadowBlur = 0;
+      c.globalAlpha = Math.min(1, k * 2.2);
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = Math.max(.7, w * .2);
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.restore(); c.globalAlpha = 1;
+    } else if (f.t === 'diocircle') {
+      /* WRYYYY — 디오를 중심으로 도는 영역 원 (참격이 도는 동안 계속 떠 있다) */
+      const t = 1 - k;                       /* 0 → 1 로 흐른 시간 */
+      const pulse = .5 + .5 * Math.sin(t * 22);
+      c.save();
+      c.globalAlpha = (0.28 + .30 * k) * Math.min(1, t / .06);
+      c.strokeStyle = f.color || '#ff2e5b';
+      c.lineWidth = (f.w || 3.2 * S) * (1 + .5 * pulse);
+      c.shadowColor = f.color || '#ff2e5b'; c.shadowBlur = 20 * S;
+      c.beginPath(); c.arc(f.x, f.y, f.r, 0, TAU); c.stroke();
+      c.shadowBlur = 0;
+      /* 안쪽 보랏빛 고리 */
+      c.globalAlpha = (0.20 + .16 * k) * Math.min(1, t / .06);
+      c.strokeStyle = f.color2 || '#b259ff';
+      c.lineWidth = 1.8 * S;
+      c.beginPath(); c.arc(f.x, f.y, f.r * .93, 0, TAU); c.stroke();
+      /* 테두리를 도는 눈금 */
+      c.globalAlpha = (0.35 + .25 * k) * Math.min(1, t / .06);
+      c.strokeStyle = '#ffd7f0'; c.lineWidth = 2 * S;
+      for (let i = 0; i < 16; i++) {
+        const a2 = t * 2.2 + i / 16 * TAU;
+        c.beginPath();
+        c.moveTo(f.x + Math.cos(a2) * (f.r - 9 * S), f.y + Math.sin(a2) * (f.r - 9 * S));
+        c.lineTo(f.x + Math.cos(a2) * (f.r - 2 * S), f.y + Math.sin(a2) * (f.r - 2 * S));
+        c.stroke();
+      }
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'spark') {
       c.globalAlpha = k;
       c.fillStyle = f.color;
@@ -12650,7 +12907,7 @@ function drawFx(c, B) {
       c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x1, y1); c.stroke();
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
     } else if (f.t === 'petal') {
-      /* 장미꽃잎 — 디오 3번 «무다무다 러시» 마지막에 흩날린다 (클립의 장미) */
+      /* 장미꽃잎 — 디오 3번 «WRYYYY!» 마지막에 흩날린다 (클립의 장미) */
       const sz = (f.size || 9 * S) * (.75 + k * .35);
       c.save();
       c.translate(f.x, f.y);
@@ -13759,8 +14016,39 @@ function drawComboDamage(c, B) {
 }
 
 /* ---------- countdown numeral (canvas, big) ---------- */
+function drawRoundBanner(c, B) {
+  const rb = B.roundBanner;
+  if (!rb || rb.t <= 0) return;
+  const S = GS.S;
+  const k = 1 - clamp(rb.t / (rb.dur || 1.7), 0, 1);
+  const pop = k < .16 ? .72 + (k / .16) * .34 : 1.06 - Math.min(.06, (k - .16) * .12);
+  const alpha = rb.t < .28 ? rb.t / .28 : 1;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(GS.W / 2, GS.H * .40);
+  c.scale(pop, pop);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `900 ${Math.round(44 * S)}px system-ui,-apple-system,sans-serif`;
+  c.lineWidth = 9 * S; c.strokeStyle = 'rgba(0,0,0,.78)';
+  c.strokeText(rb.text, 0, 0);
+  c.fillStyle = rb.color || '#ffe38a';
+  c.shadowColor = rb.color || '#f2c230'; c.shadowBlur = 28 * S;
+  c.fillText(rb.text, 0, 0);
+  if (rb.sub) {
+    c.shadowBlur = 0;
+    c.font = `900 ${Math.round(19 * S)}px system-ui,-apple-system,sans-serif`;
+    c.lineWidth = 6 * S;
+    c.strokeText(rb.sub, 0, 34 * S);
+    c.fillStyle = '#fff4d0';
+    c.fillText(rb.sub, 0, 34 * S);
+  }
+  c.restore();
+  c.globalAlpha = 1; c.textBaseline = 'alphabetic';
+}
+
 function drawCountdown(c, B) {
   if (B.countdown <= 0) return;
+  if (B.roundBanner && B.roundBanner.t > 0) return;   /* ROUND n 배너와 겹치지 않게 */
   const n = Math.ceil(B.countdown);
   const t = B.countdown - Math.floor(B.countdown);
   const scale = .8 + t * .5;
@@ -15481,6 +15769,7 @@ const UI = {
       autoCheck: $('auto-check'), talkCheck: $('talk-check'),
       hud: $('hud'), hudAv: $('hud-av'), hudName: $('hud-name'), hudHp: $('hud-hp'),
       hudHpText: $('hud-hptext'), hudTime: $('hud-time'), hudEnemies: $('hud-enemies'),
+      hudRounds: $('hud-rounds'), rdMe: $('rd-me'), rdOp: $('rd-op'),
       stick: $('stick'), stickBase: document.querySelector('.stick-base'),
       stickKnob: document.querySelector('.stick-knob'),
       banner: $('banner'), hint: $('hint'), result: $('scr-result'), resTitle: $('res-title'),
@@ -15766,6 +16055,13 @@ const UI = {
     });
     this.el.result.classList.add('hidden');
     this.banner('', 1);
+    /* 3판 2선승 — 판 스코어 0 : 0 */
+    if (this.el.hudRounds) {
+      this.el.hudRounds.classList.toggle('on', !!(B.bestOf && B.mode === '1v1'));
+      if (this.el.rdMe) { this.el.rdMe.textContent = '0'; this.el.rdMe.classList.remove('win'); }
+      if (this.el.rdOp) { this.el.rdOp.textContent = '0'; this.el.rdOp.classList.add('op'); }
+      if (this.el.hudTime) this.el.hudTime.parentNode.classList.toggle('bo3', !!(B.bestOf && B.mode === '1v1'));
+    }
 
     /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래).
        소환수가 불려나와도 진짜 상대(Dio/P1) 카드는 그대로 유지된다 */
@@ -16257,6 +16553,21 @@ const UI = {
     const t = Math.floor(B.t);
     this.el.hudTime.textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 
+    /* 3판 2선승 — 판 스코어 (내 판 : 상대 판) */
+    if (this.el.hudRounds) {
+      const best = !!(B.bestOf && B.mode === '1v1');
+      this.el.hudRounds.classList.toggle('on', best);
+      if (best) {
+        const w = B.roundWins || { 0: 0, 1: 0 };
+        const my = p.team | 0;
+        const mine = w[my] | 0, opp = w[1 - my] | 0;
+        if (this.el.rdMe.textContent !== String(mine)) this.el.rdMe.textContent = String(mine);
+        if (this.el.rdOp.textContent !== String(opp)) this.el.rdOp.textContent = String(opp);
+        this.el.rdMe.classList.toggle('win', mine >= 2);
+        this.el.rdOp.classList.toggle('op', true);
+      }
+    }
+
     for (const it of this.emyEls) {
       const f = clamp(it.ball.hp / it.ball.maxHp, 0, 1) * 100;
       it.bar.style.width = f + '%';
@@ -16300,11 +16611,14 @@ const UI = {
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
     /* 각성 1번 — 죠나단·체페리는 「생명 파문 오버드라이브」로 바뀐다 */
     const awS1 = awOn && p.char.awS1 ? p.char.awS1 : null;
-    const s1Lbl = p.charge ? '' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    const s1Lbl = p.charge ? '' : (awS1 && p.awkSkillUsed) ? '사용 완료' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
     /* 각성 2번 — 각성기(디오 시생인 소환 · 죠나단 수중파문 등)로 바뀐다 */
     const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
-    const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
+    const s2Lbl = (awS2 && p.awkSkillUsed) ? '사용 완료' : awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
+    /* 이번 각성에서 이미 각성 스킬 하나를 썼다 — 남은 각성 버튼은 잠긴다 */
+    this.el.s1.classList.toggle('awused', !!(awS1 && p.awkSkillUsed));
+    this.el.s2.classList.toggle('awused', !!(awS2 && p.awkSkillUsed));
     if (awS1) {
       const i1 = this.el.s1.querySelector('.ico');
       if (i1.textContent !== awS1.ico) i1.textContent = awS1.ico;
@@ -16413,13 +16727,15 @@ const UI = {
     if (!el || !p) return;
     const aw = p.awkT > 0;
     const s3 = p.char.s3;
+    const locked = aw && !!p.awkSkillUsed;
     const ico = aw ? p.char.ult.ico : (s3 ? s3.ico : '③');
-    const lbl = aw ? ultLabel(p.char) : s3Label(p.char);
+    const lbl = aw ? (locked ? '사용 완료' : ultLabel(p.char)) : s3Label(p.char);
     const i0 = el.querySelector('.ico');
     if (i0.textContent !== ico) i0.textContent = ico;
     const l0 = el.querySelector('.lbl');
     if (l0.textContent !== lbl) l0.textContent = lbl;
     el.classList.toggle('awaken', aw);
+    el.classList.toggle('awused', locked);
     el.classList.toggle('s3soon', !aw && !s3);
     el.setAttribute('aria-label', aw
       ? p.char.ult.name + (p.char.id === 'dio'
@@ -16458,6 +16774,8 @@ const UI = {
     this.el.resSub.textContent = win
       ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : '상대를 K.O.했다.')
       : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : '상대에게 K.O.당했다.');
+    /* 3판 2선승 — 최종 판 스코어를 결과 화면에 남긴다 */
+    if (B.bestOf && R.score) this.el.resSub.textContent = `3판 2선승 · ${R.score}  ·  ` + this.el.resSub.textContent;
     this.el.resRanks.innerHTML = R.ranks.map((r, i) =>
       `<div class="rr ${r.isPlayer ? 'me' : ''}" style="--c:${r.char.color}">
         <span class="rk">${i + 1}</span>
@@ -18046,6 +18364,9 @@ function netSnapshot(B) {
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
+    /* 3판 2선승 — 판 스코어·판 번호 (양쪽 HUD 가 같게 보이도록) */
+    rw: [B.roundWins ? (B.roundWins[0] | 0) : 0, B.roundWins ? (B.roundWins[1] | 0) : 0],
+    rd: B.round | 0,
     /* 호스트 아레나 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그리기 위해 보낸다 */
     bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
     b: B.balls.map(pack),
@@ -18254,6 +18575,33 @@ function netApplyState(B, s) {
     }
   }
   if (typeof s.ov === 'number') B.over = !!s.ov;
+  /* 3판 2선승 — 호스트의 판 스코어·판 번호를 그대로 따른다 */
+  if (Array.isArray(s.rw)) {
+    if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
+    const before = (B.roundWins[0] | 0) + ':' + (B.roundWins[1] | 0);
+    B.roundWins[0] = s.rw[0] | 0; B.roundWins[1] = s.rw[1] | 0;
+    const after = B.roundWins[0] + ':' + B.roundWins[1];
+    if (before !== after && B.player) {
+      const my = B.player.team | 0;
+      B.roundBanner = { text: (B.roundWins[my] > (before.split(':')[my] | 0) ? 'ROUND ' + B.round + ' WIN!' : 'ROUND ' + B.round + ' LOSE…'),
+        sub: B.roundWins[my] + ' : ' + B.roundWins[1 - my], t: 1.7, dur: 1.7,
+        color: B.roundWins[my] > B.roundWins[1 - my] ? '#ffe38a' : '#ff8a8a' };
+    }
+  }
+  if (typeof s.rd === 'number' && s.rd !== (B.round | 0)) {
+    B.round = s.rd;
+    B.roundPause = 0;
+    /* 새 판 — 남은 소환수를 거둬내고 자리·체력을 스냅샷에 맞춘다 */
+    if (B.balls.length > 2) {
+      for (let i = B.balls.length - 1; i >= 2; i--) if (B.balls[i].isSummon) B.balls.splice(i, 1);
+    }
+    B.summons = [];
+    B.projs = []; B.fx = []; B.bd = null; B.cutin = null; B.comboDmg = null;
+    if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
+    const myT = B.player ? (B.player.team | 0) : 0;
+    B.roundBanner = { text: 'ROUND ' + B.round, sub: (B.roundWins[myT] | 0) + ' : ' + (B.roundWins[1 - myT] | 0) + ' · 2선승',
+      t: 1.7, dur: 1.7, color: '#ffe38a' };
+  }
   (s.b || []).forEach((p, i) => {
     let b = B.balls[i];
     /* 디오의 시생인 — 호스트가 불려낸 소환수를 게스트도 같은 순서(잭·두비·왕첸)로 만든다 */
@@ -18357,6 +18705,7 @@ function netOnState(payload) {
 
 function netGuestStep(B, dt) {
   B.now += dt;
+  if (B.roundBanner && B.roundBanner.t > 0) B.roundBanner.t = Math.max(0, B.roundBanner.t - dt);
   const me = B.player;
   for (const b of B.balls) {
     const t = b.tgt;
@@ -18412,7 +18761,10 @@ function netOnEnd(p) {
   })).filter(r => r.char);
   const guestWon = !p.win;
   B.over = true;
-  B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks };
+  /* 3판 2선승 — 게스트 화면에도 마지막 판 스코어를 남긴다 */
+  const w = B.roundWins || { 0: 0, 1: 0 };
+  B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks,
+    score: (w[1] | 0) + ' : ' + (w[0] | 0) };
   B.shown = true;
   UI.showResult(B);
   if (!NET.statsDone) { NET.statsDone = true; netRecordResult(guestWon); }
