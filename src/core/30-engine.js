@@ -63,6 +63,7 @@ function newBattle(mode, playerId, oppId) {
     iceFields: [],        /* 기화냉동법 냉기 결장 */
     beamFields: [],       /* 공열안자경 소거 경로 */
     summons: [],          /* 디오 각성 2번 시생인 소환 — 잭 · 두비 · 왕첸 */
+    dioSummonSeq: null,   /* 디오 각성 2번 — 이름을 부를 때마다 «똭!» 하고 하나씩 세우는 중 */
     dummyMode: 'idle', dummyState: null
   };
   GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
@@ -78,6 +79,8 @@ function newBattle(mode, playerId, oppId) {
   B.zepS2Cine = null;
   B.leafS1 = null;
   B.dioS1 = null;
+  B.dioSummonSeq = null;
+  try { document.body.classList.remove('dio-s2-cine'); } catch (e) {}
 
   const list = [];
   const uid = id => (typeof isUnlocked === 'function' ? (isUnlocked(id) ? id : null) : id);
@@ -953,7 +956,8 @@ function castSkill(B, b, slot, opts) {
     }
   } else {
     if (b.isPlayer && !awS2) callout(B, meta.name, '#fff', '');
-    say(B, b, awS2 ? (LN.aws2 || LN.s2 || meta.name)
+    /* 디오 각성 2번 «시생인 소환» 은 애니 음성이 직접 말한다 — 말풍선은 띄우지 않는다 */
+    if (!(awS2 && b.char.id === 'dio')) say(B, b, awS2 ? (LN.aws2 || LN.s2 || meta.name)
           : awS1 ? (LN.aws1 || LN.s1 || meta.name)
           : (slot === 's1' ? LN.s1 : LN.s2), { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.6 });
   }
@@ -3000,7 +3004,37 @@ function dioBeamTick(B, b, st) {
      · 셋은 디오와 같은 편(team)으로 B.balls 에 들어가므로 적 AI·탄의 대상이 된다.
      · B.summons 에도 같은 공을 담아 두어 다시 쓸 때 자리만 잡고 체력을 채운다(무한 증식 없음).
      · 죽으면 dead 로 남아 KO 연출만 하고, 다시 쓰면 살아난다.
+   사용자 요청(#4465) — 이제 셋을 한꺼번에 세우지 않고, 디오가 이름을 부르는
+   그 순간에 하나씩 «똭!» 하고 세운다. 소리는 사용자가 보낸 네 클립을 이어 붙인
+   dio_aw_s2.m4a(5.78초)이고, 아래 DIO_AWS2 가 그 시간표다.
    ============================================================ */
+const DIO_AWS2 = {
+  /* 이은 음원(dio_aw_s2.m4a) 안에서 이름이 불리기 시작하는 시각 —
+     파형의 골(숨 쉬는 틈)과 발성 시작을 10ms 단위로 재어 잡았다 */
+  pops: [
+    { id: 'doobie',   at: 2.84, label: '괴인 두비' },   /* 「그 친구의 이름은 괴인 두비」 */
+    { id: 'wangchan', at: 4.03, label: '왕첸' },        /* 「이봐, 왕첸」 */
+    { id: 'jack',     at: 5.09, label: '어둠의 잭' }     /* 「마음에 들었다, 어둠의 잭」 */
+  ],
+  cmdAt: 2.20,      /* 「이 디오에게 복종해라!」가 끝나 만화 칸이 걷히는 시각 */
+  endAt: 5.78,      /* 음원 길이 — 마지막 대사가 끝나는 시각 */
+  hold: .55,        /* 소리가 끝난 뒤 칸이 남아 있는 시간 */
+  lead: .03         /* 음원 앞 무음 (makeVoice 의 SKIP.aws2 = 0 과 같은 값) */
+};
+/* 셋이 뭉치지 않게 — 디오가 보는 쪽을 기준으로 두비는 정면, 잭은 왼쪽, 왕첸은 오른쪽 */
+const DIO_AWS2_SLOT = { doobie: 0, jack: -1.15, wangchan: 1.15 };
+
+/* 소리 시계 — 음원이 흐르는 동안에는 음원 위치를 믿는다 */
+function dioSummonNow(B) {
+  const Q = B && B.dioSummonSeq;
+  if (!Q) return 0;
+  const el = Math.max(0, (performance.now() - Q.t0) / 1000);
+  let at = -1;
+  if (DIOVOICE.isPlaying('aws2')) at = DIOVOICE.time('aws2');
+  if (at >= 0 && Math.abs(at - el) < 1.2) return at;
+  return el;
+}
+
 function spawnSummonBall(B, charId, team, owner, opt) {
   const cfg = DIO_SUMMON_CFG[charId] || { hp: 50, rMul: .78, spd: 1, cd: 3 };
   const o = opt || {};
@@ -3021,41 +3055,100 @@ function spawnSummonBall(B, charId, team, owner, opt) {
   return s;
 }
 
-/* 소환 — 이미 있으면 최대 체력으로 채우고 디오 앞쪽에 다시 세운다 */
+/* 소환 — 디오가 이름을 부를 때마다 한 명씩 «똭!» 하고 세운다.
+   이미 있으면(죽었거나 살아 있으면) 최대 체력으로 채워 그 자리에 다시 세운다. */
+function dioSummonSpawn(B, b, id, idx, label) {
+  const S = GS.S, cfg = DIO_SUMMON_CFG[id];
+  if (!cfg) return null;
+  let s = B.summons.find(x => x.char.id === id);
+  const isNew = !s;
+  if (isNew) {
+    s = spawnSummonBall(B, id, b.team, b, { sumCd: .45 + idx * .35 });
+    B.summons.push(s);
+  }
+  const a0 = aimOf(b), base = Math.atan2(a0.y, a0.x);
+  const ang = base + (DIO_AWS2_SLOT[id] || 0), rr = b.r + s.r + 36 * S;
+  s.x = clamp(b.x + Math.cos(ang) * rr, B.bounds.x + s.r, B.bounds.x + B.bounds.w - s.r);
+  s.y = clamp(b.y + Math.sin(ang) * rr, B.bounds.y + s.r, B.bounds.y + B.bounds.h - s.r);
+  s.vx = 0; s.vy = 0;
+  s.dead = false; s.koT = 0; s.hp = s.maxHp;
+  s.spawnT = 0;                    /* 흐릿하게 나타나지 않는다 — 튀어나오는 순간이 곧 등장 */
+  s.hitFlash = 0; s.stun = 0; s.dot = null; s.slowT = 0; s.knockT = 0;
+  s.sumCd = .45 + idx * .35;
+  s.face = ang; s.nameT = 1.25;   /* 이름 띠가 떠 있는 동안은 작은 체력 핑을 감춘다 */
+  /* «똭!» — 사방으로 뻗는 만화식 방사선 + 흰 섬광 + 반짝이 */
+  addFx(B, { t: 'summonpop', x: s.x, y: s.y, r: s.r * 4.4, life: .30, dur: .30,
+    color: '#f0dcff', seed: idx * 1.7 + .4 });
+  addFx(B, { t: 'ring', x: s.x, y: s.y, r: s.r * .5, r2: s.r * 4.0, life: .34, dur: .34, color: '#ffffff', w: 3.6 * S });
+  addFx(B, { t: 'ring', x: s.x, y: s.y, r: s.r * .3, r2: s.r * 2.6, life: .5, dur: .5, color: '#b259ff', w: 2.6 * S });
+  addFx(B, { t: 'aura', x: s.x, y: s.y, r: s.r * 1.55, life: .30, dur: .30, color: s.char.color });
+  sparks(B, s.x, s.y, 16, '#fff2b0', 1.7);
+  /* 이름을 부른 그 순간 — 캐릭터 위에 만화 명패가 «톡» */
+  addFx(B, { t: 'summonname', x: s.x, y: s.y - s.r * 3.2, id, name: label || s.char.short || s.char.name,
+    life: 1.15, dur: 1.15 });
+  if (B.nums.length <= 22) B.nums.push({
+    x: s.x, y: s.y - s.r * 1.25, vx: 0, vy: -18, life: .52, max: .52,
+    text: '똭!', color: '#fffbc2', size: 29
+  });
+  B.shake = Math.max(B.shake, 9 * S);
+  B.hitStop = Math.max(B.hitStop, .045);
+  B.flash = Math.max(B.flash, .16); B.flashColor = '#ffffff';
+  SFX.play('impact');
+  /* 검증용 — 어느 시각에 누가 튀어나왔는지 */
+  if (B.dioSummonSeq) {
+    B.dioSummonSeq.log = B.dioSummonSeq.log || {};
+    B.dioSummonSeq.log[id] = { at: +(B.dioSummonSeq.at || 0).toFixed(3), x: Math.round(s.x), y: Math.round(s.y) };
+  }
+  return s;
+}
+
+/* 발동 — 소리부터 틀고, 셋은 이름이 불릴 때마다 updateDioSummonSeq 가 하나씩 세운다 */
 function dioSummonStart(B, b) {
   if (!b || b.dead || !B.started || B.over) return false;
-  const S = GS.S;
+  if (B.dioSummonSeq) return false;       /* 이미 부르는 중 — 쿨다운을 쓰지 않는다 */
   B.summons = B.summons || [];
-  const a0 = aimOf(b), base = Math.atan2(a0.y, a0.x);
-  let revived = 0;
-  DIO_SUMMONS.forEach((cfg, i) => {
-    let s = B.summons.find(x => x.char.id === cfg.id);
-    const isNew = !s;
-    if (isNew) {
-      s = spawnSummonBall(B, cfg.id, b.team, b, { sumCd: .45 + i * .35 });
-      B.summons.push(s);
-    }
-    if (s.dead) revived++;
-    const off = (i - 1) * 1.15;
-    const ang = base + off, rr = b.r + s.r + 36 * S;
-    s.x = clamp(b.x + Math.cos(ang) * rr, B.bounds.x + s.r, B.bounds.x + B.bounds.w - s.r);
-    s.y = clamp(b.y + Math.sin(ang) * rr, B.bounds.y + s.r, B.bounds.y + B.bounds.h - s.r);
-    s.vx = 0; s.vy = 0;
-    s.dead = false; s.koT = 0; s.hp = s.maxHp;
-    s.spawnT = .45; s.hitFlash = 0; s.stun = 0; s.dot = null; s.slowT = 0; s.knockT = 0;
-    s.sumCd = .45 + i * .35;
-    if (isNew) {
-      addFx(B, { t: 'ring', x: s.x, y: s.y, r: 3 * S, r2: s.r * 3.4, life: .5, dur: .5, color: '#b259ff', w: 3 * S });
-      addFx(B, { t: 'aura', x: s.x, y: s.y, r: s.r * 2.2, life: .5, dur: .5, color: s.char.color });
-      sparks(B, s.x, s.y, 8, s.char.color, 1.1);
+  B.dioSummonSeq = { b, t0: performance.now(), at: 0, popped: {}, lastId: null };
+  DIOVOICE.play('aws2');                  /* 0ms — 「이 디오에게 복종해라!」부터 */
+  /* 이전 안내 띠·말풍선이 만화 칸 위로 비치지 않게 */
+  try { if (typeof UI !== 'undefined' && UI.el && UI.el.hint) UI.el.hint.classList.remove('on'); } catch (e) {}
+  B.bubbles.length = 0;
+  B.flash = Math.max(B.flash, .18); B.flashColor = '#b259ff';
+  B.shake = Math.max(B.shake, 8 * GS.S);
+  SFX.play('impact');
+  return true;
+}
+
+/* 매 프레임 — 음원의 이름 시각에 맞춰 한 명씩 세운다 */
+function updateDioSummonSeq(B) {
+  const Q = B && B.dioSummonSeq;
+  if (!Q) return;
+  const b = Q.b;
+  if (!b || b.dead || B.over) {
+    B.dioSummonSeq = null;
+    try { document.body.classList.remove('dio-s2-cine'); } catch (e) {}
+    try { DIOVOICE.stop('aws2', .12); } catch (e) {}
+    return;
+  }
+  const at = dioSummonNow(B);
+  Q.at = at;
+  /* 「복종해라」 만화 칸이 떠 있는 동안만 HUD 를 흐리게 (아레나 연출 때는 그대로) */
+  const wantCine = at < DIO_AWS2.cmdAt + .06;
+  if (!!Q.cineUI !== wantCine) {
+    Q.cineUI = wantCine;
+    try { document.body.classList.toggle('dio-s2-cine', wantCine); } catch (e) {}
+  }
+  DIO_AWS2.pops.forEach((p, i) => {
+    if (Q.popped[p.id] == null && at >= p.at) {
+      Q.popped[p.id] = at;
+      Q.lastId = p.id;
+      Q.lastAt = at;
+      dioSummonSpawn(B, b, p.id, i, p.label);
     }
   });
-  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 4.2, life: .55, dur: .55, color: '#b259ff', w: 4 * S });
-  B.shake = Math.max(B.shake, 7 * S);
-  B.flash = Math.max(B.flash, .12); B.flashColor = '#b259ff';
-  if (b.isPlayer) callout(B, '시생인 소환!', '#b259ff', '잭 · 두비 · 왕첸');
-  SFX.play('buff');
-  return true;
+  if (at >= DIO_AWS2.endAt + DIO_AWS2.hold) {
+    B.dioSummonSeq = null;
+    try { document.body.classList.remove('dio-s2-cine'); } catch (e) {}
+  }
 }
 
 /* 소환수 조종 — 적에게 다가가 저마다의 기술을 쓴다 (일반 AI와 다른 전용 동작) */
@@ -4966,6 +5059,8 @@ function updateBattle(B, dt) {
   updateDioS2(B, dt);
   // 공열안자경 — 나간 레이저가 2.45초 동안 좌우로 «윙~» 쓸며 계속 판정한다
   updateDioBeam(B, dt);
+  /* 시생인 소환 — 「괴인 두비」·「왕첸」·「어둠의 잭」이 들리는 그 시각에 하나씩 «똭!» */
+  updateDioSummonSeq(B);
   /* 파문 커터 — 음원의 "파우!" 네 번에 맞춰 칼날 여섯 자루가 나간다 (1·1·1·3) */
   updateZepS1(B, dt);
   /* 토네이도 오버 드라이브 — 음원의 회오리 소리 시각에 돌진을 시작한다 */
@@ -5154,6 +5249,7 @@ function simulate(B, dt) {
       if (b.m1T <= 0) b.m1Step = 0;     // 콤보 입력 창 종료 → 1타로 리셋
     }
     b.spawnT = Math.max(0, b.spawnT - dt);
+    if (b.nameT > 0) b.nameT = Math.max(0, b.nameT - dt);
     /* 특별 — 10초 지속 · 쿨다운 */
     b.specialFlash = Math.max(0, b.specialFlash - dt);
     if (b.specialT > 0) {
@@ -5205,7 +5301,8 @@ function simulate(B, dt) {
     if (b.awkT > 0) {
       /* 디오 각성 궁극기 컷신이 흐르는 동안에는 각성 시간이 녹지 않는다 —
          컷신이 끝난 뒤 남은 시간으로 무다러시가 이어진다 */
-      const inDioCine = (B.dioCine && B.dioCine.a === b) || (B.dioS1 && B.dioS1.b === b);
+      const inDioCine = (B.dioCine && B.dioCine.a === b) || (B.dioS1 && B.dioS1.b === b)
+        || (B.dioSummonSeq && B.dioSummonSeq.b === b);
       if (!inDioCine) b.awkT = Math.max(0, b.awkT - dt);
       b.awkMoteT = (b.awkMoteT || 0) - dt;
       if (b.awkMoteT <= 0) {

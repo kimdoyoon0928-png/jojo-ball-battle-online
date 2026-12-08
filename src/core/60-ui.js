@@ -1338,6 +1338,23 @@ window.__game = {
              team: list.length ? B.summons[0].team : null, projs,
              cfg: DIO_SUMMONS.map(s => ({ id: s.id, hp: s.hp, spd: s.spd, cd: s.cd })) };
   },
+  /* 디오 각성 2번 «시생인 소환» 검증 — 이름이 불린 시각에 하나씩 튀어나왔는지 */
+  dioSummon() {
+    const B = GS.B;
+    if (!B) return null;
+    const Q = B.dioSummonSeq;
+    return {
+      active: !!Q,
+      at: Q ? +(Q.at || 0).toFixed(3) : null,
+      voice: DIOVOICE.isPlaying('aws2'),
+      voiceAt: +DIOVOICE.time('aws2').toFixed(3),
+      dur: +DIOVOICE.duration('aws2').toFixed(3),
+      cineClass: document.body.classList.contains('dio-s2-cine'),
+      plan: (typeof DIO_AWS2 !== 'undefined') ? DIO_AWS2.pops.map(p => ({ id: p.id, at: p.at })) : [],
+      log: Q ? (Q.log || {}) : {},
+      spawned: (B.summons || []).filter(s => !s.dead).map(s => ({ id: s.char.id, x: Math.round(s.x), y: Math.round(s.y), hp: Math.round(s.hp) }))
+    };
+  },
   dioVoice() {
     const b = GS.B && GS.B.balls.find(x => x.char.id === 'dio');
     return { pending: !!(b && b.dioUltPending), playing: DIOVOICE.isPlaying('ult'),

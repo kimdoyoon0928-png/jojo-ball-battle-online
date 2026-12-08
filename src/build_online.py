@@ -125,9 +125,11 @@ def main():
 
     # 디오 브란도 스킬 음성 — s1 기화냉동법(각성 1번에서 쓴다) / s2 공열안자경 / ult 무다무다 러시 / basic WRYYYYYY
     #   aws1 — 각성 1번 「얼빠진 놈들!」 컷신 + 얼음 (9.27초)
+    #   aws2 — 각성 2번 「시생인 소환」. 사용자가 보낸 네 클립(#4465)을 한 음원으로 이었다 (5.78초)
+    #          「이 디오에게 복종해라!」→「그 친구의 이름은 괴인 두비」→「이봐, 왕첸」→「마음에 들었다, 어둠의 잭」
     dvo = {}
     for key, fn in (('s1', 'dio_s1.m4a'), ('s2', 'dio_s2.m4a'), ('ult', 'dio_ult.m4a'), ('basic', 'dio_basic.m4a'),
-                    ('aws1', 'dio_aw_s1.m4a')):
+                    ('aws1', 'dio_aw_s1.m4a'), ('aws2', 'dio_aw_s2.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             dvo[key] = data_uri(p, 'audio/mp4')
@@ -175,6 +177,11 @@ def main():
         if os.path.exists(p_):
             kn[key] = data_uri(p_, 'audio/mp4')
     kn_js = 'const KNIFE_SRC = ' + json.dumps(kn, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 디오 각성 2번 «시생인 소환» 만화 칸 — 사용자가 보낸 클립(이 디오에게 복종해라)에서
+    # 원본 해상도(1280×590) 그대로 잘라 낸 디오의 얼굴. 자막 띠는 잘라 내고 우리 자막을 따로 단다.
+    a2 = os.path.join(ASSETS, 'dio_aw2_dio.jpg')
+    a2_js = 'const DIOA2_SRC = "%s";\n' % data_uri(a2, 'image/jpeg') if os.path.exists(a2) else 'const DIOA2_SRC = "";\n'
 
     panels = []
     for fn in ('p1_heart.jpg', 'p2_heat.jpg', 'p3_beat.jpg'):
@@ -336,7 +343,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
