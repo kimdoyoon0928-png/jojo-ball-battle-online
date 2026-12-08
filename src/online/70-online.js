@@ -28,7 +28,7 @@ const NET = {
   /* 상태 동기화·자동 복구용 */
   trackSig: '', trackAt: 0, trackTimer: 0, hbTimer: 0, watchTimer: 0,
   peerSeen: 0, peerWelcomeKey: null,
-  startPack: null, startTimer: 0, guestAck: false,
+  startPack: null, startTimer: 0, guestAck: false, matchNo: 0,
   reopening: false, reopenAt: 0,
   code_: ''
 };
@@ -255,6 +255,8 @@ async function netBindChannel(code) {
   ch.on('broadcast', { event: 's' }, ({ payload }) => netOnState(payload));
   ch.on('broadcast', { event: 'end' }, ({ payload }) => netOnEnd(payload));
   ch.on('broadcast', { event: 'rematch' }, ({ payload }) => netOnRematch(payload));
+  /* 한쪽이 결과 화면에서 «캐릭터 선택» 을 누르면 둘 다 같은 방의 준비 화면으로 돌아온다 */
+  ch.on('broadcast', { event: 'lobby' }, ({ payload }) => netOnLobby(payload));
   ch.on('broadcast', { event: 'bye' }, ({ payload }) => netOnBye(payload));
   /* 서버가 채널을 닫으면(예: presence rate limit) 스스로 다시 붙는다 */
   try {
@@ -481,7 +483,9 @@ function netStartMatch(rematch) {
   const h = NET.room.myChar, g = NET.room.oppChar;
   if (!h || !g) return;
   if (NET.live && !rematch) return;
-  const pack = { host: h, guest: g, hostName: NET.name, guestName: NET.room.oppName };
+  /* 재대전도 한 매치로 센다 — 게스트가 «이전 매치의 start 재전송» 과 «새 매치» 를 구분한다 */
+  NET.matchNo = (NET.matchNo | 0) + 1;
+  const pack = { host: h, guest: g, hostName: NET.name, guestName: NET.room.oppName, n: NET.matchNo };
   NET.startPack = pack; NET.guestAck = false;
   clearInterval(NET.startTimer);
   let tries = 0;
@@ -524,9 +528,16 @@ function netStartHost(hc, gc) {
   NET.tick = setInterval(netHostTick, 1000 / NET_CFG.snapHz);
 }
 
+/* 지금 «판이 실제로 돌고 있나» — 결과 화면에서 재대전 start 를 받으면 다시 시작해야 한다 */
+function netInLiveMatch() {
+  return !!(NET.live && GS.B && GS.B.online && !GS.B.over);
+}
+
 function netStartGuest(p) {
   if (!p) return;
-  if (NET.live) return;                     // 중복 start 패킷 무시
+  const n = p.n | 0;
+  if (netInLiveMatch() && n <= (NET.matchNo | 0)) return;   // 같은 매치의 중복 start 패킷 무시
+  NET.matchNo = n;
   if (typeof isUnlocked === 'function') { if (!isUnlocked(p.host)) p.host = 'jonathan'; if (!isUnlocked(p.guest)) p.guest = 'dio'; }
   GS.playerId = p.host; GS.oppId = p.guest; UI.oppId = p.guest; GS.auto = false;
   GS.mode = '1v1';
@@ -990,12 +1001,20 @@ function netOnEnd(p) {
 
 function netOnRematch() {
   if (NET.role !== 'host') return;
-  if (NET.room.myChar && NET.room.oppChar) netStartMatch();
+  if (NET.room.myChar && NET.room.oppChar) netStartMatch(true);   // 재대전은 즉시 다시 시작
+}
+
+/* 결과 화면에서 «캐릭터 선택» — 방은 그대로 두고 같은 방의 준비 화면으로 돌아간다 */
+function netOnLobby() {
+  if (!NET.live) return;
+  netBackToRoom(true);          // 이미 방송을 받았으니 되보내지 않는다
 }
 
 function netOnStart(p) {
   if (NET.role !== 'guest' || !p) return;
-  if (NET.live) { netSend('go', {}); return; }      // 이미 들어옴 → 확인만 다시
+  const n = p.n | 0;
+  /* 같은 매치의 start 재전송이면 «들어왔다» 만 알리고, 새 매치(재대전)면 다시 시작한다 */
+  if (netInLiveMatch() && n <= (NET.matchNo | 0)) { netSend('go', {}); return; }
   if (typeof NETUI !== 'undefined') NETUI.hideScreens();
   netStartGuest(p);
 }
@@ -1012,12 +1031,55 @@ function netOnBye(p) {
   GS.screen = 'lobby';
 }
 
-/* 결과 화면 버튼 — 온라인에서는 재대전/로비로 동작 */
+/* 결과 화면 «다시 대전» — 방을 나가지 않고 같은 방에서 한 판 더.
+   · 방장 : 바로 새 판을 시작한다 (게스트에게 start 패킷이 다시 간다)
+   · 게스트 : 방장에게 재대전을 요청한다 (예전에는 토스트만 띄우고 아무것도 안 보냈다) */
 function netRematchClick() {
   if (!NET.live) return false;
-  if (NET.role === 'host') netStartMatch();
-  else if (typeof NETUI !== 'undefined') NETUI.toast('방장에게 재대전을 요청했습니다…');
+  if (!NET.room.oppChar) {
+    if (typeof NETUI !== 'undefined') NETUI.toast('상대가 없습니다 · 캐릭터 선택에서 새 상대를 기다려 주세요');
+    return true;
+  }
+  if (NET.role === 'host') {
+    netStartMatch(true);
+  } else {
+    netSend('rematch', { name: NET.name });
+    if (typeof NETUI !== 'undefined') NETUI.toast('재대전을 요청했습니다 · 방장이 시작하면 바로 이어집니다');
+  }
   return true;
+}
+
+/* 결과 화면 «캐릭터 선택» — 방(코드)은 그대로 두고 같은 방의 캐릭터 선택 · 준비 화면으로 돌아간다.
+   예전에는 방을 나가 버려서 방 코드를 다시 입력하는 화면으로 떨어졌다 (다시 플레이 → 코드 입력 버그) */
+function netBackToRoom(silent) {
+  if (!NET.live) return false;
+  clearInterval(NET.tick); NET.tick = 0;
+  NET.live = false;
+  NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
+  NET.room.myReady = false; NET.room.oppReady = false;
+  if (GS.B && GS.B.online) { GS.B = null; }
+  if (!silent) netSend('lobby', { name: NET.name, char: NET.room.myChar });
+  if (typeof NETUI !== 'undefined') {
+    try { UI.el.hud.classList.add('hidden'); } catch (e) {}
+    try {
+      UI.el.result.classList.add('hidden');
+      UI.el.select.classList.remove('active');
+      UI.el.select.style.display = 'none';
+    } catch (e) {}
+    NETUI.onlineTag(false);
+    NETUI.showRoom();                                    // 같은 방의 준비 화면 (코드 입력 아님)
+    NETUI.syncRoom();
+    NETUI.roomMsg(silent ? '상대가 캐릭터 선택으로 돌아왔습니다 · 다시 준비해 주세요.'
+                         : '같은 방입니다 · 다시 준비하면 한 판 더 시작합니다.', '');
+  }
+  /* 방 상태를 다시 방송해 서로의 캐릭터·준비 상태를 맞춘다 */
+  netResyncRoom();
+  return true;
+}
+
+function netResyncRoom() {
+  try { netTrack(true); } catch (e) {}
+  try { netPingState(); } catch (e) {}
 }
 
 function netExitMatch() {

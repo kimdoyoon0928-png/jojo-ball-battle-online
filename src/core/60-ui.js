@@ -16,6 +16,24 @@ const CHAR_CLIPS = {
   }
 };
 
+/* ============================================================
+   PTR — 지금 화면에 눌려 있는 손가락 추적
+   iOS Safari 는 빠른 연타에서 pointerup/pointercancel 을 잃거나 순서를 바꿔 보낸다.
+   버튼마다 «이 손가락이 아직 살아 있나» 를 물어볼 수 있게 전역으로 세어 둔다.
+   (캡처 단계로 먼저 받아서 버튼 핸들러보다 먼저 갱신된다)
+   ============================================================ */
+const PTR = { down: new Set() };
+(function trackPointers() {
+  const add = ev => { PTR.down.add(ev.pointerId); };
+  const del = ev => { PTR.down.delete(ev.pointerId); };
+  window.addEventListener('pointerdown', add, true);
+  window.addEventListener('pointerup', del, true);
+  window.addEventListener('pointercancel', del, true);
+  /* 앱 전환·화면 잠금 등으로 이벤트가 끊기면 눌림 상태를 비운다 (버튼이 죽지 않게) */
+  window.addEventListener('blur', () => PTR.down.clear(), true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) PTR.down.clear(); }, true);
+})();
+
 const UI = {
   el: {},
   emyEls: [],
@@ -438,9 +456,18 @@ const UI = {
     const PULL = 16;     // 버튼 안 조준 스틱이 움직이는 최대 거리(px)
     const knob = el.querySelector('.aimknob');
     let pid = null, ox = 0, oy = 0, dir = null, charging = false;
+    let downAt = 0, lastSeqAt = 0;
 
     const knobTo = (dx, dy) => {
       if (knob) knob.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+    };
+
+    /* 이 버튼의 눌림 상태를 발동 없이 처음으로 되돌린다 */
+    const resetState = () => {
+      pid = null; charging = false; dir = null;
+      el.classList.remove('aiming', 'charging');
+      knobTo(0, 0);
+      AIM.active = false; AIM.pid = null; AIM.slot = null; AIM.dir = null;
     };
 
     el.addEventListener('pointerdown', ev => {
@@ -448,11 +475,21 @@ const UI = {
       const p = GS.B.player;
       if (!p || p.dead || GS.B.over) return;
       ev.preventDefault();
-      if (pid !== null) return;                 // 이 버튼은 한 손가락만
+      lastSeqAt = performance.now();
+      /* 연타 — iOS Safari 는 빠른 탭에서 앞 손가락의 pointerup 을 놓칠 수 있다.
+         그때 예전 코드는 pid 가 계속 잡혀 있어 이 버튼이 영영 죽었다(연타해도 스킬 안 나감).
+         이제는 «마지막 손가락이 이긴다» — 새 탭이 오면 죽은 상태를 버리고 새로 시작한다. */
+      if (pid !== null) {
+        if (ev.pointerId === pid) return;        // 같은 손가락의 중복 down 은 무시
+        /* 새 손가락이 왔다 = 앞 손가락은 이미 끝났는데 pointerup 을 못 받은 것.
+           그 상태로 두면 이 버튼이 영영 죽으므로(연타 무시), 앞 탭은 짧은 탭이면 발동시키고 정리한다 */
+        finish(null, true);
+      }
       SFX.unlock();
       pid = ev.pointerId;
       ox = ev.clientX; oy = ev.clientY;
       dir = null; charging = false;
+      downAt = performance.now();
       try { el.setPointerCapture(pid); } catch (err) {}
       el.classList.add('aiming');
       knobTo(0, 0);
@@ -478,18 +515,21 @@ const UI = {
       knobTo(d > .01 ? dx / d * k : 0, d > .01 ? dy / d * k : 0);
     });
 
+    /* cancel=false : 손을 뗐다 → 발동   |   cancel=true : 취소
+       iOS 는 빠른 탭에 pointerup 대신 pointercancel 을 보내기도 한다.
+       짧게 눌렀다 뗀 탭이면 cancel 이라도 발동시킨다 — 안 그러면 연타가 통째로 먹힌다. */
     const finish = (ev, cancel) => {
-      if (pid === null || (ev && ev.pointerId !== pid)) return;
+      if (pid === null) return;
+      if (ev && ev.pointerId !== pid && PTR.down.has(pid)) return;   // 다른 손가락의 이벤트
+      const held = performance.now() - downAt;
+      const wasTap = held < 420 && !dir;                             // 끌지 않은 짧은 탭
       const usedDir = dir, wasCharging = charging;
-      pid = null; charging = false; dir = null;
-      el.classList.remove('aiming', 'charging');
-      knobTo(0, 0);
-      AIM.active = false; AIM.pid = null; AIM.slot = null; AIM.dir = null;
+      resetState();
 
       if (!GS.B || GS.screen !== 'battle') return;
       const p = GS.B.player;
       if (!p || p.dead) { if (p && p.charge) p.charge = null; return; }
-      if (cancel) {
+      if (cancel && !wasTap) {
         if (wasCharging && p.charge) { p.charge = null; }
         return;
       }
@@ -504,13 +544,30 @@ const UI = {
       if (p.cd[slot] > 0) this.pulse(slot);
     };
 
-    el.addEventListener('pointerup', ev => finish(ev, false));
-    el.addEventListener('pointercancel', ev => finish(ev, true));
-    el.addEventListener('lostpointercapture', ev => finish(ev, true));
+    el.addEventListener('pointerup', ev => { lastSeqAt = performance.now(); finish(ev, false); });
+    /* pointercancel = iOS 가 제스처를 가져간 경우 · lostpointercapture = 캡처가 풀린 경우
+       → 손가락이 아직 눌려 있으면 조준을 이어 가고, 이미 사라졌으면 탭으로 처리한다 */
+    el.addEventListener('pointercancel', ev => { lastSeqAt = performance.now(); finish(ev, true); });
+    el.addEventListener('lostpointercapture', ev => {
+      if (pid !== null && PTR.down.has(pid)) return;      // 캡처만 풀린 것 — 계속 조준
+      finish(ev, true);
+    });
     el.addEventListener('contextmenu', e => e.preventDefault());
     // 포인터 캡처가 안 걸린 환경에서도 버튼 밖에서 손을 떼면 반드시 발동/정리된다
-    window.addEventListener('pointerup', ev => { if (pid !== null && ev.pointerId === pid) finish(ev, false); });
-    window.addEventListener('pointercancel', ev => { if (pid !== null && ev.pointerId === pid) finish(ev, true); });
+    window.addEventListener('pointerup', ev => { if (pid !== null && ev.pointerId === pid) { lastSeqAt = performance.now(); finish(ev, false); } });
+    window.addEventListener('pointercancel', ev => { if (pid !== null && ev.pointerId === pid) { lastSeqAt = performance.now(); finish(ev, true); } });
+    /* 마지막 보루 — pointer 이벤트가 아예 안 오는 환경(옛 WebView·스크린리더)에서도 탭은 살린다.
+       정상 pointer 흐름에서 온 click 은 방금 처리했으므로 건너뛴다. */
+    el.addEventListener('click', ev => {
+      if (performance.now() - lastSeqAt < 450) return;
+      if (GS.screen !== 'battle' || !GS.B) return;
+      const p = GS.B.player;
+      if (!p || p.dead || GS.B.over) return;
+      ev.preventDefault();
+      const aimDir = this.autoAimDir(p);
+      castSkill(GS.B, p, slot, { dir: aimDir });
+      if (p.cd[slot] > 0) this.pulse(slot);
+    });
   },
 
   /* 짧은 탭이면 가장 가까운 적을 향해 (없으면 보던 방향으로) */
@@ -565,7 +622,7 @@ const UI = {
       this.startBattle();
     });
     this.el.btnRematch.addEventListener('click', () => { SFX.play('ui'); if (typeof netRematchClick === 'function' && netRematchClick()) return; this.startBattle(); });
-    this.el.btnToSelect.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
+    this.el.btnToSelect.addEventListener('click', () => { SFX.play('ui'); if (typeof netBackToRoom === 'function' && netBackToRoom()) return; this.toSelect(); });
     this.el.btnQuit.addEventListener('click', () => { SFX.play('ui'); if (typeof netExitMatch === 'function' && netExitMatch()) return; this.toSelect(); });
 
     this.el.btnAuto.addEventListener('click', () => {
@@ -621,11 +678,13 @@ const UI = {
       if (GS.screen !== 'battle' || !GS.B) return;
       SFX.unlock();
       INPUT.guard = true;
+      this._guardPid = ev.pointerId;
       gEl.classList.add('on');
       try { gEl.setPointerCapture(ev.pointerId); } catch (err) {}
     };
     const gUp = ev => {
       INPUT.guard = false;
+      this._guardPid = null;
       gEl.classList.remove('on');
     };
     gEl.addEventListener('pointerdown', gDown);
@@ -1109,6 +1168,10 @@ const UI = {
       return;
     }
     if (GS.screen === 'battle' && GS.B) {
+      /* 방어 버튼 — 손가락이 사라졌는데 pointerup 을 못 받았으면 가드를 풀어 준다 */
+      if (INPUT.guard && this._guardPid !== null && !PTR.down.has(this._guardPid)) {
+        INPUT.guard = false; this._guardPid = null; this.el.guard.classList.remove('on');
+      }
       let rem = dt;
       let guard = 0;
       while (rem > 0.0001 && guard++ < 5) {

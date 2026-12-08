@@ -531,7 +531,7 @@ function dealDamage(B, target, amount, src, opt) {
 function killBall(B, b, src) {
   if (b.isDummy) { b.hp = 1; b.dummyRegenDelay = .6; return; }   // 더미는 절대 죽지 않는다
   if (b.dead) return;
-  b.dead = true; b.hp = 0; b.koT = 0; b.vx *= .3; b.vy *= .3;
+  b.dead = true; b.hp = 0; b.koT = 0; b.vx *= .3; b.vy *= .3; b.pendCast = null;
   b.dash = null; b.orbit = null;
   B.fx.push({ t: 'ko', x: b.x, y: b.y, life: .9, dur: .9, color: b.char.color, r: b.r });
   sparks(B, b.x, b.y, 26, b.char.color, 2.2);
@@ -893,14 +893,34 @@ function castBasic(B, b, o) {
   return true;
 }
 
+/* 짧은 연출 잠금 때문에 못 나간 스킬을 기억해 두는 시간(초) */
+const PEND_CAST_T = 1.1;
+
+/* 연타 대응 — 컷인·비트다운·디오 3번 러시가 끝나는 첫 프레임에 예약된 스킬을 발동한다.
+   (잠금 중에 눌린 탭을 그냥 버리면 «연타했더니 스킬이 안 나간다» 가 된다) */
+function flushPendCasts(B) {
+  for (const b of B.balls) {
+    const pc = b.pendCast;
+    if (!pc) continue;
+    if (b.dead || b.stun > 0 || B.over || !B.started || pc.t <= 0) { b.pendCast = null; continue; }
+    if (b.bdLock || b.dioS3Root) continue;                                  // 아직 잠김 — 다음 프레임에
+    if (B.bd && (b === B.bd.a || b === B.bd.v)) continue;
+    if (b.cd[pc.slot] > 0) { b.pendCast = null; continue; }                 // 쿨다운이면 버린다
+    b.pendCast = null;
+    castSkill(B, b, pc.slot, pc.opts || undefined);
+  }
+}
+
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
   if (slot === 'basic') return castBasic(B, b, opts);
-  if (b.dead || !B.started || B.over || B.cutin) return;
+  if (b.dead || !B.started || B.over) return;
   if (b.stun > 0) return;
-  if (b.bdLock) return;
-  if (b.dioS3Root) return;                                     /* 3번 러시 중에는 다른 기술을 못 쓴다 */
-  if (B.bd && (b === B.bd.a || b === B.bd.v)) return;          // 비트다운 연출 중에는 다른 기술을 못 쓴다
+  /* 연출 잠금 — 연타로 누른 스킬은 버리지 않고 «예약» 해 두었다가 잠금이 풀리면 발동한다 */
+  if (B.cutin || b.bdLock || b.dioS3Root || (B.bd && (b === B.bd.a || b === B.bd.v))) {
+    b.pendCast = { slot, opts: opts || null, t: PEND_CAST_T };
+    return;
+  }
   const impl = SKILLS[b.char.id];
   if (!impl) return;
   /* ---- #act-ult(3번) 자리 —— 각성 전에는 3번 스킬, 각성 중에는 원래 궁극기 ---- */
@@ -5294,6 +5314,8 @@ function updateBattle(B, dt) {
   updateLeafS1(B, dt);
   /* 디오 각성 1번 「얼빠진 놈들!」 — 컷신 → 기화냉동법(얼리기 → 깨기) */
   updateDioS1(B, dt);
+  /* 연타로 눌렀지만 잠금(컷인·비트다운·디오 3번 러시) 때문에 못 나간 스킬의 남은 시간 */
+  for (const b of B.balls) if (b.pendCast) b.pendCast.t -= dt;
   // 만화 컷인 — 연출이 끝날 때까지 전장을 멈춘다
   if (B.cutin) {
     B.cutin.t -= dt;
@@ -5305,6 +5327,8 @@ function updateBattle(B, dt) {
     }
     return;
   }
+  /* 잠금이 풀렸다 — 예약해 둔 스킬(연타)을 여기서 한 번 발동한다 */
+  flushPendCasts(B);
   // countdown (runs on real time, not hitstop)
   if (B.countdown > 0) {
     B.countdown -= dt;
@@ -6212,6 +6236,7 @@ function resetRoundState(B) {
   const S = GS.S;
   /* 소환수는 거둬들이고, 날아가던 것·연출은 전부 지운다 */
   B.balls = B.balls.filter(b => !b.isSummon);
+  B.balls.forEach(b => { b.pendCast = null; });
   B.projs.length = 0; B.fx.length = 0; B.nums.length = 0; B.calls.length = 0; B.timers.length = 0;
   B.bubbles.length = 0;
   B.bd = null; B.cutin = null; B.ultPage = null; B.comboDmg = null;
