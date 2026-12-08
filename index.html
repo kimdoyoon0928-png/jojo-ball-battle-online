@@ -18701,7 +18701,9 @@ function netApplyState(B, s) {
     }
     B.summons = [];
     B.projs = []; B.fx = []; B.bd = null; B.cutin = null; B.comboDmg = null;
-    B.roundBanner = { text: 'ROUND ' + B.round, sub: (B.roundWins[B.player.team | 0] | 0) + ' : ' + (B.roundWins[1 - (B.player.team | 0)] | 0) + ' · 2선승',
+    if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
+    const myT = B.player ? (B.player.team | 0) : 0;
+    B.roundBanner = { text: 'ROUND ' + B.round, sub: (B.roundWins[myT] | 0) + ' : ' + (B.roundWins[1 - myT] | 0) + ' · 2선승',
       t: 1.7, dur: 1.7, color: '#ffe38a' };
   }
   (s.b || []).forEach((p, i) => {
