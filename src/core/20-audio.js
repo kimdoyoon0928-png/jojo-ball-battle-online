@@ -718,6 +718,36 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   BRUFORDVOICE — 브루포드 스킬 음성
+   민준 님이 보낸 영상(5.71초, 1280×590)에서 오디오만 뽑아 base64로 심었다.
+   · s1 : 댄스 마카브르 헤어 — 「네놈의 피를 가져가겠다!」 하고 머리카락을
+          세 갈래로 뻗어 죠나단을 낚아채는 장면. 3.70초에 «휙» 하고 붙잡는 소리.
+          앞 무음(약 30ms)만 덜고 −16 LUFS · 모노 AAC 44.1kHz 112kbps 로 맞췄다.
+   ============================================================ */
+const BRUFORDVOICE = makeVoice('bru_', (typeof BRU_SRC !== 'undefined' && BRU_SRC) ? BRU_SRC : {}, 1, {
+  s1: .030      /* 앞 30ms 는 디코더 프라이밍 무음 — 누르는 순간 «네놈의…» 부터 */
+});
+
+/* 소리 끄기(♪) 를 누르면 브루포드 음성도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _bruToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _bruToggle.call(SFX);
+    if (m) BRUFORDVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { BRUFORDVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    JONM1VOICE — 죠나단 기본 공격 «흣!»
    사용자가 보낸 1초짜리 클립(?6780)에서 휘두르는 순간의 짧은 숨소리만 뗐다.
    0.03 ~ 0.265초 · 150~4600Hz 만 남겨 음악 베드를 덜고, 평균 -16dB 로 맞췄다.
