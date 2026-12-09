@@ -149,9 +149,18 @@ def main():
     # 체페리 파문 커터 · 토네이도 · 3번(각성 전 선라이트) · 궁극기 — 실제 애니/게임 음성
     #   m1 — 기본 공격 4타(마지막 강타)에 쓰는 "받아라, 타커스!"
     #   aws2 — 각성 2번 「선도 웨이브 킥」 전체 클립(17.25초) 음성
+    #
+    # 각성 스킬 «두 번째 시전»(컷신을 건너뛰는 판)의 짧은 외침 세 개 — 기술 이름만 부른다 (#6190).
+    # 원본 음원에서 외침 구간만 잘라 모노 44.1kHz · -16 LUFS · AAC 112kbps 로 맞췄다.
+    #   aws1s — 「생명 에네르기의 오버 드라이브!」  원본 5.98~9.46초 (3.46초)
+    #   aws2s — 「선도 웨이브 킥!」                원본 13.82~16.48초 (2.66초)
+    #   ults  — 「선라이트 옐로우 오버 드라이브!」  원본 9.38~13.30초 (3.92초)
+    # 1번째 시전(컷신 포함)은 예전처럼 원본 음원을 처음부터 끝까지 그대로 쓴다.
     zvo = {}
     for key, fn in (('s1', 'zep_s1.m4a'), ('s2', 'zep_s2.m4a'), ('s3', 'zep_s3.m4a'), ('ult', 'zep_ult.m4a'),
-                    ('m1', 'zep_m1_4.m4a'), ('aws2', 'zep_aw_s2.m4a'), ('awk', 'zep_awk_cut.m4a')):
+                    ('m1', 'zep_m1_4.m4a'), ('aws2', 'zep_aw_s2.m4a'), ('awk', 'zep_awk_cut.m4a'),
+                    ('aws1s', 'zep_aw_s1_short.m4a'), ('aws2s', 'zep_aw_s2_short.m4a'),
+                    ('ults', 'zep_ult_short.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             zvo[key] = data_uri(p, 'audio/mp4')

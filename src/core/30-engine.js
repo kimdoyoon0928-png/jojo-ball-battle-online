@@ -2675,9 +2675,11 @@ function zeppLatch(B, b, t) {
       B.bd.n = 0;                       /* 연타 없음 — 한 방만 */
       B.bd.gap = ZEP_ULT_SYNC.gap;
       if (awkCineDone(b, 'ult')) {
-        /* 두 번째부터 — 13.6초 클립 컷신 없이 “팍!” → 곧 한 방 극딜 (#5648) */
+        /* 두 번째부터 — 13.6초 클립 컷신 없이 “팍!” → 곧 한 방 극딜 (#5648)
+           컷신 대신 「선라이트 옐로우 오버 드라이브!」 외침만 짧게 튼다 (3.92초 · #6190) */
         B.bd.sync = { flurryAt: .15, finAt: .75, endAt: 1.2,
                       zep: true, gap: ZEP_ULT_SYNC.gap, caps: [], noBand: true };
+        ZEPVOICE.play('ults');
       } else {
         markAwkCine(b, 'ult');
         B.bd.sync = { flurryAt: ZEP_ULT_SYNC.flurryAt, finAt: ZEP_ULT_SYNC.finAt,
@@ -4834,6 +4836,8 @@ function zeppeliAwS2(B, b) {
   /* 두 번째부터 — 17초 컷신 없이 곧 파문 발차기 한 방 (#5648) */
   if (awkCineDone(b, 'awS2')) {
     b.invulnT = Math.max(b.invulnT, .7);
+    /* 컷신 대신 「선도 웨이브 킥!」 외침만 짧게 (2.66초 · #6190) */
+    ZEPVOICE.play('aws2s');
     addFx(B, { t: 'blink', x: from.x, y: from.y, r: b.r, life: .5, dur: .5, color: '#ffe38a' });
     addFx(B, { t: 'blink', x: b.x, y: b.y, r: b.r, life: .4, dur: .4, color: '#fff6cf' });
     addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.2, life: .42, dur: .42, color: '#ffe38a', w: 4 * S });
@@ -5032,8 +5036,9 @@ function leafAwS1(B, b) {
   if (awkCineDone(b, 'awS1')) {
     try { leafVoiceOf(b).stop('leaf', 60); } catch (e) {}
     /* 죠나단은 두 번째부터 긴 컷신 음원 대신 기술 이름만 부르는 짧은 외침을 튼다 (#6117)
-       — 체페리는 그대로 둔다(다른 캐릭터의 목소리가 섞이면 안 된다) */
+       체페리도 같은 자리에서 자기 목소리(«생명 에네르기의 오버 드라이브!»)를 튼다 (#6190) */
     if (b.char && b.char.id === 'jonathan') { try { VOICE.play('aws1s'); } catch (e) {} }
+    else if (b.char && b.char.id === 'zeppeli') { try { ZEPVOICE.play('aws1s'); } catch (e) {} }
     b.invulnT = Math.max(b.invulnT, .55);
     B.leafS1 = { b, tgt: t || null, t0: B.now, phase: 'gather', hit: false, fast: true,
       g0: LEAF_S1_FAST.shoutAt, liftAt: LEAF_S1_FAST.liftAt, slamAt: LEAF_S1_FAST.slamAt, endAt: LEAF_S1_FAST.endAt };
