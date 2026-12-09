@@ -1,21 +1,28 @@
 /* ============================================================
-   PART BAR — 1 · 2 · 3 · 4 · 5 · 6부 선택
+   PART BAR — 전체 · 1 · 2 · 3 · 4 · 5 · 6부 · 특별 선택
+   - 전체 : 1~6부 + 특별 캐릭터를 한 화면에 모아 보여 준다(카드마다 부 표시).
    - 1부는 이 화면(공 싸움) 그대로.
    - 2~6부는 이 화면 안에서 1부와 똑같은 캐릭터 그리드/디테일 카드로
      바뀐다(64-part345.js 의 P345). 그 캐릭터들도 같은 전투 무대(이 엔진)에서 싸운다.
-   - 6부까지 전부 열려 있고, 고른 부의 로스터만 그린다.
+   - 특별 : 죠죠가 아닌 캐릭터 자리. 아직 비어 있고(P345 가 빈 화면을 그린다),
+     CHARS 에 part:'special' 캐릭터를 넣기만 하면 저절로 나타난다. (#5688)
+   - 6부까지 전부 열려 있고, 고른 탭의 로스터만 그린다.
    ============================================================ */
 (function () {
   'use strict';
 
   var PARTS = {
+    'all': { name: '전체 · 1~6부 + 특별 전원', grid: true },
     '1': { name: '1부 · 팬텀 블러드' },
     '2': { name: '2부 · 전투조류', grid: true },
     '3': { name: '3부 · 스타더스트 크루세이더즈', grid: true },
     '4': { name: '4부 · 다이아몬드는 부서지지 않는다', grid: true },
     '5': { name: '5부 · 황금의 바람', grid: true },
-    '6': { name: '6부 · 스톤 오션', grid: true }
+    '6': { name: '6부 · 스톤 오션', grid: true },
+    'special': { name: '특별 · 죠죠가 아닌 캐릭터', grid: true }
   };
+  /* 주소 해시 — #partall · #partspecial 처럼 1~6부가 아닌 탭도 그대로 살린다 */
+  var HASH_RE = /^#part(1|2|3|4|5|6|all|special)$/;
 
   var bar, toastEl;
   var cur = '1';
@@ -83,7 +90,7 @@
     }
 
     // 주소에 #part3 처럼 남아 있으면 그 부를 바로 보여 준다
-    var m = /^#part([1-6])$/.exec(location.hash || '');
+    var m = HASH_RE.exec(location.hash || '');
     if (m && PARTS[m[1]]) {
       if (PARTS[m[1]].soon) { try { history.replaceState(null, '', hashFor('1')); } catch (e) {} }
       else openPart(m[1]);
@@ -91,7 +98,7 @@
 
     // 주소의 #partN 이 바뀌면 그 부로 따라간다 (직접 고치거나 남이 보낸 링크)
     window.addEventListener('hashchange', function () {
-      var h = /^#part([1-6])$/.exec(location.hash || '');
+      var h = HASH_RE.exec(location.hash || '');
       if (!h || !PARTS[h[1]] || PARTS[h[1]].soon) return;
       openPart(h[1]);
     });
@@ -101,6 +108,7 @@
   window.PARTUI = {
     openPart: openPart,
     backToMain: showMain,
+    toast: toast,
     current: function () { return cur; }
   };
 

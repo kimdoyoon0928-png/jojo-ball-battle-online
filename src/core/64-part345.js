@@ -1,5 +1,5 @@
 /* ============================================================
-   2 ~ 6부 캐릭터 선택 — 1부와 똑같은 그리드/디테일 화면
+   캐릭터 선택 — 전체 · 2 ~ 6부 · 특별 (1부는 60-ui.js 의 원래 화면)
    ------------------------------------------------------------
    예전에는 부 선택 바에서 3·4·5부를 고르면 part345.html 이 화면을 덮으면서
    어두운 '매치업' 팝업이 먼저 떴다. 이제는 이 화면(index.html) 안에서
@@ -7,7 +7,11 @@
    그대로 쓰고, 배틀 시작을 누르면 같은 전투 무대(이 엔진)에서 바로 싸운다.
 
    캐릭터 데이터(기술·대사·능력치)는 10-data.js 의 CHARS 에 있다.
-   여기서는 '그 부에 누가 나오는가'와 화면 그리기만 맡는다.
+   여기서는 '그 탭에 누가 나오는가'와 화면 그리기만 맡는다.
+   · 전체(all)   — 1~6부 + 특별 캐릭터를 한꺼번에. 카드마다 작은 부 표시를 달고,
+                   잠긴 캐릭터는 1부 화면처럼 자물쇠로 보여 준다. (#5688)
+   · 특별(special) — 죠죠가 아닌 캐릭터 자리. CHARS 에 part:'special' 인 캐릭터가
+                   없으면 빈 화면 안내를 그리고, 넣으면 그대로 카드가 뜼다. (#5688)
    1부 화면은 건드리지 않는다 — 따로 만든 #p345-grid / #p345-detail / #p345-opp
    만 채우고 지우며, 잠깐 바꾸는 글자(섹션 라벨·팁)는 원래 값을 기억했다가 되돌린다.
    ============================================================ */
@@ -21,8 +25,15 @@ var P345 = (function () {
     }
   }
 
-  /* ---------------- 부별 로스터 (10-data.js 의 part 값과 같다) ---------------- */
+  /* ---------------- 탭별 로스터 (10-data.js 의 part 값과 같다) ---------------- */
   var PARTS = {
+    'all': {
+      cap: '전체 캐릭터',
+      sub: '1~6부 + 특별 전원',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 스킬 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: [], defL: 'jonathan', defR: 'zeppeli', all: true
+    },
     '2': {
       cap: '2부 캐릭터 선택',
       sub: '전투조류 — 죠셉 죠스타 · 시저 A. 체페리 · 스트레이초 · 리사리사',
@@ -57,16 +68,25 @@ var P345 = (function () {
       oppCap: '상대 선택',
       tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 실 올가미 / 오라러쉬 / 시간 정지 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
       list: ['jolyne', 'jotaro6', 'dio6'], defL: 'jolyne', defR: 'jotaro6'
+    },
+    'special': {
+      cap: '특별 캐릭터',
+      sub: '죠죠가 아닌 캐릭터 — 아직 없음',
+      oppCap: '상대 선택',
+      tip: '<b>🎮 조작</b> 드래그로 이동 · 오른쪽 버튼으로 스킬 · 🛡 길게 눌러 방어 · 위쪽 <b>AUTO</b> 로 관전',
+      list: [], defL: null, defR: null, special: true
     }
   };
 
-  var active = null;                       // 지금 화면에 띄운 부 ('2'~'6'), 아니면 null
+  var active = null;                       // 지금 화면에 띄운 탭 ('all' · '2'~'6' · 'special'), 아니면 null
   var pick = {
+    'all': { l: 'jonathan', r: 'zeppeli' },
     '2': { l: 'joseph2', r: 'caesar' },
     '3': { l: 'jotaro', r: 'dio3' },
     '4': { l: 'josuke', r: 'jotaro4' },
     '5': { l: 'giorno', r: 'jotaro5' },
-    '6': { l: 'jolyne', r: 'jotaro6' }
+    '6': { l: 'jolyne', r: 'jotaro6' },
+    'special': { l: null, r: null }
   };
   var orig = null;                         // 1부 화면의 원래 글자(되돌릴 때 씀)
   var savedMode = null;                    // 1부 화면의 대전 방식(되돌릴 때 씀)
@@ -74,6 +94,59 @@ var P345 = (function () {
   function $(id) { return document.getElementById(id); }
   function av(id) { return (typeof AVATARS !== 'undefined' && AVATARS[id]) ? AVATARS[id] : ''; }
   function charOf(id) { return (typeof CHAR_BY_ID !== 'undefined') ? CHAR_BY_ID[id] : null; }
+
+  /* ---------------- 탭 로스터 계산 ---------------- */
+  /* 특별 캐릭터 — CHARS 에 part:'special' 로 등록된 사람들 (아직은 비어 있다) */
+  function specialIds() {
+    if (typeof SPECIAL_CHARS === 'function') return SPECIAL_CHARS().map(function (c) { return c.id; });
+    return [];
+  }
+  /* 전체 — 1부 로스터 → 2·3·4·5·6부 → 특별 순서로 한 줄에 */
+  function allIds() {
+    var ids = [];
+    function push(id) { if (id && ids.indexOf(id) < 0 && charOf(id)) ids.push(id); }
+    if (typeof PART1_CHARS === 'function') PART1_CHARS().forEach(function (c) { push(c.id); });
+    ['2', '3', '4', '5', '6'].forEach(function (p) { (PARTS[p].list || []).forEach(push); });
+    specialIds().forEach(push);
+    return ids;
+  }
+  function listOf(part) {
+    if (part === 'all') return allIds();
+    if (part === 'special') return specialIds();
+    return (PARTS[part] && PARTS[part].list) || [];
+  }
+  function lockedOf(id) {
+    return (typeof isUnlocked === 'function') && !isUnlocked(id);
+  }
+
+  /* 전체·특별 탭 카드에 붙는 작은 부 표시 */
+  var PART_BADGE = {
+    '1': ['1부', '#b8791f'], '2': ['2부', '#1f8f70'], '3': ['3부', '#6b46d6'],
+    '4': ['4부', '#2f7cc0'], '5': ['5부', '#a8801e'], '6': ['6부', '#b64f83'],
+    'special': ['특별', '#c24463']
+  };
+  function badgeOf(id) {
+    var p = (typeof PART_OF === 'function') ? PART_OF(id) : 1;
+    return PART_BADGE[p] || PART_BADGE['1'];
+  }
+
+  /* 부 선택 바의 토스트(#pb-toast)를 같이 쓴다 */
+  function toast(msg) {
+    var t = $('pb-toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.classList.remove('on'); }, 2100);
+  }
+
+  function emptyHTML() {
+    return '<div class="part-empty">' +
+      '<span class="pe-ico">✨</span>' +
+      '<b>아직 특별 캐릭터가 없어요</b>' +
+      '<span>죠죠가 아닌 캐릭터가 여기에 모입니다.<br>곧 추가할 수 있어요.</span>' +
+      '</div>';
+  }
 
   /* 1부 화면에서 잠깐 바꾸는 글자를 처음 한 번만 기억해 둔다 */
   function capture() {
@@ -94,28 +167,41 @@ var P345 = (function () {
     if (it && sub != null) it.textContent = sub;
   }
 
-  function cardHTML(c, sel) {
-    var isSel = c.id === sel;
-    return '<button class="card' + (isSel ? ' sel' : '') + '" type="button" data-id="' + c.id + '" ' +
-      'style="--c:' + c.color + '" aria-pressed="' + (isSel ? 'true' : 'false') + '" title="' + c.name + '">' +
+  function cardHTML(c, sel, badge) {
+    if (!c) return '';
+    var isSel = c.id === sel, locked = lockedOf(c.id);
+    return '<button class="card' + (isSel ? ' sel' : '') + (locked ? ' locked' : '') + (badge ? ' chipped' : '') + '" type="button" data-id="' + c.id + '" ' +
+      'style="--c:' + c.color + '" aria-pressed="' + (isSel ? 'true' : 'false') + '"' +
+      (locked ? ' disabled aria-disabled="true"' : '') +
+      ' title="' + c.name + (locked ? ' — 잠김' : '') + '">' +
       '<span class="rolechip">' + c.role + '</span>' +
       '<span class="ring"><img alt="' + c.name + '" src="' + av(c.id) + '"></span>' +
       '<span class="nm">' + (c.short || c.name) + '</span><span class="tt">' + c.title + '</span>' +
+      (locked ? '<span class="lockbadge">🔒</span><span class="locklb">잠김</span>' : '') +
+      (badge ? '<span class="pchip" style="--pc:' + badge[1] + '">' + badge[0] + '</span>' : '') +
       '</button>';
   }
 
   function renderGrid(part) {
     var P = PARTS[part], grid = $('p345-grid');
     if (!P || !grid) return;
-    grid.innerHTML = P.list.map(function (id) { return cardHTML(charOf(id), pick[part].l); }).join('');
+    var ids = listOf(part);
+    grid.classList.toggle('p345-all', part === 'all');
+    if (!ids.length) { grid.innerHTML = emptyHTML(); return; }
+    var withBadge = (part === 'all' || part === 'special');
+    grid.innerHTML = ids.map(function (id) {
+      return cardHTML(charOf(id), pick[part].l, withBadge ? badgeOf(id) : null);
+    }).join('');
     grid.querySelectorAll('.card').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-id');
+        if (lockedOf(id)) return;              // 잠긴 캐릭터는 골라지지 않는다 (1부 화면과 같다)
         if (pick[part].l === id) return;
         pick[part].l = id;
         /* 상대가 나와 같은 캐릭터로 남지 않게 — 다른 캐릭터가 있으면 바꿔 준다 */
         if (pick[part].r === id) {
-          var other = P.list.filter(function (x) { return x !== id; })[0];
+          var other = ids.filter(function (x) { return x !== id && !lockedOf(x); })[0] ||
+                      ids.filter(function (x) { return x !== id; })[0];
           pick[part].r = other || id;
         }
         if (typeof SFX !== 'undefined' && SFX && SFX.play) { try { SFX.play('select'); } catch (e) {} }
@@ -127,8 +213,11 @@ var P345 = (function () {
   }
 
   function renderDetail(part) {
-    var d = $('p345-detail'), c = charOf(pick[part].l);
-    if (!d || !c) return;
+    var d = $('p345-detail'), ids = listOf(part), c = charOf(pick[part].l);
+    if (!d) return;
+    /* 특별 탭이 비어 있으면 상세 카드도 비운다 */
+    if (!ids.length || !c) { d.innerHTML = ''; d.classList.add('hidden'); return; }
+    d.classList.remove('hidden');
     if (typeof UI !== 'undefined' && UI.pauseDetailVideos) UI.pauseDetailVideos();
     d.style.setProperty('--c', c.color);
     /* 1부 화면과 같은 상세 카드(능력치 · 기본 공격 · 패시브 · S1 · S2 · 필살기) */
@@ -136,11 +225,17 @@ var P345 = (function () {
   }
 
   function renderOpp(part) {
-    var P = PARTS[part], wrap = $('p345-opp');
+    var P = PARTS[part], wrap = $('p345-opp'), ids = listOf(part);
     if (!P || !wrap) return;
-    if (P.list.indexOf(pick[part].r) < 0 && pick[part].r !== 'random') pick[part].r = P.defR;
+    if (!ids.length) { wrap.innerHTML = ''; wrap.classList.remove('on'); wrap.classList.add('hidden'); return; }
+    /* 상대는 이 탭에서 고를 수 있는(해금된) 캐릭터 중 나를 뺀 사람들 */
+    var pool = ids.filter(function (id) { return id !== pick[part].l && !lockedOf(id); });
+    if (pick[part].r !== 'random' &&
+        (ids.indexOf(pick[part].r) < 0 || lockedOf(pick[part].r) || pick[part].r === pick[part].l)) {
+      pick[part].r = (P.defR && ids.indexOf(P.defR) >= 0 && P.defR !== pick[part].l) ? P.defR : (pool[0] || pick[part].l);
+    }
     wrap.innerHTML = '<p class="opp-title">' + P.oppCap + '</p><div class="opp-grid">' +
-      P.list.map(function (id) {
+      pool.map(function (id) {
         var c = charOf(id);
         if (!c) return '';
         return '<button class="opp' + (pick[part].r === id ? ' active' : '') + '" type="button" data-id="' + id +
@@ -157,22 +252,25 @@ var P345 = (function () {
     });
   }
 
-  /* 부 화면에서는 1:1 대전 · 연습 더미만 — 6인·12인 난투 버튼은 숨긴다 */
+  /* 탭 화면에서는 1:1 대전 · 연습 더미만 — 6인·12인 난투 버튼은 숨긴다.
+     특별 탭이 비어 있으면 대전 방식 줄까지 숨긴다. */
   function syncModeUI() {
     if (!active) return;
-    var mrow = $('mode-row'), opp = $('p345-opp');
+    var mrow = $('mode-row'), opp = $('p345-opp'), sec = $('sec-mode');
     var mode = (typeof GS !== 'undefined' && GS.mode) || '1v1';
+    var empty = listOf(active).length === 0;
     if (mrow) {
-      mrow.classList.remove('hidden');
-      mrow.classList.add('p345');
-      mrow.querySelectorAll('.mode-btn').forEach(function (b) {
+      mrow.classList.toggle('hidden', empty);
+      mrow.classList.toggle('p345', !empty);
+      if (!empty) mrow.querySelectorAll('.mode-btn').forEach(function (b) {
         var m = b.getAttribute('data-mode');
         b.classList.toggle('hidden', m !== '1v1' && m !== 'dummy');
       });
     }
+    if (sec) sec.classList.toggle('hidden', empty);
     if (opp) {
-      opp.classList.toggle('hidden', mode !== '1v1');
-      opp.classList.toggle('on', mode === '1v1');
+      opp.classList.toggle('hidden', empty || mode !== '1v1');
+      opp.classList.toggle('on', !empty && mode === '1v1');
     }
     setLabel('sec-mode', '대전 방식', mode === 'dummy' ? '1 : 1 · 연습 더미' : '1 : 1 대전');
   }
@@ -186,11 +284,22 @@ var P345 = (function () {
     capture();
     active = part;
 
+    /* 탭 로스터는 그때그때 다시 계산한다 — 특별 캐릭터를 나중에 넣어도 바로 나타난다 */
+    if (!pick[part]) pick[part] = { l: null, r: null };
+    var ids = listOf(part);
+    if (ids.indexOf(pick[part].l) < 0) {
+      var firstPick = (typeof GS !== 'undefined' && GS.playerId && ids.indexOf(GS.playerId) >= 0) ? GS.playerId : (ids[0] || null);
+      pick[part].l = firstPick;
+      pick[part].r = (P.defR && ids.indexOf(P.defR) >= 0 && P.defR !== firstPick) ? P.defR
+        : (ids.filter(function (id) { return id !== firstPick; })[0] || firstPick);
+    }
+
     var grid = $('p345-grid'), det = $('p345-detail'), opp = $('p345-opp');
     var mrow = $('mode-row'), owrap = $('opp-wrap'), tip = $('sel-tip');
     var talk = document.querySelector('.talk-tg');
 
-    setLabel('sec-chars', P.cap, P.sub);
+    setLabel('sec-chars', P.cap, P.all ? ('1~6부 + 특별 — ' + ids.length + '인 전부')
+      : (P.special ? (ids.length ? ('죠죠가 아닌 캐릭터 ' + ids.length + '인') : '죠죠가 아닌 캐릭터 — 아직 없음') : P.sub));
     if (tip) tip.innerHTML = P.tip;
 
     /* 이 화면의 대전 방식은 1:1 / 연습 더미 뿐 — 난투 중이었으면 1:1 로 돌린다 */
@@ -201,7 +310,7 @@ var P345 = (function () {
       }
     }
 
-    if (grid) grid.classList.remove('hidden');
+    if (grid) { grid.classList.remove('hidden'); grid.classList.toggle('p345-all', part === 'all'); }
     if (det) det.classList.remove('hidden');
     var base = $('char-grid'), baseDet = $('detail');
     if (base) base.classList.add('hidden');
@@ -233,9 +342,11 @@ var P345 = (function () {
     var grid = $('p345-grid'), det = $('p345-detail'), opp = $('p345-opp');
     var mrow = $('mode-row'), owrap = $('opp-wrap'), tip = $('sel-tip');
     var talk = document.querySelector('.talk-tg');
-    if (grid) grid.classList.add('hidden');
+    if (grid) { grid.classList.add('hidden'); grid.classList.remove('p345-all'); }
     if (det) det.classList.add('hidden');
     if (opp) { opp.classList.add('hidden'); opp.classList.remove('on'); }
+    var secMode = $('sec-mode');
+    if (secMode) secMode.classList.remove('hidden');
     var base = $('char-grid'), baseDet = $('detail');
     if (base) base.classList.remove('hidden');
     if (baseDet) baseDet.classList.remove('hidden');
@@ -255,6 +366,13 @@ var P345 = (function () {
       UI.setMode(savedMode);
       savedMode = null;
     }
+    /* 1부 화면이 처음에 그린 선택과 지금 고른 캐릭터를 맞춘다
+       (전체·2~6부에서 1부에 있는 캐릭터를 골랐을 때, 돌아오면 그 카드가 선택된 채로) */
+    if (typeof UI !== 'undefined' && UI.selectChar && typeof GS !== 'undefined' && GS.playerId
+        && typeof PART1_CHARS === 'function' && PART1_CHARS().some(function (c) { return c.id === GS.playerId; })
+        && !lockedOf(GS.playerId)) {
+      try { UI.selectChar(GS.playerId); } catch (e) {}
+    }
     return true;
   }
 
@@ -264,15 +382,22 @@ var P345 = (function () {
   function start() {
     var part = active;
     if (!part) return false;
-    var P = PARTS[part];
+    var P = PARTS[part], ids = listOf(part);
+    /* 특별 탭이 아직 비어 있으면 시작하지 않고 알려 준다 */
+    if (!ids.length) { toast('아직 특별 캐릭터가 없어요 — 곧 추가할 수 있어요'); return true; }
     var mode = (typeof GS !== 'undefined' && GS.mode === 'dummy') ? 'dummy' : '1v1';
-    var l = pick[part].l, r = pick[part].r;
+    var l = pick[part].l;
+    if (!l || !charOf(l) || lockedOf(l)) {
+      l = ids.filter(function (id) { return !lockedOf(id); })[0] || ids[0];
+      pick[part].l = l;
+    }
+    var r = pick[part].r;
     if (mode === 'dummy') {
       r = 'dummy';
-    } else if (!r || r === 'random' || P.list.indexOf(r) < 0 || (P.list.length > 1 && r === l)) {
-      var cand = P.list.filter(function (id) { return id !== l; });
-      if (!cand.length) cand = P.list;
-      r = cand[Math.floor(Math.random() * cand.length)];
+    } else if (!r || r === 'random' || r === l || ids.indexOf(r) < 0 || lockedOf(r)) {
+      var cand = ids.filter(function (id) { return id !== l && !lockedOf(id); });
+      if (!cand.length) cand = ids.filter(function (id) { return id !== l; });
+      r = cand[Math.floor(Math.random() * cand.length)] || l;
     }
     if (typeof UI === 'undefined' || !UI.startBattleWith) return false;
     UI.startBattleWith(l, r, mode);

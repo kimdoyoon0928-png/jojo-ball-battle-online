@@ -239,7 +239,9 @@ const NETUI = {
     this.picksBuilt = true;
     g.innerHTML = CHARS.map(c => {
       const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
-      const nm = ((c.part || 1) !== 1 ? c.part + '부 ' : '') + (c.short || c.name);
+      /* 특별 캐릭터(part:'special')도 이름 앞에 어느 탭 사람인지 붙여 준다 (#5688) */
+      const p = (typeof PART_OF === 'function') ? PART_OF(c.id) : (c.part || 1);
+      const nm = (p === 'special' ? '특별 ' : (p !== 1 ? p + '부 ' : '')) + (c.short || c.name);
       return `<button class="pick${locked ? ' locked' : ''}" data-id="${c.id}" style="--c:${c.color}"` +
         ` title="${locked ? c.name + ' — 잠김' : nm}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
         `<img alt="${c.name}" src="${AVATARS[c.id]}"><span>${nm}</span>` +

@@ -940,7 +940,19 @@ const UNLOCKED_IDS = ['jonathan', 'zeppeli', 'speedwagon', 'dio', 'bruford'];
 const P345_IDS = ['jotaro', 'dio3', 'josuke', 'giorno',
   'jotaro4', 'jotaro5', 'jotaro6', 'joseph2', 'joseph3', 'joseph4', 'caesar', 'jolyne', 'dio6',
   'straizo2', 'lisalisa'];
-const isUnlocked = id => UNLOCKED_IDS.indexOf(id) >= 0 || P345_IDS.indexOf(id) >= 0;
+/* ============================================================
+   특별 (SPECIAL) 탭 — 죠죠가 아닌 캐릭터가 들어오는 자리 (#5688)
+   "6부 뒤에 특별 넣어주고 특별에는 죠죠가 아닌 캐릭터도 넣을수 있게"
+   새 캐릭터를 CHARS 에 넣으면서 part:'special' (또는 special:true) 만 붙이면
+   선택창의 «특별» 탭과 «전체» 탭에 저절로 나타난다. 다른 곳은 손대지 않아도 된다.
+     { id:'...', name:'...', part:'special', ... }   ← 나머지는 다른 캐릭터와 같은 형식
+   특별 캐릭터는 기본으로 해금 상태다. 잠그려면 SPECIAL_LOCKED_IDS 에 id 를 넣는다.
+   ============================================================ */
+const isSpecialChar = c => !!(c && (c.special === true || c.part === 'special'));
+const SPECIAL_CHARS = () => CHARS.filter(isSpecialChar);
+const SPECIAL_LOCKED_IDS = [];
+const isUnlocked = id => UNLOCKED_IDS.indexOf(id) >= 0 || P345_IDS.indexOf(id) >= 0
+  || (SPECIAL_CHARS().some(c => c.id === id) && SPECIAL_LOCKED_IDS.indexOf(id) < 0);
 const LOCKED_IDS = CHARS.map(c => c.id).filter(id => !isUnlocked(id));
 /* 1부 화면·1부 난투·온라인 풀은 1부 로스터만 쓴다.
    잭·두비·왕첸은 사용자 요청(#4421)으로 선택창에서 뺐다 — 캐릭터 정의·초상은
@@ -953,7 +965,10 @@ const SUMMON_IDS = ['jack', 'doobie', 'wangchan', 'tattoo', 'amato'];
 const RETIRED1_IDS = ['straizo', 'dire', 'tonpetty'];
 const UNLOCKED_CHARS = () => CHARS.filter(c => UNLOCKED_IDS.indexOf(c.id) >= 0);
 const PART1_CHARS = () => CHARS.filter(c => (c.part || 1) === 1 && SUMMON_IDS.indexOf(c.id) < 0 && RETIRED1_IDS.indexOf(c.id) < 0);
-const PART_OF = id => { const c = CHAR_BY_ID[id]; return c ? (c.part || 1) : 1; };
+/* «전체» 탭 로스터 — 선택창에 나오는 모든 캐릭터(1~6부 + 특별).
+   소환 전용(SUMMON_IDS) · 1부에서 뺀 캐릭터(RETIRED1_IDS) · 연습 더미는 빠진다. */
+const ALL_CHARS = () => CHARS.filter(c => c.id !== 'dummy' && SUMMON_IDS.indexOf(c.id) < 0 && RETIRED1_IDS.indexOf(c.id) < 0);
+const PART_OF = id => { const c = CHAR_BY_ID[id]; return c ? (isSpecialChar(c) ? 'special' : (c.part || 1)) : 1; };
 const LOCK_TEXT = '잠김';
 
 /* ============================================================
