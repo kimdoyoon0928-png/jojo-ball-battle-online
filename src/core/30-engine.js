@@ -4984,7 +4984,7 @@ const SKILLS = {
       SFX.play('slash');
     },
     s2(B, b) {
-      healBall(B, b, 20);
+      healBall(B, b, 100);
       b.buffAtkT = 5; b.buffSpdT = 5;
       addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 3.4, life: .7, dur: .7, color: '#ffcf8a', w: 4 * GS.S });
       B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -50, life: 1, max: 1, text: '해설 개시!', color: '#ffcf8a', size: 15 });
