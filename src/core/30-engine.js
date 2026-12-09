@@ -1265,23 +1265,31 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
       t0: 0, flurryAt: 0, finAt: DIO_ULT_SYNC.finAt, endAt: DIO_ULT_SYNC.endAt,
       dio: true, caps: [], gap: DIO_ULT_SYNC.gap, soundOn: false
     };
-    /* 각성 중에 맞힌 궁극기 — 「노력 따윈…」 컷신이 먼저 흐르고,
+    /* 각성 중에 맞힌 궁극기 — 1번은 「노력 따윈…」 컷신이 먼저 흐르고,
        «무다무다!» 가 터지는 시각부터 연타가 이어진다 (소리는 같은 음원을 계속 쓴다) */
-    if (isAwakened(a) && !awkCineDone(a, 'ult')) {
+    if (isAwakened(a)) {
+      const first = !awkCineDone(a, 'ult');
       markAwkCine(a, 'ult');
-      dioCineStart(B, a, v);
       B.bd.sync.aw3 = true;
-      B.bd.sync.flurryAt = DIO_AWS3.mudaAt;
-      B.bd.sync.finAt = DIO_AWS3.finAt;
-      B.bd.sync.endAt = DIO_AWS3.endAt;
       B.bd.sync.hitDmg = DIO_AWS3.hitDmg;
       B.bd.gap = DIO_AWS3.gap;
       B.bd.n = DIO_AWS3.hits;
-      B.bd.sync.cine = true;
-      B.bd.sync.noBand = true;   /* 컷신이 화면을 덮는 동안 위쪽 컷인 배너는 접어 둔다 */
+      if (first) {
+        dioCineStart(B, a, v);
+        B.bd.sync.flurryAt = DIO_AWS3.mudaAt;
+        B.bd.sync.finAt = DIO_AWS3.finAt;
+        B.bd.sync.endAt = DIO_AWS3.endAt;
+        B.bd.sync.cine = true;
+        B.bd.sync.noBand = true;   /* 컷신이 화면을 덮는 동안 위쪽 컷인 배너는 접어 둔다 */
+      } else {
+        /* #6209 — 두 번째 궁은 「인간의 노력엔 한계가 있다」 컷신도, 「노력 따윈」도 없다.
+           첫 주먹이 들어가는 프레임에 «무다무다» 소리(5.00초)만 켜고 바로 24연타. */
+        B.bd.sync.aw3s = true;
+        B.bd.sync.flurryAt = 0;
+        B.bd.sync.finAt = DIO_AWS3.shortFinAt;
+        B.bd.sync.endAt = DIO_AWS3.shortEndAt;
+      }
     }
-    /* 두 번째 궁 — 「인간의 노력엔 한계가 있다」 컷신 없이 곧 무다무다 연타로 (#5648)
-       (아래 기본 dio 러시 시간표·12연타를 그대로 쓰므로 위 sync 는 손대지 않는다) */
   }
 }
 
@@ -1289,13 +1297,20 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
 function dioRushStart(bd) {
   if (!bd || !bd.sync || !bd.sync.dio || bd.sync.soundOn) return;
   bd.sync.soundOn = true;
-  /* 각성 컷신(aft3) — 컷신 음원이 «무다무다» 대목을 지나고 있으므로
+  /* 각성 첫 궁(aft3) — 컷신 음원이 «무다무다» 대목을 지나고 있으므로
      새로 걸지 않고 그 음원에 그대로 맞춘다. 시계도 컷신 시작 그대로 둔다. */
-  if (bd.sync.aw3) return;
+  if (bd.sync.aw3 && !bd.sync.aw3s) return;
   bd.a.ultT0 = performance.now();
   bd.sync.t0 = bd.a.ultT0;
   /* 각성 컷신을 기다린 뒤라면 연타 시간표를 여기서부터 다시 센다 (0 부터) */
   bd.sync.flurryAt = 0;
+  if (bd.sync.aw3s) {
+    /* #6209 — 두 번째 궁: «무다무다»만 담은 짧은 음원을 처음부터 */
+    bd.sync.finAt = DIO_AWS3.shortFinAt;
+    bd.sync.endAt = DIO_AWS3.shortEndAt;
+    DIOCINEVOICE.play('aw3s');
+    return;
+  }
   bd.sync.finAt = DIO_ULT_SYNC.finAt;
   bd.sync.endAt = DIO_ULT_SYNC.endAt;
   DIOVOICE.play('ult', .95, { offset: DIO_ULT_SYNC.offset });
@@ -1462,6 +1477,7 @@ function endBeatdown(B) {
       else { VOICE.stop('ult'); VOICE.stop('ults'); }
       /* 각성 3번 — 컷신·무다무다가 한 음원으로 이어지므로 그것도 끊는다 */
       if (bd.sync.aw3) DIOCINEVOICE.stop('aw3', .12);
+      if (bd.sync.aw3s) DIOCINEVOICE.stop('aw3s', .12);
     }
   }
   if (bd.v) {
@@ -2335,6 +2351,11 @@ const DIO_AWS3 = {
   mudaAt: 13.85,              /* «무다무다!» 시작 — 여기서 컷신을 걷는다 */
   finAt: 18.30,               /* 마무리 일격 */
   endAt: 19.00,               /* 카메라 복귀 (음원 길이) */
+  /* #6209 — 두 번째부터는 컷신 없이 «무다무다»(14.00~19.00)만 5.00초짜리로 틀고
+     그 소리 위에서 같은 24연타를 처음부터 다시 센다 */
+  shortStart: 14.00,          /* 짧은 음원이 시작되는 원본 시각 */
+  shortFinAt: 4.30,           /* 18.30 - 14.00 */
+  shortEndAt: 5.00,           /* 19.00 - 14.00 */
   hits: 24, hitDmg: 3,        /* 컷신 뒤 무다무다 연타 — 24타 × 3 + 마무리 36 */
   gap: .175
 };
@@ -3561,24 +3582,24 @@ function dioS3Finish(B, b, st) {
    사용자 요청(#4545) — "복종해라 하고 진짜 약간의 텀을 두고 그다음에 소환하게 해줘".
      「이 디오에게 복종해라!」가 끝난 2.13초 자리에 0.55초 무음을 끼워 넣어,
      다음 대사(「그 친구의 이름은 괴인 두비」)가 2.82초에 시작한다.
-     그동안 디오 만화 칸은 그대로 떠 있고(2.60초부터 0.22초 동안 걷힘),
-     세 이름의 «똭!» 시각도 그 0.55초만큼 그대로 밀렸다(3.39 · 4.58 · 5.64).
-     음원의 소리 내용은 그대로고 2.13초 자리에 무음만 더한 것이다.  
+   사용자 요청(#6209) — "2번스킬은 그냥 아예 컷신 없에자".
+     디오 얼굴 만화 칸·자막·HUD 가림을 모두 걷어 내고, 누르는 순간 셋이 한꺼번에 나온다.
+     소리는 이름 부르는 대목을 떼고 「이 디오에게 복종해라!」(0~2.13초)만 쓴다.
    ============================================================ */
 const DIO_AWS2 = {
-  /* 이은 음원(dio_aw_s2.m4a) 안에서 이름이 불리기 시작하는 시각 —
-     파형의 골(숨 쉬는 틈)과 발성 시작을 10ms 단위로 재어 잡았다.
-     #4545 로 2.13초 자리에 0.55초 무음을 넣은 뒤, 세 시각을 그만큼 밀었다 */
+  /* #6209 — 사용자: "2번스킬은 그냥 아예 컷신 없에자".
+     만화 칸·자막·HUD 가림을 걷어 내고, 누르는 순간 셋이 한꺼번에 «똭!» 튀어나온다.
+     소리도 이름을 부르는 대목(2.13초 이후)을 빼고 「이 디오에게 복종해라!」만 남긴
+     dio_aw_s2_short(2.13초)를 쓴다. */
   pops: [
-    { id: 'doobie',   at: 3.39, label: '괴인 두비' },   /* 「그 친구의 이름은 괴인 두비」 */
-    { id: 'wangchan', at: 4.58, label: '왕첸' },        /* 「이봐, 왕첸」 */
-    { id: 'jack',     at: 5.64, label: '어둠의 잭' }     /* 「마음에 들었다, 어둠의 잭」 */
+    { id: 'doobie',   at: 0.00, label: '괴인 두비' },
+    { id: 'wangchan', at: 0.04, label: '왕첸' },
+    { id: 'jack',     at: 0.08, label: '어둠의 잭' }
   ],
-  cmdAt: 2.60,      /* 「이 디오에게 복종해라!」 칸이 걷히기 시작하는 시각 —
-                       0.55초 텀을 칸이 버티고, 다음 대사(2.82초)에 아레나가 드러난다 */
-  endAt: 6.33,      /* 음원 길이 — 마지막 대사가 끝나는 시각 (0.55초 무음 포함) */
-  hold: .55,        /* 소리가 끝난 뒤 칸이 남아 있는 시간 */
-  lead: .03         /* 음원 앞 무음 (makeVoice 의 SKIP.aws2 = 0 과 같은 값) */
+  cmdAt: 0,         /* 만화 칸이 없다 — 시작부터 아레나가 그대로 보인다 */
+  endAt: 2.13,      /* 짧은 음원 길이 — 「이 디오에게 복종해라!」가 끝나는 시각 */
+  hold: .10,
+  lead: 0
 };
 /* 셋이 뭉치지 않게 — 디오가 보는 쪽을 기준으로 두비는 정면, 잭은 왼쪽, 왕첸은 오른쪽 */
 const DIO_AWS2_SLOT = { doobie: 0, jack: -1.15, wangchan: 1.15 };
@@ -3591,7 +3612,7 @@ function dioSummonNow(B) {
   if (!Q) return 0;
   const el = Math.max(0, (performance.now() - Q.t0) / 1000);
   let at = -1;
-  if (DIOVOICE.isPlaying('aws2')) at = DIOVOICE.time('aws2');
+  if (DIOVOICE.isPlaying('aws2s')) at = DIOVOICE.time('aws2s');
   if (at >= 0 && Math.abs(at - el) < 1.2) return at;
   return el;
 }
@@ -3672,7 +3693,7 @@ function dioSummonSpawn(B, b, id, idx, label) {
   return s;
 }
 
-/* 발동 — 소리부터 틀고, 셋은 이름이 불릴 때마다 updateDioSummonSeq 가 하나씩 세운다 */
+/* 발동 — 소리부터 틀고, updateDioSummonSeq 가 첫 프레임에 셋을 한꺼번에 «똭!» 세운다 (#6209) */
 function dioSummonStart(B, b) {
   if (!b || b.dead || !B.started || B.over) return false;
   if (B.dioSummonSeq) return false;       /* 이미 부르는 중 — 쿨다운을 쓰지 않는다 */
@@ -3680,8 +3701,8 @@ function dioSummonStart(B, b) {
   /* 몇 번째 소환인지 — 두 번째부터는 앞서 세운 시생인이 살아 있어도 한 세트 더 세운다 */
   B.dioSummonCast = (B.dioSummonCast || 0) + 1;
   B.dioSummonSeq = { b, t0: performance.now(), at: 0, popped: {}, lastId: null, cast: B.dioSummonCast };
-  DIOVOICE.play('aws2');                  /* 0ms — 「이 디오에게 복종해라!」부터 */
-  /* 이전 안내 띠·말풍선이 만화 칸 위로 비치지 않게 */
+  DIOVOICE.play('aws2s');                 /* 0ms — 「이 디오에게 복종해라!」만 (2.13초) */
+  /* 이전 안내 띠·말풍선이 소환 연출 위로 비치지 않게 */
   try { if (typeof UI !== 'undefined' && UI.el && UI.el.hint) UI.el.hint.classList.remove('on'); } catch (e) {}
   B.bubbles.length = 0;
   B.flash = Math.max(B.flash, .18); B.flashColor = '#b259ff';
@@ -3698,17 +3719,12 @@ function updateDioSummonSeq(B) {
   if (!b || b.dead || B.over) {
     B.dioSummonSeq = null;
     try { document.body.classList.remove('dio-s2-cine'); } catch (e) {}
-    try { DIOVOICE.stop('aws2', .12); } catch (e) {}
+    try { DIOVOICE.stop('aws2s', .12); DIOVOICE.stop('aws2', .12); } catch (e) {}
     return;
   }
   const at = dioSummonNow(B);
   Q.at = at;
-  /* 「복종해라」 만화 칸이 떠 있는 동안만 HUD 를 흐리게 (아레나 연출 때는 그대로) */
-  const wantCine = at < DIO_AWS2.cmdAt + .06;
-  if (!!Q.cineUI !== wantCine) {
-    Q.cineUI = wantCine;
-    try { document.body.classList.toggle('dio-s2-cine', wantCine); } catch (e) {}
-  }
+  /* #6209 — 만화 칸이 없어졌으므로 HUD 를 가리지 않는다 (아레나는 처음부터 그대로) */
   DIO_AWS2.pops.forEach((p, i) => {
     if (Q.popped[p.id] == null && at >= p.at) {
       Q.popped[p.id] = at;
@@ -5202,6 +5218,8 @@ function dioAwS1(B, b) {
     B.shake = Math.max(B.shake, 6 * S);
     SFX.play('freeze');
     if (b.isPlayer) callout(B, '기화냉동법', '#8fd8ff', '얼었어!');
+    /* #6209 — 컷신이 없는 두 번째부터는 «얼었어! 빈약해 빈약해!» 짧은 소리만 */
+    DIOVOICE.play('aws1s');
     /* 바로 얼려 붙잡고(18) 0.45초 뒤에 깨부순다(12 + 벽꿍) */
     const C = { b, tgt: t || null, t0: B.now, stage: 3, hit: true, shattered: false, fast: true };
     dioS1Freeze(B, C);

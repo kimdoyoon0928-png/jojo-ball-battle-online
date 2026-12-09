@@ -303,7 +303,6 @@ function render() {
   drawLeafS1Cine(c, B);
   drawDioS1Cine(c, B);
   drawAwkCine(c, B);
-  drawDioSummonSeq(c, B);
   drawTimeStop(c, B);
 
   if (B.flash > 0) {
@@ -712,123 +711,9 @@ function drawDioS1Cine(c, B) {
      · 그 뒤 : 아레나가 그대로 보이는 위에, 이름이 불릴 때마다 그놈의 만화 배지가
        «톡» 튀어나온다 (두비 → 왕첸 → 잭). 아레나의 «똭!» 연출은 30-engine.js 가 낸다.
    ============================================================ */
-function drawDioSummonSeq(c, B) {
-  const Q = B && B.dioSummonSeq;
-  if (!Q || typeof DIO_AWS2 === 'undefined') return;
-  const W = GS.W, H = GS.H, S = GS.S, now = B.now;
-  const at = Q.at || 0;
-  const cmdEnd = DIO_AWS2.cmdAt;
-  const fade = clamp((cmdEnd + .22 - at) / .22, 0, 1);
-
-  /* ---- 1) 「이 디오에게 복종해라!」 만화 칸 ---- */
-  if (fade > 0) {
-    c.save();
-    c.globalAlpha = fade;
-    c.fillStyle = '#0b0208'; c.fillRect(0, 0, W, H);
-    const g = c.createRadialGradient(W * .5, H * .40, Math.min(W, H) * .06, W * .5, H * .5, Math.max(W, H) * .80);
-    g.addColorStop(0, 'rgba(196,24,64,.46)');
-    g.addColorStop(.45, 'rgba(66,6,26,.55)');
-    g.addColorStop(1, 'rgba(0,0,0,.94)');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-
-    /* 집중선 — 칸 뒤에서 사방으로 뻗는다 */
-    const mx = W * .5, my = H * .38;
-    c.save(); c.lineCap = 'round';
-    for (let i = 0; i < 30; i++) {
-      const ang = i / 30 * TAU + Math.sin(now * 1.7 + i) * .02;
-      const r0 = Math.min(W, H) * .30;
-      const r1 = Math.hypot(W, H) * (.48 + .12 * ((i * 7) % 5) / 4);
-      c.globalAlpha = fade * (.05 + .09 * ((i * 3) % 4) / 3);
-      c.strokeStyle = i % 4 === 0 ? '#ff5a7a' : '#ffd9e2';
-      c.lineWidth = (i % 3 === 0 ? 2.4 : 1) * S;
-      c.beginPath();
-      c.moveTo(mx + Math.cos(ang) * r0, my + Math.sin(ang) * r0);
-      c.lineTo(mx + Math.cos(ang) * r1, my + Math.sin(ang) * r1);
-      c.stroke();
-    }
-    c.restore(); c.globalAlpha = fade;
-
-    /* 만화 칸 — 클립에서 뽑은 디오의 얼굴 */
-    const pw = Math.min(W * .93, 540 * S);
-    const ph = pw * (500 / 800);
-    const inT = clamp((at - DIO_AWS2.lead) / .20, 0, 1);
-    const ep = 1 - Math.pow(1 - inT, 3);
-    const sc = 1.20 - .20 * ep;
-    const cx = W * .5, cy = H * .375;
-    c.save();
-    c.translate(cx, cy); c.rotate(-.030 + (1 - ep) * .05); c.scale(sc, sc);
-    /* 검은 사판 → 분홍 테두리 → 그림 */
-    c.fillStyle = 'rgba(0,0,0,.85)';
-    c.fillRect(-pw / 2 - 9 * S, -ph / 2 - 9 * S, pw + 18 * S, ph + 18 * S);
-    const rim = c.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
-    rim.addColorStop(0, '#ff6a86'); rim.addColorStop(.5, '#ffe9ee'); rim.addColorStop(1, '#8c1330');
-    c.fillStyle = rim;
-    c.fillRect(-pw / 2 - 4 * S, -ph / 2 - 4 * S, pw + 8 * S, ph + 8 * S);
-    c.save();
-    c.beginPath(); c.rect(-pw / 2, -ph / 2, pw, ph); c.clip();
-    const im = DIOA2_IMG;
-    if (im && im.complete && im.naturalWidth) {
-      const push = 1 + .06 * clamp((at - DIO_AWS2.lead) / Math.max(.3, cmdEnd), 0, 1);
-      const kk = Math.max(pw / im.naturalWidth, ph / im.naturalHeight) * push;
-      c.imageSmoothingQuality = 'high';
-      c.drawImage(im, -im.naturalWidth * kk / 2, -im.naturalHeight * kk / 2,
-        im.naturalWidth * kk, im.naturalHeight * kk);
-    } else {
-      const g2 = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
-      g2.addColorStop(0, '#3a0a18'); g2.addColorStop(1, '#0b0208');
-      c.fillStyle = g2; c.fillRect(-pw / 2, -ph / 2, pw, ph);
-    }
-    /* 위아래 가장자리 어둡게 */
-    const vg = c.createLinearGradient(0, -ph / 2, 0, ph / 2);
-    vg.addColorStop(0, 'rgba(10,0,6,.55)');
-    vg.addColorStop(.3, 'rgba(0,0,0,0)');
-    vg.addColorStop(.78, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(10,0,6,.5)');
-    c.fillStyle = vg; c.fillRect(-pw / 2, -ph / 2, pw, ph);
-    c.restore();
-    c.strokeStyle = 'rgba(20,2,8,.9)'; c.lineWidth = 1.4 * S;
-    c.strokeRect(-pw / 2 + 2 * S, -ph / 2 + 2 * S, pw - 4 * S, ph - 4 * S);
-    /* 스킬 이름 — 칸 왼쪽 위 모서리에 붙은 작은 띠 */
-    c.globalAlpha = fade * clamp(inT * 1.4, 0, 1);
-    const tagF = Math.round(Math.min(12 * S, W * .031));
-    c.font = `900 ${tagF}px system-ui,-apple-system,sans-serif`;
-    const tw = c.measureText('시생인 소환').width + 16 * S;
-    roundedTag(c, -pw / 2 + 7 * S, -ph / 2 + 7 * S, tw, 17 * S, 8.5 * S, 'rgba(12,2,8,.9)', 'rgba(255,140,168,.9)');
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = '#ffd9e2';
-    c.fillText('시생인 소환', -pw / 2 + 7 * S + tw / 2, -ph / 2 + 7 * S + 8.5 * S);
-    c.globalAlpha = fade;
-    c.restore();
-
-    /* 자막 판 — 칸 아래에 따로 */
-    const capTxt = '이 디오에게 복종해라!';
-    const pad = 14 * S;
-    const capY = cy + ph * .5 + pad + 12 * S;
-    const capW = Math.min(W - 34 * S, pw);
-    c.save();
-    c.globalAlpha = fade * clamp(inT * 1.4, 0, 1);
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    const bh = Math.min(W * .135, 46 * S);
-    roundedTag(c, W * .5 - capW / 2, capY, capW, bh, bh * .28, 'rgba(12,2,8,.94)', 'rgba(255,120,150,.85)');
-    const fs = Math.min(bh * .5, W * .06);
-    c.font = `900 ${Math.round(fs)}px system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif`;
-    c.lineWidth = fs * .26; c.strokeStyle = '#4a0416';
-    c.strokeText(capTxt, W * .5, capY + bh / 2 + 1 * S);
-    c.fillStyle = '#fff1f4';
-    c.fillText(capTxt, W * .5, capY + bh / 2 + 1 * S);
-    /* 그 아래 — 불려 나올 셋의 이름 */
-    const subF = Math.min(W * .042, 16 * S);
-    c.font = `900 ${Math.round(subF)}px system-ui,-apple-system,sans-serif`;
-    c.lineWidth = subF * .3; c.strokeStyle = '#2a0410';
-    c.strokeText('잭 · 두비 · 왕첸', W * .5, capY + bh + 16 * S);
-    c.fillStyle = '#e6bbff';
-    c.fillText('잭 · 두비 · 왕첸', W * .5, capY + bh + 16 * S);
-    c.restore();
-    c.restore();
-    return;
-  }
-
-}
+/* 디오 각성 2번 «시생인 소환» — 만화 칸 연출은 #6209 로 걷어 냈다.
+   (사용자: "2번스킬은 그냥 아예 컷신 없에자") — 칸·자막·HUD 가림 없이 아레나가 그대로 보이고,
+   누르는 순간 셋이 «똭!» 하고 나온다. 그 연출은 30-engine.js · 이펙트(summonpop·summonname)가 낸다. */
 
 function drawTimeStop(c, B) {
   const ts = B.ts;

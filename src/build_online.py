@@ -137,9 +137,14 @@ def main():
     #          「이 디오에게 복종해라!」→「그 친구의 이름은 괴인 두비」→「이봐, 왕첸」→「마음에 들었다, 어둠의 잭」
     #   m1   — 기본 공격 4타(마지막 강타). 사용자가 보낸 1초 클립(#4617)에서 목소리만 뗐다 (0.37초)
     #   s3   — 각성 전 3번 «무다무다 러시». 사용자가 보낸 1.95초 클립(#4647)의 소리 전체
+    #   ── #6209 로 추가한 «짧은 한 벌» ──
+    #   aws1s — 각성 1번 두 번째부터. dio_aw_s1(9.27초)에서 «얼었어!»(4.58~5.72) +
+    #          «빈약해! 빈약해!»(6.96~8.78)만 남겨 이은 3.10초 (사이 0.05초 숨)
+    #   aws2s — 각성 2번 컷신을 걷어 내며, 이름 부르는 대목을 뺀 «이 디오에게 복종해라!» 0~2.13초
     dvo = {}
     for key, fn in (('s1', 'dio_s1.m4a'), ('s2', 'dio_s2.m4a'), ('ult', 'dio_ult.m4a'), ('basic', 'dio_basic.m4a'),
-                    ('aws1', 'dio_aw_s1.m4a'), ('aws2', 'dio_aw_s2.m4a'), ('m1', 'dio_m1_4.m4a'),
+                    ('aws1', 'dio_aw_s1.m4a'), ('aws1s', 'dio_aw_s1_short.m4a'),
+                    ('aws2', 'dio_aw_s2.m4a'), ('aws2s', 'dio_aw_s2_short.m4a'), ('m1', 'dio_m1_4.m4a'),
                     ('s3', 'dio_s3.m4a'), ('awk', 'dio_awk.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
@@ -373,8 +378,10 @@ def main():
 
     # 디오 각성 3번 소리 — 사용자가 보낸 영상(19.0초)의 소리를 그대로 담았다
     #   「뭐냐? 그 긴장한 자세는」 … 「무다 무다 무다 무다!」 … 마무리까지 한 음원으로 이어진다
+    #   aw3s — 두 번째부터 쓰는 «무다무다»만 (13.90~19.00 · 5.10초, #6209).
+    #          앞의 「노력 따윈」 대목을 떼고 연타 소리만 남겼다.
     dcv = {}
-    for key, fn in (('aw3', 'dio_aw_s3.m4a'),):
+    for key, fn in (('aw3', 'dio_aw_s3.m4a'), ('aw3s', 'dio_aw_s3_short.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             dcv[key] = data_uri(p, 'audio/mp4')
