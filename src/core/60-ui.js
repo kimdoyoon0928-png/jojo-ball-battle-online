@@ -1446,15 +1446,16 @@ window.__game = {
     const e = B.balls.find(o => !o.isSummon && o.team !== (B.player ? B.player.team : 0));
     return {
       summons: list, count: list.length, alive: list.filter(s => !s.dead).length,
-      /* 소환 순서·음성 (#5821) — 타투 소리가 끝나는 시각(at)에 아마토가 나온다 */
-      seq: B.player && B.player.swS3 ? { t: +(B.player.swS3.t || 0).toFixed(3), at: B.player.swS3.at,
-            done: !!B.player.swS3.done, amatoAt: B.player.swS3.amatoAt } : null,
-      vo: (typeof SPEEDWAGONVOICE !== 'undefined') ? {
-        tattoo: { playing: SPEEDWAGONVOICE.isPlaying('tattoo'), time: +SPEEDWAGONVOICE.time('tattoo').toFixed(3),
-                  dur: +SPEEDWAGONVOICE.duration('tattoo').toFixed(3) },
-        amato: { playing: SPEEDWAGONVOICE.isPlaying('amato'), time: +SPEEDWAGONVOICE.time('amato').toFixed(3),
-                 dur: +SPEEDWAGONVOICE.duration('amato').toFixed(3) }
-      } : null,
+      /* 소환 순서·음성 (#5991) — 클립 박자대로 cast(0) → tattoo(1.38) → call(3.16) → rush */
+      seq: B.player && B.player.swS3 ? { t: +(B.player.swS3.t || 0).toFixed(3), phase: B.player.swS3.phase,
+            tattooAt: B.player.swS3.tattooAt, amatoAt: B.player.swS3.amatoAt,
+            tattoo: B.player.swS3.tattoo, amato: B.player.swS3.amatoAtT,
+            rush: !!B.player.swS3.rush, done: !!B.player.swS3.done } : null,
+      vo: (typeof SPEEDWAGONVOICE !== 'undefined') ? (['cast', 'tattoo', 'slam', 'clash', 'call', 'rush'].reduce((o, k) => {
+        o[k] = { playing: SPEEDWAGONVOICE.isPlaying(k), time: +SPEEDWAGONVOICE.time(k).toFixed(3),
+                 dur: +SPEEDWAGONVOICE.duration(k).toFixed(3) };
+        return o;
+      }, {})) : null,
       label: UI.el.ult.querySelector('.lbl').textContent,
       name: (B.player && B.player.char.s3) ? B.player.char.s3.name : null,
       cd: B.player ? +B.player.cd.ult.toFixed(2) : null,
@@ -1462,6 +1463,8 @@ window.__game = {
                    knockT: +(e.knockT || 0).toFixed(2), spd: Math.round(Math.hypot(e.vx, e.vy)),
                    x: Math.round(e.x), y: Math.round(e.y) } : null,
       cracks: (B.wallCracks || []).length,
+      /* 어떤 토막이 언제 울렸는지 (#5991) — 검증용 */
+      log: (GS.swLog || []).filter(x => ['cast', 'tattoo', 'slam', 'clash', 'call', 'rush'].indexOf(x.key) >= 0).slice(-12),
       nums: B.nums.map(n => n.text).slice(-8)
     };
   },
@@ -1495,7 +1498,7 @@ window.__game = {
       const V = k === 'wind' ? SWWINDVOICE : SWVOICE;
       o.keys[k] = { dur: +V.duration(k).toFixed(3), on: V.isPlaying(k), at: +V.time(k).toFixed(3) };
     }
-    o.log = (GS.swLog || []).slice(-14);
+    o.log = (GS.swLog || []).filter(x => ['throw', 'wind', 'tear', 'line', 'wind-stop'].indexOf(x.key) >= 0).slice(-14);
     o.cd = B.player ? +B.player.cd.s1.toFixed(2) : null;
     return o;
   },

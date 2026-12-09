@@ -252,6 +252,16 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     return a;
   }
 
+  /* 한 소리를 확실히 끊는다 — WebAudio 로 울리는 것과
+     디코딩 전에 <audio> 로 대신 울린 것 둘 다 멈춘다.
+     (앞 소리를 <audio> 로 틀었는데 뒤 소리는 버퍼로 틀면, 버퍼 경로가
+      <audio> 쪽을 멈추지 못해 두 소리가 겹쳐 울렸다 — #5991) */
+  function killKey(k, ms) {
+    stopKey(k, ms);
+    const a = els[k];
+    if (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+  }
+
   function stopKey(k, ms) {
     if (pend[k]) { pend[k].cancelled = true; delete pend[k]; }
     const L = live[k];
@@ -305,8 +315,8 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
 
     if (c && b && c.createBufferSource) {
       /* HOLD 에 있는 음성(디오 «빈약! 빈약!»)은 다른 기술 소리에 잘리지 않는다 */
-      if (curKey && curKey !== k && HOLD.indexOf(curKey) < 0) stopKey(curKey, 0);
-      stopKey(k, 0);
+      if (curKey && curKey !== k && HOLD.indexOf(curKey) < 0) killKey(curKey, 0);
+      killKey(k, 0);
       let node = null, g = null;
       try {
         node = c.createBufferSource();
@@ -355,7 +365,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     const a = el(k);
     if (!a) return null;
     try {
-      if (curKey && curKey !== k && HOLD.indexOf(curKey) < 0) stopKey(curKey, 0);
+      if (curKey && curKey !== k && HOLD.indexOf(curKey) < 0) killKey(curKey, 0);
       try { a.pause(); } catch (e) {}
       try { a.currentTime = 0; } catch (e) {}
       try { a.playbackRate = rate; } catch (e) {}
@@ -797,20 +807,21 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
-   SPEEDWAGONVOICE — 스피드왜건 3번(각성 전) «오거 스트리트 소환» 음성 (#5821)
-   "3번스킬에는 문신 소환할때 1번째 소리 넣어주고 끝나면 동양인 소환하면서 2번째 소리 넣어줘"
-   사용자가 보낸 두 클립에서 오디오만 뽑아 -16 LUFS 로 맞췄다.
-   · tattoo (1.87초) — 타투(문신)가 «똭!» 하고 나타나는 그 프레임
-   · amato  (1.84초) — 타투가 끝난 뒤(1스킬 소리 길이 1.865초 뒤) 아마토가 나오는 그 프레임
-   두 소리는 한 벌이라 뒤 소리가 앞 소리를 끊고 이어서 난다(겹쳐 울리지 않는다).
+   SPEEDWAGONVOICE — 스피드왜건 3번(각성 전) «오거 스트리트 소환» 연출 (#5991)
+   "3번 타투·아마토 소환 연출 교체" — 사용자가 보낸 새 클립(4.87초) 하나를 여섯 토막으로
+   잘라, 소환 순서의 각 동작이 자기 소리와 함께 나가게 했다 (-16 LUFS 로 맞춘 클립에서 그대로 컷).
+   · cast   (1.36초) «가진 걸 몽땅 빼앗게!» + 주먹     — 스킬을 누른 순간
+   · tattoo (0.68초) «으가아아!» 거인의 포효            — 타투가 튀어나오는 순간
+   · slam   (0.32초) 노란 충격음                        — 타투의 박치기가 들어가는 순간
+   · clash  (0.70초) 두 건달이 맞붙는 소리              — 타투가 사라지고 아마토를 부르기 전
+   · call   (0.74초) «이뵤오—!» 외침 + 초록 오라         — 아마토가 튀어나오는 순간
+   · rush   (0.96초) 난타 네 방 + «이거나 먹어라!»       — 아마토의 첫 주먹부터 마지막 방까지
+   한 벌이라 뒤 소리가 앞 소리를 끊고 이어서 난다(겹쳐 울리지 않는다).
    ※ 1번 «톱니 모자»(SWVOICE)와는 다른 벌이다 — 프리픽스를 달리해 서로 끊지 않는다.
    🎵 소리 끄기를 누르면 같이 멈춘다.
    ============================================================ */
 const SPEEDWAGONVOICE = makeVoice('swsum_',
-  (typeof SW_SUMMON_SRC !== 'undefined' && SW_SUMMON_SRC) ? SW_SUMMON_SRC : {}, 1, {
-  tattoo: .043,   /* 앞 43ms 무음 — 나타나는 그 프레임에 첫 소리가 터진다 */
-  amato: .043     /* 같은 클립 구조 — 앞 43ms 무음 */
-});
+  (typeof SW_SUMMON_SRC !== 'undefined' && SW_SUMMON_SRC) ? SW_SUMMON_SRC : {}, 1);
 
 if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
   const _swSumToggle = SFX.toggle;

@@ -171,10 +171,15 @@ def main():
             swv[key] = data_uri(p_, 'audio/mp4')
     swvo_js = 'const SW_SRC = ' + json.dumps(swv, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    # 스피드왜건 3번 «오거 스트리트 소환» — 타투가 나올 때(1번째) · 그 소리가 끝나고 아마토가
-    #   나올 때(2번째). 사용자가 보낸 두 클립에서 오디오만 뽑아 -16 LUFS 로 맞췄다 (#5821).
+    # 스피드왜건 3번 «오거 스트리트 소환» — 사용자가 보낸 새 클립(4.87초, #5991) 하나를
+    #   전체 -16 LUFS 로 맞춰 여섯 토막으로 잘랐다. 각 토막은 소환 순서의 한 동작에 붙는다.
+    #   cast 0.02~1.38 «가진 걸 몽땅 빼앗게!» + 주먹 / tattoo 1.50~2.18 «으가아아!»
+    #   slam 2.14~2.46 노란 충격 / clash 2.46~3.16 맞붙는 소리 / call 3.16~3.90 «이뵤오—!»
+    #   rush 3.90~4.86 난타 네 방 + «이거나 먹어라!»
     swsum = {}
-    for key, fn in (('tattoo', 'sw_s3_tattoo.m4a'), ('amato', 'sw_s3_amato.m4a')):
+    for key, fn in (('cast', 'sw_s3_cast.m4a'), ('tattoo', 'sw_s3_tattoo.m4a'),
+                    ('slam', 'sw_s3_slam.m4a'), ('clash', 'sw_s3_clash.m4a'),
+                    ('call', 'sw_s3_call.m4a'), ('rush', 'sw_s3_rush.m4a')):
         p_ = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p_):
             swsum[key] = data_uri(p_, 'audio/mp4')

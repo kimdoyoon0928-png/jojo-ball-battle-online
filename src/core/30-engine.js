@@ -606,6 +606,9 @@ function ballCollide(B, a, b) {
   if (impact > 200) {
     // 파문 오버드라이브 돌진은 접촉 자체로 이미 큰 피해를 준다 (중복 피해 방지)
     if ((a.dash && (a.dash.hamonStage || a.dash.noHit)) || (b.dash && (b.dash.hamonStage || b.dash.noHit))) return;
+    /* 오거 스트리트의 두 건달은 몸으로 부대끼는 피해를 따로 내지 않는다 —
+       타투 40 · 아마토 6·7·8·15 가 이 기술의 딜 전부다 (#5991) */
+    if (a.sumKind === 'tattoo' || a.sumKind === 'amato' || b.sumKind === 'tattoo' || b.sumKind === 'amato') return;
     const key = a.id + '_' + b.id;
     if ((B.ramCd[key] || 0) > B.t) return;
     B.ramCd[key] = B.t + .4;
@@ -3827,12 +3830,15 @@ function summonHeal(B, b) {
    ============================================================ */
 const SW_SUMMON_SEQ = { n: 0 };
 
-/* 한 명을 부른다 — 죽어 있는 같은 건달이 있으면 그 자리를 다시 쓴다(계속 쌓이지 않게) */
+/* 한 명을 부른다 — 죽어 있는 같은 건달이 있으면 그 자리를 다시 쓴다(계속 쌓이지 않게).
+   다시 쓰기로 이미 서 있는 같은 건달이 있으면 그도 그 자리에서 다시 부른다(둘이 겹치지 않게). */
 function swSummonOne(B, charId, owner, idx) {
   const S = GS.S, cfg = SW_SUMMON_CFG[charId];
   if (!cfg) return null;
   B.summons = B.summons || [];
-  let s = B.summons.find(x => x.char.id === charId && x.dead);
+  let s = B.summons.find(x => x.char.id === charId && x.summonOwner === owner && x.dead)
+       || B.summons.find(x => x.char.id === charId && x.dead);
+  if (!s) s = B.summons.find(x => x.char.id === charId && x.summonOwner === owner);
   if (!s) {
     s = spawnSummonBall(B, charId, owner.team, owner, { maxHp: cfg.hp, rMul: cfg.rMul, spd: cfg.spd });
     B.summons.push(s);
@@ -3853,11 +3859,13 @@ function swSummonOne(B, charId, owner, idx) {
   s.knockT = 0; s.knockSpd = 0; s.kickFly = 0; s.wallSlamCd = 0; s.slamDampT = 0;
   s.guard = false; s.guardG = 0; s.guardCd = 999; s.guardBrokenT = 0;
   s.poofGone = false; s.sumCd = 0; s.sumShot = 0;
-  /* 전용 동작 상태 — rush(달려든다) → hit/combo → 사라짐 */
+  /* 전용 동작 상태 — rush(달려든다) → hit/combo → 사라짐.
+     swArmT — 자기 소리(포효·외침)가 끝날 때까지는 때리지 않고 겨누기만 한다 (#5991) */
   s.swState = 'rush'; s.swT = 0; s.swHit = 0; s.swAge = 0;
+  s.swArmT = (SW_S3.arm && SW_S3.arm[charId]) || 0;
   s.face = base; s.nameT = 1.05;
-  /* 아마토는 나타나자마자 어깨로 들이받듯 달려든다 (#5821) — 2번째 소리 길이와 4연타가
-     거리와 상관없이 비슷한 박자로 맞도록, 먼 적에게도 같은 속도로 출발시킨다. */
+  /* 아마토는 나타나자마자 어깨로 들이받듯 달려든다 (#5991) — 외침이 끝날 때쯤엔 적 곁에 닿아
+     있도록, 먼 적에게도 같은 속도로 출발시킨다(때리는 건 swArmT 가 끝난 뒤). */
   if (charId === 'amato') {
     const tt = nearestEnemy(B, s);
     if (tt) {
@@ -3879,26 +3887,46 @@ function swSummonOne(B, charId, owner, idx) {
   return s;
 }
 
-/* 3번 발동 — 타투를 부르고, 그 소리가 끝난 뒤 아마토를 부른다 (#5821) */
+/* 3번 발동 — 사용자가 보낸 클립(#5991)의 박자대로 «주먹 → 타투 → 아마토» 로 나간다.
+   누른 순간 «가진 걸 몽땅 빼앗게!» 와 함께 앞으로 내지르고, 1.38초 뒤 타투가 포효와 함께 튀어나온다.
+   아마토는 3.16초에 나온다 — updateSwS3 이 잇는다. */
 function speedwagonS3(B, b) {
   if (!b || b.dead || !B.started || B.over) return false;
-  const t = swSummonOne(B, 'tattoo', b, 0);
-  if (!t) return false;
-  /* 1번째 소리 — 타투가 «똭!» 하고 나타나는 그 프레임에 */
-  swVoice('tattoo', 1);
-  /* 아마토는 이 소리가 끝나는 시각(1.865초)에 나온다 — updateSwS3 이 부른다.
-     다시 쓰면 이전 예약을 버리고(= 새 seq) 타투부터 새로 부른다. */
-  b.swS3 = { seq: (b.swS3 ? (b.swS3.seq || 0) + 1 : 1), t: 0, at: SW_S3.amatoDelay,
-             done: false, amatoAt: null };
-  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r, r2: b.r * 4.4, life: .5, dur: .5, color: '#ffcf8a', w: 4 * GS.S });
-  B.shake = Math.max(B.shake, 7 * GS.S);
+  if (!SW_SUMMON_CFG.tattoo) return false;
+  /* 다시 쓰면 이전 예약을 버리고(= 새 seq) 주먹부터 새로 나간다 */
+  b.swS3 = { seq: (b.swS3 ? (b.swS3.seq || 0) + 1 : 1), t: 0, phase: 'cast',
+             tattooAt: SW_S3.cue.tattoo, amatoAt: SW_S3.cue.amato,
+             tattoo: 0, amatoAtT: 0, rush: false, done: false };
+  /* 1번째 소리 «가진 걸 몽땅 빼앗게!» — 누른 그 프레임에 터진다 */
+  swCueSum(B, b, 'cast');
+  /* 주먹 — 앞으로 내지르는 동작 + 맞는 자리의 충격 */
+  const a = aimOf(b);
+  const ang = Math.atan2(a.y, a.x);
+  b.face = ang;
+  b.atkAnimT = Math.max(b.atkAnimT || 0, .26);
+  b.castFlash = Math.max(b.castFlash || 0, .3);
+  addFx(B, { t: 'cross', x: b.x + a.x * b.r * 1.5, y: b.y + a.y * b.r * 1.5, ang,
+    len: 78 * GS.S, life: .26, dur: .26, color: '#ffe9a8' });
+  addFx(B, { t: 'ring', x: b.x + a.x * b.r, y: b.y + a.y * b.r, r: b.r * .4, r2: b.r * 2.6,
+    life: .3, dur: .3, color: '#ffffff', w: 3 * GS.S });
+  B.shake = Math.max(B.shake, 5 * GS.S);
   SFX.play('whirl');
   return true;
 }
 
-/* 스피드왜건 소환 음성 (#5821) — 실패해도 게임은 그대로 흘러간다 */
+/* 스피드왜건 소환 음성 (#5991) — 실패해도 게임은 그대로 흘러간다 */
 function swVoice(key, vol) {
   try { SPEEDWAGONVOICE.play(key, vol == null ? 1 : vol); } catch (e) {}
+}
+/* 한 토막을 울리고, 검증용으로 «언제 울렸는지»(게임 시각·시전 경과) 기록한다 */
+function swCueSum(B, b, key) {
+  swVoice(key, 1);
+  if (window.__DEBUG_LOG && GS) {
+    (GS.swLog = GS.swLog || []).push({ key, t: +(((B && B.t) || 0)).toFixed(3),
+      seqT: +(((b && b.swS3 && b.swS3.t) || 0)).toFixed(3),
+      at: +((SPEEDWAGONVOICE.time(key)) || 0).toFixed(3),
+      dur: +SPEEDWAGONVOICE.duration(key).toFixed(3) });
+  }
 }
 function swVoiceStop(key, ms) {
   try { SPEEDWAGONVOICE.stop(key, ms || 0); } catch (e) {}
@@ -3906,9 +3934,14 @@ function swVoiceStop(key, ms) {
 function swVoiceStopAll(ms) {
   try { SPEEDWAGONVOICE.stopAll(); } catch (e) {}
 }
+function swVoiceOn(key) {
+  try { return !!(typeof SPEEDWAGONVOICE !== 'undefined') && SPEEDWAGONVOICE.isPlaying(key); } catch (e) { return false; }
+}
 
-/* 소환 순서 — 타투가 끝나고 1번째 소리 길이(1.865초)가 지나면 아마토를 부른다.
-   아직 타투가 살아 있으면(멀리서 돌진 중) 그가 사라진 뒤에 부른다.
+/* 소환 순서 — 클립의 박자를 따라간다 (#5991).
+   cast(0초) «가진 걸 몽땅 빼앗게!» → tattoo(1.38초) 타투 등장·포효
+   → 타투 박치기(slam) → 사라짐(clash) → call(3.16초) 아마토 등장·외침 → rush 난타 네 방.
+   타투가 아직 살아 있으면(멀리서 돌진 중) 그가 사라진 뒤에 아마토를 부른다.
    주인이 쓰러졌거나 라운드가 끝나면 예약을 버리고 소리를 부드럽게 끊는다. */
 function updateSwS3(B, dt) {
   for (const b of B.balls) {
@@ -3916,33 +3949,46 @@ function updateSwS3(B, dt) {
     if (!st) continue;
     if (b.dead || B.over) {
       b.swS3 = null;
-      swVoiceStop('tattoo', 200); swVoiceStop('amato', 200);
-      continue;
-    }
-    if (st.done) {
-      /* 아마토가 자기 소리보다 먼저 끊겼으면(적의 공격으로 쓰러짐 등) 남은 소리를 한 번만 부드럽게 접는다 */
-      st.after = (st.after || 0) + dt;
-      if (st.after > .25 && !st.voClosed) {
-        const a = (B.summons || []).find(x => x.summonOwner === b && x.char.id === 'amato' && !x.dead);
-        if (!a) {
-          const on = (typeof SPEEDWAGONVOICE !== 'undefined') && SPEEDWAGONVOICE.isPlaying('amato');
-          st.voClosed = true;
-          if (on) swVoiceStop('amato', 250);
-        }
-      }
+      swVoiceStopAll(200);
       continue;
     }
     st.t += dt;
-    if (st.t < st.at) continue;
-    /* 타투가 아직 살아 있으면 그가 사라진 뒤로 미룬다 */
-    const tat = (B.summons || []).find(x => x.summonOwner === b && x.char.id === 'tattoo' && !x.dead);
-    if (tat) continue;
-    st.done = true;
-    const a = swSummonOne(B, 'amato', b, 1);
-    if (!a) continue;
-    st.amatoAt = +st.t.toFixed(3);
-    /* 2번째 소리 — 아마토가 «똭!» 하고 나타나는 그 프레임에 */
-    swVoice('amato', 1);
+    if (st.phase === 'cast') {
+      /* 1.38초 — 타투가 «으가아아!» 포효와 함께 튀어나온다 */
+      if (st.t < st.tattooAt) continue;
+      const t = swSummonOne(B, 'tattoo', b, 0);
+      if (!t) { st.phase = 'done'; st.done = true; continue; }
+      st.phase = 'tattoo';
+      st.tattoo = +st.t.toFixed(3);
+      swCueSum(B, b, 'tattoo');
+      continue;
+    }
+    if (st.phase === 'tattoo') {
+      /* 3.16초가 지나고 타투가 사라졌으면 아마토를 부른다 */
+      if (st.t < st.amatoAt) continue;
+      const tat = (B.summons || []).find(x => x.summonOwner === b && x.char.id === 'tattoo' && !x.dead);
+      if (tat) continue;
+      const a = swSummonOne(B, 'amato', b, 1);
+      if (!a) { st.phase = 'done'; st.done = true; continue; }
+      st.phase = 'amato';
+      st.amatoAtT = +st.t.toFixed(3);
+      swCueSum(B, b, 'call');
+      continue;
+    }
+    if (st.phase === 'amato') {
+      /* 아마토가 자기 소리보다 먼저 끊겼으면(적의 공격으로 쓰러짐 등) 남은 소리를 한 번 부드럽게 접는다 */
+      const a = (B.summons || []).find(x => x.summonOwner === b && x.char.id === 'amato' && !x.dead);
+      if (a) continue;
+      st.phase = 'done'; st.done = true;
+      st.after = 0;
+      continue;
+    }
+    /* done — 아마토가 사라진 뒤 남은 소리를 한 번만 부드럽게 접는다 */
+    st.after = (st.after || 0) + dt;
+    if (st.after > .2 && !st.voClosed) {
+      st.voClosed = true;
+      for (const k of ['call', 'rush']) if (swVoiceOn(k)) swVoiceStop(k, 250);
+    }
   }
 }
 
@@ -3956,9 +4002,17 @@ function swPoof(B, b) {
   sparks(B, b.x, b.y, 10, '#efe8f8', 1.1);
   SFX.play('hiss');
   SFX.play('whiff');
-  /* 음성 (#5821) — 아마토가 자기 소리보다 먼저 사라지면(중단·조기 소멸)
-     그 소리를 부드럽게 끊어 다음 판·다음 시전으로 새지 않게 한다 */
-  if (b.char.id === 'amato') swVoiceStop('amato', 250);
+  /* 음성 (#5991) — 타투가 사라지면 «맞붙는 소리»(clash)로 넘겨, 아마토를 부를 때까지
+     빈 탈 없이 이어 간다. 아마토가 자기 소리보다 먼저 사라지면(중단·조기 소멸)
+     남은 소리를 부드럽게 끊어 다음 판·다음 시전으로 새지 않게 한다. */
+  const own = b.summonOwner;
+  if (b.char.id === 'tattoo') {
+    if (own && own.swS3) swCueSum(B, own, 'clash');
+  } else if (b.char.id === 'amato') {
+    /* 외침(call)을 트는 중에 쓰러졌으면 그것도, 난타(rush) 중이면 그것도 접는다 */
+    swVoiceStop('call', 250);
+    swVoiceStop('rush', 250);
+  }
 }
 
 /* 타투 — 돌진해서 박치기. 맞히면 40 피해 + 멀리 날려 벽꿍, 그리고 사라진다 */
@@ -3972,8 +4026,19 @@ function swTattooMove(B, b, dt, t, d, nx, ny) {
   }
   if (!t) { b.move.x *= .6; b.move.y *= .6; return; }
   b.swAge = (b.swAge || 0) + dt;
+  if (b.swArmT > 0) b.swArmT -= dt;
   b.face = Math.atan2(t.y - b.y, t.x - b.x);
-  if (d <= b.r + t.r + cfg.reach * S) { swHeadbutt(B, b, t, nx, ny); return; }
+  const reach = b.r + t.r + cfg.reach * S;
+  if (d <= reach) {
+    /* «으가아아!» 포효가 끝나기 전에는 박치기를 참고 적 곁을 겨눈 채 돈다 (#5991) */
+    if (b.swArmT > 0) {
+      const k = d < reach * .84 ? -.4 : 0;
+      b.move.x = nx * k - ny * .4; b.move.y = ny * k + nx * .4;
+      return;
+    }
+    swHeadbutt(B, b, t, nx, ny);
+    return;
+  }
   b.move.x = nx; b.move.y = ny;
   if (Math.random() < .34) addFx(B, { t: 'trail', x: b.x, y: b.y, r: b.r * .8, life: .2, dur: .2, color: b.char.color });
   if (b.swAge > cfg.rushMax) swPoof(B, b);      /* 끝내 못 닿으면 그냥 물러난다 */
@@ -3991,6 +4056,8 @@ function swHeadbutt(B, b, t, nx, ny) {
   B.hitStop = Math.max(B.hitStop, .06);
   if (B.nums.length < 16) B.nums.push({ x: t.x, y: t.y - t.r - 18, vx: 0, vy: -60, life: .9, max: .9, text: '박치기!', color: '#ffd27a', size: 17 });
   SFX.play('crunch');
+  /* 노란 충격 소리 (slam) — 클립에서 주먹이 꽃히는 그 박자 */
+  if (b.summonOwner && b.summonOwner.swS3) swCueSum(B, b.summonOwner, 'slam');
   if (!t.dead) {
     /* 무거운 넉백 — 로켓 비행으로 아레나 끝 벽까지 날아가 벽꿍 */
     t.kickFly = Math.max(t.kickFly || 0, KICK_FLY.t);
@@ -4001,13 +4068,13 @@ function swHeadbutt(B, b, t, nx, ny) {
   }
 }
 
-/* 아마토가 사라지기까지 — 4연타를 마쳐도 자기 소리(2번째, 1.844초)가 아직 울리고 있으면
+/* 아마토가 사라지기까지 — 4연타를 마쳐도 자기 소리(rush, 0.96초)가 아직 울리고 있으면
    그 소리가 끝날 때까지 그 자리에 머문다 (#5821 — "소리 끝나기 전에 사라지지 않게"). */
 function swAmatoPoofT(cfg) {
   let t = cfg.poof;
   try {
-    if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.isPlaying('amato')) {
-      const rem = SPEEDWAGONVOICE.duration('amato') - SPEEDWAGONVOICE.time('amato');
+    if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.isPlaying('rush')) {
+      const rem = SPEEDWAGONVOICE.duration('rush') - SPEEDWAGONVOICE.time('rush');
       if (rem > t) t = Math.min(rem, 2.2);
     }
   } catch (e) {}
@@ -4025,6 +4092,7 @@ function swAmatoMove(B, b, dt, t, d, nx, ny) {
   }
   if (!t) { b.move.x *= .6; b.move.y *= .6; return; }
   b.swAge = (b.swAge || 0) + dt;
+  if (b.swArmT > 0) b.swArmT -= dt;
   b.face = Math.atan2(t.y - b.y, t.x - b.x);
   if (b.swState === 'combo') {
     /* 붙어서 계속 따라가며 때린다 — 적이 밀려나도 놓치지 않게 */
@@ -4041,7 +4109,14 @@ function swAmatoMove(B, b, dt, t, d, nx, ny) {
     }
     return;
   }
-  if (d <= b.r + t.r + cfg.reach * S) {
+  const reach = b.r + t.r + cfg.reach * S;
+  if (d <= reach) {
+    /* «이뵤오—!» 외침이 끝나기 전에는 주먹을 내지 않고 적을 에워싸듯 돈다 (#5991) */
+    if (b.swArmT > 0) {
+      const k = d < reach * .84 ? -.4 : 0;
+      b.move.x = nx * k - ny * .4; b.move.y = ny * k + nx * .4;
+      return;
+    }
     b.swState = 'combo'; b.swHit = 0; b.swT = cfg.wind || .05;
     b.move.x = 0; b.move.y = 0;
     return;
@@ -4054,6 +4129,12 @@ function swAmatoMove(B, b, dt, t, d, nx, ny) {
 function swAmatoHit(B, b, t, i) {
   const S = GS.S, cfg = SW_S3.amato, last = i >= cfg.dmg.length - 1;
   const dmg = cfg.dmg[i] || 0;
+  /* 첫 주먹에 «난타» 소리(rush)를 깔아 둔다 — 그 소리 0.86초 지점의 «이거나 먹어라!» 가
+     마지막 15 대와 겹치도록, 남은 세 방은 0.28초 간격으로 들어간다 (#5991) */
+  if (i === 0 && b.summonOwner && b.summonOwner.swS3) {
+    b.summonOwner.swS3.rush = true;
+    swCueSum(B, b.summonOwner, 'rush');
+  }
   b.hitFlash = .14; b.atkAnimT = .12;
   dealDamage(B, t, dmg, b, { raw: true, tag: 'amato' });
   const fx = Math.cos(b.face) * t.r * .55, fy = Math.sin(b.face) * t.r * .55;
@@ -6056,7 +6137,7 @@ function updateBattle(B, dt) {
   updateZepTethers(B, dt);
   /* 선도 파문 오버 드라이브 — 음원 0.30/0.35/3.10초에 맞춰 주먹·팡!!·파문 주먹 */
   updateJonS3(B, dt);
-  /* 오거 스트리트 소환 — 타투가 끝나고 1번째 소리 길이가 지나면 아마토를 부른다 (#5821) */
+  /* 오거 스트리트 소환 — 클립 박자대로 타투(1.38초) 다음 아마토(3.16초) (#5991) */
   updateSwS3(B, dt);
   /* 터콰이즈 블루 오버 드라이브 — 물 차오름 → 수중 컷신 → 퍼억 → 물 빠짐 */
   updateJonAwS2(B, dt);
@@ -7158,7 +7239,7 @@ function resetBallForRound(b) {
   b.jonS3 = null; b.zepS1 = null; b.zepS2 = null; b.zepS3 = null; b.zepTether = null;
   b.zepS2El0 = 0; b.zepDashNow = 0; b.zepS2Log = null; b.zepLog = null;
   b.dioS1 = null; b.leafS1 = null;
-  b.swS3 = null;                       /* 오거 스트리트 소환 예약 (#5821) — 새 판엔 이어 가지 않는다 */
+  b.swS3 = null;                       /* 오거 스트리트 소환 예약 (#5991) — 새 판엔 이어 가지 않는다 */
   b.tornado = null; b.tornadoView = false;
   b.sumCd = null; b.sumShot = 0;
   b.sayCd = 0; b.nameT = 0;
