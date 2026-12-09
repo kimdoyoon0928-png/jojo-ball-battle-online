@@ -73,6 +73,7 @@ function newBattle(mode, playerId, oppId) {
     iceFields: [],        /* 기화냉동법 냉기 결장 */
     beamFields: [],       /* 공열안자경 소거 경로 */
     summons: [],          /* 디오 각성 2번 시생인 소환 — 잭 · 두비 · 왕첸 */
+    swFounds: [],         /* 스피드왜건 각성 1번 «스피드왜건 재단» — 아레나 중앙에 서는 건물 (#6295) */
     dioSummonSeq: null,   /* 디오 각성 2번 — 이름을 부를 때마다 «똭!» 하고 하나씩 세우는 중 */
     dummyMode: 'idle', dummyState: null
   };
@@ -1722,6 +1723,13 @@ function awaken(B, b) {
   /* 두 번째 각성부터는 모든 캐릭터에게 «딩» — 첫 각성(컷신 있는 캐릭터의 컷신 포함)에는 울리지 않는다 (#6259).
      컷신과 상관없이 «각성이 켜지는 그 프레임» 에 울리도록 컷신 분기보다 먼저 둔다. */
   if (awk2nd) { try { AWK2VOICE.play('ding'); } catch (e) {} }
+  /* 스피드왜건 — 각성하면 노년의 모습으로 바뀐다. 각성이 풀려도 나이는 되돌아오지 않는다 (#6284) */
+  if (b.char.id === 'speedwagon' && b.portrait !== 'speedwagon_old') {
+    b.portrait = 'speedwagon_old';
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: b.r * 3.4, life: .5, dur: .5, color: '#ffe9a8', w: 3.4 * S });
+    addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.2, life: .4, dur: .4, color: '#ffb03a' });
+    sparks(B, b.x, b.y, 18, '#ffe9a8', 1.5);
+  }
   /* ⚡ 각성 컷신 — 디오·죠나단은 만화 칸 + 실제 애니 음성이 먼저 흐른다 (#4990 · #5028) */
   const cine = startAwkCine(B, b);
   if (cine) {
@@ -3943,6 +3951,171 @@ function speedwagonS3(B, b) {
   return true;
 }
 
+/* ============================================================
+   스피드왜건 각성 1번 — 「스피드왜건 재단」 (#6295)
+   사용자 요청: "스피드왜건 각성 1번스킬로 맵 중앙에 이 스피드왜건 제단 만든다음
+   상대가 3번 부딪치면 제단이 반갈죽 나게해주고 1번째는 20딜 두번째는 30딜
+   마지막은 반갈죽나면서 터지면서 50딜에 벽꿍까지 해줘"
+
+   · 누르면 아레나 한가운데에 재단 건물이 솟아올라 길을 막는 기둥이 된다(공은 튕겨 나간다).
+   · 상대 공이 부딪힐 때마다 균열이 늘어난다 — 1타 20 · 2타 30 · 3타 반갈죽(50 + 벽꿍).
+   · 한 번 부딪힌 뒤 0.42초는 다시 세지 않는다(한 번 스치는 동안 3타가 다 들어가지 않게).
+   · 다시 누르면 새로 갈아 세운다 — 여러 채가 겹쳐 쌓이지 않는다.
+   ============================================================ */
+const SW_FOUND = {
+  w: 315,                 /* 건물 너비 (× GS.S) — 아레나 폭의 절반쯤 */
+  aspect: 345 / 764,      /* 그림 원본 비율 */
+  dmg: [20, 30, 50],      /* 1타 · 2타 · 3타(반갈죽) */
+  hitCd: .42,             /* 한 공이 연달아 세는 것을 막는 간격 */
+  knock: [300, 340, 1180],/* 튕겨 나가는 힘 — 3타만 «로켓» 비행으로 벽까지 */
+  riseT: .42,             /* 솟아오르는 시간 */
+  breakT: 1.05            /* 반갈죽 조각이 흩어져 사라지는 시간 */
+};
+
+function speedwagonAwS1(B, b) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  const S = GS.S, bx = B.bounds;
+  const w = SW_FOUND.w * S, h = w * SW_FOUND.aspect;
+  const cx = bx.x + bx.w * .5, cy = bx.y + bx.h * .5;
+  const list = B.swFounds || (B.swFounds = []);
+  /* 이미 세운 재단이 있으면 그 자리를 새로 갈아 세운다 (겹쳐 쌓이지 않는다) */
+  let f = null;
+  for (const o of list) if (o.owner === b && o.brk < 0) { f = o; break; }
+  if (!f) { f = { owner: b, team: b.team, seed: (Math.random() * 1e9) | 0 }; list.push(f); }
+  f.x = cx; f.y = cy; f.w = w; f.h = h;
+  f.hits = 0; f.age = 0; f.hitT = 0; f.shakeT = 0; f.brk = -1; f.brkDir = 1; f.marks = [];
+  const gy = cy + h * .34;               /* 건물이 땅에 닿는 자리 */
+  addFx(B, { t: 'shockwave', x: cx, y: gy, r: w * .62, life: .55, dur: .55, color: '#ffd27a' });
+  addFx(B, { t: 'ring', x: cx, y: gy, r: w * .16, r2: w * .7, life: .55, dur: .55, color: '#ffe9a8', w: 5 * S });
+  addFx(B, { t: 'impact', x: cx, y: gy, r: w * .34, life: .4, dur: .4, color: '#ffe9a8' });
+  sparks(B, cx, gy, 30, '#ffe9a8', 1.7);
+  sparks(B, cx, gy, 22, '#cfc6b8', 1.35);      /* 솟아오르며 떨어진 흙 */
+  B.shake = Math.max(B.shake, 9 * S);
+  SFX.play('slam');
+  if (b.isPlayer) callout(B, '스피드왜건 재단!', '#ffd27a', '3번 부딪히면 반갈죽!');
+  return true;
+}
+
+/* 재단의 시계 — 솟아오르기 · 맞은 자리의 흔들림 · 반갈죽 조각이 흘어지는 시간 */
+function updateSwFound(B, dt) {
+  const list = B.swFounds;
+  if (!list || !list.length) return;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const f = list[i];
+    f.age += dt;
+    if (f.hitT > 0) f.hitT = Math.max(0, f.hitT - dt);
+    if (f.shakeT > 0) f.shakeT = Math.max(0, f.shakeT - dt);
+    if (f.brk >= 0) {
+      f.brk += dt;
+      if (f.brk >= SW_FOUND.breakT) list.splice(i, 1);
+    }
+  }
+}
+
+/* 재단과 공의 충돌 — 건물은 움직이지 않는 벽이고, 상대 공은 부딪힐 때마다 3타까지 센다 */
+function collideSwFound(B) {
+  const list = B.swFounds;
+  if (!list || !list.length || !B.started || B.over) return;
+  for (const f of list) {
+    if (f.brk >= 0) continue;
+    const hw = f.w * .44, hh = f.h * .42;
+    for (const b of B.balls) {
+      if (!b || b.dead || b.isSummon) continue;
+      const dx = b.x - f.x, dy = b.y - f.y;
+      const ox = hw + b.r - Math.abs(dx);
+      const oy = hh + b.r - Math.abs(dy);
+      if (ox <= 0 || oy <= 0) continue;
+      /* 겹친 쪽이 짧은 축으로 밀어낸다 */
+      if (oy < ox) {
+        b.y = f.y + (dy >= 0 ? hh + b.r : -(hh + b.r));
+        if ((dy >= 0 && b.vy < 0) || (dy < 0 && b.vy > 0)) b.vy *= -.62;
+        b.vx *= .82;
+      } else {
+        b.x = f.x + (dx >= 0 ? hw + b.r : -(hw + b.r));
+        if ((dx >= 0 && b.vx < 0) || (dx < 0 && b.vx > 0)) b.vx *= -.62;
+        b.vy *= .82;
+      }
+      if (b.team === f.team || b.isDummy) continue;
+      if ((b.swFHitAt || -9) > B.t) continue;
+      b.swFHitAt = B.t + SW_FOUND.hitCd;
+      swFoundHit(B, f, b);
+      if (f.brk >= 0) break;
+    }
+  }
+}
+
+/* 한 타 — 20 → 30 → 반갈죽 50 + 벽꿍 */
+function swFoundHit(B, f, b) {
+  const S = GS.S;
+  const i = Math.min(2, f.hits | 0);
+  const dmg = SW_FOUND.dmg[i];
+  const owner = (f.owner && !f.owner.dead) ? f.owner : null;
+  let out = norm(b.x - f.x, b.y - f.y);
+  if (out.l < .01) out = { x: 0, y: b.y >= f.y ? 1 : -1, l: 1 };
+  /* 상대가 부딪혀 온 자리 — 금이 그 자리에서 번진다 */
+  if (!f.marks) f.marks = [];
+  f.marks.push({ x: (b.x - f.x) / (f.w || 1), y: (b.y - f.y) / (f.h || 1) });
+
+  if (i < 2) {
+    /* 1·2타 — 튕겨 나가며 건물에 금이 간다 */
+    dealDamage(B, b, dmg, owner, { stun: .3 });
+    if (!b.dead) {
+      pushBall(b, out.x, out.y, SW_FOUND.knock[i] * S);
+      b.stun = Math.max(b.stun, .26);
+    }
+    f.hits = i + 1; f.hitT = .22; f.shakeT = .26;
+    addFx(B, { t: 'impact', x: b.x, y: b.y, r: b.r * 1.5, life: .26, dur: .26, color: '#ffe0a0' });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 2.6, life: .3, dur: .3, color: '#ffe9a8', w: 3 * S });
+    sparks(B, b.x, b.y, i ? 20 : 15, '#ffe9a8', 1.3);
+    sparks(B, b.x, b.y, i ? 16 : 10, '#cfc6b8', 1.15);     /* 부서진 외벽 가루 */
+    B.shake = Math.max(B.shake, (i ? 11 : 7) * S);
+    B.hitStop = Math.max(B.hitStop, .045);
+    SFX.play(i ? 'heavy' : 'impact');
+    if (B.nums.length < 20) B.nums.push({ x: f.x, y: f.y - f.h * .5 - 6 * S, vx: 0, vy: -44, life: .85, max: .85,
+      text: (2 - i) + '타 남음', color: '#ffd27a', size: 13 });
+    return;
+  }
+
+  /* 3타 — 반갈죽: 반으로 갈라져 터지고, 상대는 벽까지 날아가 벽꿍 */
+  f.hits = 3; f.brk = 0; f.brkDir = out.x >= 0 ? 1 : -1;
+  dealDamage(B, b, dmg, owner, { defPierce: .15 });
+  if (!b.dead) {
+    /* 가장 가까운 벽 쪽으로 «로켓» 비행 — 중간에 멈춰도 그대로 벽까지 간다 */
+    const bd = B.bounds;
+    const dl = b.x - bd.x, dr = bd.x + bd.w - b.x, dtp = b.y - bd.y, dbt = bd.y + bd.h - b.y;
+    const mn = Math.min(dl, dr, dtp, dbt);
+    const dir = (mn === dl) ? { x: -1, y: 0 } : (mn === dr) ? { x: 1, y: 0 }
+      : (mn === dtp) ? { x: 0, y: -1 } : { x: 0, y: 1 };
+    b.kickFly = Math.max(b.kickFly || 0, KICK_FLY.t);
+    b.kickFlyPow = 1.35;
+    pushBall(b, dir.x, dir.y, SW_FOUND.knock[2] * S);
+    b.stun = Math.max(b.stun, .95);
+    b.knockT = Math.max(b.knockT || 0, 1.2);
+    b.knockSpd = Math.max(b.knockSpd || 0, SW_FOUND.knock[2] * S);
+    /* 벽꿍은 한 비행에 한 번 — 방금 박혔으면 이번 비행도 한 번은 박히게 풀어 준다 */
+    b.wallSlamCd = 0;
+  }
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#fff0cf';
+  B.shake = Math.max(B.shake, 26 * S);
+  B.hitStop = Math.max(B.hitStop, .09);
+  addFx(B, { t: 'shockwave', x: f.x, y: f.y, r: f.w * .95, life: .6, dur: .6, color: '#ffe0a0' });
+  addFx(B, { t: 'ring', x: f.x, y: f.y, r: f.w * .2, r2: f.w * .95, life: .55, dur: .55, color: '#ffe9a8', w: 6 * S });
+  addFx(B, { t: 'impact', x: f.x, y: f.y, r: f.w * .48, life: .45, dur: .45, color: '#fff4d0' });
+  sparks(B, f.x, f.y, 46, '#ffe9a8', 2.3);
+  sparks(B, f.x, f.y, 34, '#cfc6b8', 1.9);                 /* 무너진 벽돌 조각 */
+  sparks(B, f.x, f.y, 18, '#8f8578', 1.5);
+  for (let k = 0; k < 14; k++) {
+    const a = rnd(0, TAU), sp = rnd(150, 460) * S;
+    addFx(B, { t: 'spark', x: f.x + rnd(-f.w * .3, f.w * .3), y: f.y + rnd(-f.h * .3, f.h * .3),
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 70 * S,
+      life: rnd(.4, .8), dur: .8, color: k % 3 ? '#cfc6b8' : '#fff0cf', size: rnd(2.4, 5.2) * S });
+  }
+  SFX.play('crunch'); SFX.play('clash');
+  if (B.nums.length < 20) B.nums.push({ x: f.x, y: f.y - f.h * .5 - 4 * S, vx: 0, vy: -52, life: 1.1, max: 1.1,
+    text: '반갈죽!!', color: '#ffd27a', size: 20 });
+  if (owner && owner.isPlayer) callout(B, '반갈죽!!', '#ffd27a', '50 + 벽꿍!');
+}
+
 /* 3번 소환 음성 — 실패해도 게임은 그대로 흘러간다 */
 function swVoice(key, vol) { try { SPEEDWAGONVOICE.play(key, vol == null ? 1 : vol); } catch (e) {} }
 /* 음원이 지금 어디까지 흘렀는지(초) — 소리를 껐거나 아직 디코딩 전이면 0 */
@@ -5458,6 +5631,8 @@ const SKILLS = {
     },
     /* 3번 (각성 전) — 오거 스트리트 소환 : 타투 · 아마토 (#5158) */
     s3(B, b) { return speedwagonS3(B, b); },
+    /* 각성 1번 — 스피드왜건 재단 : 아레나 한가운데에 재단 건물을 세운다 (#6295) */
+    awS1(B, b) { return speedwagonAwS1(B, b); },
     ult(B, b) { beatdownUlt(B, b); }
   },
   /* ---------------- DIRE ---------------- */
@@ -6162,6 +6337,8 @@ function updateBattle(B, dt) {
   updateJonS3(B, dt);
   /* 오거 스트리트 소환 — 클립 박자대로 타투(1.38초) 다음 아마토(3.16초) (#5991) */
   updateSwS3(B, dt);
+  /* 스피드왜건 재단 — 솟아오르는 시간 · 맞은 자리의 흔들림 · 반갈죽이 흩어지는 시간 (#6295) */
+  updateSwFound(B, dt);
   /* 터콰이즈 블루 오버 드라이브 — 물 차오름 → 수중 컷신 → 퍼억 → 물 빠짐 */
   updateJonAwS2(B, dt);
   /* 선도 웨이브 킥(체페리 각성 2번) — 전체 클립 컷신 → 발차기 */
@@ -6611,6 +6788,9 @@ function simulate(B, dt) {
   }
 
   if (!B.ts) updateProjs(B, dt);
+
+  /* 스피드왜건 재단 — 움직이지 않는 건물과 공의 충돌 판정 (#6295) */
+  collideSwFound(B);
 
   // dead balls stay (faded) so the result screen can rank everyone
 }
@@ -7201,8 +7381,10 @@ function resetRoundState(B) {
   B.bd = null; B.cutin = null; B.ultPage = null; B.comboDmg = null;
   B.zepCine = null; B.jonWater = null; B.jonCine = null; B.zepS2Cine = null;
   B.leafS1 = null; B.dioS1 = null; B.dioCine = null; B.dioSummonSeq = null; B.awkCine = null;
-  B.iceFields.length = 0; B.beamFields.length = 0; B.wallCracks.length = 0; B.summons.length = 0;  B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;
-  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
+  B.iceFields.length = 0; B.beamFields.length = 0; B.wallCracks.length = 0; B.summons.length = 0;
+  /* 새 판 — 지난 판의 스피드왜건 재단은 거둔다 (#6295) */
+  if (B.swFounds) B.swFounds.length = 0;
+  B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
   B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
   B.roundWinner = null;
   /* 만화 컷신 DOM·음성 정리 */
@@ -7287,7 +7469,7 @@ function endBattle(B, win, rank) {
     if (a.dead && b.dead) return b.koT - a.koT;
     return b.hp - a.hp;
   });
-  B.result = { win, rank, ranks: ranks.map(b => ({ char: b.char, dmg: Math.round(b.dmgDealt), kills: b.kills, isPlayer: b.isPlayer, hp: Math.max(0, Math.round(b.hp)) })) };
+  B.result = { win, rank, ranks: ranks.map(b => ({ char: b.char, portrait: b.portrait || null, dmg: Math.round(b.dmgDealt), kills: b.kills, isPlayer: b.isPlayer, hp: Math.max(0, Math.round(b.hp)) })) };
   if (win) SFX.play('win'); else SFX.play('lose');
   B.shake = Math.max(B.shake, win ? 10 : 6);
   const champ = ranks[0];

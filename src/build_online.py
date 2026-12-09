@@ -391,6 +391,11 @@ def main():
     pile = os.path.join(ASSETS, 'leaf_pile.png')
     pile_js = 'const LEAFPILE_SRC = "%s";\n' % data_uri(pile, 'image/png') if os.path.exists(pile) else 'const LEAFPILE_SRC = "";\n'
 
+    # 스피드왜건 각성 1번 «스피드왜건 재단» (#6295) — 사용자가 보낸 재단 건물 그림(1000×545)에서
+    #   하늘·잔디를 따 내고 위아래·좌우를 부드럽게 지운 투명 PNG. 아레나 한가운데 선물처럼 세운다.
+    found = os.path.join(ASSETS, 'sw_foundation.png')
+    found_js = 'const SWFOUND_SRC = "%s";\n' % data_uri(found, 'image/png') if os.path.exists(found) else 'const SWFOUND_SRC = "";\n'
+
     # 각성 1번 음성 — 죠나단·체페리 공용 (VOICE · ZEPVOICE 둘 다 'leaf' 키로 쓴다)
     lv = {}
     p_leaf = os.path.join(ASSETS, 'vo', 'leaf_aw_s1.m4a')
@@ -469,7 +474,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

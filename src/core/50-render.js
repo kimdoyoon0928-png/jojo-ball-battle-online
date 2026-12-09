@@ -27,6 +27,11 @@ const SWAWK_IMG = (typeof SWAWK_SRC !== 'undefined' ? SWAWK_SRC : []).map(src =>
 /* 각성 1번 2페이즈 — 눌끼한 나뭇잎 더미 (사용자가 보낸 사진에서 배경을 따 낸 PNG) */
 const LEAFPILE_IMG = (typeof LEAFPILE_SRC === 'string' && LEAFPILE_SRC) ? new Image() : null;
 if (LEAFPILE_IMG) LEAFPILE_IMG.src = LEAFPILE_SRC;
+/* 스피드왜건 각성 1번 «스피드왜건 재단» — 사용자가 보낸 재단 건물 그림에서 하늘·잔디를 따 낸 PNG (#6295) */
+const SWFOUND_IMG = (typeof SWFOUND_SRC === 'string' && SWFOUND_SRC) ? new Image() : null;
+if (SWFOUND_IMG) SWFOUND_IMG.src = SWFOUND_SRC;
+/* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건 (#6284) */
+const EXTRA_AV = ['speedwagon_old'];
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
 const FIST_IMG = {};
 if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
@@ -66,7 +71,7 @@ function loadImages() {
   return new Promise(resolve => {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
-    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0);
+    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0) + (SWFOUND_IMG ? 1 : 0) + EXTRA_AV.filter(k => AVATARS[k]).length;
     let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
@@ -98,6 +103,14 @@ function loadImages() {
     ZEPAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     SWAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (LEAFPILE_IMG) { if (LEAFPILE_IMG.complete) done(); else LEAFPILE_IMG.onload = LEAFPILE_IMG.onerror = done; }
+    if (SWFOUND_IMG) { if (SWFOUND_IMG.complete) done(); else SWFOUND_IMG.onload = SWFOUND_IMG.onerror = done; }
+    EXTRA_AV.forEach(k => {
+      if (!AVATARS[k]) return;
+      const im = new Image();
+      im.onload = im.onerror = done;
+      im.src = AVATARS[k];
+      IMG[k] = im;
+    });
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
   });
@@ -271,6 +284,7 @@ function render() {
   else { c.fillStyle = '#12081c'; c.fillRect(0, 0, GS.W, GS.H); }
   drawDomains(c, B);
   drawIceFields(c, B);
+  drawSwFound(c, B);
   drawWallCracks(c, B);
   drawWaterBack(c, B);
   drawAimGuide(c, B);
@@ -1061,7 +1075,7 @@ function drawBall(c, B, b) {
   if (b.isDummy) {
     drawDummyFace(c, b, S);
   } else {
-    const im = IMG[b.char.id];
+    const im = IMG[b.portrait || b.char.id] || IMG[b.char.id];
     if (im && im.complete && im.naturalWidth) {
       c.drawImage(im, -b.r, -b.r, b.r * 2, b.r * 2);
     } else {
@@ -2436,6 +2450,126 @@ function drawIceFields(c, B) {
     c.restore();
   }
   c.globalAlpha = 1;
+}
+
+/* ============================================================
+   스피드왜건 재단 — 아레나 한가운데에 서는 건물 (#6295)
+   솟아오르고 → 맞을수록 금이 가고 → 3타에 반갈죽으로 갈라져 터진다
+   ============================================================ */
+function drawSwFound(c, B) {
+  const list = B.swFounds;
+  if (!list || !list.length) return;
+  const S = GS.S, img = (typeof SWFOUND_IMG !== 'undefined') ? SWFOUND_IMG : null;
+  for (const f of list) {
+    const w = f.w, h = f.h;
+    /* 바닥 그림자 — 건물이 땅에 서 있는 느낌 */
+    const gy = f.y + h * .36;
+    c.save();
+    const g = c.createRadialGradient(f.x, gy, w * .04, f.x, gy, w * .56);
+    g.addColorStop(0, 'rgba(0,0,0,.55)');
+    g.addColorStop(.62, 'rgba(0,0,0,.24)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.ellipse(f.x, gy, w * .56, h * .3, 0, 0, TAU);
+    c.fill();
+    c.restore();
+    if (!img || !img.complete || !img.naturalWidth) continue;
+    if (f.brk < 0) {
+      /* 솟아오르기 0.42초 — 땅에서 올라오며 또렷해진다 */
+      const rise = Math.min(1, (f.age || 0) / .42);
+      const ease = 1 - Math.pow(1 - rise, 3);
+      const sx = (f.shakeT > 0) ? rnd(-1, 1) * 3.2 * S * (f.shakeT / .26) : 0;
+      c.save();
+      c.globalAlpha = Math.min(1, .15 + rise * 1.2);
+      c.translate(f.x + sx, f.y + (1 - ease) * h * .55);
+      const scl = .86 + .14 * ease;
+      c.scale(scl, scl);
+      c.drawImage(img, -w / 2, -h / 2, w, h);
+      drawSwFoundCracks(c, f, -w / 2, -h / 2, w, h, S);
+      c.restore();
+    } else {
+      drawSwFoundBreak(c, img, f, w, h, S);
+    }
+  }
+}
+
+/* 금이 가는 모양 — 상대가 부딪혀 온 자리에서 금이 번지고, 맞을수록 자리가 늘어난다 */
+function drawSwFoundCracks(c, f, x, y, w, h, S) {
+  const marks = f.marks || [];
+  if (!marks.length) return;
+  let seed = (f.seed || 12345) | 0;
+  const rr = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  c.save();
+  c.translate(x, y);
+  /* 그림 가장자리(투명하게 지운 부분)에는 금이 그려지지 않게 가운데만 잘라 낸다 */
+  c.beginPath();
+  c.rect(w * .11, h * .06, w * .78, h * .88);
+  c.clip();
+  for (let mi = 0; mi < marks.length; mi++) {
+    const m = marks[mi];
+    const cx0 = w * clamp(m.x, .24, .76), cy0 = h * clamp(m.y, .3, .74);
+    /* 부딪힌 자리 — 검게 벗겨진 흔적 */
+    c.globalAlpha = .5;
+    c.fillStyle = '#0d0602';
+    c.beginPath();
+    c.ellipse(cx0, cy0, (14 + 5 * mi) * S, (10 + 4 * mi) * S, rr() * TAU, 0, TAU);
+    c.fill();
+    c.globalAlpha = .85;
+    c.strokeStyle = 'rgba(255,244,214,.5)';
+    c.lineWidth = 1.2 * S;
+    c.beginPath();
+    c.ellipse(cx0, cy0, (15 + 5 * mi) * S, (11 + 4 * mi) * S, rr() * TAU, 0, TAU);
+    c.stroke();
+    c.globalAlpha = 1;
+    /* 그 자리에서 뻗어 나가는 금 */
+    const arms = 5 + mi * 2;
+    for (let i = 0; i < arms; i++) {
+      let px = cx0, py = cy0;
+      let ang = (i / arms) * TAU + rr() * .7;
+      c.beginPath();
+      c.moveTo(px, py);
+      for (let k = 0; k < (mi ? 4 : 3); k++) {
+        const seg = (8 + rr() * 15) * S;
+        ang += (rr() - .5) * 1.15;
+        px += Math.cos(ang) * seg; py += Math.sin(ang) * seg;
+        c.lineTo(px, py);
+      }
+      c.strokeStyle = 'rgba(10,5,1,.92)';
+      c.lineWidth = 3.2 * S;
+      c.stroke();
+      c.strokeStyle = 'rgba(255,244,214,.75)';
+      c.lineWidth = 1.1 * S;
+      c.stroke();
+    }
+  }
+  c.restore();
+}
+
+/* 반갈죽 — 건물이 세로로 갈라져 왼쪽·오른쪽 조각이 각자 날아가며 사라진다 */
+function drawSwFoundBreak(c, img, f, w, h, S) {
+  const t = Math.min(1, (f.brk || 0) / .92);
+  const off = t * t;
+  const dir = f.brkDir || 1;
+  for (const side of [-1, 1]) {
+    c.save();
+    c.globalAlpha = Math.max(0, 1 - off * 1.02);
+    const cx = f.x + side * w * .25 + side * off * w * .52;
+    const cy = f.y + off * h * .34 + off * off * h * .22;
+    c.translate(cx, cy);
+    c.rotate(side * off * .4 * (side === dir ? 1 : .8));
+    c.beginPath();
+    if (side < 0) c.rect(-w / 2 - 4, -h / 2 - 4, w / 2 + 4, h + 8);
+    else c.rect(0, -h / 2 - 4, w / 2 + 4, h + 8);
+    c.clip();
+    c.drawImage(img, -w / 2, -h / 2, w, h);
+    /* 갈라진 단면 — 검은 틈과 부서진 테두리 */
+    c.fillStyle = 'rgba(22,10,4,.88)';
+    c.fillRect(side < 0 ? -3 * S : 0, -h / 2, 3 * S, h);
+    c.fillStyle = 'rgba(255,240,208,.5)';
+    c.fillRect(side < 0 ? 0 : 0, -h / 2, .9 * S, h);
+    c.restore();
+  }
 }
 
 function drawProjectiles(c, B) {

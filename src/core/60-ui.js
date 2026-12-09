@@ -167,6 +167,8 @@ const UI = {
          <li class="awk"><span class="kk">⚡</span><span class="tx"><b>각성<em>게이지 100% · 20초</em></b><p>싸우면서 게이지가 차오른다. 100%에서 ⚡ 각성을 쓰면 20초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배. 각성하는 순간 3번 자리가 원래 궁극기로 바뀌고, 각성이 끝나면 다시 3번 스킬로 돌아간다.</p></span></li>
          ${specialOf(c.id) ?
            `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>각성하면 함께 발동 · 각성 20초 동안</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
+         ${c.awS1 ?
+           `<li class="ult"><span class="kk">${c.awS1.ico}</span><span class="tx"><b>${c.awS1.name}<em>각성 중 1번 · ${c.awS1.cd}초</em></b><p>${c.awS1.desc}</p></span></li>` : ''}
          ${c.skills.map(s =>
            `<li><span class="kk">${s.ico}</span><span class="tx"><b>${s.name}<em>${s.k} · ${s.cd}초${s.hold ? ' · 길게 눌러 충전' : ''}</em></b><p>${s.desc}</p></span></li>`).join('')}
          <li class="s3"><span class="kk">${c.s3 ? c.s3.ico : '③'}</span><span class="tx"><b>${c.s3 ? c.s3.name : '3번 스킬'}<em>S3${c.s3 ? ' · ' + c.s3.cd + '초' : ' · 준비중'}</em></b><p>${c.s3 ? c.s3.desc : '각성 전 3번 자리. 이 캐릭터의 3번 스킬은 아직 준비 중이다. ⚡ 각성하면 이 자리가 원래 궁극기로 바뀐다.'}</p>${c.s3 && c.s3.cry ? `<p class="cry">“${c.s3.cry}”</p>` : ''}</span></li>
@@ -275,7 +277,8 @@ const UI = {
     const B = GS.B, p = B.player;
     this.el.hudName.textContent = p.char.name;
     this.el.hudAv.style.setProperty('--c', p.char.color);
-    this.el.hudAv.innerHTML = `<img alt="" src="${AVATARS[p.char.id]}">`;
+    this.el.hudAv.innerHTML = `<img alt="" src="${AVATARS[p.portrait || p.char.id] || AVATARS[p.char.id]}">`;
+    this._hudAvId = p.portrait || p.char.id;
     this.el.btnAuto.classList.toggle('on', GS.auto);
 
     // 연습 더미 전용 패널
@@ -354,7 +357,8 @@ const UI = {
       const oc = this.opp.char;
       this.el.oppName.textContent = oc.name;
       this.el.oppAv.style.setProperty('--c', oc.color);
-      this.el.oppAv.innerHTML = `<img alt="" src="${AVATARS[oc.id]}">`;
+      this.el.oppAv.innerHTML = `<img alt="" src="${AVATARS[this.opp.portrait || oc.id] || AVATARS[oc.id]}">`;
+      this._oppAvId = this.opp.portrait || oc.id;
       this.el.oppHp.style.width = '100%';
       this.el.oppHp.style.background = '';
       this.el.oppHpText.textContent = Math.max(0, Math.ceil(this.opp.hp));
@@ -854,6 +858,14 @@ const UI = {
     const p = B.player;
 
     const pct = clamp(p.hp / p.maxHp, 0, 1) * 100;
+    /* 각성으로 외형이 바뀌는 캐릭터(늙은 스피드왜건) — 초상도 따라 바뀐다 (#6284) */
+    {
+      const avId = p.portrait || p.char.id;
+      if (this._hudAvId !== avId) {
+        this._hudAvId = avId;
+        this.el.hudAv.innerHTML = `<img alt="" src="${AVATARS[avId] || AVATARS[p.char.id]}">`;
+      }
+    }
     this.el.hudHp.style.width = pct + '%';
     const hpCol = pct > 55 ? '' : pct > 28 ? 'linear-gradient(90deg,#e8cf4a,#ffb03a)' : 'linear-gradient(90deg,#ff5d5d,#ff8a3a)';
     this.el.hudHp.style.background = hpCol || 'linear-gradient(90deg,#59e08a,#d8f06a 60%,#f2c230)';
@@ -921,6 +933,14 @@ const UI = {
       this.el.oppGdWrap.classList.toggle('low', ogf < 32 && !obrk);
       this.el.oppGdWrap.classList.toggle('brk', obrk);
       const oap = awkPct(o);
+      /* 상대 카드 초상 — 각성으로 늙은 스피드왜건이면 그 얼굴로 (#6284) */
+      {
+        const oav = o.portrait || o.char.id;
+        if (this._oppAvId !== oav) {
+          this._oppAvId = oav;
+          this.el.oppAv.innerHTML = `<img alt="" src="${AVATARS[oav] || AVATARS[o.char.id]}">`;
+        }
+      }
       this.el.oppAwkBar.style.width = oap.toFixed(1) + '%';
       const ofull = o.awkT <= 0 && o.awk >= AWK.max - .01;
       this.el.oppAwk.classList.toggle('full', ofull);
@@ -1100,7 +1120,7 @@ const UI = {
     this.el.resRanks.innerHTML = R.ranks.map((r, i) =>
       `<div class="rr ${r.isPlayer ? 'me' : ''}" style="--c:${r.char.color}">
         <span class="rk">${i + 1}</span>
-        <img alt="" src="${AVATARS[r.char.id]}">
+        <img alt="" src="${AVATARS[r.portrait || r.char.id] || AVATARS[r.char.id]}">
         <span class="rn">${r.char.name}${r.isPlayer ? ' (나)' : ''}</span>
         <span class="rd">${r.dmg} DMG${r.kills ? ` · ${r.kills} K.O.` : ''}</span>
       </div>`).join('');
@@ -1110,7 +1130,7 @@ const UI = {
     if (champ && q) {
       this.el.resQuote.style.setProperty('--c', champ.char.color);
       this.el.resQuote.innerHTML =
-        `<img alt="" src="${AVATARS[champ.char.id]}">` +
+        `<img alt="" src="${AVATARS[champ.portrait || champ.char.id] || AVATARS[champ.char.id]}">` +
         `<span class="rq-tx"><b>${champ.char.name}${champ.isPlayer ? ' (나)' : ''} · 승리</b>` +
         `<em>“${q}”</em></span>`;
       this.el.resQuote.classList.remove('hidden');
@@ -1350,6 +1370,26 @@ window.__game = {
                dist: t ? Math.round(dist(p.x, p.y, t.x, t.y)) : null };
     });
     return { blades, base: b ? { x: Math.round(b.x), y: Math.round(b.y) } : null };
+  },
+  /* 스피드왜건 각성 1번 «스피드왜건 재단» 검증 (#6295) */
+  swFound() {
+    const B = GS.B; if (!B) return null;
+    const b = B.balls.find(x => x.char.id === 'speedwagon' && !x.dead);
+    const o = B.balls.find(x => !x.dead && b && x.team !== b.team);
+    const hud = UI.el.hudAv.querySelector('img');
+    return {
+      img: !!(typeof SWFOUND_IMG !== 'undefined' && SWFOUND_IMG && SWFOUND_IMG.complete && SWFOUND_IMG.naturalWidth),
+      list: (B.swFounds || []).map(f => ({ x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h),
+        hits: f.hits, age: +(f.age || 0).toFixed(2), brk: +(f.brk == null ? -1 : f.brk).toFixed(2), team: f.team })),
+      portrait: b ? (b.portrait || null) : null,
+      hudOld: !!(hud && typeof AVATARS.speedwagon_old === 'string' && hud.src === AVATARS.speedwagon_old),
+      label: UI.el.s1.querySelector('.lbl').textContent,
+      ico: UI.el.s1.querySelector('.ico').textContent,
+      enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, x: Math.round(o.x), y: Math.round(o.y),
+        spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2) } : null,
+      cracks: (B.wallCracks || []).length,
+      nums: B.nums.map(n => n.text).slice(-5)
+    };
   },
   awaken() { const B = GS.B; if (!B) return false; return tryAwaken(B, B.player); },
   setAwk(v) {

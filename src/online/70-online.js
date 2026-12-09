@@ -591,6 +591,8 @@ function netSnapshot(B) {
     awc: b.awkCount | 0,
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다 */
     sm: b.isSummon ? b.char.id : '',
+    /* 각성으로 바뀜 얼굴(늙은 스피드왜건) — 게스트 화면도 같은 초상을 쓴다 (#6284) */
+    po: b.portrait || '',
     mh: Math.round(b.maxHp || b.char.hp || 0)
   });
   const s = {
@@ -601,6 +603,9 @@ function netSnapshot(B) {
     /* 호스트 아레나 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그리기 위해 보낸다 */
     bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
     b: B.balls.map(pack),
+    /* 스피드왜건 재단 — 게스트 화면에도 같은 자리에 같은 상태로 세운다 (#6295) */
+    swf: (B.swFounds || []).map(f => ({ x: NR(f.x), y: NR(f.y), w: NR(f.w), h: NR(f.h),
+      hi: f.hits | 0, ag: NR2(f.age || 0), br: NR2(f.brk), dr: f.brkDir | 0, sd: f.seed | 0, tm: f.team | 0 })),
     pr: (B.projs || []).map(p => ({
       x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
       k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1),
@@ -828,8 +833,9 @@ function netApplyState(B, s) {
     if (B.balls.length > 2) {
       for (let i = B.balls.length - 1; i >= 2; i--) if (B.balls[i].isSummon) B.balls.splice(i, 1);
     }
-    B.summons = [];
+    b.summons = [];
     B.projs = []; B.fx = []; B.bd = null; B.cutin = null; B.comboDmg = null;
+    B.swFounds = [];
     if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
     const myT = B.player ? (B.player.team | 0) : 0;
     B.roundBanner = { text: 'ROUND ' + B.round, sub: (B.roundWins[myT] | 0) + ' : ' + (B.roundWins[1 - myT] | 0) + ' · 2선승',
@@ -873,6 +879,8 @@ function netApplyState(B, s) {
       if (b.awkCount > wasAwc && b.awkCount >= 2) { try { AWK2VOICE.play('ding'); } catch (e) {} }
     }
     b.maxHp = b.maxHp || b.char.hp;
+    /* 각성으로 늙은 스피드왜건 — 게스트 화면의 공·HUD 도 같은 초상 (#6284) */
+    b.portrait = (typeof p.po === 'string' && p.po) ? p.po : null;
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);
   });
@@ -883,6 +891,14 @@ function netApplyState(B, s) {
       frozen: !!p.fz, frozenT: p.fz ? 1 : 0
     }));
   }
+  /* 스피드왜건 재단 — 호스트가 세운 건물을 같은 비율로 옴겨 그린다 (#6295) */
+  if (Array.isArray(s.swf)) {
+    B.swFounds = s.swf.map(f => ({
+      x: MX(f.x), y: MY(f.y), w: f.w * km, h: f.h * km,
+      hits: f.hi | 0, age: f.ag || 0, brk: (typeof f.br === 'number' ? f.br : -1),
+      brkDir: f.dr || 1, seed: f.sd | 0, team: f.tm | 0, hitT: 0, shakeT: 0
+    }));
+  } else if (B.swFounds) B.swFounds.length = 0;
   /* ⚡ 각성 컷신 — 호스트가 시작하면 게스트 화면도 같은 만화 칸과 음성으로 맞춘다 (#4990) */
   if (s.ac) {
     if (!B.awkCine || B.awkCine.id !== s.ac.ci) {
