@@ -1001,13 +1001,16 @@ const DIO_SUMMON_CFG = DIO_SUMMONS.reduce((m, s) => (m[s.id] = s, m), {});
    ============================================================ */
 const SW_SUMMONS = [
   { id:'tattoo', hp:80, rMul:.80, spd:1.55, label:'타투', act:'박치기 40 · 벽꿍' },
-  { id:'amato',  hp:80, rMul:.80, spd:1.90, label:'아마토', act:'4연타 6·7·8·15' }
+  { id:'amato',  hp:80, rMul:.80, spd:1.90, label:'아마토', act:'4연타 6·7·8·15 · 살살 벽꿍' }
 ];
 const SW_SUMMON_CFG = SW_SUMMONS.reduce((m, s) => (m[s.id] = s, m), {});
 /* 타투 박치기 · 아마토 4연타의 수치 */
 const SW_S3 = {
   tattoo: { dmg:40, launch:1620, reach:14, rushMax:3.6, poof:.30 },
-  amato:  { dmg:[6, 7, 8, 15], gap:.26, reach:26, knock:220, rushMax:3.6, poof:.22, wind:.14 },
+  /* 아마토 막타(15)의 «살살 벽꿍» (#6171) — 사용자: "동양인 4타에 좀 살살 벽꿍 넣어줘".
+     타투의 로켓 박치기(launch 1620 · 벽꿍 2.1배)와 달리, 가까운 벽까지 닿을 만큼만 밀고
+     (launch 860) 벽에 박히면 힘을 0.6배로 눅여 잔피해(≈5)만 준다. */
+  amato:  { dmg:[6, 7, 8, 15], gap:.26, reach:26, launch:860, slamPow:.6, rushMax:3.6, poof:.22, wind:.14 },
   dur: 4.853,
   /* 사용자가 보낸 클립(#5991) 4.85초를 여섯 토막으로 자르지 않고 «한 파일»로 통째로 튼다 (#6023).
      아래 시각은 그 소리 위의 박자(초) — 화면의 동작이 이 순간들에 맞춰 넘어간다.

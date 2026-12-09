@@ -4114,10 +4114,20 @@ function swAmatoHit(B, b, t, i) {
   B.hitStop = Math.max(B.hitStop, last ? .05 : .022);
   SFX.play(last ? 'heavy' : 'hit');
   if (t.dead) { b.swState = 'hit'; b.swT = cfg.poof; return; }
-  pushBall(t, Math.cos(b.face), Math.sin(b.face), (last ? cfg.knock : 55) * S);
+  if (!last) pushBall(t, Math.cos(b.face), Math.sin(b.face), 55 * S);
   if (last) {
     t.stun = Math.max(t.stun, .45);
-    /* 넉백은 주되 «벽꿍 판정» 은 세우지 않는다 — 6·7·8·15 네 방이 딜의 전부 */
+    /* 막타 15 — «살살 벽꿍» (#6171). 사용자: "동양인 4타에 좀 살살 벽꿍 넣어줘".
+       타투 박치기(launch 1620 · 2.1배)처럼 아레나 끝까지 로켓으로 날리지 않고,
+       가까운 벽에 닿을 만큼만 밀어 붙인다(launch 860). 벽에 박히는 순간의 힘은
+       slamPow 0.6배 — 잔피해 약 5 · 짧은 기절 · 작은 균열로 «살살» 끝난다. */
+    t.kickFly = Math.max(t.kickFly || 0, KICK_FLY.t);
+    t.kickFlyPow = Math.min(t.kickFlyPow == null ? 99 : t.kickFlyPow, cfg.slamPow);
+    pushBall(t, Math.cos(b.face), Math.sin(b.face), (cfg.launch || 0) * S);
+    t.knockT = Math.max(t.knockT || 0, .9);
+    /* 이전에 얻어맞은 기억(예: 타투 박치기 1620)이 남아 있으면 벽꿍이 그만큼 세진다.
+       지금 넣은 넉백의 세기로 바꿔 줘야 «살살»이 지켜진다. */
+    t.knockSpd = (cfg.launch || 0) * S;
     addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .6, r2: t.r * 3.2, life: .4, dur: .4, color: '#ffe38a', w: 4 * S });
   }
 }
@@ -4760,6 +4770,14 @@ const KICK_FLY = {
   slamPow: 2.1,   /* 벽꿍 배율 — 피해 · 균열 · 흔들림 · 히트스톱 */
   rebound: .34    /* 벽에 박은 뒤 살짝 튕겨 나오는 비율 */
 };
+
+/* 이 공이 벽에 박힐 때의 «벽꿍 배율».
+   대부분은 그대로 KICK_FLY.slamPow(2.1)지만, 아마토 막타처럼 살살 넣는 벽꿍은
+   그 공에 kickFlyPow 를 직접 적어 둔다(#6171). kickFly 가 0이 되면 같이 지운다. */
+function slamPowOf(b) {
+  if (!b || (b.kickFly || 0) <= 0) return 1;
+  return (b.kickFlyPow != null) ? b.kickFlyPow : KICK_FLY.slamPow;
+}
 
 const ZEP_S2_CINE = {
   cuts: [
@@ -6032,11 +6050,10 @@ function updateDummy(B, b, dt) {
   /* ---- 더미도 벽꿍 — 벽에 박히면 추가 타격 ---- */
   if (b.wallSlamCd <= 0 && b.knockT > 0) {
     const need = (b.knockSpd || 0) > 360 * S, lim = 170 * S;
-    const pw = (b.kickFly || 0) > 0 ? KICK_FLY.slamPow : 1;
-    if (need && b.x <= bx.x + b.r + .6 && b.vx < -lim) wallSlam(B, b, -b.vx, 'l', pw);
-    else if (need && b.x >= bx.x + bx.w - b.r - .6 && b.vx > lim) wallSlam(B, b, b.vx, 'r', pw);
-    else if (need && b.y <= bx.y + b.r + .6 && b.vy < -lim) wallSlam(B, b, -b.vy, 't', pw);
-    else if (need && b.y >= bx.y + bx.h - b.r - .6 && b.vy > lim) wallSlam(B, b, b.vy, 'b', pw);
+    if (need && b.x <= bx.x + b.r + .6 && b.vx < -lim) wallSlam(B, b, -b.vx, 'l', slamPowOf(b));
+    else if (need && b.x >= bx.x + bx.w - b.r - .6 && b.vx > lim) wallSlam(B, b, b.vx, 'r', slamPowOf(b));
+    else if (need && b.y <= bx.y + b.r + .6 && b.vy < -lim) wallSlam(B, b, -b.vy, 't', slamPowOf(b));
+    else if (need && b.y >= bx.y + bx.h - b.r - .6 && b.vy > lim) wallSlam(B, b, b.vy, 'b', slamPowOf(b));
   }
 
   /* ---- 모드: 고정 / 가드 / 탄 발사 ---- */
@@ -6363,6 +6380,7 @@ function simulate(B, dt) {
     b.wallSlamCd = Math.max(0, (b.wallSlamCd || 0) - dt);
     b.knockT = Math.max(0, (b.knockT || 0) - dt);
     b.kickFly = Math.max(0, (b.kickFly || 0) - dt);
+    if (b.kickFly <= 0) b.kickFlyPow = null;   /* 살살 벽꿍 배율은 비행이 끝나면 같이 지운다 */
     b.forcedAimT = Math.max(0, (b.forcedAimT || 0) - dt);
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
@@ -6643,7 +6661,7 @@ function wallBounce(B, b, speed, side) {
   /* 벽꿍 — 방금 강하게 얻어맞고 날아와 벽에 박으면 추가 타격 */
   if (!b.dash && !b.dead && b.wallSlamCd <= 0 && b.knockT > 0 &&
       (b.knockSpd || 0) > 360 * GS.S && speed > 170 * GS.S) {
-    wallSlam(B, b, speed, side, (b.kickFly || 0) > 0 ? KICK_FLY.slamPow : 1);
+    wallSlam(B, b, speed, side, slamPowOf(b));
   }
   // 선라이트 옐로우 오버드라이브 — 벽에 튕겨도 돌진은 이어진다 (브롤스타즈 대릴 슈퍼식 벽튕김).
   // 실제 궤적이 드래그 미리보기의 반사 경로와 같아지도록 여기서 돌진을 취소하지 않는다.
