@@ -4074,7 +4074,9 @@ function swAmatoPoofT(cfg) {
   let t = cfg.poof;
   try {
     if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.isPlaying('rush')) {
-      const rem = SPEEDWAGONVOICE.duration('rush') - SPEEDWAGONVOICE.time('rush');
+      /* 디코딩 전에는 길이가 0 으로 보이므로 설정값(0.96초)을 쓴다 */
+      const dur = SPEEDWAGONVOICE.duration('rush') || SW_S3.vo.rush;
+      const rem = dur - SPEEDWAGONVOICE.time('rush');
       if (rem > t) t = Math.min(rem, 2.2);
     }
   } catch (e) {}
