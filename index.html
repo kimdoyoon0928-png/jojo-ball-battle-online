@@ -18938,6 +18938,7 @@ var P345 = (function () {
   function hide() {
     if (!active) return false;
     if (typeof UI !== 'undefined' && UI.pauseDetailVideos) UI.pauseDetailVideos();
+    var wasPart = active;
     active = null;
     var grid = $('p345-grid'), det = $('p345-detail'), opp = $('p345-opp');
     var mrow = $('mode-row'), owrap = $('opp-wrap'), tip = $('sel-tip');
@@ -18966,12 +18967,16 @@ var P345 = (function () {
       UI.setMode(savedMode);
       savedMode = null;
     }
-    /* 1부 화면이 처음에 그린 선택과 지금 고른 캐릭터를 맞춘다
-       (전체·2~6부에서 1부에 있는 캐릭터를 골랐을 때, 돌아오면 그 카드가 선택된 채로) */
-    if (typeof UI !== 'undefined' && UI.selectChar && typeof GS !== 'undefined' && GS.playerId
-        && typeof PART1_CHARS === 'function' && PART1_CHARS().some(function (c) { return c.id === GS.playerId; })
-        && !lockedOf(GS.playerId)) {
-      try { UI.selectChar(GS.playerId); } catch (e) {}
+    /* 1부 화면이 그린 선택과 지금 고른 캐릭터를 맞춘다
+       — 전체·2~6부에서 1부에 있는 캐릭터를 골랐으면 1부에서도 그 카드를 선택해 두고,
+         1부에 없는 캐릭터였으면 1부에서 고를 수 있는 첫 캐릭터로 돌려 둔다
+         (화면에 보이는 선택과 실제 배틀 캐릭터가 어긋나지 않게) */
+    if (typeof UI !== 'undefined' && UI.selectChar && typeof GS !== 'undefined' && typeof PART1_CHARS === 'function') {
+      var in1 = PART1_CHARS();
+      var usable = function (id) { return id && in1.some(function (c) { return c.id === id; }) && !lockedOf(id); };
+      var want = (pick[wasPart] && pick[wasPart].l) || null;
+      var target = usable(want) ? want : (usable(GS.playerId) ? GS.playerId : (in1.filter(function (c) { return !lockedOf(c.id); })[0] || {}).id);
+      if (target) { try { UI.selectChar(target); } catch (e) {} }
     }
     return true;
   }
