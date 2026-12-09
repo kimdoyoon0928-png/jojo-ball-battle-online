@@ -191,6 +191,17 @@ def main():
             swh[key] = data_uri(p_, 'audio/mp4')
     swh_js = 'const SW_HEAL_SRC = ' + json.dumps(swh, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 스피드왜건 ⚡ 각성 컷신(#6092) — 사용자가 보낸 클립 두 개의 소리를 «한 파일» 로 이었다.
+    #   · 0.000~2.444 「석유왕이 된 스피드왜건」 (프로펠러 칸)
+    #   · 2.444~5.059 「참 경사스러운 일이야」 (비행기 앞 스피드왜건 칸)
+    #   두 클립 앞의 디지털 무음(40ms·30ms)만 덜고, 클립 1 의 끝 12ms 만 페이드해 이어
+    #   이음매에 틈·타격음이 없다. −16 LUFS · 모노 AAC 44.1kHz 112kbps · 피크 −1.5 dBTP.
+    swawk = {}
+    p_swawk = os.path.join(ASSETS, 'vo', 'sw_awk.m4a')
+    if os.path.exists(p_swawk):
+        swawk['awk'] = data_uri(p_swawk, 'audio/mp4')
+    swawk_js = 'const SW_AWK_VO = ' + json.dumps(swawk, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 기본 공격 1~3타 주먹 소리 (사용자가 보낸 mp3 3개) — 4타(마지막 강타)는 비워 둔다
     pn = {}
     for key, fn in (('p1', 'punch1.m4a'), ('p2', 'punch2.m4a'), ('p3', 'punch3.m4a')):
@@ -313,6 +324,18 @@ def main():
             zepaw.append(data_uri(p, 'image/jpeg'))
     zepaw_js = 'const ZEPAWK_SRC = ' + json.dumps(zepaw, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # ⚡ 스피드왜건 각성 컷신(#6092) — 사용자가 고른 사진 두 장.
+    #   ① 프로펠러 «석유왕이 된 스피드왜건» : 양옆 레터박스를 잘라 내고, 화면에 박혀 있던 자막 띠는
+    #      그림을 위에서부터 16:9 로 다시 잡아 잘라 냈다(1120×630).
+    #   ② 비행기 앞 스피드왜건 «참 경사스러운 일이야» : 세로 사진에서 얼굴·모자·비행기가 다 들어오게 16:9 로 잘랐다.
+    #      두 장의 자막은 기존 각성 컷신처럼 게임이 직접 그린다.
+    swaw = []
+    for fn in ('sw_awk_1.jpg', 'sw_awk_2.jpg'):
+        p = os.path.join(ASSETS, fn)
+        if os.path.exists(p):
+            swaw.append(data_uri(p, 'image/jpeg'))
+    swaw_js = 'const SWAWK_SRC = ' + json.dumps(swaw, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 디오 각성 3번 컷신 — 사용자가 보낸 사진 세 장 (양옆 레터박스만 잘라 16:9 로 맞춘 것)
     #   ① 죠나단이 주먹을 세운다 ② 「아무리 발버둥 쳐도 인간의 노력엔 한계가 있다」
     #   ③ 「파문법의 수행 노력 따윈」 — ② ③ 은 사진 안에 자막이 들어 있다
@@ -414,7 +437,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

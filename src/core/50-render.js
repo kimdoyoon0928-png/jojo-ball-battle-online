@@ -22,6 +22,8 @@ const LEAFCINE_IMG = (typeof LEAFCINE_SRC !== 'undefined' ? LEAFCINE_SRC : []).m
 const DIOAWK_IMG = (typeof DIOAWK_SRC !== 'undefined' ? DIOAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 const JONAWK_IMG = (typeof JONAWK_SRC !== 'undefined' ? JONAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 const ZEPAWK_IMG = (typeof ZEPAWK_SRC !== 'undefined' ? ZEPAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
+/* ⚡ 스피드왜건 각성 컷신(#6092) — 사용자가 고른 두 장: 프로펠러 · 비행기 앞 스피드왜건 */
+const SWAWK_IMG = (typeof SWAWK_SRC !== 'undefined' ? SWAWK_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 각성 1번 2페이즈 — 눌끼한 나뭇잎 더미 (사용자가 보낸 사진에서 배경을 따 낸 PNG) */
 const LEAFPILE_IMG = (typeof LEAFPILE_SRC === 'string' && LEAFPILE_SRC) ? new Image() : null;
 if (LEAFPILE_IMG) LEAFPILE_IMG.src = LEAFPILE_SRC;
@@ -65,7 +67,7 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0);
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -94,6 +96,7 @@ function loadImages() {
     DIOAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     JONAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     ZEPAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    SWAWK_IMG.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (LEAFPILE_IMG) { if (LEAFPILE_IMG.complete) done(); else LEAFPILE_IMG.onload = LEAFPILE_IMG.onerror = done; }
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
@@ -6164,10 +6167,24 @@ function drawLeafS1Cine(c, B) {
 const AWK_CINE_SKIN = {
   dio:      { rim: ['#ff8a7a', '#fff6cf', '#6a0812'], cap: '#fff0ee', capEdge: '#5a0a12' },
   jonathan: { rim: ['#ffe38a', '#fff6cf', '#7a5306'], cap: '#fffbe8', capEdge: '#5a3c06' },
-  zeppeli:  { rim: ['#d7b8ff', '#fff6cf', '#4a2a80'], cap: '#f7f1ff', capEdge: '#3a1f6a' }
+  zeppeli:  { rim: ['#d7b8ff', '#fff6cf', '#4a2a80'], cap: '#f7f1ff', capEdge: '#3a1f6a' },
+  speedwagon: { rim: ['#ffc078', '#fff6cf', '#7a3a06'], cap: '#fff8ef', capEdge: '#5a2a06' }
+};
+
+/* 배경 집중선의 색 기둥 — 캐릭터 색 */
+const AWK_CINE_GLOW = {
+  dio: 'rgba(190,20,40,.30)', jonathan: 'rgba(210,150,30,.30)',
+  zeppeli: 'rgba(150,90,230,.30)', speedwagon: 'rgba(230,140,40,.30)'
+};
+
+/* 이름 띠 — 누구의 각성인지 */
+const AWK_CINE_NAME = {
+  dio: 'DIO BRANDO', jonathan: 'JONATHAN JOESTAR',
+  zeppeli: 'WILL A. ZEPPELI', speedwagon: 'ROBERT E. O. SPEEDWAGON'
 };
 
 function awkCineImg(id, i) {
+  if (id === 'speedwagon') return (SWAWK_IMG[i] && SWAWK_IMG[i].complete && SWAWK_IMG[i].naturalWidth) ? SWAWK_IMG[i] : null;
   const arr = id === 'dio' ? DIOAWK_IMG : (id === 'zeppeli' ? ZEPAWK_IMG : JONAWK_IMG);
   const im = arr[i];
   return (im && im.complete && im.naturalWidth) ? im : null;
@@ -6195,7 +6212,7 @@ function drawAwkCine(c, B) {
   c.fillStyle = cfg.bg;
   c.fillRect(0, 0, W, H);
   const bg = c.createRadialGradient(W * .5, H * .46, Math.min(W, H) * .08, W * .5, H * .5, Math.max(W, H) * .82);
-  bg.addColorStop(0, C.id === 'dio' ? 'rgba(190,20,40,.30)' : (C.id === 'zeppeli' ? 'rgba(150,90,230,.30)' : 'rgba(210,150,30,.30)'));
+  bg.addColorStop(0, AWK_CINE_GLOW[C.id] || 'rgba(210,150,30,.30)');
   bg.addColorStop(.55, 'rgba(10,4,8,.55)');
   bg.addColorStop(1, 'rgba(0,0,0,.94)');
   c.fillStyle = bg; c.fillRect(0, 0, W, H);
@@ -6311,7 +6328,7 @@ function drawAwkCine(c, B) {
     c.restore();
   }
   /* 5) 이름 띠 — 누구의 각성인지 */
-  const nm = C.id === 'dio' ? 'DIO BRANDO' : (C.id === 'zeppeli' ? 'WILL A. ZEPPELI' : 'JONATHAN JOESTAR');
+  const nm = AWK_CINE_NAME[C.id] || AWK_CINE_NAME.jonathan;
   c.save();
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
   const nf = Math.max(11, Math.min(17, W * .042));

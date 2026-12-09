@@ -838,6 +838,38 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   SWAWKVOICE — 스피드왜건 ⚡ 각성 컷신 «석유왕이 된 스피드왜건» → «참 경사스러운 일이야» (#6092)
+   "스피드왜건 각성컷신 오디오는 첫번째꺼랑 두번째꺼 이어주고 컷신은 3,4째껄로"
+   사용자가 보낸 클립 두 개의 소리를 «한 파일» 로 이어 붙였다 — 중간에 끊김 없이 한 번에 흐른다.
+   · 0.000~2.444 「석유왕이 된 스피드왜건」 (프로펠러 칸)
+   · 2.444~5.059 「참 경사스러운 일이야」 (비행기 앞 스피드왜건 칸) — 두 조각이 한 파일로 곧장 이어진다
+   각 클립 앞의 디지털 무음(40ms·30ms)만 덜고, 클립 1 의 끝 12ms 만 페이드해 이었다.
+   −16 LUFS · 모노 AAC 44.1kHz 112kbps · 5.059초 (피크 −1.5 dBTP).
+   ※ 1번 «톱니 모자»(SWVOICE)·3번 소환(SPEEDWAGONVOICE)·2번 힐(SWHEALVOICE) 과는 다른 벌이다.
+   🎵 소리 끄기를 누르면 같이 멈춘다.
+   ============================================================ */
+const SWAWKVOICE = makeVoice('swawk_',
+  (typeof SW_AWK_VO !== 'undefined' && SW_AWK_VO) ? SW_AWK_VO : {}, 1, { awk: 0 });
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _swAwkToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _swAwkToggle.call(SFX);
+    if (m) SWAWKVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { SWAWKVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    SWHEALVOICE — 스피드왜건 2번 «재단 응급키트» 힐 소리 (#5857)
    "2번스킬 힐은 이걸로" — 사용자가 보낸 8.04초 mp3 의 실제 소리(0~1.6초)만 남기고
    -16 LUFS 로 맞췄다(뒤 6.4초는 완전 무음이었다).
