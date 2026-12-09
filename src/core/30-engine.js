@@ -660,6 +660,12 @@ const M1 = {
   cd: .24,         // 1→2→3 빠른 후딜
   finCd: .66       // 막타 후 회복
 };
+/* 캐릭터별 4연타 타격 간격 — BASIC_INFO.cd 를 실제 타 간격으로 쓰는 캐릭터만 적는다.
+   (기본은 M1.cd/M1.finCd 로 빠르게. 체페리 줌펀치만 표시되는 기본 쿨(0.62초)이
+    실제 타 간격이 되게 느리게 잡았다 — #5444) */
+const M1_STEP_CD = {
+  zeppeli: { cd: .62, finCd: .84 }
+};
 function m1NextStep(b) {
   return (b.m1T > 0 && b.m1Step >= 1 && b.m1Step < 4) ? b.m1Step + 1 : 1;
 }
@@ -822,7 +828,9 @@ function castBasic(B, b, o) {
     }
     b.m1Step = step;
     b.m1T = step >= 4 ? .5 : M1.window;      // 막타 뒤에는 핍 표시만 잠깐 유지
-    b.cd.basic = step >= 4 ? M1.finCd : M1.cd;
+    const stepCd = M1_STEP_CD[b.char.id];
+    b.cd.basic = stepCd ? (step >= 4 ? stepCd.finCd : stepCd.cd)
+                        : (step >= 4 ? M1.finCd : M1.cd);
     b.vx += a.x * P.lunge * S; b.vy += a.y * P.lunge * S;
     b.squash = Math.max(b.squash, .06 + step * .02);
     const L = P.reach * S;
