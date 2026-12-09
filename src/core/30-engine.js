@@ -5390,6 +5390,9 @@ const SKILLS = {
   /* ---------------- BRUFORD ---------------- */
   bruford: {
     s1(B, b) {
+      /* 민준 님이 보낸 영상 소리 — 누르는 그 프레임에 「네놈의 피를 가져가겠다!」부터.
+         머리카락이 뻗는 «휘익» 과 3.70초의 «콱» 붙잡는 소리가 음원에 그대로 들어 있다. */
+      try { BRUFORDVOICE.play('s1'); } catch (e) {}
       const a = aimOf(b), base = Math.atan2(a.y, a.x), L = 260 * GS.S;
       for (let i = -1; i <= 1; i++) {
         const ang = base + i * .32;
