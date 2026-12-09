@@ -1465,8 +1465,8 @@ window.__game = {
                    knockT: +(e.knockT || 0).toFixed(2), spd: Math.round(Math.hypot(e.vx, e.vy)),
                    x: Math.round(e.x), y: Math.round(e.y) } : null,
       cracks: (B.wallCracks || []).length,
-      /* 어떤 토막이 언제 울렸는지 (#5991) — 검증용 */
-      log: (GS.swLog || []).filter(x => ['cast', 'tattoo', 'slam', 'clash', 'call', 'rush'].indexOf(x.key) >= 0).slice(-12),
+      /* 3번 음성이 언제 울렸는지 (#6023) — 검증용 (이제 «s3» 한 벌뿐) */
+      log: (GS.swLog || []).filter(x => x.key === 's3').slice(-12),
       nums: B.nums.map(n => n.text).slice(-8)
     };
   },
