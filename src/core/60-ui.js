@@ -1446,12 +1446,14 @@ window.__game = {
     const e = B.balls.find(o => !o.isSummon && o.team !== (B.player ? B.player.team : 0));
     return {
       summons: list, count: list.length, alive: list.filter(s => !s.dead).length,
-      /* 소환 순서·음성 (#5991) — 클립 박자대로 cast(0) → tattoo(1.38) → call(3.16) → rush */
+      /* 소환 순서·음성 (#5991 · #6023) — 통짜 소리(sw_s3) 한 벌의 박자 위를 따라간다 */
       seq: B.player && B.player.swS3 ? { t: +(B.player.swS3.t || 0).toFixed(3), phase: B.player.swS3.phase,
             tattooAt: B.player.swS3.tattooAt, amatoAt: B.player.swS3.amatoAt,
             tattoo: B.player.swS3.tattoo, amato: B.player.swS3.amatoAtT,
-            rush: !!B.player.swS3.rush, done: !!B.player.swS3.done } : null,
-      vo: (typeof SPEEDWAGONVOICE !== 'undefined') ? (['cast', 'tattoo', 'slam', 'clash', 'call', 'rush'].reduce((o, k) => {
+            done: !!B.player.swS3.done } : null,
+      /* 타격·등장 시각 검증용 — 시전 경과와 음원 위치를 같이 남긴다 */
+      cues: (GS.swLog || []).slice(-12),
+      vo: (typeof SPEEDWAGONVOICE !== 'undefined') ? (['s3'].reduce((o, k) => {
         o[k] = { playing: SPEEDWAGONVOICE.isPlaying(k), time: +SPEEDWAGONVOICE.time(k).toFixed(3),
                  dur: +SPEEDWAGONVOICE.duration(k).toFixed(3) };
         return o;
