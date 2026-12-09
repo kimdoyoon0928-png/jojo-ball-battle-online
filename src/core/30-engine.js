@@ -137,6 +137,7 @@ function spawnBall(B, charId, opt) {
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
     awk: 0, awkT: 0, awkMoteT: 0, awkSkillUsed: false,   /* 각성 1회당 각성 스킬은 하나 */
+    awNoGainT: 0,       /* 궁 자리·각성 스킬이 게이지를 막고 있는 남은 시간 (#5483) */
     forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null, dioS3: null, dioS3Root: false,
     specialT: 0, specialCd: 0, specialFlash: 0,
     dummyRegenDelay: 0, dummyHealing: false, regenAcc: 0,
@@ -491,9 +492,10 @@ function dealDamage(B, target, amount, src, opt) {
   target.squash = Math.min(.3, .12 + dmg / 220);
   if (src && src !== target) src.dmgDealt += dmg;
   if (src && src !== target && !opt.noHamon) addHamon(B, src, clamp(dmg * HAMON.perDmg, 1, HAMON.perDmgCap));
-  /* 각성 게이지 — 내가 준 피해 · 내가 받은 피해 (지속 피해는 제외) */
+  /* 각성 게이지 — 내가 준 피해 · 내가 받은 피해 (지속 피해는 제외)
+     궁·각성 스킬이 쏜 탄(p.noAwk)은 준 피해 게이지를 채우지 않는다 (#5483) */
   if (!opt.raw) {
-    if (src && src !== target) addAwk(B, src, clamp(dmg * AWK.perDeal, 1, AWK.capDeal));
+    if (src && src !== target && !opt.noAwk) addAwk(B, src, clamp(dmg * AWK.perDeal, 1, AWK.capDeal));
     addAwk(B, target, clamp(dmg * AWK.perTaken, 1.2, AWK.capTaken));
   }
   /* 각성 중 타격 — 화상 압박 */
@@ -985,7 +987,10 @@ function castSkill(B, b, slot, opts) {
   const ok = run(B, b, opts || {});
   if (ok === false) { b.cd[slot] = 0; return; }   // 발동하지 못했으면 쿨다운을 돌려준다
   if (hamonSkill) addHamon(B, b, HAMON.onSkill);
-  addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
+  /* 궁 자리(3번) · 각성 스킬은 발동으로도 각성 게이지가 차지 않는다 (#5483) */
+  const noAwkSkill = slot === 'ult' || aw || awS1 || awS2;
+  if (noAwkSkill) markAwkNoGain(b, Math.max(AWK_NG_MIN, Math.max(0, b.awkT || 0) + AWK_NG_TAIL));
+  else addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
   /* 각성 스킬(각성 1번·2번·원래 궁극기)을 하나 내보냈다 → 이번 각성의 몫을 다 썼다 */
   if (aw || awS1 || awS2) b.awkSkillUsed = true;
   if (boosted) {
@@ -1152,6 +1157,8 @@ function addProj(B, o) {
     life: 2.4, bounces: 1, pierce: 0, hitcd: {}, spin: 0, color: '#dff6ff', trail: [],
     phase: 'out', t: 0, range: 240 * GS.S, knock: 180
   }, o);
+  /* 궁·각성 스킬이 쏜 탄은 나는 동안에도 게이지를 채우지 않는다 (#5483) */
+  if (p.noAwk == null && p.owner && (p.owner.awkT > 0 || p.owner.awNoGainT > 0)) p.noAwk = true;
   B.projs.push(p);
   return p;
 }
@@ -1510,9 +1517,36 @@ const canAwaken = b => !!b && !b.dead && !b.isDummy && b.awkT <= 0 && b.awk >= A
 
 function addAwk(B, b, amt) {
   if (!b || b.dead || b.isDummy || b.awkT > 0 || amt <= 0) return;
+  if (b.awNoGainT > 0) return;        /* 궁 자리·각성 스킬이 도는 중 — 게이지가 차지 않는다 */
   if (b.awk >= AWK.max) return;
   b.awk = Math.min(AWK.max, b.awk + amt);
   if (b.awk >= AWK.max) awkReadyFx(B, b);
+}
+
+/* ---- 궁 자리(3번) · 각성 스킬은 각성 게이지를 채우지 않는다 (#5483) ----
+   게이지는 기본 공격 · 1·2번 스킬 · 방어 · 주고받은 피해로만 찬다.
+   궁 자리(각성 전 3번 스킬 / 각성 중 원래 궁극기)와 각성 1·2번 스킬은
+   발동할 때도, 그 피해가 들어갈 때도 게이지를 채우지 않는다.
+   각성 12초가 긴 컷신·연타 도중에 먼저 끝나도, 남은 타격이 게이지를 채우지 않도록
+   그 연출이 살아 있는 동안은 매 프레임 막는 시간(b.awNoGainT)을 다시 세운다. */
+const AWK_NG_TAIL = .5;      /* 연출이 걷힌 뒤에도 남은 타격을 막아 두는 여유(초) */
+const AWK_NG_MIN = 1.2;      /* 발동 순간에 최소한 이만큼은 막는다 (지연 타격 대비) */
+function markAwkNoGain(b, t) {
+  if (!b || b.dead) return;
+  b.awNoGainT = Math.max(b.awNoGainT || 0, t > 0 ? t : AWK_NG_MIN);
+}
+/* 이 공이 지금 궁 자리 · 각성 스킬 연출 중인가 */
+function inAwkNoGainSkill(B, b) {
+  if (!b) return false;
+  if (b.awkT > 0) return true;                                       /* 각성 중 */
+  if (b.ultPhase || b.ultWind || b.bdSeek || b.bdLock) return true;   /* 궁극기 돌진·컷신·잡기 */
+  if (b.jonS3 || b.zepS3 || b.dioS3) return true;                    /* 각성 전 3번(궁) 스킬 */
+  if (B.bd && B.bd.a === b) return true;                             /* 비트다운 연타·마무리 */
+  if (B.ultPage && B.ultPage.b === b) return true;
+  if (B.dioCine && B.dioCine.a === b) return true;
+  const seq = [B.leafS1, B.jonWater, B.jonCine, B.zepS2Cine, B.dioS1, B.zepCine, B.dioSummonSeq];
+  for (let i = 0; i < seq.length; i++) if (seq[i] && seq[i].b === b) return true;
+  return false;
 }
 
 function awkReadyFx(B, b) {
@@ -5884,6 +5918,10 @@ function simulate(B, dt) {
   for (const b of B.balls) {
     if (b.dead) continue;
 
+    /* 궁 자리·각성 스킬이 도는 동안 — 각성 게이지를 막는 시간을 계속 되살린다 (#5483) */
+    b.awNoGainT = Math.max(0, (b.awNoGainT || 0) - dt);
+    if (inAwkNoGainSkill(B, b)) markAwkNoGain(b, AWK_NG_TAIL);
+
     // cooldowns / status — 각성 중에는 쿨다운이 1.5배 빨리 돈다
     const cdk = b.awkT > 0 ? AWK.cdRate : 1;
     for (const k in b.cd) b.cd[k] = Math.max(0, b.cd[k] - dt * cdk);
@@ -6444,6 +6482,7 @@ function updateProjs(B, dt) {
         const n = norm(p.x - t.x, p.y - t.y);
         p.vx = -p.vx * 1.15; p.vy = -p.vy * 1.15;
         p.owner = t;
+        p.noAwk = false;              /* 반사되면 이제 상대(맞은 쪽)의 탄이다 */
         p.bounces = Math.max(p.bounces, 1);
         p.hitcd = {};
         addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r, r2: t.r * 3, life: .4, dur: .4, color: '#ffe38a', w: 3.5 * GS.S });
@@ -6459,6 +6498,7 @@ function updateProjs(B, dt) {
         justGuardFx(B, t, null);
         p.vx = n.x * sp; p.vy = n.y * sp;
         p.owner = t;
+        p.noAwk = false;              /* 저스트 가드로 되돌아간 탄은 이제 막은 쪽의 것이다 */
         p.dmg = Math.max(6, Math.round(p.dmg * 1.3));
         p.knock = Math.max(p.knock || 0, 240);
         p.bounces = Math.max(p.bounces, 1);
@@ -6471,7 +6511,7 @@ function updateProjs(B, dt) {
       }
 
       const blocked = t.guard && t.guardT > GUARD.just;
-      dealDamage(B, t, p.dmg, p.owner, { knock: 0 });
+      dealDamage(B, t, p.dmg, p.owner, { knock: 0, noAwk: p.noAwk });
       const n = norm(t.x - p.x, t.y - p.y);
       pushBall(t, n.x, n.y, (p.knock || 180) * GS.S);
       sparks(B, p.x, p.y, 5, p.color, .9);
@@ -6730,7 +6770,7 @@ function resetBallForRound(b) {
   b.hitCd = {}; b.ramCd = {}; b.trail = []; b.spawnT = .55;
   b.hamon = 0; b.hamonIdle = 0; b.hamonReadyT = 0; b.empower = 0;
   /* 각성 — 판이 끝날 때 각성 중이었다면 그 각성은 깔끔히 끝내고, 게이지는 그대로 이어진다 */
-  b.awkT = 0; b.awkMoteT = 0; b.awkSkillUsed = false;
+  b.awkT = 0; b.awkMoteT = 0; b.awkSkillUsed = false; b.awNoGainT = 0;
   b.forcedAimT = 0; b.atkAnimT = 0;
   b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
   b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;

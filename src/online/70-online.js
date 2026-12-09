@@ -586,7 +586,7 @@ function netSnapshot(B) {
     bm: b.dioBeam ? [NR2(b.dioBeam.t), NR(b.dioBeam.ang)] : null,
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
-    aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0),
+    aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0), ng: NR2(b.awNoGainT || 0),
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다 */
     sm: b.isSummon ? b.char.id : '',
     mh: Math.round(b.maxHp || b.char.hp || 0)
@@ -863,7 +863,7 @@ function netApplyState(B, s) {
     } else if (b.dioBeam) b.dioBeam = null;
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
-    b.awk = p.aw || 0; b.awkT = p.awt || 0;
+    b.awk = p.aw || 0; b.awkT = p.awt || 0; b.awNoGainT = p.ng || 0;
     b.maxHp = b.maxHp || b.char.hp;
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);

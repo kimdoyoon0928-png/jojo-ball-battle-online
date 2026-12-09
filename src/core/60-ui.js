@@ -1362,6 +1362,7 @@ window.__game = {
     const p = B.player;
     return {
       awk: +p.awk.toFixed(1), awkT: +p.awkT.toFixed(2), active: p.awkT > 0,
+      noGain: +(p.awNoGainT || 0).toFixed(2),
       labels: {
         s1: UI.el.s1.querySelector('.lbl').textContent,
         s2: UI.el.s2.querySelector('.lbl').textContent,
@@ -1691,6 +1692,7 @@ window.__game = {
       screen: GS.screen, mode: B.mode, started: B.started, over: B.over,
       t: +B.t.toFixed(2), countdown: +B.countdown.toFixed(2),
       player: { id: B.player.char.id, hp: Math.round(B.player.hp), max: B.player.maxHp, cd: { ...B.player.cd },
+        awk: +B.player.awk.toFixed(1), awkT: +B.player.awkT.toFixed(2), awkNoGain: +(B.player.awNoGainT || 0).toFixed(2),
         hamon: +B.player.hamon.toFixed(1), empower: +B.player.empower.toFixed(2),
         healT: +(B.player.healHoT ? B.player.healHoT.t : 0).toFixed(2),
         tornado: B.player.tornado ? +B.player.tornado.t.toFixed(2) : 0,
