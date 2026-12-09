@@ -144,8 +144,9 @@ function spawnBall(B, charId, opt) {
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
     awk: 0, awkT: 0, awkMoteT: 0,
-    /* 이번 각성에서 이미 컷신을 본 각성 스킬 — 두 번째부터는 컷신 없이 바로 나간다 (#5648) */
-    awkCutinSeen: null, /* { awS1: true, awS2: true, ult: true } */
+    /* 이 «한 판(3판 2선승 매치)» 에서 이미 컷신을 본 각성 스킬 — 두 번째부터는 컷신 없이 바로 나간다 (#5648 · #5722) */
+    awkCutinSeen: null, /* { awS1: true, awS2: true, ult: true } — 라운드가 바뀌어도 그대로 이어진다 */
+    awkCineSeen: false, /* 각성 컷신을 이 매치에서 이미 봤는가 — 첫 각성에서만 재생 (#5722) */
     awkEndPend: false,  /* 각성 시간이 다 됐지만 각성 스킬 연출이 아직 도는 중 (#5584) */
     awNoGainT: 0,       /* 궁 자리·각성 스킬이 게이지를 막고 있는 남은 시간 (#5483) */
     forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null, dioS3: null, dioS3Root: false,
@@ -967,8 +968,8 @@ function castSkill(B, b, slot, opts) {
     return;
   }
   /* ⚡ 각성 스킬은 각자의 쿨다운(1·2번 4초 · 3번 12초)대로 계속 쓸 수 있다 (#5648).
-     컷신은 같은 각성에서 한 번만 보고, 그 뒤에는 컷신 없이 곧바로 기술만 나간다
-     (각 스킬 구현 안에서 awkCineDone/markAwkCine 로 판단한다). */
+     컷신은 «한 판» 에 스킬마다 한 번만 보고(라운드가 바뀌어도 그대로), 그 뒤에는
+     컷신 없이 곧바로 기술만 나간다 (각 스킬 구현 안에서 awkCineDone/markAwkCine 로 판단한다 · #5722). */
   // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만) — 각성 2번(수중 파문)에는 없다
   const recast = slot === 's2' && !awS2 && isHamon(b) && b.recast && markedTarget(B, b);
   if (b.cd[slot] > 0 && !recast) return;
@@ -1576,7 +1577,8 @@ function awkSeqBusy(B, b) {
 /* 각성 종료 처리 — 연출이 다 끝난 뒤에 한 번만 불린다 */
 function finishAwakening(B, b) {
   b.awkEndPend = false;
-  b.awkCutinSeen = null;       /* 다음 각성에서는 컷신을 다시 한 번씩 본다 (#5648) */
+  /* 컷신 기록(각성 컷신 · 각성 스킬 컷신)은 여기서 지우지 않는다 —
+     한 판(3판 2선승)이 끝날 때까지 «한 번» 이다 (#5722) */
   addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
   /* 각성 종료 — 3번 자리는 다시 3번 스킬로 돌아간다 (남은 궁극기 쿨다운도 지운다) */
   if (b.cd) b.cd.ult = 0;
@@ -1632,9 +1634,9 @@ function tickStoppedCasterCds(B, dt) {
   for (const k in c.cd) c.cd[k] = Math.max(0, c.cd[k] - dt * rate);
 }
 
-/* ---- 각성 스킬 컷신은 각성 1회에 한 번씩 (#5648) ----
-   같은 각성에서 같은 기술을 두 번째로 쓰면 컷신은 건너뛰고
-   곧바로 그 기술의 공격만 나간다. */
+/* ---- 각성 스킬 컷신은 «한 판» 에 한 번씩 (#5648 → #5722) ----
+   같은 매치(3판 2선승)에서 같은 기술을 두 번째로 쓰면 컷신은 건너뛰고
+   곧바로 그 기술의 공격만 나간다. 라운드가 바뀌어도 기록은 이어진다. */
 function awkCineDone(b, key) {
   return !!(b && b.awkCutinSeen && b.awkCutinSeen[key]);
 }
@@ -1678,7 +1680,8 @@ function awaken(B, b) {
   if (!canAwaken(b)) return false;
   const S = GS.S;
   b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0; b.awkEndPend = false;
-  b.awkCutinSeen = null;       /* 이번 각성에서 각성 스킬 컷신을 다시 한 번씩 (#5648) */
+  /* 각성 스킬 컷신 기록(b.awkCutinSeen)은 여기서 비우지 않는다 —
+     각성 · 라운드가 몇 번 바뀌어도 «한 판에 한 번» 이다 (#5722) */
   /* 각성과 동시에 3번 자리가 원래 궁극기로 바뀐다 — 쿨다운을 0으로 돌려 바로 쓸 수 있게 */
   if (b.cd) b.cd.ult = 0;
   b.hitFlash = .2; b.squash = .2;
@@ -1752,11 +1755,15 @@ function awkCineVoice(id) {
   return VOICE;
 }
 
-/* 그 캐릭터의 각성 컷신 시작 — 없으면 아무것도 하지 않는다 */
+/* 그 캐릭터의 각성 컷신 시작 — 없으면 아무것도 하지 않는다.
+   각성 컷신은 «한 판에 한 번» — 이 매치에서 이미 봤으면(b.awkCineSeen) 건너뛰고
+   곧바로 각성 상태로 들어간다 (#5722). 라운드가 바뀌어도 다시 보지 않는다. */
 function startAwkCine(B, b) {
   const cfg = b && AWK_CINE[b.char.id];
   if (!cfg || !B || b.dead) return false;
+  if (b.awkCineSeen) return false; /* 이번 판에서 이미 각성 컷신을 봤다 */
   if (B.bd) return false;          /* 비트다운 연출 중이면 컷신을 끼워 넣지 않는다 */
+  b.awkCineSeen = true;
   const S = GS.S;
   B.awkCine = { b, id: b.char.id, t0: B.now, dur: cfg.dur, stage: -1 };
   /* 컷신 내내 무적 — 각성 직후에 맞고 시작하지 않게 */
@@ -6994,7 +7001,9 @@ function resetBallForRound(b) {
   b.hitCd = {}; b.ramCd = {}; b.trail = []; b.spawnT = .55;
   b.hamon = 0; b.hamonIdle = 0; b.hamonReadyT = 0; b.empower = 0;
   /* 각성 — 판이 끝날 때 각성 중이었다면 그 각성은 깔끔히 끝내고, 게이지는 그대로 이어진다 */
-  b.awkT = 0; b.awkMoteT = 0; b.awkCutinSeen = null; b.awNoGainT = 0; b.awkEndPend = false;
+  b.awkT = 0; b.awkMoteT = 0; b.awNoGainT = 0; b.awkEndPend = false;
+  /* b.awkCutinSeen(각성 스킬 컷신) · b.awkCineSeen(각성 컷신) 은 «한 판» 기록이다 —
+     새 라운드에서도 지우지 않는다 (#5722). 새 경기(newBattle)에서 새 공을 만들 때 초기화된다. */
   b.forcedAimT = 0; b.atkAnimT = 0;
   b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
   b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;
