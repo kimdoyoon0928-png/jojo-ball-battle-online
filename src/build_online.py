@@ -150,6 +150,15 @@ def main():
             zvo[key] = data_uri(p, 'audio/mp4')
     zvo_js = 'const ZEP_SRC = ' + json.dumps(zvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 브루포드 스킬 음성 — 사용자가 보낸 영상에서 오디오만 뽑았다 (모노 AAC 44.1kHz 112kbps · −16 LUFS)
+    #   s1 — 「네놈의 피를 가져가겠다!」 + 머리카락 «휙» (댄스 마카브르 헤어, 5.71초)
+    bvo = {}
+    for key, fn in (('s1', 'bru_s1.m4a'),):
+        p = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p):
+            bvo[key] = data_uri(p, 'audio/mp4')
+    bvo_js = 'const BRU_SRC = ' + json.dumps(bvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 기본 공격 1~3타 주먹 소리 (사용자가 보낸 mp3 3개) — 4타(마지막 강타)는 비워 둔다
     pn = {}
     for key, fn in (('p1', 'punch1.m4a'), ('p2', 'punch2.m4a'), ('p3', 'punch3.m4a')):
@@ -373,7 +382,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + bvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
