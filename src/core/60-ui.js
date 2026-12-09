@@ -1446,6 +1446,15 @@ window.__game = {
     const e = B.balls.find(o => !o.isSummon && o.team !== (B.player ? B.player.team : 0));
     return {
       summons: list, count: list.length, alive: list.filter(s => !s.dead).length,
+      /* 소환 순서·음성 (#5821) — 타투 소리가 끝나는 시각(at)에 아마토가 나온다 */
+      seq: B.player && B.player.swS3 ? { t: +(B.player.swS3.t || 0).toFixed(3), at: B.player.swS3.at,
+            done: !!B.player.swS3.done, amatoAt: B.player.swS3.amatoAt } : null,
+      vo: (typeof SPEEDWAGONVOICE !== 'undefined') ? {
+        tattoo: { playing: SPEEDWAGONVOICE.isPlaying('tattoo'), time: +SPEEDWAGONVOICE.time('tattoo').toFixed(3),
+                  dur: +SPEEDWAGONVOICE.duration('tattoo').toFixed(3) },
+        amato: { playing: SPEEDWAGONVOICE.isPlaying('amato'), time: +SPEEDWAGONVOICE.time('amato').toFixed(3),
+                 dur: +SPEEDWAGONVOICE.duration('amato').toFixed(3) }
+      } : null,
       label: UI.el.ult.querySelector('.lbl').textContent,
       name: (B.player && B.player.char.s3) ? B.player.char.s3.name : null,
       cd: B.player ? +B.player.cd.ult.toFixed(2) : null,

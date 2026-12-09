@@ -797,6 +797,70 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   SPEEDWAGONVOICE — 스피드왜건 3번(각성 전) «오거 스트리트 소환» 음성 (#5821)
+   "3번스킬에는 문신 소환할때 1번째 소리 넣어주고 끝나면 동양인 소환하면서 2번째 소리 넣어줘"
+   사용자가 보낸 두 클립에서 오디오만 뽑아 -16 LUFS 로 맞췄다.
+   · tattoo (1.87초) — 타투(문신)가 «똭!» 하고 나타나는 그 프레임
+   · amato  (1.84초) — 타투가 끝난 뒤(1스킬 소리 길이 1.865초 뒤) 아마토가 나오는 그 프레임
+   두 소리는 한 벌이라 뒤 소리가 앞 소리를 끊고 이어서 난다(겹쳐 울리지 않는다).
+   ※ 1번 «톱니 모자»(SWVOICE)와는 다른 벌이다 — 프리픽스를 달리해 서로 끊지 않는다.
+   🎵 소리 끄기를 누르면 같이 멈춘다.
+   ============================================================ */
+const SPEEDWAGONVOICE = makeVoice('swsum_',
+  (typeof SW_SUMMON_SRC !== 'undefined' && SW_SUMMON_SRC) ? SW_SUMMON_SRC : {}, 1, {
+  tattoo: .043,   /* 앞 43ms 무음 — 나타나는 그 프레임에 첫 소리가 터진다 */
+  amato: .043     /* 같은 클립 구조 — 앞 43ms 무음 */
+});
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _swSumToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _swSumToggle.call(SFX);
+    if (m) SPEEDWAGONVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { SPEEDWAGONVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
+   SWHEALVOICE — 스피드왜건 2번 «재단 응급키트» 힐 소리 (#5857)
+   "2번스킬 힐은 이걸로" — 사용자가 보낸 8.04초 mp3 의 실제 소리(0~1.6초)만 남기고
+   -16 LUFS 로 맞췄다(뒤 6.4초는 완전 무음이었다).
+   3번 소환 음성과 다른 벌이라, 둘이 서로를 끊지 않는다.
+   🎵 소리 끄기를 누르면 같이 멈춘다.
+   ============================================================ */
+const SWHEALVOICE = makeVoice('swh_',
+  (typeof SW_HEAL_SRC !== 'undefined' && SW_HEAL_SRC) ? SW_HEAL_SRC : {}, 1, {
+  heal: .01
+});
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _swHealToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _swHealToggle.call(SFX);
+    if (m) SWHEALVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { SWHEALVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    JONM1VOICE — 죠나단 기본 공격 «흣!»
    사용자가 보낸 1초짜리 클립(?6780)에서 휘두르는 순간의 짧은 숨소리만 뗐다.
    0.03 ~ 0.265초 · 150~4600Hz 만 남겨 음악 베드를 덜고, 평균 -16dB 로 맞췄다.

@@ -171,6 +171,24 @@ def main():
             swv[key] = data_uri(p_, 'audio/mp4')
     swvo_js = 'const SW_SRC = ' + json.dumps(swv, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 스피드왜건 3번 «오거 스트리트 소환» — 타투가 나올 때(1번째) · 그 소리가 끝나고 아마토가
+    #   나올 때(2번째). 사용자가 보낸 두 클립에서 오디오만 뽑아 -16 LUFS 로 맞췄다 (#5821).
+    swsum = {}
+    for key, fn in (('tattoo', 'sw_s3_tattoo.m4a'), ('amato', 'sw_s3_amato.m4a')):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            swsum[key] = data_uri(p_, 'audio/mp4')
+    swsum_js = 'const SW_SUMMON_SRC = ' + json.dumps(swsum, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
+    # 스피드왜건 2번 «재단 응급키트» 힐 소리 — 사용자가 보낸 mp3("2번스킬 힐은 이걸로", #5857).
+    #   8.04초짜리지만 실제 소리는 0~1.6초뿐이라 거기까지만 남겼다(뒤 6.4초는 완전 무음).
+    swh = {}
+    for key, fn in (('heal', 'sw_s2_heal.m4a'),):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            swh[key] = data_uri(p_, 'audio/mp4')
+    swh_js = 'const SW_HEAL_SRC = ' + json.dumps(swh, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 기본 공격 1~3타 주먹 소리 (사용자가 보낸 mp3 3개) — 4타(마지막 강타)는 비워 둔다
     pn = {}
     for key, fn in (('p1', 'punch1.m4a'), ('p2', 'punch2.m4a'), ('p3', 'punch3.m4a')):
@@ -394,7 +412,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
