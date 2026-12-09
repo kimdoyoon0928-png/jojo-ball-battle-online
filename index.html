@@ -10869,8 +10869,11 @@ function resetRoundState(B) {
   try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWVOICE !== 'undefined' && swStopAll) swStopAll(); } catch (e) {}
   try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
   try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
+  try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
+  try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
