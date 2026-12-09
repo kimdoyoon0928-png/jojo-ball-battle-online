@@ -1469,8 +1469,26 @@ window.__game = {
       orbitR: e ? Math.round(e.r + SW_S1.orbitR * GS.S) : null,
       dmg: p.dmg, ticksLeft: p.ticks || 0,
       target: e ? { hp: Math.round(e.hp), dead: !!e.dead } : null,
-      life: +p.life.toFixed(2)
+      life: +p.life.toFixed(2),
+      /* #5761 — 클립 소리 네 토막의 진행 상태 */
+      aPart: p.aPart, aT: +(p.aT || 0).toFixed(3),
+      tearAt: p.aTearAt != null ? +p.aTearAt.toFixed(3) : null
     } : null;
+  },
+  /* #5761 — 스피드왜건 모자 소리 네 토막의 상태(길이·재생 여부·현재 위치) */
+  swAudio() {
+    const B = GS.B; if (!B) return null;
+    const p = B.projs.find(x => x.kind === 'hat');
+    const keys = ['throw', 'wind', 'tear', 'line'];
+    const o = { playing: SWVOICE.playing, playingWind: SWWINDVOICE.playing,
+      hat: p ? { phase: p.phase, aPart: p.aPart, aT: +(p.aT || 0).toFixed(3), windOn: !!p.windOn } : null, keys: {} };
+    for (const k of keys) {
+      const V = k === 'wind' ? SWWINDVOICE : SWVOICE;
+      o.keys[k] = { dur: +V.duration(k).toFixed(3), on: V.isPlaying(k), at: +V.time(k).toFixed(3) };
+    }
+    o.log = (GS.swLog || []).slice(-14);
+    o.cd = B.player ? +B.player.cd.s1.toFixed(2) : null;
+    return o;
   },
   /* 디오 각성 2번 «시생인 소환» 검증 — 이름이 불린 시각에 하나씩 튀어나왔는지 */
   dioSummon() {

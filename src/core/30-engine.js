@@ -5249,15 +5249,19 @@ const SKILLS = {
   },
   /* ---------------- SPEEDWAGON ---------------- */
   speedwagon: {
+    /* S1 — 톱니 모자 투척. 사용자가 보낸 애니 클립의 소리 네 토막에 대사를 맞춘다 (#5761):
+       «읏!»(던지기) → 바람소리(날아가는 중) → 뜯어지는 소리(붙어서 도는 1.9초) → «날이 뼈까지 들어간 소리!»
+       소리 진행·끊기는 updateProjs 의 hat 부분이 맡는다(맞는 순간 바람을 끊고 뜯어지는 소리로). */
     s1(B, b) {
       const a = aimOf(b);
       addProj(B, {
         kind: 'hat', x: b.x + a.x * (b.r + 10), y: b.y + a.y * (b.r + 10),
         vx: a.x * 560 * GS.S, vy: a.y * 560 * GS.S, dmg: SW_S1.latch, owner: b,
         color: '#ffcf8a', life: 5.2, r: 15 * GS.S, range: 380 * GS.S, knock: 240,
-        phase: 'out', latched: false, ticks: 0
+        phase: 'out', latched: false, ticks: 0,
+        aT: 0, aPart: 'throw'        /* 0ms — «읏!» 이 누른 그 프레임에 터진다 */
       });
-      SFX.play('slash');
+      try { swCue(B, null, 'throw'); } catch (e) {}
     },
     s2(B, b) {
       healBall(B, b, 100);
@@ -6648,11 +6652,33 @@ function updateProjs(B, dt) {
 
     if (p.kind === 'hat') {
       const own = p.owner;
-      if (!own || own.dead) { B.projs.splice(i, 1); continue; }
+      if (!own || own.dead) {
+        /* 던진 쪽이 쓰러지면 모자 소리도 그 자리에서 끊는다 (#5761) */
+        try { swStopAll(); } catch (e) {}
+        B.projs.splice(i, 1); continue;
+      }
+      /* #5761 — 사용자가 보낸 클립 소리에 맞춘 진행
+         «읏!» 0~0.19 → 바람 0.12~ (날아가는 중) → 뜯어짐 1.90초(붙어서 도는 동안) → «날이 뼈까지 들어간 소리!»
+         · 바람소리는 따로 한 벌(SWWINDVOICE) — «읏!» 밑에서 먼저 돌기 시작하고, 맞으면 그 자리에서 끊는다
+         · 아주 가까운 적은 0.12초 전에 맞는다 — «읏» 을 자르지 않고 그게 끝나는 순간(0.19) 뜯어지는 소리로 넘어간다
+         · 뜯어지는 소리가 끝나는 순간 회전도 끝나 있어서 마지막 대사가 곧바로 이어진다 */
+      p.aT = (p.aT || 0) + dt;
+      if (p.aPart === 'throw') {
+        if (!p.windOn && p.aT >= SW_S1.aWindAt && p.phase === 'out') { p.windOn = true; swCue(B, p, 'wind'); }
+        if (p.aT >= SW_S1.aThrow) {
+          if (p.aWantTear) { p.aWantTear = false; swHatTear(B, p); }
+          else p.aPart = p.phase === 'out' ? 'fly' : 'none';
+        }
+      } else if (p.aPart === 'tear' && p.aT >= (p.aTearAt || 0) + SW_S1.aTear) {
+        p.aPart = 'line';
+        swCue(B, p, 'line');
+        /* 클립의 자막처럼 «날이 뼈까지 들어간 소리!» 를 띄운다 */
+        try { say(B, own, '날이 뼈까지 들어간 소리!', { pri: PRI.playerSkill, dur: 1.9, force: true }); } catch (e) {}
+      }
       if (p.phase === 'spin') {
         /* 적에게 붙어 빙글빙글 돌며 톱니를 갈아 넣는다 (#5170) */
         const tg = p.spinTgt;
-        if (!tg || tg.dead || p.ticks <= 0) { p.phase = 'back'; }
+        if (!tg || tg.dead) { p.phase = 'back'; }
         else {
           p.orbitT -= dt;
           p.orbitA += dt * SW_S1.orbitSpin;
@@ -6662,13 +6688,14 @@ function updateProjs(B, dt) {
           p.y = tg.y + Math.sin(p.orbitA) * R;
           p.vx = 0; p.vy = 0;
           p.tickT -= dt;
-          if (p.tickT <= 0) { p.tickT += SW_S1.gap; hatSpinTick(B, p, tg); }
+          /* 정확히 7타만 — 뜯어지는 소리가 끝날 때(1.90초)까지 돈다 (#5761) */
+          if (p.tickT <= 0) { p.tickT += SW_S1.gap; if (p.ticks > 0) hatSpinTick(B, p, tg); }
           if (p.orbitT <= 0) p.phase = 'back';       /* 회전이 끝나면 주인에게 되돌아간다 */
         }
       } else if (p.phase === 'out') {
         const d = dist(p.x, p.y, own.x, own.y);
-        /* 나가서 0.68초(≈350px) 안에 못 붙으면 그대로 되돌아온다 — 붙으면 그 자리에서 회전 */
-        if (p.t > .68 || d > p.range) p.phase = 'back';
+        /* 나가서 0.70초(약 380px) 안에 못 붙으면 그대로 되돌아온다 — 붙으면 그 자리에서 회전 */
+        if (p.t > .70 || d > p.range) { swHatStopWind(B, p); p.phase = 'back'; }
       } else {
         const dx = own.x - p.x, dy = own.y - p.y, d = Math.hypot(dx, dy) || 1;
         const sp = Math.max(520 * GS.S, d * 5);
@@ -6750,7 +6777,7 @@ function updateProjs(B, dt) {
       pushBall(t, n.x, n.y, (p.knock || 180) * GS.S);
       sparks(B, p.x, p.y, 5, p.color, .9);
       if (blocked) {                 // 가드로 막힌 탄은 독·둔화를 남기지 않는다
-        if (p.kind === 'hat') { p.phase = 'back'; p.vx = -p.vx * .6; p.vy = -p.vy * .6; break; }  // 막히면 그대로 돌아온다
+        if (p.kind === 'hat') { swHatStopWind(B, p); p.phase = 'back'; p.vx = -p.vx * .6; p.vy = -p.vy * .6; break; }  // 막히면 그대로 돌아온다
         if (p.pierce > 0) p.pierce--;
         else B.projs.splice(i, 1);
         break;
@@ -6774,6 +6801,9 @@ function updateProjs(B, dt) {
           p.latched = true;
           p.phase = 'spin';
           p.spinTgt = t;
+          /* 맞은 그 자리에서 바람소리를 끊고 뜯어지는 소리로 — «읏» 이 아직 남아 있으면 그게 끝나고 나서 */
+          if (p.aPart === 'throw') p.aWantTear = true;
+          else swHatTear(B, p);
           p.orbitA = Math.atan2(p.y - t.y, p.x - t.x);
           p.orbitT = SW_S1.spinDur;
           p.ticks = SW_S1.ticks;
@@ -6794,6 +6824,32 @@ function updateProjs(B, dt) {
       B.projs.splice(i, 1);
       break;
     }
+  }
+}
+
+/* #5761 — 톱니 모자 소리 상태 — 클립 네 토막(읏·바람·뜯어짐·대사)을 잇는다 */
+function swHatTear(B, p) {
+  p.aPart = 'tear';
+  p.aTearAt = p.aT || 0;
+  swHatStopWind(B, p);
+  swCue(B, p, 'tear');
+}
+function swHatStopWind(B, p) {
+  if (!p.windOn) return;
+  p.windOn = false;
+  try { SWWINDVOICE.stop('wind', SW_S1.windFade); } catch (e) {}
+  if (window.__DEBUG_LOG && GS) {
+    (GS.swLog = GS.swLog || []).push({ key: 'wind-stop', t: +((B && B.t) || 0).toFixed(3),
+      aT: +(p.aT || 0).toFixed(3), phase: p.phase, at: 0 });
+  }
+}
+/* 소리 한 토막을 재생하고, 검증용으로 «언제(게임 시각·aT) 울렸는지» 기록한다 */
+function swCue(B, p, key) {
+  try { (key === 'wind' ? SWWINDVOICE : SWVOICE).play(key); } catch (e) {}
+  if (window.__DEBUG_LOG && GS) {
+    (GS.swLog = GS.swLog || []).push({ key, t: +(((B && B.t) || 0)).toFixed(3),
+      aT: +(((p && p.aT) || 0)).toFixed(3), phase: p ? p.phase : 'cast',
+      at: +((key === 'wind' ? SWWINDVOICE : SWVOICE).time(key) || 0).toFixed(3) });
   }
 }
 
@@ -6976,6 +7032,7 @@ function resetRoundState(B) {
   try { if (typeof ZEPVOICE !== 'undefined' && ZEPVOICE.stopAll) ZEPVOICE.stopAll(); } catch (e) {}
   try { if (typeof DIOVOICE !== 'undefined' && DIOVOICE.stopAll) DIOVOICE.stopAll(); } catch (e) {}
   try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWVOICE !== 'undefined' && swStopAll) swStopAll(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);

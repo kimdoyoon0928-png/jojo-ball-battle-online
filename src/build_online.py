@@ -158,6 +158,18 @@ def main():
         if os.path.exists(p):
             bvo[key] = data_uri(p, 'audio/mp4')
     bvo_js = 'const BRU_SRC = ' + json.dumps(bvo, ensure_ascii=False, separators=(',', ':')) + ';\n'
+    # 스피드왜건 1번 «톱니 모자» — 사용자가 보낸 애니 클립(8.20초)의 소리를 네 토막으로 잘랐다 (#5761)
+    #   throw : 0.00~0.19초 — «읏!» 하며 모자를 던지는 소리 (앞 6ms 무음만 다듬음)
+    #   wind  : 0.19~1.00초 — 모자가 눈 하늘을 가르며 날아가는 바람소리 (맞으면 그 자리에서 끊는다)
+    #   tear  : 1.00~2.90초 — 적에게 붙어 톱니가 천을 뜯는 소리 (회전 1.9초와 같은 길이)
+    #   line  : 5.44~7.40초 — «날이 뼈까지 들어간 소리!» (자막 5.4~7.4초와 같은 구간)
+    swv = {}
+    for key, fn in (('throw', 'sw_s1_throw.m4a'), ('wind', 'sw_s1_wind.m4a'),
+                    ('tear', 'sw_s1_tear.m4a'), ('line', 'sw_s1_line.m4a')):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            swv[key] = data_uri(p_, 'audio/mp4')
+    swvo_js = 'const SW_SRC = ' + json.dumps(swv, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     # 기본 공격 1~3타 주먹 소리 (사용자가 보낸 mp3 3개) — 4타(마지막 강타)는 비워 둔다
     pn = {}
@@ -382,7 +394,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + bvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + leafvo_js + dcvo_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + pile_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

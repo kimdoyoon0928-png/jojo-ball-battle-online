@@ -748,6 +748,55 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   SWVOICE — 스피드왜건 1번 «톱니 모자» (사용자 요청 #5761)
+   "이 오디오에 맞춰서 해줘 소리가 읏 할때 던지고 바람소리가 날아가는거고
+    뭔가 뜯어지는 소리날때 상대한테 붙어서 도는걸로
+    그리고 날아가다 상대가 맞으면 날아가는소리 끝고 바로 뜯어지는 소리로
+    그리고 마지막에 «날이 뼈까지 들어간 소리!»라고 하는 오디오까지 넣어줘"
+   사용자가 보낸 애니 클립(8.20초) 하나를 네 토막으로 잘라 썼다 — 전부 −16 LUFS 근처.
+   · throw : 0.00~0.19초 «읏!» — 스킬을 누른 그 프레임에 0ms 로
+   · wind  : 0.19~1.00초 바람소리 — «읏!» 이 끝나기 전(0.12초)부터 밑에서 돌기 시작해,
+             상대가 맞으면 그 자리에서 끊는다
+   · tear  : 1.00~2.90초 뜯어지는 소리 — 붙어서 도는 1.9초와 길이를 맞췄다
+   · line  : 5.44~7.40초 «날이 뼈까지 들어간 소리!» — 회전이 끝나는 순간
+   wind 는 «끊는» 소리라서 HOLD 에 넣지 않는다(다음 소리가 나면 즉시 멈춘다).
+   ============================================================ */
+const SWVOICE = makeVoice('sw_', (typeof SW_SRC !== 'undefined' && SW_SRC) ? SW_SRC : {}, 1, {
+  throw: .006,   /* 앞 6ms 무음만 덜고 «읏!» 부터 */
+  wind: 0,
+  tear: 0,
+  line: 0
+});
+
+/* 바람소리만 따로 한 벌 — «읏!» 이 끝나기 전에 밑에서 먼저 돌기 시작해도 되도록
+   던지는 소리와 동시에 울릴 수 있어야 한다(맞는 순간 끊는다). */
+const SWWINDVOICE = makeVoice('sww_',
+  (typeof SW_SRC !== 'undefined' && SW_SRC && SW_SRC.wind) ? { wind: SW_SRC.wind } : {}, 1, { wind: 0 });
+function swStopAll() {
+  try { SWVOICE.stopAll(); } catch (e) {}
+  try { SWWINDVOICE.stopAll(); } catch (e) {}
+}
+
+/* 소리 끄기(♪) 를 누르면 스피드왜건 모자 소리도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _swToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _swToggle.call(SFX);
+    if (m) swStopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { SWVOICE.prime(); } catch (e) {} try { SWWINDVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    JONM1VOICE — 죠나단 기본 공격 «흣!»
    사용자가 보낸 1초짜리 클립(?6780)에서 휘두르는 순간의 짧은 숨소리만 뗐다.
    0.03 ~ 0.265초 · 150~4600Hz 만 남겨 음악 베드를 덜고, 평균 -16dB 로 맞췄다.
