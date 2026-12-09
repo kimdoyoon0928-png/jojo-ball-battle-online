@@ -117,8 +117,15 @@ def main():
     # aws2 — 죠나단 각성 2번 「터콰이즈 블루 오버 드라이브」. 사용자가 보낸 수중 파문 영상에서
     #         「파문은 물속에서 쉽게 전해진다!」부터 파동 "퍼억!"까지(0 ~ 13.60초)만 담았다.
     #   awk  — ⚡ 각성 컷신 「죠조에게 바친다!」…「나의 의지를!」 (7.71초 · #5028)
+    #   각성 스킬을 같은 판에서 두 번째로 쓰면 컷신이 없다 (#5648). 그때 긴 음원 대신
+    #   기술 이름만 부르는 짧은 소리를 따로 뽑아 둔다 (#6117). 원본에서 외침 구간만 잘랐다.
+    #   · aws1s — 「생명 자기(磁氣)에의 오버 드라이브!」 5.72~9.40초 (3.66초)
+    #   · aws2s — 「터콰이즈 블루 오버 드라이브!」 7.06~10.60초 (3.54초)
+    #   · ults  — 「선라이트 옐로우 오버 드라이브!」 10.58~13.80초 (3.22초)
     for key, fn in (('s1', 'vo_s1.m4a'), ('s2', 'vo_s2.m4a'), ('ult', 'vo_ult.m4a'), ('s3', 'jon_s3.m4a'),
-                    ('aws2', 'jon_aw_s2.m4a'), ('m1', 'jon_m1.m4a'), ('awk', 'jon_awk_cut.m4a')):
+                    ('aws2', 'jon_aw_s2.m4a'), ('m1', 'jon_m1.m4a'), ('awk', 'jon_awk_cut.m4a'),
+                    ('aws1s', 'jon_aw_s1_short.m4a'), ('aws2s', 'jon_aw_s2_short.m4a'),
+                    ('ults', 'jon_ult_short.m4a')):
         p = os.path.join(ASSETS, 'vo', fn)
         if os.path.exists(p):
             vo[key] = data_uri(p, 'audio/mp4')

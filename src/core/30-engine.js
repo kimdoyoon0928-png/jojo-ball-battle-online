@@ -1458,7 +1458,7 @@ function endBeatdown(B) {
     if (bd.sync) {
       if (bd.sync.dio) DIOVOICE.stop('ult', .12);
       else if (bd.sync.zep) ZEPVOICE.stop('ult', .12);
-      else VOICE.stop('ult');
+      else { VOICE.stop('ult'); VOICE.stop('ults'); }
       /* 각성 3번 — 컷신·무다무다가 한 음원으로 이어지므로 그것도 끊는다 */
       if (bd.sync.aw3) DIOCINEVOICE.stop('aw3', .12);
     }
@@ -2447,7 +2447,7 @@ function sunlightOverdrive(B, b) {
   b.ultPhase = 'dash';
   b.castFlash = .7;
   b.invulnT = Math.max(b.invulnT, 1.2);
-  VOICE.play('ult');
+  VOICE.play(awkCineDone(b, 'ult') ? 'ults' : 'ult');   /* 두 번째부터는 «선라이트 옐로우 오버 드라이브!» 외침만 (#6117) */
   homeUltAim(B, b);
   const a = aimOf(b);
   b.face = Math.atan2(a.y, a.x);
@@ -4579,6 +4579,8 @@ function jonathanAwS2(B, b) {
   if (awkCineDone(b, 'awS2')) {
     const t = nearestEnemy(B, b, 2000 * S);
     if (t) b.face = Math.atan2(t.y - b.y, t.x - b.x);
+    /* 컷신 대신 「터콰이즈 블루 오버 드라이브!」 외침만 짧게 (#6117) */
+    try { JONAWVOICE.play('aws2s'); } catch (e) {}
     b.invulnT = Math.max(b.invulnT, .6);
     B.bubbles.length = 0;
     B.shake = Math.max(B.shake, 7 * S);
@@ -5021,6 +5023,9 @@ function leafAwS1(B, b) {
   /* 두 번째부터 — 만화 컷신 없이 곧 나뭇잎을 모아 내리꽂는다 (피해 54 · 벽꿍 그대로) */
   if (awkCineDone(b, 'awS1')) {
     try { leafVoiceOf(b).stop('leaf', 60); } catch (e) {}
+    /* 죠나단은 두 번째부터 긴 컷신 음원 대신 기술 이름만 부르는 짧은 외침을 튼다 (#6117)
+       — 체페리는 그대로 둔다(다른 캐릭터의 목소리가 섞이면 안 된다) */
+    if (b.char && b.char.id === 'jonathan') { try { VOICE.play('aws1s'); } catch (e) {} }
     b.invulnT = Math.max(b.invulnT, .55);
     B.leafS1 = { b, tgt: t || null, t0: B.now, phase: 'gather', hit: false, fast: true,
       g0: LEAF_S1_FAST.shoutAt, liftAt: LEAF_S1_FAST.liftAt, slamAt: LEAF_S1_FAST.slamAt, endAt: LEAF_S1_FAST.endAt };
