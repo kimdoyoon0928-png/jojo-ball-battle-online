@@ -4020,7 +4020,7 @@ function collideSwFound(B) {
     if (f.brk >= 0) continue;
     const hw = f.w * .44, hh = f.h * .42;
     for (const b of B.balls) {
-      if (!b || b.dead || b.isSummon) continue;
+      if (!b || b.dead) continue;
       const dx = b.x - f.x, dy = b.y - f.y;
       const ox = hw + b.r - Math.abs(dx);
       const oy = hh + b.r - Math.abs(dy);
@@ -4035,7 +4035,7 @@ function collideSwFound(B) {
         if ((dx >= 0 && b.vx < 0) || (dx < 0 && b.vx > 0)) b.vx *= -.62;
         b.vy *= .82;
       }
-      if (b.team === f.team || b.isDummy) continue;
+      if (b.team === f.team || b.isDummy || b.isSummon) continue;
       if ((b.swFHitAt || -9) > B.t) continue;
       b.swFHitAt = B.t + SW_FOUND.hitCd;
       swFoundHit(B, f, b);
@@ -7448,6 +7448,7 @@ function resetBallForRound(b) {
   b.zepS2El0 = 0; b.zepDashNow = 0; b.zepS2Log = null; b.zepLog = null;
   b.dioS1 = null; b.leafS1 = null;
   b.swS3 = null;                       /* 오거 스트리트 소환 예약 (#5991) — 새 판엔 이어 가지 않는다 */
+  b.swFHitAt = -9;                     /* 스피드왜건 재단 3타 판정 간격 (#6295) */
   b.tornado = null; b.tornadoView = false;
   b.sumCd = null; b.sumShot = 0;
   b.sayCd = 0; b.nameT = 0;
