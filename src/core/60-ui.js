@@ -251,7 +251,8 @@ const UI = {
 
     GS.B = newBattle(GS.mode, GS.playerId, opp);
     GS.screen = 'battle';
-    VOICE.stopAll();
+    /* 새 경기 — 결과·선택 화면에서 이미 멈췄어도 한 번 더 */
+    try { stopAllCharVoices(); } catch (e) {}
     this.pauseDetailVideos();
     GS.S = worldScale(GS.W, GS.H);
     for (const b of GS.B.balls) b.r = b.char.r * GS.S;
@@ -836,6 +837,8 @@ const UI = {
     GS.screen = 'select';
     GS.B = null;
     this.stopCineVoices();
+    /* ✕ 나가기는 그 순간 울리던 캐릭터 음성까지 끊는다 */
+    try { stopAllCharVoices(); } catch (e) {}
     GS.auto = false;
     this.el.autoCheck.checked = false;
     this.el.btnAuto.classList.remove('on');
@@ -1105,8 +1108,8 @@ const UI = {
   showResult(B) {
     const R = B.result;
     if (!R) return;
-    VOICE.stopAll();
-    try { AWK2VOICE.stopAll(); } catch (e) {}
+    /* 결과 화면 — 마지막 판의 긴 음성(브루포드 카브르·죠나단 수중·스피드왜건 각성)도 멈춘다 */
+    try { stopAllCharVoices(); } catch (e) {}
     this.stopCineVoices();
     const win = R.win;
     this.el.resTitle.textContent = win ? '승리!' : '패배…';

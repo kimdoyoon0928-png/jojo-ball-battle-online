@@ -7398,17 +7398,8 @@ function resetRoundState(B) {
   try { if (typeof leafS1CineUI === 'function') leafS1CineUI(false); } catch (e) {}
   try { if (typeof dioCineUI === 'function') dioCineUI(false); } catch (e) {}
   try { if (typeof dioS1CineUI === 'function') dioS1CineUI(false); } catch (e) {}
-  try { if (typeof VOICE !== 'undefined' && VOICE.stopAll) VOICE.stopAll(); } catch (e) {}
-  try { if (typeof ZEPVOICE !== 'undefined' && ZEPVOICE.stopAll) ZEPVOICE.stopAll(); } catch (e) {}
-  try { if (typeof DIOVOICE !== 'undefined' && DIOVOICE.stopAll) DIOVOICE.stopAll(); } catch (e) {}
-  try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
-  try { if (typeof SWVOICE !== 'undefined' && swStopAll) swStopAll(); } catch (e) {}
-  try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
-  try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
-  try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
-  try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
-  try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
-  try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
+  /* 캐릭터 음성은 한 곳에서 — 새 판·결과 화면·나가기·새 대전이 같은 목록을 쓴다 */
+  try { stopAllCharVoices(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);

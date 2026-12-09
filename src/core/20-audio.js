@@ -1002,3 +1002,27 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
   } catch (e) {}
 })();
 
+/* ============================================================
+   stopAllCharVoices — 판·경기 전환에서 «캐릭터 음성»을 한 번에 멈춘다
+   부르는 곳: 새 판 초기화(resetRoundState) · 결과 화면(showResult) ·
+              ✕ 나가기(toSelect) · 새 대전 시작(startBattle)
+   지난 작업에서 resetRoundState 만 브루포드·죠나단 수중·스피드왜건 각성을 멈추게 했는데,
+   결과 화면과 나가기 경로에는 같은 증상이 남아 있었다 — 그래서 목록을 여기 한 곳에 모은다.
+   ※ 짧은 타격음(PUNCH·BANG·WALL·KNIFE · 죠나단 기본 «흣!» JONM1)은 일부러 뺀다.
+     가장 긴 것이 1.56초라 판 사이 1.9초 안에 저절로 끝나고, 맞는 순간 끊기면 안 된다.
+   ============================================================ */
+function stopAllCharVoices() {
+  try { if (typeof VOICE !== 'undefined' && VOICE && VOICE.stopAll) VOICE.stopAll(); } catch (e) {}
+  try { if (typeof ZEPVOICE !== 'undefined' && ZEPVOICE && ZEPVOICE.stopAll) ZEPVOICE.stopAll(); } catch (e) {}
+  try { if (typeof DIOVOICE !== 'undefined' && DIOVOICE && DIOVOICE.stopAll) DIOVOICE.stopAll(); } catch (e) {}
+  try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWVOICE !== 'undefined' && SWVOICE && SWVOICE.stopAll) SWVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWWINDVOICE !== 'undefined' && SWWINDVOICE && SWWINDVOICE.stopAll) SWWINDVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
+  try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
+  try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
+  try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
+}
+

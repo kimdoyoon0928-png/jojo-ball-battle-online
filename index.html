@@ -3461,6 +3461,30 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
   } catch (e) {}
 })();
 
+/* ============================================================
+   stopAllCharVoices — 판·경기 전환에서 «캐릭터 음성»을 한 번에 멈춘다
+   부르는 곳: 새 판 초기화(resetRoundState) · 결과 화면(showResult) ·
+              ✕ 나가기(toSelect) · 새 대전 시작(startBattle)
+   지난 작업에서 resetRoundState 만 브루포드·죠나단 수중·스피드왜건 각성을 멈추게 했는데,
+   결과 화면과 나가기 경로에는 같은 증상이 남아 있었다 — 그래서 목록을 여기 한 곳에 모은다.
+   ※ 짧은 타격음(PUNCH·BANG·WALL·KNIFE · 죠나단 기본 «흣!» JONM1)은 일부러 뺀다.
+     가장 긴 것이 1.56초라 판 사이 1.9초 안에 저절로 끝나고, 맞는 순간 끊기면 안 된다.
+   ============================================================ */
+function stopAllCharVoices() {
+  try { if (typeof VOICE !== 'undefined' && VOICE && VOICE.stopAll) VOICE.stopAll(); } catch (e) {}
+  try { if (typeof ZEPVOICE !== 'undefined' && ZEPVOICE && ZEPVOICE.stopAll) ZEPVOICE.stopAll(); } catch (e) {}
+  try { if (typeof DIOVOICE !== 'undefined' && DIOVOICE && DIOVOICE.stopAll) DIOVOICE.stopAll(); } catch (e) {}
+  try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWVOICE !== 'undefined' && SWVOICE && SWVOICE.stopAll) SWVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWWINDVOICE !== 'undefined' && SWWINDVOICE && SWWINDVOICE.stopAll) SWWINDVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
+  try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
+  try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
+  try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
+}
+
 
 /* ==== 30-engine.js ==== */
 /* ============================================================
@@ -10863,17 +10887,8 @@ function resetRoundState(B) {
   try { if (typeof leafS1CineUI === 'function') leafS1CineUI(false); } catch (e) {}
   try { if (typeof dioCineUI === 'function') dioCineUI(false); } catch (e) {}
   try { if (typeof dioS1CineUI === 'function') dioS1CineUI(false); } catch (e) {}
-  try { if (typeof VOICE !== 'undefined' && VOICE.stopAll) VOICE.stopAll(); } catch (e) {}
-  try { if (typeof ZEPVOICE !== 'undefined' && ZEPVOICE.stopAll) ZEPVOICE.stopAll(); } catch (e) {}
-  try { if (typeof DIOVOICE !== 'undefined' && DIOVOICE.stopAll) DIOVOICE.stopAll(); } catch (e) {}
-  try { if (typeof DIOCINEVOICE !== 'undefined' && DIOCINEVOICE.stopAll) DIOCINEVOICE.stopAll(); } catch (e) {}
-  try { if (typeof SWVOICE !== 'undefined' && swStopAll) swStopAll(); } catch (e) {}
-  try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
-  try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
-  try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
-  try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
-  try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
-  try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
+  /* 캐릭터 음성은 한 곳에서 — 새 판·결과 화면·나가기·새 대전이 같은 목록을 쓴다 */
+  try { stopAllCharVoices(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
@@ -17873,7 +17888,8 @@ const UI = {
 
     GS.B = newBattle(GS.mode, GS.playerId, opp);
     GS.screen = 'battle';
-    VOICE.stopAll();
+    /* 새 경기 — 결과·선택 화면에서 이미 멈췄어도 한 번 더 */
+    try { stopAllCharVoices(); } catch (e) {}
     this.pauseDetailVideos();
     GS.S = worldScale(GS.W, GS.H);
     for (const b of GS.B.balls) b.r = b.char.r * GS.S;
@@ -18458,6 +18474,8 @@ const UI = {
     GS.screen = 'select';
     GS.B = null;
     this.stopCineVoices();
+    /* ✕ 나가기는 그 순간 울리던 캐릭터 음성까지 끊는다 */
+    try { stopAllCharVoices(); } catch (e) {}
     GS.auto = false;
     this.el.autoCheck.checked = false;
     this.el.btnAuto.classList.remove('on');
@@ -18727,8 +18745,8 @@ const UI = {
   showResult(B) {
     const R = B.result;
     if (!R) return;
-    VOICE.stopAll();
-    try { AWK2VOICE.stopAll(); } catch (e) {}
+    /* 결과 화면 — 마지막 판의 긴 음성(브루포드 카브르·죠나단 수중·스피드왜건 각성)도 멈춘다 */
+    try { stopAllCharVoices(); } catch (e) {}
     this.stopCineVoices();
     const win = R.win;
     this.el.resTitle.textContent = win ? '승리!' : '패배…';
