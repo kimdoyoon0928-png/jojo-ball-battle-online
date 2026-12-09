@@ -1072,6 +1072,8 @@ function netOnBye(p) {
   const nm = (p && p.name) || '상대';
   netLeaveRoom(true);
   if (GS.B && GS.B.online) { GS.B = null; }
+  /* 상대가 나가 매치가 끝나면, 그 순간 울리던 캐릭터 음성도 끊는다 (로비까지 남지 않게) */
+  try { stopAllCharVoices(); } catch (e) {}
   if (typeof NETUI !== 'undefined') {
     NETUI.endBattleUI();
     NETUI.toast(nm + '님이 나갔습니다');
@@ -1106,6 +1108,8 @@ function netBackToRoom(silent) {
   NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
   NET.room.myReady = false; NET.room.oppReady = false;
   if (GS.B && GS.B.online) { GS.B = null; }
+  /* 방으로 돌아가도 그 순간 울리던 캐릭터 음성은 남기지 않는다 */
+  try { stopAllCharVoices(); } catch (e) {}
   if (!silent) netSend('lobby', { name: NET.name, char: NET.room.myChar });
   if (typeof NETUI !== 'undefined') {
     try { UI.el.hud.classList.add('hidden'); } catch (e) {}
@@ -1133,6 +1137,8 @@ function netResyncRoom() {
 function netExitMatch() {
   if (!NET.live) return false;
   netLeaveRoom(false);
+  /* ✕ 나가기 — 로비로 떨어지기 전에 그 순간 울리던 캐릭터 음성을 끊는다 */
+  try { stopAllCharVoices(); } catch (e) {}
   if (typeof NETUI !== 'undefined') NETUI.endBattleUI();
   return true;
 }
