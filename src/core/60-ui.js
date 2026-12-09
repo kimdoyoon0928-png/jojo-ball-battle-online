@@ -164,9 +164,9 @@ const UI = {
          <li class="basicatk"><span class="kk">${basicOf(c.id).ico}</span><span class="tx"><b>${basicOf(c.id).name}<em>기본 공격 · ${basicOf(c.id).cd}초</em></b><p>${basicOf(c.id).kind === 'melee' ? (c.id === 'zeppeli' ? '팔을 고무처럼 늘려 먼 거리까지 뻗는 파문 줌 펀치. 4연타 콤보(1~3타 경직 · 4타 강제 날리기)로 이어진다. 길게 누르고 끌면 방향을 정해 발동한다.' : (c.stand ? '스탠드가 대신 주먹을 내지르는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'joseph2' || c.id === 'joseph3' || c.id === 'joseph4' || c.id === 'caesar' ? '파문을 두른 주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : (c.id === 'jolyne' ? '스톤 프리의 실·주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '전방 가까운 거리를 때리는 짧은 공격. 길게 누르고 끌면 방향을 정해 발동한다.')))) : (c.id === 'dio' ? '흡혈귀의 주먹으로 때리는 4연타 콤보(1~3타 경직 · 4타 강제 날리기). 길게 누르고 끌면 방향을 정해 발동한다.' : '짧은 견제탄을 발사한다. 길게 누르고 끌면 방향을 정해 발동한다.')}</p></span></li>
          ${c.passive ?
            `<li class="passive"><span class="kk">${c.passive.ico}</span><span class="tx"><b>${c.passive.name}<em>패시브</em></b><p>${c.passive.desc}</p></span></li>` : ''}
-         <li class="awk"><span class="kk">⚡</span><span class="tx"><b>각성<em>게이지 100% · 12초</em></b><p>싸우면서 게이지가 차오른다. 100%에서 ⚡ 각성을 쓰면 12초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배. 각성하는 순간 3번 자리가 원래 궁극기로 바뀌고, 각성이 끝나면 다시 3번 스킬로 돌아간다.</p></span></li>
+         <li class="awk"><span class="kk">⚡</span><span class="tx"><b>각성<em>게이지 100% · 20초</em></b><p>싸우면서 게이지가 차오른다. 100%에서 ⚡ 각성을 쓰면 20초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배. 각성하는 순간 3번 자리가 원래 궁극기로 바뀌고, 각성이 끝나면 다시 3번 스킬로 돌아간다.</p></span></li>
          ${specialOf(c.id) ?
-           `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>각성하면 함께 발동 · 각성 12초 동안</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
+           `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>각성하면 함께 발동 · 각성 20초 동안</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
          ${c.skills.map(s =>
            `<li><span class="kk">${s.ico}</span><span class="tx"><b>${s.name}<em>${s.k} · ${s.cd}초${s.hold ? ' · 길게 눌러 충전' : ''}</em></b><p>${s.desc}</p></span></li>`).join('')}
          <li class="s3"><span class="kk">${c.s3 ? c.s3.ico : '③'}</span><span class="tx"><b>${c.s3 ? c.s3.name : '3번 스킬'}<em>S3${c.s3 ? ' · ' + c.s3.cd + '초' : ' · 준비중'}</em></b><p>${c.s3 ? c.s3.desc : '각성 전 3번 자리. 이 캐릭터의 3번 스킬은 아직 준비 중이다. ⚡ 각성하면 이 자리가 원래 궁극기로 바뀐다.'}</p>${c.s3 && c.s3.cry ? `<p class="cry">“${c.s3.cry}”</p>` : ''}</span></li>
@@ -251,7 +251,7 @@ const UI = {
     GS.screen = 'battle';
     VOICE.stopAll();
     this.pauseDetailVideos();
-    GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
+    GS.S = worldScale(GS.W, GS.H);
     for (const b of GS.B.balls) b.r = b.char.r * GS.S;
     placeBalls(GS.B);
     buildArenaBg();
@@ -655,7 +655,7 @@ const UI = {
     this.bindAimButton(this.el.s2, 's2');
     this.bindAimButton(this.el.ult, 'ult');
 
-    // 각성 — 원래 '특별' 버튼 자리. 게이지 100%에서 발동 (12초 강화 + 그 캐릭터의 특별 버프)
+    // 각성 — 원래 '특별' 버튼 자리. 게이지 100%에서 발동 (20초 강화 + 그 캐릭터의 특별 버프)
     const spEl = this.el.sp;
     spEl.addEventListener('pointerdown', ev => {
       ev.preventDefault();
@@ -1138,7 +1138,7 @@ const UI = {
     if (GS.B) {
       const old = GS.B.bounds;
       const oldS = GS.S;
-      GS.S = clamp(Math.min(W, H) / 430, .82, 1.5);
+      GS.S = worldScale(W, H);
       const ratio = GS.S / (oldS || GS.S);
       const nb = computeBounds();
       if (old && old.w > 10 && old.h > 10) {

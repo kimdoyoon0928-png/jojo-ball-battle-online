@@ -31,6 +31,13 @@ function distToSegment(px, py, x1, y1, x2, y2) {
 }
 function norm(x, y) { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l, l }; }
 
+/* ---------- 아레나 배율 (#5596) ----------
+   화면 크기로 정해지던 세계 배율(GS.S)에 아레나 배율을 한 번 더 나눈다.
+   1.38 이면 공·기술·이동이 모두 그만큼 작아져, 같은 화면 안에서
+   '공 반지름 기준' 아레나가 약 1.38배 넓어진다(1:1 · 연습 · 난투 · 온라인 공통). */
+const ARENA_ZOOM = 1.38;
+const worldScale = (W, H) => clamp(Math.min(W, H) / 430 / ARENA_ZOOM, .52, 1.2);
+
 /* ---------- battle construction ---------- */
 function computeBounds(count) {
   const W = GS.W, H = GS.H;
@@ -69,7 +76,7 @@ function newBattle(mode, playerId, oppId) {
     dioSummonSeq: null,   /* 디오 각성 2번 — 이름을 부를 때마다 «똭!» 하고 하나씩 세우는 중 */
     dummyMode: 'idle', dummyState: null
   };
-  GS.S = clamp(Math.min(GS.W, GS.H) / 430, .82, 1.5);
+  GS.S = worldScale(GS.W, GS.H);
   /* 새 대전 — 이전 판의 컷신 흔적을 지운다 */
   try { document.body.classList.remove('zep-cine'); } catch (e) {}
   try { document.body.classList.remove('jon-cine'); } catch (e) {}
@@ -137,6 +144,7 @@ function spawnBall(B, charId, opt) {
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
     awk: 0, awkT: 0, awkMoteT: 0, awkSkillUsed: false,   /* 각성 1회당 각성 스킬은 하나 */
+    awkEndPend: false,  /* 각성 시간이 다 됐지만 각성 스킬 연출이 아직 도는 중 (#5584) */
     awNoGainT: 0,       /* 궁 자리·각성 스킬이 게이지를 막고 있는 남은 시간 (#5483) */
     forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null, dioS3: null, dioS3Root: false,
     specialT: 0, specialCd: 0, specialFlash: 0,
@@ -1492,17 +1500,19 @@ const SCARLET = { dur: 4.0, r: 258, tick: .5, tickDmg: 9, maxDmg: 46 };
 /* ============================================================
    각성 (Awakening) — 12인 전원 공통 게이지
    피해를 주고받고 기술을 쓰고 막으면 차오른다. 100%에서 발동하면
-   12초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배 · 가드 압박 + 화상.
+   20초 동안 피해 +25% · 이동 +18% · 쿨다운 1.5배 · 가드 압박 + 화상.
    ============================================================ */
 const AWK = {
   max: 100,
   /* 2026-12-08(#4759) — 체력 1000 · 3판 2선승에 맞춰 각성이 너무 빨리 차지 않게
      예전 값의 약 55%(= 45% 감소)로 낮췄다 */
-  perDeal: .10, capDeal: 3.3,       // 내가 준 피해 1당 (예전 .18 / 6)
-  perTaken: .13, capTaken: 4.4,     // 내가 받은 피해 1당 (예전 .24 / 8)
-  onSkill: 3.8,                     // 기술 발동 (예전 7)
-  onBlock: 3.3, onJust: 6.6,        // 방어 · 저스트 가드 (예전 6 · 12)
-  dur: 12,                         // 지속 시간(초)
+  /* 2026-12-09(#5584) — “각성 차는 속도를 훨씬 줄여라” → 그 값의 절반으로 또 낮췄다.
+     기본 공격만으로는 100%까지 꽤 오래 걸린다 */
+  perDeal: .05, capDeal: 1.7,       // 내가 준 피해 1당 (예전 .18 / 6 → .10 / 3.3)
+  perTaken: .065, capTaken: 2.2,    // 내가 받은 피해 1당 (예전 .24 / 8 → .13 / 4.4)
+  onSkill: 2.0,                     // 기술 발동 (3.8)
+  onBlock: 1.7, onJust: 3.5,        // 방어 · 저스트 가드 (3.3 / 6.6)
+  dur: 20,                         // 지속 시간(초) — 12 → 20 (#5584)
   atk: 1.25,                       // 피해 배율
   spd: 1.18,                       // 이동 배율
   cdRate: 1.5,                     // 쿨다운 회전 배율
@@ -1527,7 +1537,7 @@ function addAwk(B, b, amt) {
    게이지는 기본 공격 · 1·2번 스킬 · 방어 · 주고받은 피해로만 찬다.
    궁 자리(각성 전 3번 스킬 / 각성 중 원래 궁극기)와 각성 1·2번 스킬은
    발동할 때도, 그 피해가 들어갈 때도 게이지를 채우지 않는다.
-   각성 12초가 긴 컷신·연타 도중에 먼저 끝나도, 남은 타격이 게이지를 채우지 않도록
+   각성 20초가 긴 컷신·연타 도중에 먼저 끝나도, 남은 타격이 게이지를 채우지 않도록
    그 연출이 살아 있는 동안은 매 프레임 막는 시간(b.awNoGainT)을 다시 세운다. */
 const AWK_NG_TAIL = .5;      /* 연출이 걷힌 뒤에도 남은 타격을 막아 두는 여유(초) */
 const AWK_NG_MIN = 1.2;      /* 발동 순간에 최소한 이만큼은 막는다 (지연 타격 대비) */
@@ -1549,6 +1559,51 @@ function inAwkNoGainSkill(B, b) {
   return false;
 }
 
+/* ---- ⚡ 각성 시계 (#5584) ----
+   각성 20초는 컷신·비트다운·각성 스킬 연출로 전장이 멈춰 있는 동안에도 실제 시간대로 흐른다.
+   시간이 다 됐을 때 각성 스킬 연출이 아직 돌고 있으면, 그 연출은 끊지 않고 끝까지
+   재생한 뒤에 각성을 마무리한다. */
+function awkSeqBusy(B, b) {
+  if (!B || !b) return false;
+  if (B.awkCine && B.awkCine.b === b) return true;      /* 각성 컷신 */
+  if (B.bd && B.bd.a === b) return true;                /* 비트다운 연타·마무리 */
+  if (B.cutin) return true;                             /* 만화 컷인 — 전장이 멈춘다 */
+  if (B.ultPage && B.ultPage.b === b) return true;      /* 궁극기 만화 페이지 */
+  if (B.dioCine && B.dioCine.a === b) return true;      /* 디오 「인간의 노력엔」 */
+  if (B.dioSummonSeq && B.dioSummonSeq.b === b) return true;
+  const seq = [B.leafS1, B.jonWater, B.jonCine, B.zepS2Cine, B.dioS1, B.zepCine];
+  for (let i = 0; i < seq.length; i++) if (seq[i] && seq[i].b === b) return true;
+  return false;
+}
+
+/* 각성 종료 처리 — 연출이 다 끝난 뒤에 한 번만 불린다 */
+function finishAwakening(B, b) {
+  b.awkEndPend = false;
+  b.awkSkillUsed = false;      /* 각성이 끝나면 다음 각성에 다시 하나 */
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
+  /* 각성 종료 — 3번 자리는 다시 3번 스킬로 돌아간다 (남은 궁극기 쿨다운도 지운다) */
+  if (b.cd) b.cd.ult = 0;
+  if (b.isPlayer && B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 18, vx: 0, vy: -50, life: .9, max: .9, text: '각성 종료', color: '#cbb8de', size: 12 });
+}
+
+/* updateBattle 이 매 프레임 부른다 — 히트스톱·컷인·각성 컷신·전장 정지와 상관없이 흐른다 */
+function tickAwkClock(B, dt) {
+  if (!B || !B.balls || dt <= 0) return;
+  if (B.roundPause > 0 || B.over) return;      /* 판 사이 멈춤·결과 화면에서는 시간을 재지 않는다 */
+  for (const b of B.balls) {
+    if (!b) continue;
+    if (b.awkT > 0) {
+      b.awkT = Math.max(0, b.awkT - dt);
+      if (b.awkT <= 0) {
+        if (awkSeqBusy(B, b)) b.awkEndPend = true;      /* 연출이 끝날 때까지 종료를 미룬다 */
+        else finishAwakening(B, b);
+      }
+    } else if (b.awkEndPend && !awkSeqBusy(B, b)) {
+      finishAwakening(B, b);
+    }
+  }
+}
+
 function awkReadyFx(B, b) {
   const S = GS.S;
   addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.05, r2: b.r * 3.1, life: .5, dur: .5, color: '#c9a6ff', w: 3 * S });
@@ -1562,7 +1617,7 @@ function awkReadyFx(B, b) {
 function awaken(B, b) {
   if (!canAwaken(b)) return false;
   const S = GS.S;
-  b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0;
+  b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0; b.awkEndPend = false;
   b.awkSkillUsed = false;      /* 이번 각성에서 쓸 수 있는 각성 스킬은 하나 */
   /* 각성과 동시에 3번 자리가 원래 궁극기로 바뀐다 — 쿨다운을 0으로 돌려 바로 쓸 수 있게 */
   if (b.cd) b.cd.ult = 0;
@@ -1599,7 +1654,8 @@ function awaken(B, b) {
    각성 버튼을 누른 그 순간, 만화 칸과 실제 애니 음성이 흐른 뒤에 각성이 이어진다.
    · dio      : 사용자가 보낸 3.764초 클립 — 「나는 인간을 그만두겠다!」→「죠죠!!」→ 돌가면
    · jonathan : 사용자가 보낸 7.71초 클립 — 「죠조에게 바친다!」→「죠조, 계승해 주게!」→「나의 의지를!」
-   컷신이 흐르는 동안에는 전장이 멈춘다 — 각성 12초는 녹지 않고, 맞지도 않는다.
+   컷신이 흐르는 동안에는 전장이 멈춘다 — 맞지도 않는다.
+   각성 20초는 이 컷신 동안에도 그대로 흐른다 (#5584).
    ============================================================ */
 const AWK_CINE = {
   dio: {
@@ -5710,6 +5766,8 @@ const ACC = 1560, DRAG = 2.05, MAXV = 760;
 
 function updateBattle(B, dt) {
   B.now += dt;
+  /* ⚡ 각성 시계 — 등장 컷신·히트스톱·비트다운 등으로 전장이 멈춰도 각성 시간은 흐른다 (#5584) */
+  tickAwkClock(B, dt);
   // 궁극기 음성 동기화 — 히트스톱·컷인 중에도 실제 시간으로 단계를 넘긴다
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
@@ -5739,7 +5797,7 @@ function updateBattle(B, dt) {
   /* 디오 각성 1번 「얼빠진 놈들!」 — 컷신 → 기화냉동법(얼리기 → 깨기) */
   updateDioS1(B, dt);
   /* ⚡ 각성 컷신 — 만화 칸 + 실제 애니 음성. 연출이 끝날 때까지 전장을 멈춘다
-     (각성 12초도 녹지 않고, 그 사이에는 아무도 맞지 않는다) */
+     (그 사이에는 아무도 맞지 않는다 — 각성 시간은 tickAwkClock 이 계속 잰다) */
   if (B.awkCine) {
     updateAwkCine(B, dt);
     updateVisuals(B, dt);
@@ -5985,26 +6043,16 @@ function simulate(B, dt) {
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
 
-    /* ---- 각성 지속 시간 · 오라 ---- */
+    /* ---- 각성 오라 ----
+       각성 시간(b.awkT)은 여기서 줄이지 않는다 — 전장이 멈추는 연출(컷신·비트다운·
+       각성 스킬)에서도 시간이 흘러야 하므로 updateBattle 의 tickAwkClock 이 맡는다 (#5584) */
     if (b.awkT > 0) {
-      /* 디오 각성 궁극기 컷신이 흐르는 동안에는 각성 시간이 녹지 않는다 —
-         컷신이 끝난 뒤 남은 시간으로 무다러시가 이어진다 */
-      const inDioCine = (B.dioCine && B.dioCine.a === b) || (B.dioS1 && B.dioS1.b === b)
-        || (B.dioSummonSeq && B.dioSummonSeq.b === b);
-      if (!inDioCine) b.awkT = Math.max(0, b.awkT - dt);
       b.awkMoteT = (b.awkMoteT || 0) - dt;
       if (b.awkMoteT <= 0) {
         b.awkMoteT = .11;
         const aa = rnd(0, TAU), rr = b.r * rnd(1.15, 1.95);
         addFx(B, { t: 'hamonmote', x: b.x + Math.cos(aa) * rr, y: b.y + Math.sin(aa) * rr,
           vx: Math.cos(aa) * 18, vy: -46 - rnd(0, 26), life: .5, dur: .5, color: '#d9b3ff' });
-      }
-      if (b.awkT <= 0) {
-        b.awkSkillUsed = false;      /* 각성이 끝나면 다음 각성에 다시 하나 */
-        addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
-        /* 각성 종료 — 3번 자리는 다시 3번 스킬로 돌아간다 (남은 궁극기 쿨다운도 지운다) */
-        if (b.cd) b.cd.ult = 0;
-        if (b.isPlayer && B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 18, vx: 0, vy: -50, life: .9, max: .9, text: '각성 종료', color: '#cbb8de', size: 12 });
       }
     }
 
@@ -6770,7 +6818,7 @@ function resetBallForRound(b) {
   b.hitCd = {}; b.ramCd = {}; b.trail = []; b.spawnT = .55;
   b.hamon = 0; b.hamonIdle = 0; b.hamonReadyT = 0; b.empower = 0;
   /* 각성 — 판이 끝날 때 각성 중이었다면 그 각성은 깔끔히 끝내고, 게이지는 그대로 이어진다 */
-  b.awkT = 0; b.awkMoteT = 0; b.awkSkillUsed = false; b.awNoGainT = 0;
+  b.awkT = 0; b.awkMoteT = 0; b.awkSkillUsed = false; b.awNoGainT = 0; b.awkEndPend = false;
   b.forcedAimT = 0; b.atkAnimT = 0;
   b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
   b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;
