@@ -147,6 +147,7 @@ function spawnBall(B, charId, opt) {
     /* 이 «한 판(3판 2선승 매치)» 에서 이미 컷신을 본 각성 스킬 — 두 번째부터는 컷신 없이 바로 나간다 (#5648 · #5722) */
     awkCutinSeen: null, /* { awS1: true, awS2: true, ult: true } — 라운드가 바뀌어도 그대로 이어진다 */
     awkCineSeen: false, /* 각성 컷신을 이 매치에서 이미 봤는가 — 첫 각성에서만 재생 (#5722) */
+    awkCount: 0,        /* 이 매치에서 몇 번째 각성인가 — 두 번째부터 «딩» (#6259) */
     awkEndPend: false,  /* 각성 시간이 다 됐지만 각성 스킬 연출이 아직 도는 중 (#5584) */
     awNoGainT: 0,       /* 궁 자리·각성 스킬이 게이지를 막고 있는 남은 시간 (#5483) */
     forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null, dioS3: null, dioS3Root: false,
@@ -1682,6 +1683,10 @@ function awkReadyFx(B, b) {
 function awaken(B, b) {
   if (!canAwaken(b)) return false;
   const S = GS.S;
+  /* 이 매치의 몇 번째 각성인가 — 두 번째부터는 컷신 대신 «딩» 이 울린다 (#6259).
+     라운드가 바뀌어도 이어지고, 새 경기(newBattle)에서 새 공을 만들면 0 으로 돌아간다. */
+  b.awkCount = (b.awkCount | 0) + 1;
+  const awk2nd = b.awkCount >= 2;
   b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0; b.awkEndPend = false;
   /* 각성 스킬 컷신 기록(b.awkCutinSeen)은 여기서 비우지 않는다 —
      각성 · 라운드가 몇 번 바뀌어도 «한 판에 한 번» 이다 (#5722) */
@@ -1698,6 +1703,9 @@ function awaken(B, b) {
   B.flash = Math.max(B.flash, .12); B.flashColor = '#efe0ff';
   /* 원래 '특별' 버튼이 주던 버프를 그대로 — 각성 지속 시간만큼 함께 켠다 */
   const sp = awakenSpecial(B, b);
+  /* 두 번째 각성부터는 모든 캐릭터에게 «딩» — 첫 각성(컷신 있는 캐릭터의 컷신 포함)에는 울리지 않는다 (#6259).
+     컷신과 상관없이 «각성이 켜지는 그 프레임» 에 울리도록 컷신 분기보다 먼저 둔다. */
+  if (awk2nd) { try { AWK2VOICE.play('ding'); } catch (e) {} }
   /* ⚡ 각성 컷신 — 디오·죠나단은 만화 칸 + 실제 애니 음성이 먼저 흐른다 (#4990 · #5028) */
   const cine = startAwkCine(B, b);
   if (cine) {
@@ -7192,6 +7200,7 @@ function resetRoundState(B) {
   try { if (typeof SWVOICE !== 'undefined' && swStopAll) swStopAll(); } catch (e) {}
   try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
+  try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
@@ -7221,8 +7230,8 @@ function resetBallForRound(b) {
   b.hamon = 0; b.hamonIdle = 0; b.hamonReadyT = 0; b.empower = 0;
   /* 각성 — 판이 끝날 때 각성 중이었다면 그 각성은 깔끔히 끝내고, 게이지는 그대로 이어진다 */
   b.awkT = 0; b.awkMoteT = 0; b.awNoGainT = 0; b.awkEndPend = false;
-  /* b.awkCutinSeen(각성 스킬 컷신) · b.awkCineSeen(각성 컷신) 은 «한 판» 기록이다 —
-     새 라운드에서도 지우지 않는다 (#5722). 새 경기(newBattle)에서 새 공을 만들 때 초기화된다. */
+  /* b.awkCutinSeen(각성 스킬 컷신) · b.awkCineSeen(각성 컷신) · b.awkCount(몇 번째 각성) 는 «한 판» 기록이다 —
+     새 라운드에서도 지우지 않는다 (#5722 · #6259). 새 경기(newBattle)에서 새 공을 만들 때 초기화된다. */
   b.forcedAimT = 0; b.atkAnimT = 0;
   b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
   b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;

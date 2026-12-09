@@ -479,6 +479,37 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   AWK2VOICE — 한 판의 «두 번째» 각성에 울리는 «딩» (#6259)
+   사용자가 보낸 효과음(freesound ding, 1.254초)에서 앞 24.5ms 무음만 덜고
+   모노 44.1kHz · −16 LUFS · AAC 112kbps 로 맞춘 1.23초를 그대로 튼다.
+   · 언제  : 이 매치에서 두 번째 각성부터 (모든 캐릭터 — 컷신 있는 캐릭터도 두 번째부터)
+   · 누가   : 판정은 30-engine.js 의 awaken() 이 b.awkCount 로 한다.
+   · 끊김  : 이 플레이어는 «딩» 한 키만 쓰므로 다른 캐릭터 음성에 잘리지 않는다.
+             🎵 소리 끄기 · 판 종료 · 결과 화면에서 함께 멈춘다.
+   ============================================================ */
+const AWK2VOICE = makeVoice('awk2_', (typeof AWK2_SRC !== 'undefined' && AWK2_SRC) ? AWK2_SRC : {}, 1, {
+  ding: 0        /* 앞 무음은 인코딩 때 이미 잘라 냈다 — 누르는 순간 «딩» */
+});
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _awk2Toggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _awk2Toggle.call(SFX);
+    if (m) AWK2VOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { AWK2VOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    BANGVOICE — 죠나단 스칼렛 오버드라이브가 상대를 맞혔을 때 나는 "팡"
    · bang12 : 1단·2단 명중 (사용자가 보낸 첫 번째 팡)
    · bang3  : 3단(최대 충전) 명중 — 더 멀리서 들리는 큰 "팡" (두 번째 mp3)

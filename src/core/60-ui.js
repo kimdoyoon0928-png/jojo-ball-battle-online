@@ -1086,6 +1086,7 @@ const UI = {
     const R = B.result;
     if (!R) return;
     VOICE.stopAll();
+    try { AWK2VOICE.stopAll(); } catch (e) {}
     this.stopCineVoices();
     const win = R.win;
     this.el.resTitle.textContent = win ? '승리!' : '패배…';
