@@ -272,7 +272,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .rsc b.op{color:#ff9a9a}
 .rsc u{text-decoration:none;color:rgba(255,255,255,.45);font-weight:700}
 .rsc b.win{color:#fff}
-/* ⚡ 각성 1회당 각성 스킬 하나 — 이미 하나 썼으면 남은 각성 버튼은 잠긴다 */
+/* #5648 각성 스킬 «1회 제한» 폐지 — 이 클래스는 이제 붙지 않는다 (예전 화면 대비 남겨 둔다) */
 .act.awused{opacity:.42;filter:grayscale(.65)}
 .act.awused .lbl{font-size:9px}
 .topbtns{display:flex;gap:5px;flex:0 0 auto;pointer-events:auto}
@@ -3288,7 +3288,9 @@ function spawnBall(B, charId, opt) {
     dmgDealt: 0, kills: 0, hitCd: {}, ramCd: {}, move: { x: 0, y: 0 },
     trail: [], spawnT: .55,
     hamon: 0, hamonIdle: 0, hamonReadyT: 0, empower: 0, charge: null, recast: null, domain: null, swordMark: null,
-    awk: 0, awkT: 0, awkMoteT: 0, awkSkillUsed: false,   /* 각성 1회당 각성 스킬은 하나 */
+    awk: 0, awkT: 0, awkMoteT: 0,
+    /* 이번 각성에서 이미 컷신을 본 각성 스킬 — 두 번째부터는 컷신 없이 바로 나간다 (#5648) */
+    awkCutinSeen: null, /* { awS1: true, awS2: true, ult: true } */
     awkEndPend: false,  /* 각성 시간이 다 됐지만 각성 스킬 연출이 아직 도는 중 (#5584) */
     awNoGainT: 0,       /* 궁 자리·각성 스킬이 게이지를 막고 있는 남은 시간 (#5483) */
     forcedAimT: 0, atkAnimT: 0, dioS2: null, dioBeam: null, dioS3: null, dioS3Root: false,
@@ -4109,15 +4111,9 @@ function castSkill(B, b, slot, opts) {
     }
     return;
   }
-  /* ⚡ 각성 — 각성 1회당 각성 스킬은 딱 하나.
-     이미 하나 썼으면 남은 각성 스킬 버튼은 눌러도 나가지 않는다(쿨다운도 쓰지 않는다). */
-  if ((aw || awS1 || awS2) && b.awkSkillUsed) {
-    if (b.isPlayer) {
-      if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -52, life: .8, max: .8, text: '각성 스킬 사용 완료', color: '#cbb8de', size: 12 });
-      SFX.play('ui');
-    }
-    return;
-  }
+  /* ⚡ 각성 스킬은 각자의 쿨다운(1·2번 4초 · 3번 12초)대로 계속 쓸 수 있다 (#5648).
+     컷신은 같은 각성에서 한 번만 보고, 그 뒤에는 컷신 없이 곧바로 기술만 나간다
+     (각 스킬 구현 안에서 awkCineDone/markAwkCine 로 판단한다). */
   // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만) — 각성 2번(수중 파문)에는 없다
   const recast = slot === 's2' && !awS2 && isHamon(b) && b.recast && markedTarget(B, b);
   if (b.cd[slot] > 0 && !recast) return;
@@ -4144,8 +4140,6 @@ function castSkill(B, b, slot, opts) {
   const noAwkSkill = slot === 'ult' || aw || awS1 || awS2;
   if (noAwkSkill) markAwkNoGain(b, Math.max(AWK_NG_MIN, Math.max(0, b.awkT || 0) + AWK_NG_TAIL));
   else addAwk(B, b, AWK.onSkill);        /* 기술을 하나 성공시켰다 */
-  /* 각성 스킬(각성 1번·2번·원래 궁극기)을 하나 내보냈다 → 이번 각성의 몫을 다 썼다 */
-  if (aw || awS1 || awS2) b.awkSkillUsed = true;
   if (boosted) {
     addFx(B, { t: 'hamonmax', x: b.x, y: b.y, r: b.r * 1.2, life: .7, dur: .7, color: '#ffb03a' });
     if (b.isPlayer) callout(B, '파문 개화!', '#ffb03a', '화상 + 가드 관통');
@@ -4413,7 +4407,8 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
     };
     /* 각성 중에 맞힌 궁극기 — 「노력 따윈…」 컷신이 먼저 흐르고,
        «무다무다!» 가 터지는 시각부터 연타가 이어진다 (소리는 같은 음원을 계속 쓴다) */
-    if (isAwakened(a)) {
+    if (isAwakened(a) && !awkCineDone(a, 'ult')) {
+      markAwkCine(a, 'ult');
       dioCineStart(B, a, v);
       B.bd.sync.aw3 = true;
       B.bd.sync.flurryAt = DIO_AWS3.mudaAt;
@@ -4425,6 +4420,8 @@ function beginBeatdown(B, a, v) {  a.bdSeek = null; a.vx = 0; a.vy = 0;
       B.bd.sync.cine = true;
       B.bd.sync.noBand = true;   /* 컷신이 화면을 덮는 동안 위쪽 컷인 배너는 접어 둔다 */
     }
+    /* 두 번째 궁 — 「인간의 노력엔 한계가 있다」 컷신 없이 곧 무다무다 연타로 (#5648)
+       (아래 기본 dio 러시 시간표·12연타를 그대로 쓰므로 위 sync 는 손대지 않는다) */
   }
 }
 
@@ -4724,11 +4721,72 @@ function awkSeqBusy(B, b) {
 /* 각성 종료 처리 — 연출이 다 끝난 뒤에 한 번만 불린다 */
 function finishAwakening(B, b) {
   b.awkEndPend = false;
-  b.awkSkillUsed = false;      /* 각성이 끝나면 다음 각성에 다시 하나 */
+  b.awkCutinSeen = null;       /* 다음 각성에서는 컷신을 다시 한 번씩 본다 (#5648) */
   addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 2.6, life: .45, dur: .45, color: '#b478ff', w: 2.4 * GS.S });
   /* 각성 종료 — 3번 자리는 다시 3번 스킬로 돌아간다 (남은 궁극기 쿨다운도 지운다) */
   if (b.cd) b.cd.ult = 0;
   if (b.isPlayer && B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 18, vx: 0, vy: -50, life: .9, max: .9, text: '각성 종료', color: '#cbb8de', size: 12 });
+}
+
+/* ---- 전장을 멈추는 연출의 «주인공» (#5648) ----
+   컷신·비트다운·시간 정지가 도는 동안 그 연출의 주인공이 아닌 쪽은 아무것도 할 수 없다.
+   그 사이 상대의 각성 시간(·특별 버프 시간)은 흘러가면 안 된다 —
+   사용자 요청 「상대가 각성 스킬 쓸 때는 시간 안 흐르게 해 주고」.
+   (전장이 살아 움직이는 연출 — 나뭇잎이 모이는 페이즈·수중 파문이 빠지는 페이즈 — 은 여기 넣지 않는다) */
+function awkFreezeCaster(B) {
+  if (!B || !B.balls) return null;
+  let c = null;
+  if (B.awkCine && B.awkCine.b) c = B.awkCine.b;                    /* 각성 컷신 */
+  else if (B.cutin && B.cutin.a) c = B.cutin.a;                     /* 만화 컷인(궁극기) */
+  else if (B.jonWater && !B.jonWater.hit) c = B.jonWater.b;         /* 수중 파문 — 물이 차고 컷신이 도는 동안 */
+  else if (B.zepS2Cine && !B.zepS2Cine.hit) c = B.zepS2Cine.b;      /* 선도 웨이브 킥 컷신 */
+  else if (B.leafS1 && B.leafS1.phase === 'cine') c = B.leafS1.b;   /* 생명 파문 컷신 */
+  else if (B.dioS1 && !B.dioS1.hit) c = B.dioS1.b;                  /* 기화냉동법 컷신 */
+  else if (B.bd && B.bd.a) c = B.bd.a;                              /* 비트다운 연타·마무리 */
+  else if (B.ts && B.ts.owner) c = B.ts.owner;                      /* 시간 정지 */
+  if (!c || c.dead) return null;
+  return c;
+}
+
+/* 이 공의 각성 시계가 지금 흘러도 되는가 — 남의 연출이 전장을 멈춰 두었으면 멈춘다 */
+function awkClockRuns(B, b) {
+  const c = awkFreezeCaster(B);
+  return !c || c === b;
+}
+
+/* 전장이 «멈춘» 자기 연출의 주인공 — simulate 가 통째로 건너뛰어 쿨다운이 서는 연출만 (#5648) */
+function awkStoppedCaster(B) {
+  if (!B || !B.balls) return null;
+  let c = null;
+  if (B.awkCine && B.awkCine.b) c = B.awkCine.b;                 /* 각성 컷신 */
+  else if (B.cutin && B.cutin.a) c = B.cutin.a;                  /* 만화 컷인 */
+  else if (B.jonWater && !B.jonWater.hit) c = B.jonWater.b;      /* 수중 파문 컷신 */
+  else if (B.zepS2Cine && !B.zepS2Cine.hit) c = B.zepS2Cine.b;   /* 선도 웨이브 킥 컷신 */
+  else if (B.leafS1 && B.leafS1.phase === 'cine') c = B.leafS1.b; /* 생명 파문 컷신 */
+  if (!c || c.dead) return null;
+  return c;
+}
+
+/* 자기 컷신이 도는 동안에도 그 주인공의 스킬 쿨다운은 흐른다 —
+   각성 20초 안에서 4초·12초 쿨다운을 여러 번 쓰기 위해서다 (#5648).
+   (전장이 살아 있는 연출 — 비트다운·기화냉동법 — 은 simulate 가 이미 쿨다운을 돌린다) */
+function tickStoppedCasterCds(B, dt) {
+  const c = awkStoppedCaster(B);
+  if (!c) return;
+  const rate = c.awkT > 0 ? AWK.cdRate : 1;
+  for (const k in c.cd) c.cd[k] = Math.max(0, c.cd[k] - dt * rate);
+}
+
+/* ---- 각성 스킬 컷신은 각성 1회에 한 번씩 (#5648) ----
+   같은 각성에서 같은 기술을 두 번째로 쓰면 컷신은 건너뛰고
+   곧바로 그 기술의 공격만 나간다. */
+function awkCineDone(b, key) {
+  return !!(b && b.awkCutinSeen && b.awkCutinSeen[key]);
+}
+function markAwkCine(b, key) {
+  if (!b) return;
+  if (!b.awkCutinSeen) b.awkCutinSeen = {};
+  b.awkCutinSeen[key] = true;
 }
 
 /* updateBattle 이 매 프레임 부른다 — 히트스톱·컷인·각성 컷신·전장 정지와 상관없이 흐른다 */
@@ -4737,6 +4795,8 @@ function tickAwkClock(B, dt) {
   if (B.roundPause > 0 || B.over) return;      /* 판 사이 멈춤·결과 화면에서는 시간을 재지 않는다 */
   for (const b of B.balls) {
     if (!b) continue;
+    /* 남의 컷신·비트다운이 전장을 멈춰 두었다 — 상대의 각성 시계는 재워 둔다 (#5648) */
+    if (!awkClockRuns(B, b)) continue;
     if (b.awkT > 0) {
       b.awkT = Math.max(0, b.awkT - dt);
       if (b.awkT <= 0) {
@@ -4763,7 +4823,7 @@ function awaken(B, b) {
   if (!canAwaken(b)) return false;
   const S = GS.S;
   b.awk = 0; b.awkT = AWK.dur; b.awkMoteT = 0; b.awkEndPend = false;
-  b.awkSkillUsed = false;      /* 이번 각성에서 쓸 수 있는 각성 스킬은 하나 */
+  b.awkCutinSeen = null;       /* 이번 각성에서 각성 스킬 컷신을 다시 한 번씩 (#5648) */
   /* 각성과 동시에 3번 자리가 원래 궁극기로 바뀐다 — 쿨다운을 0으로 돌려 바로 쓸 수 있게 */
   if (b.cd) b.cd.ult = 0;
   b.hitFlash = .2; b.squash = .2;
@@ -5635,11 +5695,18 @@ function sunlightLatch(B, b, t) {
   if (typeof UI !== 'undefined' && UI.el && UI.el.dpPanel) UI.el.dpPanel.classList.add('cine');
   beginBeatdown(B, b, t);
   if (B.bd) {
-    /* 클립 시간표 — 10.00초 첫 타, 15.20초 마무리 일격 */
-    B.bd.sync = { t0: b.ultT0, flurryAt: ULT_SYNC.flurryAt, finAt: ULT_SYNC.finAt, endAt: ULT_SYNC.endAt };
-    /* 3단 만화 컷인 페이지 — 하트/히트/비트 패널이 음성에 맞춰 꽃힌다 */
-    B.ultPage = { b, t0: b.ultT0, shownAt: ultNow(b), hits: 0 };
-    ultPageUI(true);
+    if (awkCineDone(b, 'ult')) {
+      /* 두 번째부터 — 3단 만화 컷신(하트·히트·비트)을 건너뛰고 곧 35연격으로 (#5648) */
+      B.bd.sync = { t0: b.ultT0, flurryAt: 0, finAt: 5.35, endAt: 5.85 };
+      b.ultPhase = 'bd';
+    } else {
+      markAwkCine(b, 'ult');
+      /* 클립 시간표 — 10.00초 첫 타, 15.20초 마무리 일격 */
+      B.bd.sync = { t0: b.ultT0, flurryAt: ULT_SYNC.flurryAt, finAt: ULT_SYNC.finAt, endAt: ULT_SYNC.endAt };
+      /* 3단 만화 컷인 페이지 — 하트/히트/비트 패널이 음성에 맞춰 꽃힌다 */
+      B.ultPage = { b, t0: b.ultT0, shownAt: ultNow(b), hits: 0 };
+      ultPageUI(true);
+    }
     if (typeof UI !== 'undefined' && UI.el) {
       try {
         clearTimeout(UI._ht);
@@ -5722,18 +5789,25 @@ function zeppLatch(B, b, t) {
       b.ultT0 = performance.now();
       B.bd.n = 0;                       /* 연타 없음 — 한 방만 */
       B.bd.gap = ZEP_ULT_SYNC.gap;
-      B.bd.sync = { flurryAt: ZEP_ULT_SYNC.flurryAt, finAt: ZEP_ULT_SYNC.finAt,
-                    endAt: ZEP_ULT_SYNC.endAt, zep: true, gap: ZEP_ULT_SYNC.gap,
-                    caps: [
-                      { t: 0.00, text: '「용기」란 과연 무엇일까!' },
-                      { t: 3.10, text: '「공포」를 내 것으로 삼하라는 뜻일세!' },
-                      { t: 7.50, text: '태양의 파문!' },
-                      { t: 9.75, text: '선라이트 옐로우…' },
-                      { t: 10.45, text: '오버 드라이브!!' }
-                    ], noBand: true };
-      B.zepCine = { b, v: t, t0: b.ultT0 };
-      zepCineUI(true);
-      ZEPVOICE.play('ult');
+      if (awkCineDone(b, 'ult')) {
+        /* 두 번째부터 — 13.6초 클립 컷신 없이 “팍!” → 곧 한 방 극딜 (#5648) */
+        B.bd.sync = { flurryAt: .15, finAt: .75, endAt: 1.2,
+                      zep: true, gap: ZEP_ULT_SYNC.gap, caps: [], noBand: true };
+      } else {
+        markAwkCine(b, 'ult');
+        B.bd.sync = { flurryAt: ZEP_ULT_SYNC.flurryAt, finAt: ZEP_ULT_SYNC.finAt,
+                      endAt: ZEP_ULT_SYNC.endAt, zep: true, gap: ZEP_ULT_SYNC.gap,
+                      caps: [
+                        { t: 0.00, text: '「용기」란 과연 무엇일까!' },
+                        { t: 3.10, text: '「공포」를 내 것으로 삼하라는 뜻일세!' },
+                        { t: 7.50, text: '태양의 파문!' },
+                        { t: 9.75, text: '선라이트 옐로우…' },
+                        { t: 10.45, text: '오버 드라이브!!' }
+                      ], noBand: true };
+        B.zepCine = { b, v: t, t0: b.ultT0 };
+        zepCineUI(true);
+        ZEPVOICE.play('ult');
+      }
     }
     SFX.play('bdstart');
   };
@@ -7498,6 +7572,25 @@ function jonathanAwS2(B, b) {
   b.vx = 0; b.vy = 0;
   b.castFlash = .6;
   b.stun = 0;
+
+  /* 두 번째부터 — 물이 차오르는 13초 컷신 없이 곧 터콰이즈 물결이 나간다 (#5648) */
+  if (awkCineDone(b, 'awS2')) {
+    const t = nearestEnemy(B, b, 2000 * S);
+    if (t) b.face = Math.atan2(t.y - b.y, t.x - b.x);
+    b.invulnT = Math.max(b.invulnT, .6);
+    B.bubbles.length = 0;
+    B.shake = Math.max(B.shake, 7 * S);
+    addFx(B, { t: 'waterrise', x: b.x, y: b.y, r: b.r * 1.7, life: .5, dur: .5, color: '#8ff3ff' });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 4.6, life: .5, dur: .5, color: '#7ef2ea', w: 4 * S });
+    sparks(B, b.x, b.y, 20, '#aef7ff', 1.7);
+    SFX.play('whirl');
+    if (b.isPlayer) callout(B, '터콰이즈 블루 오버 드라이브', '#8ff3ff', '퍼억!!');
+    /* 바로 물결 — 피해 46 · 멀리 날리기 그대로 */
+    jonWaterImpact(B, { b, hit: true });
+    return true;
+  }
+
+  markAwkCine(b, 'awS2');
   b.invulnT = Math.max(b.invulnT, JONAWS2.rise + .4);
   B.jonWater = { b, phase: 'rise', el: 0, lvl: 0, hit: false, t0: B.now, face: b.face };
   B.bubbles.length = 0;
@@ -7716,8 +7809,28 @@ function zeppeliAwS2(B, b) {
   }
   b.vx = 0; b.vy = 0; b.charge = null; b.dash = null; b.bdSeek = null;
   b.castFlash = .6;
-  b.invulnT = Math.max(b.invulnT, 1.1);
   b.squash = Math.max(b.squash, .12);
+
+  /* 두 번째부터 — 17초 컷신 없이 곧 파문 발차기 한 방 (#5648) */
+  if (awkCineDone(b, 'awS2')) {
+    b.invulnT = Math.max(b.invulnT, .7);
+    addFx(B, { t: 'blink', x: from.x, y: from.y, r: b.r, life: .5, dur: .5, color: '#ffe38a' });
+    addFx(B, { t: 'blink', x: b.x, y: b.y, r: b.r, life: .4, dur: .4, color: '#fff6cf' });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.2, life: .42, dur: .42, color: '#ffe38a', w: 4 * S });
+    sparks(B, b.x, b.y, 22, '#ffe38a', 1.8);
+    B.flash = Math.max(B.flash, .16); B.flashColor = '#fff6cf';
+    B.shake = Math.max(B.shake, 9 * S);
+    SFX.play('whirl');
+    if (b.isPlayer) callout(B, '선도 웨이브 킥', '#ffe38a', '파문 발차기');
+    /* 발차기(52) → 곧 로켓 비행으로 벽꿍까지 — 컷신만 통째로 건너뜁니다 */
+    const C = { b, t0: B.now, hit: false, launched: false, hold: [], fast: true };
+    zepS2WaveKick(B, C);
+    zepS2WaveLaunch(B, C);
+    return true;
+  }
+
+  markAwkCine(b, 'awS2');
+  b.invulnT = Math.max(b.invulnT, 1.1);
   B.zepS2Cine = { b, t0: B.now, hit: false, launched: false, hold: [] };
   B.bubbles.length = 0;
   try {
@@ -7786,9 +7899,11 @@ function zepS2WaveKick(B, C) {
     sparks(B, o.x, o.y, 16, '#ffd23f', 1.6);
     if (o.dead) continue;
     /* 마지막 만화 칸이 화면을 덮고 있는 동안은 발차기에 붙잡힌 그대로 —
-       칸이 걷히는 15.70초에 zepS2WaveLaunch 가 실제로 날려 보낸다 */
+       칸이 걷히는 15.70초에 zepS2WaveLaunch 가 실제로 날려 보낸다.
+       컷신을 건너뛰는 두 번째 판(C.fast)은 곧 날아간다 (#5648) */
+    const holdFor = C.fast ? .12 : (ZEP_AWS2.launchAt - at0);
     o.vx = 0; o.vy = 0;
-    o.stun = Math.max(o.stun, (ZEP_AWS2.launchAt - at0) + .55);
+    o.stun = Math.max(o.stun, holdFor + .55);
     o.knockT = 0; o.knockSpd = 0;
     C.hold.push(o);
     if (B.nums.length < 18) B.nums.push({ x: o.x, y: o.y - o.r - 10, vx: 0, vy: -66, life: .95, max: .95, text: '선도 웨이브 킥!', color: '#ffe38a', size: 18 });
@@ -7876,15 +7991,42 @@ function leafCineNow(B) {
   return el;
 }
 
+/* 같은 각성에서 두 번째로 쓸 때의 «빠른» 시간표 — 컷신은 건너뛰고 약 0.6초 만에 내리꽂기 (#5648) */
+const LEAF_S1_FAST = {
+  shoutAt: 0,          /* 컷신 없음 */
+  liftAt: .22,         /* 나뭇잎이 곧 모인다 */
+  slamAt: .55,         /* 내리꽂기 판정 */
+  endAt: 1.05
+};
+
 function leafAwS1(B, b) {
   if (!b || b.dead || !B.started || B.over) return false;
   if (B.bd || B.zepS2Cine || B.leafS1) return false;
   const S = GS.S;
   const t = nearestEnemy(B, b, 2200 * S);
   b.vx = 0; b.vy = 0; b.charge = null; b.dash = null; b.bdSeek = null;
-  b.invulnT = Math.max(b.invulnT, 1.2);
   b.castFlash = .6;
   if (t) b.face = Math.atan2(t.y - b.y, t.x - b.x);
+
+  /* 두 번째부터 — 만화 컷신 없이 곧 나뭇잎을 모아 내리꽂는다 (피해 54 · 벽꿍 그대로) */
+  if (awkCineDone(b, 'awS1')) {
+    try { leafVoiceOf(b).stop('leaf', 60); } catch (e) {}
+    b.invulnT = Math.max(b.invulnT, .55);
+    B.leafS1 = { b, tgt: t || null, t0: B.now, phase: 'gather', hit: false, fast: true,
+      g0: LEAF_S1_FAST.shoutAt, liftAt: LEAF_S1_FAST.liftAt, slamAt: LEAF_S1_FAST.slamAt, endAt: LEAF_S1_FAST.endAt };
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.4, life: .4, dur: .4, color: '#c9f7a2', w: 4 * S });
+    addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.6, life: .4, dur: .4, color: '#a8f06a' });
+    sparks(B, b.x, b.y, 20, '#c9f7a2', 1.6);
+    B.flash = Math.max(B.flash, .14); B.flashColor = '#e9ffd0';
+    B.shake = Math.max(B.shake, 6 * S);
+    SFX.play('hamon');
+    say(B, b, (b.char.lines || {}).aws1 || '오버 드라이브!!', { pri: b.isPlayer ? PRI.playerSkill : PRI.aiSkill, dur: 1.1 });
+    if (b.isPlayer) callout(B, '생명 파문 오버드라이브', '#c9f7a2', '나뭇잎이 내리꽂힌다!');
+    return true;
+  }
+
+  markAwkCine(b, 'awS1');
+  b.invulnT = Math.max(b.invulnT, 1.2);
   B.leafS1 = { b, tgt: t || null, t0: B.now, phase: 'cine', hit: false };
   B.bubbles.length = 0;
   try {
@@ -7911,15 +8053,20 @@ function updateLeafS1(B, dt) {
   const b = C.b;
   if (!b || b.dead || B.over) { B.leafS1 = null; leafS1CineUI(false); return; }
   const at = leafCineNow(B);
-  if (C.phase === 'cine' && at >= LEAF_S1.shoutAt) {
+  /* 컷신이 있는 보통 판과, 컷신을 건너뛰는 «빠른» 판의 시간표를 함께 쓴다 (#5648) */
+  const shout = C.g0 != null ? C.g0 : LEAF_S1.shoutAt;
+  const liftAt = C.liftAt != null ? C.liftAt : LEAF_S1.liftAt;
+  const slamAt = C.slamAt != null ? C.slamAt : LEAF_S1.slamAt;
+  const endAt = C.endAt != null ? C.endAt : LEAF_S1.endAt;
+  if (C.phase === 'cine' && at >= shout) {
     C.phase = 'gather';
     leafS1CineUI(false);
     b.invulnT = Math.max(b.invulnT, .35);
     SFX.play('whirl');
   }
-  if (C.phase === 'gather' && at >= LEAF_S1.liftAt) C.phase = 'lift';
-  if (!C.hit && at >= LEAF_S1.slamAt) { C.hit = true; leafS1Slam(B, C); }
-  if (at >= LEAF_S1.endAt) {
+  if (C.phase === 'gather' && at >= liftAt) C.phase = 'lift';
+  if (!C.hit && at >= slamAt) { C.hit = true; leafS1Slam(B, C); }
+  if (at >= endAt) {
     B.leafS1 = null; leafS1CineUI(false);
     try { leafVoiceOf(b).stop('leaf', 200); } catch (e) {}
   }
@@ -8014,9 +8161,33 @@ function dioAwS1(B, b) {
   const S = GS.S;
   const t = nearestEnemy(B, b, 2200 * S);
   b.vx = 0; b.vy = 0; b.charge = null; b.dash = null; b.bdSeek = null;
-  b.invulnT = Math.max(b.invulnT, 1.2);
   b.castFlash = .6;
   if (t) b.face = Math.atan2(t.y - b.y, t.x - b.x);
+
+  /* 두 번째부터 — 「얼빠진 놈들!」 컷신 없이 곧 얼리고 깨부순다 (#5648) */
+  if (awkCineDone(b, 'awS1')) {
+    b.invulnT = Math.max(b.invulnT, .55);
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.4, life: .4, dur: .4, color: '#8fd8ff', w: 4 * S });
+    addFx(B, { t: 'aura', x: b.x, y: b.y, r: b.r * 2.6, life: .4, dur: .4, color: '#6cc9ff' });
+    sparks(B, b.x, b.y, 18, '#cdefff', 1.6);
+    B.flash = Math.max(B.flash, .14); B.flashColor = '#bdeaff';
+    B.shake = Math.max(B.shake, 6 * S);
+    SFX.play('freeze');
+    if (b.isPlayer) callout(B, '기화냉동법', '#8fd8ff', '얼었어!');
+    /* 바로 얼려 붙잡고(18) 0.45초 뒤에 깨부순다(12 + 벽꿍) */
+    const C = { b, tgt: t || null, t0: B.now, stage: 3, hit: true, shattered: false, fast: true };
+    dioS1Freeze(B, C);
+    schedule(B, .45, () => {
+      if (B.over || b.dead || C.shattered) return;
+      if (!C.caught || !C.caught.length) return;
+      C.shattered = true;
+      dioS1Shatter(B, C);
+    });
+    return true;
+  }
+
+  markAwkCine(b, 'awS1');
+  b.invulnT = Math.max(b.invulnT, 1.2);
   B.dioS1 = { b, tgt: t || null, t0: B.now, stage: -1, hit: false, shattered: false };
   B.bubbles.length = 0;
   try {
@@ -8913,6 +9084,8 @@ function updateBattle(B, dt) {
   B.now += dt;
   /* ⚡ 각성 시계 — 등장 컷신·히트스톱·비트다운 등으로 전장이 멈춰도 각성 시간은 흐른다 (#5584) */
   tickAwkClock(B, dt);
+  /* 자기 컷신으로 전장이 멈춘 동안에도 그 주인공의 쿨다운은 돈다 (#5648) */
+  tickStoppedCasterCds(B, dt);
   // 궁극기 음성 동기화 — 히트스톱·컷인 중에도 실제 시간으로 단계를 넘긴다
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다
@@ -9118,6 +9291,9 @@ function simulate(B, dt) {
 
   if (B.bd) updateBeatdown(B, dt);
 
+  /* 남의 컷신·비트다운이 전장을 멈춰 두었다 — 상대의 «특별» 버프 시간도 재운다 (#5648) */
+  const freezeC = awkFreezeCaster(B);
+
   for (const b of B.balls) {
     if (b.dead) continue;
 
@@ -9141,9 +9317,9 @@ function simulate(B, dt) {
     }
     b.spawnT = Math.max(0, b.spawnT - dt);
     if (b.nameT > 0) b.nameT = Math.max(0, b.nameT - dt);
-    /* 특별 — 10초 지속 · 쿨다운 */
+    /* 특별 — 10초 지속 · 쿨다운 (남의 연출이 전장을 멈춘 동안은 상대 쪽 시간이 재워진다) */
     b.specialFlash = Math.max(0, b.specialFlash - dt);
-    if (b.specialT > 0) {
+    if (b.specialT > 0 && !(freezeC && freezeC !== b)) {
       const before = b.specialT;
       b.specialT = Math.max(0, b.specialT - dt);
       b.specialMoteT = (b.specialMoteT || 0) - dt;
@@ -9963,7 +10139,7 @@ function resetBallForRound(b) {
   b.hitCd = {}; b.ramCd = {}; b.trail = []; b.spawnT = .55;
   b.hamon = 0; b.hamonIdle = 0; b.hamonReadyT = 0; b.empower = 0;
   /* 각성 — 판이 끝날 때 각성 중이었다면 그 각성은 깔끔히 끝내고, 게이지는 그대로 이어진다 */
-  b.awkT = 0; b.awkMoteT = 0; b.awkSkillUsed = false; b.awNoGainT = 0; b.awkEndPend = false;
+  b.awkT = 0; b.awkMoteT = 0; b.awkCutinSeen = null; b.awNoGainT = 0; b.awkEndPend = false;
   b.forcedAimT = 0; b.atkAnimT = 0;
   b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
   b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;
@@ -16223,7 +16399,9 @@ function drawLeafS1World(c, B) {
   const t = (C.tgt && !C.tgt.dead) ? C.tgt : null;
   const tx = t ? t.x : b.x;
   const ty = t ? t.y : b.y;
-  const g0 = LEAF_S1.shoutAt, g1 = LEAF_S1.liftAt, g2 = LEAF_S1.slamAt;
+  const g0 = C.g0 != null ? C.g0 : LEAF_S1.shoutAt;
+  const g1 = C.liftAt != null ? C.liftAt : LEAF_S1.liftAt;
+  const g2 = C.slamAt != null ? C.slamAt : LEAF_S1.slamAt;
   const grow = clamp((at - g0) / Math.max(.01, g1 - g0), 0, 1);
   const rise = clamp((at - g1) / Math.max(.01, g2 - g1), 0, 1);
   const after = at - g2;
@@ -17573,14 +17751,14 @@ const UI = {
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
     /* 각성 1번 — 죠나단·체페리는 「생명 파문 오버드라이브」로 바뀐다 */
     const awS1 = awOn && p.char.awS1 ? p.char.awS1 : null;
-    const s1Lbl = p.charge ? '' : (awS1 && p.awkSkillUsed) ? '사용 완료' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    const s1Lbl = p.charge ? '' : awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0];
     /* 각성 2번 — 각성기(디오 시생인 소환 · 죠나단 수중파문 등)로 바뀐다 */
     const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
-    const s2Lbl = (awS2 && p.awkSkillUsed) ? '사용 완료' : awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
+    const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
-    /* 이번 각성에서 이미 각성 스킬 하나를 썼다 — 남은 각성 버튼은 잠긴다 */
-    this.el.s1.classList.toggle('awused', !!(awS1 && p.awkSkillUsed));
-    this.el.s2.classList.toggle('awused', !!(awS2 && p.awkSkillUsed));
+    /* 각성 스킬은 각자의 쿨다운마다 계속 쓸 수 있다 — «사용 완료» 잠금 없음 (#5648) */
+    this.el.s1.classList.remove('awused');
+    this.el.s2.classList.remove('awused');
     if (awS1) {
       const i1 = this.el.s1.querySelector('.ico');
       if (i1.textContent !== awS1.ico) i1.textContent = awS1.ico;
@@ -17689,15 +17867,14 @@ const UI = {
     if (!el || !p) return;
     const aw = p.awkT > 0;
     const s3 = p.char.s3;
-    const locked = aw && !!p.awkSkillUsed;
     const ico = aw ? p.char.ult.ico : (s3 ? s3.ico : '③');
-    const lbl = aw ? (locked ? '사용 완료' : ultLabel(p.char)) : s3Label(p.char);
+    const lbl = aw ? ultLabel(p.char) : s3Label(p.char);
     const i0 = el.querySelector('.ico');
     if (i0.textContent !== ico) i0.textContent = ico;
     const l0 = el.querySelector('.lbl');
     if (l0.textContent !== lbl) l0.textContent = lbl;
     el.classList.toggle('awaken', aw);
-    el.classList.toggle('awused', locked);
+    el.classList.remove('awused');   /* 3번 자리도 각성 스킬 잠금 없음 (#5648) */
     el.classList.toggle('s3soon', !aw && !s3);
     el.setAttribute('aria-label', aw
       ? p.char.ult.name + (p.char.id === 'dio'

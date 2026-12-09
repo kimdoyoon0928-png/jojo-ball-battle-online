@@ -5908,7 +5908,9 @@ function drawLeafS1World(c, B) {
   const t = (C.tgt && !C.tgt.dead) ? C.tgt : null;
   const tx = t ? t.x : b.x;
   const ty = t ? t.y : b.y;
-  const g0 = LEAF_S1.shoutAt, g1 = LEAF_S1.liftAt, g2 = LEAF_S1.slamAt;
+  const g0 = C.g0 != null ? C.g0 : LEAF_S1.shoutAt;
+  const g1 = C.liftAt != null ? C.liftAt : LEAF_S1.liftAt;
+  const g2 = C.slamAt != null ? C.slamAt : LEAF_S1.slamAt;
   const grow = clamp((at - g0) / Math.max(.01, g1 - g0), 0, 1);
   const rise = clamp((at - g1) / Math.max(.01, g2 - g1), 0, 1);
   const after = at - g2;

@@ -262,7 +262,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .rsc b.op{color:#ff9a9a}
 .rsc u{text-decoration:none;color:rgba(255,255,255,.45);font-weight:700}
 .rsc b.win{color:#fff}
-/* ⚡ 각성 1회당 각성 스킬 하나 — 이미 하나 썼으면 남은 각성 버튼은 잠긴다 */
+/* #5648 각성 스킬 «1회 제한» 폐지 — 이 클래스는 이제 붙지 않는다 (예전 화면 대비 남겨 둔다) */
 .act.awused{opacity:.42;filter:grayscale(.65)}
 .act.awused .lbl{font-size:9px}
 .topbtns{display:flex;gap:5px;flex:0 0 auto;pointer-events:auto}

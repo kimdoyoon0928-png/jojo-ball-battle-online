@@ -932,14 +932,14 @@ const UI = {
     /* 각성 중 스킬 버튼 — 이름이 각성기로 바뀌고 금빛으로 빛난다 */
     /* 각성 1번 — 죠나단·체페리는 「생명 파문 오버드라이브」로 바뀐다 */
     const awS1 = awOn && p.char.awS1 ? p.char.awS1 : null;
-    const s1Lbl = p.charge ? '' : (awS1 && p.awkSkillUsed) ? '사용 완료' : (awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0]);
+    const s1Lbl = p.charge ? '' : awS1 ? (awS1.short || awkSkillLabel(p, 's1')) : awOn ? awkSkillLabel(p, 's1') : labels[0];
     /* 각성 2번 — 각성기(디오 시생인 소환 · 죠나단 수중파문 등)로 바뀐다 */
     const awS2 = awOn && p.char.awS2 ? p.char.awS2 : null;
-    const s2Lbl = (awS2 && p.awkSkillUsed) ? '사용 완료' : awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
+    const s2Lbl = awS2 ? (awS2.short || awkSkillLabel(p, 's2')) : awOn ? awkSkillLabel(p, 's2') : labels[1];
     [this.el.s1, this.el.s2].forEach(el => el.classList.toggle('awaken', awOn));
-    /* 이번 각성에서 이미 각성 스킬 하나를 썼다 — 남은 각성 버튼은 잠긴다 */
-    this.el.s1.classList.toggle('awused', !!(awS1 && p.awkSkillUsed));
-    this.el.s2.classList.toggle('awused', !!(awS2 && p.awkSkillUsed));
+    /* 각성 스킬은 각자의 쿨다운마다 계속 쓸 수 있다 — «사용 완료» 잠금 없음 (#5648) */
+    this.el.s1.classList.remove('awused');
+    this.el.s2.classList.remove('awused');
     if (awS1) {
       const i1 = this.el.s1.querySelector('.ico');
       if (i1.textContent !== awS1.ico) i1.textContent = awS1.ico;
@@ -1048,15 +1048,14 @@ const UI = {
     if (!el || !p) return;
     const aw = p.awkT > 0;
     const s3 = p.char.s3;
-    const locked = aw && !!p.awkSkillUsed;
     const ico = aw ? p.char.ult.ico : (s3 ? s3.ico : '③');
-    const lbl = aw ? (locked ? '사용 완료' : ultLabel(p.char)) : s3Label(p.char);
+    const lbl = aw ? ultLabel(p.char) : s3Label(p.char);
     const i0 = el.querySelector('.ico');
     if (i0.textContent !== ico) i0.textContent = ico;
     const l0 = el.querySelector('.lbl');
     if (l0.textContent !== lbl) l0.textContent = lbl;
     el.classList.toggle('awaken', aw);
-    el.classList.toggle('awused', locked);
+    el.classList.remove('awused');   /* 3번 자리도 각성 스킬 잠금 없음 (#5648) */
     el.classList.toggle('s3soon', !aw && !s3);
     el.setAttribute('aria-label', aw
       ? p.char.ult.name + (p.char.id === 'dio'
