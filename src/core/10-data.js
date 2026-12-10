@@ -30,6 +30,83 @@ const mapById = id => MAP_BY_ID[id] || MAPS[0];
 const pickMapId = () => MAPS[Math.floor(Math.random() * MAPS.length)].id;
 
 /* ============================================================
+   ORA 맵 (#7410) — 배경 그림 속 빨간 버튼 두 개와 그 이벤트
+   · 버튼은 평소 이동할 때는 그냥 통과한다. 강하게 날아가(벽꿍 상태)
+     버튼에 박히면 벽에 박힌 것처럼 «벽꿍» 하며 그 버튼이 발동한다.
+     버튼마다 경기당 한 번씩만 — 새 경기에서 다시 눌린다.
+   · ORA  → 해양생물 스무 마리가 흩어져 가장 가까운 공을 쫓는다
+            (한 마리 체력 10 · 닿으면 2 피해 · 생물끼리는 피해 없이 부딪히기만).
+   · YARE → 앰뷸런스가 사방으로 미친 듯이 돌진한다
+            (부딪히면 1 피해 + 아주 강한 벽꿍 · 3번 맞으면 사라진다).
+   좌표(u·v·r)는 맵 그림 map_ora.webp(944×1428) 안의 비율이다 —
+   화면 크기가 달라도 같은 자리에 놓이도록 그릴 때 cover 배율로 환산한다.
+   ============================================================ */
+const ORA_MAP = {
+  imgW: 944, imgH: 1428,
+  btnOra:  { u: 322 / 944, v: 336 / 1428, r: 58 / 944 },
+  btnYare: { u: 623 / 944, v: 269 / 1428, r: 56 / 944 },
+  /* 해양생물 */
+  marineHp: 10,          /* 한 마리마다 체력 10 */
+  touchDmg: 2,           /* 플레이어에 닿으면 2 피해 */
+  touchCd: .48,          /* 같은 생물이 연속으로 녹이지 않게 */
+  marineSpeed: 122,      /* ×S — 플레이어(최고 500대)보다 느리지만 떼로 몰린다 */
+  /* 앰뷸런스 */
+  ambSpeed: 1010,        /* ×S — 겁나 빠르게 사방으로 */
+  ambHitDmg: 1,          /* 부딪히면 1 피해 */
+  ambHits: 3,            /* 3번 맞으면(때리면) 사라진다 */
+  ambHitCd: .62,         /* 한 번에 두 번 부딪히지 않게 */
+  ambKnock: 1740         /* 쌘 벽꿍 — 아레나 벽까지 날아가 박힌다 */
+};
+
+/* 사용자가 보낸 해양생물 모음 그림에서 하나씩 잘라 낸 스프라이트.
+   f = src/assets/marine/ 안의 파일 이름, w·h = 잘라 낸 그림 크기(px). */
+const MARINE_LIST = [
+  { k:'orca',      f:'m04', w:351, h:143 },
+  { k:'whale',     f:'m10', w:180, h: 91 },
+  { k:'dolphin',   f:'m07', w:152, h:116 },
+  { k:'shark',     f:'m19', w:194, h: 70 },
+  { k:'angler',    f:'m20', w:172, h: 98 },
+  { k:'turtle',    f:'m15', w:122, h: 90 },
+  { k:'manta',     f:'m16', w:110, h:121 },
+  { k:'squid',     f:'m03', w:115, h: 98 },
+  { k:'jelly',     f:'m05', w: 87, h:122 },
+  { k:'seahorse',  f:'m12', w: 53, h:109 },
+  { k:'puffer',    f:'m06', w:123, h: 72 },
+  { k:'stripefish',f:'m14', w:113, h: 83 },
+  { k:'bluefish',  f:'m13', w:119, h: 63 },
+  { k:'bcrab',     f:'m09', w:117, h: 73 },
+  { k:'dcrab',     f:'m08', w:101, h: 68 },
+  { k:'scallop',   f:'m11', w: 60, h: 60 },
+  { k:'conch',     f:'m01', w: 76, h: 97 },
+  { k:'nautilus',  f:'m02', w: 60, h: 57 },
+  { k:'coral',     f:'m17', w:128, h:110 },
+  { k:'bcoral',    f:'m18', w:105, h: 90 }
+];
+const MARINE_BY_KEY = {};
+MARINE_LIST.forEach(m => { MARINE_BY_KEY[m.k] = m; });
+
+/* 공 목록(B.balls)에 섞여 들어가는 «생물·앰뷸런스» 용 빈 캐릭터.
+   실제 수치는 만들 때(isMarine · isAmbulance) 덮어쓴다. */
+const MARINE_CHAR = {
+  id:'marine', name:'해양생물', short:'해양생물', en:'SEA CREATURE', title:'바다의 것',
+  role:'소환', quote:'…', lines:{},
+  color:'#7fd0ff', color2:'#2a6f9e',
+  r:10, mass:.35, hp:10, atk:1, taken:1, spd:1,
+  stats:{'체력':1,'파워':1,'스피드':3,'기술':1}, passive:null,
+  skills:[{k:'S1',ico:'—',name:'—',cd:99,desc:'—'},{k:'S2',ico:'—',name:'—',cd:99,desc:'—'}],
+  ult:{ico:'—',name:'—',cd:99,tag:'없음',desc:'—'}
+};
+const AMB_CHAR = {
+  id:'ambulance', name:'앰뷸런스', short:'앰뷸런스', en:'AMBULANCE', title:'폭주하는 구급차',
+  role:'소환', quote:'삐뽀삐뽀!', lines:{}, color:'#ff5a4a', color2:'#c62828',
+  r:26, mass:9, hp:3, atk:1, taken:1, spd:1,
+  stats:{'체력':1,'파워':5,'스피드':5,'기술':1}, passive:null,
+  skills:[{k:'S1',ico:'—',name:'—',cd:99,desc:'—'},{k:'S2',ico:'—',name:'—',cd:99,desc:'—'}],
+  ult:{ico:'—',name:'—',cd:99,tag:'없음',desc:'—'}
+};
+
+
+/* ============================================================
    🐴 «웃는 죠니» 맵 전용 이벤트 (#7298)
    말(슬로우 댄서)을 탄 죠니가 20초마다 아레나를 가로질러 달린다.
    진입 전 0.7초 동안 지나갈 길을 예고선으로 보여 주고, 부딪힌 공은
@@ -1195,6 +1272,11 @@ const DUMMY_CHAR = {
   ult:{ico:'—', name:'—', cd:99, tag:'없음', desc:'연습 더미는 궁극기를 쓰지 않습니다.'}
 };
 CHAR_BY_ID['dummy'] = DUMMY_CHAR;
+/* ORA 맵(#7410) — 해양생물 · 앰뷸런스도 «공» 으로 만들 수 있게 빈 캐릭터를 등록한다.
+   (선택창·로스터는 CHARS 를 쓰므로 여기 넣어도 캐릭터 목록에는 뜨지 않는다) */
+CHAR_BY_ID['marine'] = MARINE_CHAR;
+CHAR_BY_ID['ambulance'] = AMB_CHAR;
+
 /* HUD 칩 · 결과 화면에서 쓰는 더미 아이콘 (과녁) */
 AVATARS['dummy'] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +

@@ -50,6 +50,17 @@ if (typeof MAP_SRC !== 'undefined' && MAP_SRC) {
     const im = new Image(); im.src = MAP_SRC[key]; MAP_IMG[key] = im;
   }
 }
+/* ORA 맵 (#7410) — 사용자가 보낸 해양생물 모음 그림에서 하나씩 잘라 낸 스프라이트와
+   앰뷸런스 그림. build_online.py 가 MARINE_SRC · AMBULANCE_SRC 에 base64 로 심는다. */
+const MARINE_IMG = {};
+if (typeof MARINE_SRC !== 'undefined' && MARINE_SRC) {
+  for (const key in MARINE_SRC) {
+    if (!MARINE_SRC[key]) continue;
+    const im = new Image(); im.src = MARINE_SRC[key]; MARINE_IMG[key] = im;
+  }
+}
+const AMB_IMG = (typeof AMBULANCE_SRC !== 'undefined' && AMBULANCE_SRC) ? new Image() : null;
+if (AMB_IMG) AMB_IMG.src = AMBULANCE_SRC;
 /* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건 (#6284) */
 const EXTRA_AV = ['speedwagon_old'];
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
@@ -92,8 +103,9 @@ function loadImages() {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
     const mapImgs = Object.values(MAP_IMG);
-    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0) + (SWFOUND_IMG ? 1 : 0) + (SWBOX_IMG ? 1 : 0) + EXTRA_AV.filter(k => AVATARS[k]).length;
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + mapImgs.length + extra;
+    const marineImgs = Object.values(MARINE_IMG);
+    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0) + (SWFOUND_IMG ? 1 : 0) + (SWBOX_IMG ? 1 : 0) + (AMB_IMG ? 1 : 0) + EXTRA_AV.filter(k => AVATARS[k]).length;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + mapImgs.length + marineImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -135,6 +147,8 @@ function loadImages() {
     });
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     mapImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    marineImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    if (AMB_IMG) { if (AMB_IMG.complete) done(); else AMB_IMG.onload = AMB_IMG.onerror = done; }
     if (!left) resolve();
   });
 }
@@ -356,6 +370,8 @@ function render() {
   drawRohanBookGround(c, B);
   drawLetitgoSnows(c, B);
   drawWallCracks(c, B);
+  /* ORA 맵 — 그림 속 빨간 버튼의 «눌린 / 사용 완료» 표시 (#7410) */
+  drawOraButtons(c, B);
   drawWaterBack(c, B);
   drawAimGuide(c, B);
   drawStands(c, B);
@@ -839,6 +855,160 @@ function drawTimeStop(c, B) {
   c.restore();
 }
 
+
+/* ============================================================
+   ORA 맵 (#7410) — 빨간 버튼 표시 · 해양생물 떼 · 폭주 앰뷸런스
+   ============================================================ */
+function drawOraButtons(c, B) {
+  if (typeof GS === 'undefined' || GS.mapId !== 'ora' || !B || !B.bounds) return;
+  if (typeof oraState !== 'function') return;
+  const S = GS.S, st = oraState(B);
+  for (const key of ['ora', 'yare']) {
+    const btn = oraButton(B, key);
+    const q = st[key];
+    const used = !!q.used, press = q.press || 0;
+    const pulse = .5 + .5 * Math.sin((q.t || 0) * 3.2);
+    c.save();
+    /* 테두리 — 아직 안 눌렀으면 은은하게 깜빡여 «누를 수 있다»를 알린다 */
+    c.globalAlpha = used ? .32 : (.34 + .32 * pulse);
+    c.lineWidth = (used ? 1.8 : 2.4 + 1.2 * pulse) * S;
+    c.strokeStyle = used ? 'rgba(170,170,180,.9)' : 'rgba(255,86,74,.95)';
+    c.beginPath();
+    c.arc(btn.x, btn.y, btn.r * (used ? 1 : (1 + .045 * pulse)), 0, TAU);
+    c.stroke();
+    /* 눌린 순간 — 흰 섬광이 버튼을 덮는다 */
+    if (press > 0) {
+      const k = clamp(press / .55, 0, 1);
+      c.globalAlpha = k * .72;
+      c.fillStyle = '#fff';
+      c.beginPath(); c.arc(btn.x, btn.y, btn.r * (1.08 - .34 * (1 - k)), 0, TAU); c.fill();
+    }
+    /* 사용 완료 — 어둡게 덮고 «사용 완료» */
+    if (used) {
+      /* 눌린 버튼 — 어둡게 가라앉고 가운데에 작은 ✕ (그림은 최대한 살린다) */
+      c.globalAlpha = .42;
+      c.fillStyle = 'rgba(8,4,14,.85)';
+      c.beginPath(); c.arc(btn.x, btn.y, btn.r, 0, TAU); c.fill();
+      c.globalAlpha = .8;
+      c.strokeStyle = 'rgba(230,230,240,.85)';
+      c.lineWidth = Math.max(2, btn.r * .12);
+      c.lineCap = 'round';
+      const q2 = btn.r * .34;
+      c.beginPath();
+      c.moveTo(btn.x - q2, btn.y - q2); c.lineTo(btn.x + q2, btn.y + q2);
+      c.moveTo(btn.x + q2, btn.y - q2); c.lineTo(btn.x - q2, btn.y + q2);
+      c.stroke();
+    }
+    c.restore();
+  }
+}
+
+/* 해양생물 — 잘라 낸 그림 그대로, 헤엄치는 쪽으로 기울여 그린다 */
+function drawMarines(c, B) {
+  const S = GS.S;
+  for (const m of B.balls) {
+    if (!m.isMarine || m.dead) continue;
+    const def = MARINE_BY_KEY[m.marineKey] || MARINE_LIST[0];
+    const im = MARINE_IMG[m.marineKey];
+    const r = m.r;
+    const flip = m.vx < -4 * S ? -1 : 1;
+    const tilt = clamp(Math.sin(B.now * 5.2 + m.id * 1.3) * .10 + clamp(m.vy / (900 * S), -.6, .6) * .30, -.5, .5);
+    const wide = def.w >= def.h;
+    let dw, dh;
+    if (wide) { dw = r * 3.0; dh = dw * (def.h / def.w); }
+    else { dh = r * 3.0; dw = dh * (def.w / def.h); }
+    /* 바닥 그림자 — 복잡한 만화 배경 위에서도 생물이 또렷하게 보이게 */
+    c.save();
+    c.globalAlpha = .3;
+    c.fillStyle = '#06020c';
+    c.beginPath();
+    c.ellipse(m.x + dw * .04, m.y + r * .72, Math.max(dw, 10 * S) * .42, r * .42, 0, 0, TAU);
+    c.fill();
+    c.restore();
+    c.save();
+    c.translate(m.x, m.y + Math.sin(B.now * 7 + m.id) * .7 * S);
+    c.rotate(tilt);
+    c.scale(flip, 1);
+    const ready = im && im.complete && im.naturalWidth > 0;
+    if (ready) c.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+    else {
+      c.fillStyle = m.char.color;
+      c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+    }
+    if (ready && m.hitFlash > 0) {
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = Math.min(1, m.hitFlash) * .85;
+      c.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.restore();
+    /* 맞은 뒤에만 — 작은 체력 핑 (10 → 0) */
+    if (m.hp < m.maxHp) {
+      const w = Math.max(16 * S, dw * .66), h = 3.2 * S;
+      const x = m.x - w / 2, y = m.y - dh / 2 - 6 * S;
+      c.fillStyle = 'rgba(0,0,0,.62)';
+      c.fillRect(x - 1, y - 1, w + 2, h + 2);
+      c.fillStyle = (m.hp / m.maxHp) > .5 ? '#7bf5a0' : '#ffd23f';
+      c.fillRect(x, y, w * clamp(m.hp / m.maxHp, 0, 1), h);
+    }
+  }
+}
+
+/* 폭주 앰뷸런스 — 사이렌 빛 · 속도선 · 남은 타격 3칸 */
+function drawAmbulance(c, B) {
+  const a = B.amb;
+  if (!a || a.dead) return;
+  const S = GS.S, im = AMB_IMG;
+  const w = a.r * 3.0;
+  const h = w * ((im && im.naturalWidth) ? im.naturalHeight / im.naturalWidth : .69);
+  const flip = a.vx < 0 ? -1 : 1;
+  const red = Math.sin(B.now * 20) > 0;
+  c.save();
+  c.translate(a.x, a.y);
+  /* 사이렌 빛무리 — 빨강/파랑이 번갈아 */
+  const gr = c.createRadialGradient(0, 0, a.r * .25, 0, 0, a.r * 2.8);
+  gr.addColorStop(0, red ? 'rgba(255,72,72,.52)' : 'rgba(96,156,255,.48)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = gr;
+  c.beginPath(); c.arc(0, 0, a.r * 2.8, 0, TAU); c.fill();
+  /* 달리는 방향 뒤로 속도선 */
+  c.save();
+  c.rotate(a.ang);
+  c.globalAlpha = .55;
+  c.strokeStyle = '#ffd7c2'; c.lineWidth = 2.2 * S; c.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const off = (i - 1) * 8.5 * S;
+    const len = (20 + i * 9) * S;
+    c.beginPath();
+    c.moveTo(-w * .46 - len, off); c.lineTo(-w * .46 - 3 * S, off); c.stroke();
+  }
+  c.restore();
+  /* 몸 — 좌우로 살짝 기울며 달린다 */
+  c.rotate(clamp(a.vy / (ORA_MAP.ambSpeed * S), -1, 1) * .42 + Math.sin(B.now * 8) * .04);
+  c.scale(flip, 1);
+  const ready = im && im.complete && im.naturalWidth > 0;
+  if (ready) c.drawImage(im, -w / 2, -h / 2, w, h);
+  else {
+    c.fillStyle = '#ff5a4a';
+    roundRect(c, -w / 2, -h / 3, w, h * .66, 6 * S); c.fill();
+  }
+  if (ready && a.hitFlash > 0) {
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, a.hitFlash) * .8;
+    c.drawImage(im, -w / 2, -h / 2, w, h);
+    c.globalCompositeOperation = 'source-over';
+  }
+  c.restore();
+  /* 남은 타격 3칸 */
+  const left = Math.max(0, ORA_MAP.ambHits - (a.hits || 0));
+  const pw = 9 * S, ph = 4 * S, gap = 3 * S;
+  const x0 = a.x - (pw * 3 + gap * 2) / 2, y0 = a.y - a.r - 12 * S;
+  for (let i = 0; i < 3; i++) {
+    c.fillStyle = i < left ? '#ff6b5a' : 'rgba(90,80,90,.7)';
+    roundRect(c, x0 + i * (pw + gap), y0, pw, ph, ph / 2); c.fill();
+  }
+}
+
 /* ---------- balls ---------- */
 function drawBalls(c, B) {
   const S = GS.S;
@@ -853,7 +1023,12 @@ function drawBalls(c, B) {
   }
   c.globalAlpha = 1;
 
+  /* ORA 맵 — 해양생물 떼와 폭주 앰뷸런스는 공보다 먼저(아래) 그린다 (#7410) */
+  drawMarines(c, B);
+  drawAmbulance(c, B);
+
   for (const b of B.balls) {
+    if (b.isMarine || b.isAmbulance) continue;      /* 전용 그림으로 따로 그렸다 */
     if (b.dead && b.koT > 1.1) continue;
     /* 스피드왜건의 건달(타투·아마토) — 쓰러지면 KO 연출 없이 그 자리에서 사라진다 */
     if (b.dead && b.isSummon && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
@@ -866,7 +1041,8 @@ function drawBalls(c, B) {
 function drawSummonPlates(c, B) {
   const S = GS.S;
   for (const b of B.balls) {
-    if (!b.isSummon || (b.dead && b.koT > 1.1)) continue;
+    if (!b.isSummon || b.isMarine || b.isAmbulance) continue;
+    if (b.dead && b.koT > 1.1) continue;
     if (b.dead && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
     if (b.nameT > 0 && !b.dead) continue;   /* «똭!» 로 나오는 순간에는 큰 이름 띠가 대신한다 */
     const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;

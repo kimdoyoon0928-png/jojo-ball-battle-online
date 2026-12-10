@@ -809,8 +809,9 @@ function netSnapshot(B) {
     ut: b.ultT0 ? NR2(ultNow(b)) : -1,
     /* 이 매치의 몇 번째 각성인가 — 게스트도 두 번째 각성 «딩» 을 같이 듣는다 (#6259) */
     awc: b.awkCount | 0,
-    /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다 */
-    sm: b.isSummon ? b.char.id : '',
+    /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다.
+       ORA 맵(#7410)의 해양생물은 «mar:<종류>», 폭주 앰뷸런스는 «amb» 로 알린다. */
+    sm: b.isMarine ? ('mar:' + b.marineKey) : (b.isAmbulance ? 'amb' : (b.isSummon ? b.char.id : '')),
     /* 각성으로 바뀜 얼굴(늙은 스피드왜건) — 게스트 화면도 같은 초상을 쓴다 (#6284) */
     po: b.portrait || '',
     mh: Math.round(b.maxHp || b.char.hp || 0),
@@ -821,6 +822,8 @@ function netSnapshot(B) {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
     /* 🎰 지금 싸우는 맵 — start 를 놓치고 스냅샷으로 뒤늦게 들어오는 게스트도 같은 맵 (#7147) */
     mp: GS.mapId,
+    /* ORA 맵 — 두 버튼을 이미 눌렀는지 (게스트 화면도 «사용 완료» 로 보인다) (#7410) */
+    ob: B.oraMap ? [B.oraMap.ora.used ? 1 : 0, B.oraMap.yare.used ? 1 : 0] : [0, 0],
     /* 3판 2선승 — 판 스코어·판 번호 (양쪽 HUD 가 같게 보이도록) */
     rw: [B.roundWins ? (B.roundWins[0] | 0) : 0, B.roundWins ? (B.roundWins[1] | 0) : 0],
     rd: B.round | 0,
@@ -1115,13 +1118,27 @@ function netApplyState(B, s) {
     B.roundBanner = { text: 'ROUND ' + B.round, sub: (B.roundWins[myT] | 0) + ' : ' + (B.roundWins[1 - myT] | 0) + ' · 2선승',
       t: 1.7, dur: 1.7, color: '#ffe38a' };
   }
+  /* ORA 맵 — 버튼 사용 여부를 호스트와 같게 (#7410) */
+  if (Array.isArray(s.ob) && typeof oraState === 'function') {
+    const st = oraState(B);
+    st.ora.used = !!s.ob[0]; st.yare.used = !!s.ob[1];
+  }
   (s.b || []).forEach((p, i) => {
     let b = B.balls[i];
-    /* 디오의 시생인 — 호스트가 불려낸 소환수를 게스트도 같은 순서(잭·두비·왕첸)로 만든다 */
+    /* 디오의 시생인 — 호스트가 불려낸 소환수를 게스트도 같은 순서(잭·두비·왕첸)로 만든다.
+       ORA 맵의 해양생물·앰뷸런스도 같은 방식으로 게스트 화면에 세운다 (#7410) */
     if (!b && p.sm) {
-      b = spawnSummonBall(B, p.sm, 0, null, { maxHp: p.mh || undefined });
-      B.summons = B.summons || [];
-      B.summons.push(b);
+      if (p.sm.indexOf('mar:') === 0) {
+        b = oraSpawnMarine(B, p.sm.slice(4), MX(p.x), MY(p.y), { hp: p.hp || undefined });
+      } else if (p.sm === 'amb') {
+        ambSpawn(B);
+        b = B.amb;
+        if (b) { b.x = MX(p.x); b.y = MY(p.y); }
+      } else {
+        b = spawnSummonBall(B, p.sm, 0, null, { maxHp: p.mh || undefined });
+        B.summons = B.summons || [];
+        B.summons.push(b);
+      }
     }
     if (!b) return;
     p = Object.assign({}, p, { x: MX(p.x), y: MY(p.y), vx: (p.vx || 0) * kx, vy: (p.vy || 0) * ky, r: (p.r || b.r) * km });

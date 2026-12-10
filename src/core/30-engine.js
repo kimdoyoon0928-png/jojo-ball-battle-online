@@ -93,6 +93,8 @@ function newBattle(mode, playerId, oppId) {
     pkT: 0,               /* 다음 전기까지 남은 시간(초) */
     bookSeq: 0, evRolls: 0, evFired: 0,
     snowSeq: 0, evSnow: 0, knifeSeq: 0, evKnife: 0, zapSeq: 0, evZap: 0,
+    /* ORA 맵 (#7410) — 빨간 버튼 두 개를 이 경기에서 이미 눌렀는지 · 폭주 앰뷸런스 */
+    oraMap: null, amb: null,
     dummyMode: 'idle', dummyState: null
   };
   GS.S = worldScale(GS.W, GS.H);
@@ -432,17 +434,25 @@ function dealDamage(B, target, amount, src, opt) {
   // 비트다운 연출 중에는 두 당사자가 다른 공격에 휘말리지 않는다
   if (B.bd && !opt.bd && (target === B.bd.a || target === B.bd.v)) return 0;
   if (target.invulnT > 0) return 0;
+  /* ORA 맵 — 해양생물 · 앰뷸런스는 일반 공과 다른 규칙으로 맞는다 (#7410) */
+  if (target.isMarine) return marineHurt(B, target, amount, src, opt);
+  if (target.isAmbulance) return ambHurt(B, target, amount, src, opt);
   let dmg = amount;
-  if (!opt.raw && src) {
-    dmg *= src.atkMul;
-    if (src.buffAtkT > 0) dmg *= 1.25;
-    if (src.awkT > 0) dmg *= AWK.atk;          /* 각성 — 피해 +25% */
+  if (opt.exact) {
+    /* 정확히 이만큼 — 배율·경감 없이 (해양생물이 닿을 때의 2 피해 · 앰뷸런스의 1 피해) */
+    dmg = Math.max(1, Math.round(amount));
+  } else {
+    if (!opt.raw && src) {
+      dmg *= src.atkMul;
+      if (src.buffAtkT > 0) dmg *= 1.25;
+      if (src.awkT > 0) dmg *= AWK.atk;          /* 각성 — 피해 +25% */
+    }
+    dmg *= target.takenMul;
+    const awkPierce = (!opt.raw && src && src !== target && src.awkT > 0) ? AWK.pierce : 0;
+    if (opt.defPierce || awkPierce) dmg *= 1 + (opt.defPierce || 0) + awkPierce;
+    dmg *= (B.dmgScale || 1);
+    dmg = Math.max(1, Math.round(dmg));
   }
-  dmg *= target.takenMul;
-  const awkPierce = (!opt.raw && src && src !== target && src.awkT > 0) ? AWK.pierce : 0;
-  if (opt.defPierce || awkPierce) dmg *= 1 + (opt.defPierce || 0) + awkPierce;
-  dmg *= (B.dmgScale || 1);
-  dmg = Math.max(1, Math.round(dmg));
 
   /* ---- 파문 개화 — 가드를 뚫는다 (저스트 가드는 예외) ---- */
   const hamonBoost = !!(src && src !== target && src.empower > 0 && !opt.noHamon);
@@ -621,6 +631,10 @@ function ballCollide(B, a, b) {
     sparks(B, (a.x + b.x) / 2, (a.y + b.y) / 2, 4, '#ffe9c0', .8);
   }
   if (!B.started) return;
+  /* ORA 맵 (#7410) — 해양생물은 서로·앰뷸런스와 부딪혀도 피해가 없다.
+     생물끼리는 서로 밀어내며 자리만 다툰다(사용자 정정: "생물끼리 충돌은 가능, 데미지는 불가능"). */
+  if (a.isMarine || b.isMarine) { marineTouch(B, a.isMarine ? a : b, a.isMarine ? b : a); return; }
+  if (a.isAmbulance || b.isAmbulance) return;      /* 앰뷸런스 타격은 updateAmbulance 가 낸다 */
   /* 같은 편(디오와 그의 시생인)끼리는 부딪혀도 물리 반동만 하고 피해는 없다 */
   if (a.team === b.team) return;
   // dash bonus
@@ -1116,7 +1130,8 @@ function enemiesOf(B, b) { return B.balls.filter(o => !o.dead && o.team !== b.te
 function nearestEnemy(B, b, maxD) {
   let best = null, bd = maxD ? maxD * maxD : Infinity;
   for (const o of B.balls) {
-    if (o.dead || o.team === b.team) continue;
+    /* 해양생물 · 앰뷸런스는 «조준 대상»이 아니다 — 맞기는 하지만(auto aim·궁 타깃은 진짜 상대) */
+    if (o.dead || o.team === b.team || o.isMarine || o.isAmbulance) continue;
     const d = dist2(b.x, b.y, o.x, o.y);
     if (d < bd) { bd = d; best = o; }
   }
@@ -4612,6 +4627,8 @@ function updateMapEvents(B, dt) {
   updateLetitgoSnows(B, dt);
   updateDioKnives(B, dt);
   updatePikachuZaps(B, dt);
+  /* 🚑 ORA — 그림 속 빨간 버튼 벽꿍 · 해양생물 떼 · 폭주 앰뷸런스 (#7410) */
+  updateOraMap(B, dt);
 }
 
 /* 한 변에서 떨어진 한 점 — 모서리는 피해서 (말·책이 아레나를 확실히 가로지르게) */
@@ -7525,6 +7542,10 @@ function simulate(B, dt) {
 
   for (const b of B.balls) {
     if (b.dead) continue;
+    /* ORA 맵 — 해양생물은 자기 사냥감만 쫓는다 (플레이어 AI·스킬·가드 계산을 타지 않는다) */
+    if (b.isMarine) { updateMarine(B, b, dt); continue; }
+    /* 폭주 앰뷸런스도 일반 공의 이동·감쇠·AI를 타지 않는다 — 자기 속도로만 달린다 */
+    if (b.isAmbulance) { if (B.amb === b) updateAmbulance(B, dt); continue; }
     /* 재단 판정용 — 이번 스텝에 움직이기 전 자리 (#6810) */
     b.swPrevX = b.x; b.swPrevY = b.y;
 
@@ -8400,6 +8421,8 @@ function resetRoundState(B) {
   if (B.knives) B.knives.length = 0; B.dkT = DIO_KNIFE.every;
   /* 새 판 — 떠돌던 전기도 거둔다 (#7388) */
   if (B.zaps) B.zaps.length = 0; B.pkT = PIKACHU_ZAP.every;
+  /* 새 판 — 지난 판의 폭주 앰뷸런스는 거둔다 (해양생물은 isSummon 이라 위에서 함께 걷힌다) (#7410) */
+  B.amb = null;
   SWB_AIM.on = false; SWB_AIM.ox = 0; SWB_AIM.oy = 0; SWB_AIM.drag = false;
   B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
   B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
@@ -8491,4 +8514,355 @@ function endBattle(B, win, rank) {
   if (champ) {
     say(B, champ, (champ.char.lines || {}).win, { pri: PRI.win, dur: 2.4, cd: 0, force: true, allowDead: true, allowInBd: true });
   }
+}
+
+/* ============================================================
+   ORA 맵 (#7410) — 배경 그림 속 빨간 버튼 두 개
+   사용자 요청: "죠타로 버튼 그거에는 벽처럼 버튼도 벽꿍할수 있게 하는데 그냥
+   지나갈땐 통과돼게 해줘 그리고 오라 버튼에 벽꿍하면 첫번째 사진에있는
+   해양생물들 다 따로따로 짤라서 다 플레이어를 쫒아가게 해주고 한마리마다 체력 10
+   닿으면 2딜주게 해줘 그리고 해양생물끼린 못때리게, 야래야래에 벽꿍하면
+   2번째사진에있는 앰뷸런스가 겁나 빠르게 여기저기로 돌진해서 부딧치면 1데미지에
+   쌘 벽꿍돼게 해줘 그리고 3번 때리면 사라지게
+   버튼은 게임당 오라랑 야래 한번씩만"
+
+   · 버튼은 «평소 이동»에는 완전히 통과한다(충돌 판정 없음). 강하게 날아가는
+     중(넉백 · 벽꿍 판정이 살아 있는 상태)에만 벽처럼 박혀 «벽꿍» 이 난다.
+   · 버튼마다 이 경기에서 한 번만 — 새 경기(newBattle)에서 다시 눌린다.
+   ============================================================ */
+function oraMapOn() { return typeof GS !== 'undefined' && GS.mapId === 'ora'; }
+
+function oraState(B) {
+  if (!B.oraMap) B.oraMap = { ora: { used: false, press: 0, t: 0 }, yare: { used: false, press: 0, t: 0 } };
+  return B.oraMap;
+}
+
+/* 그림 맵은 아레나에 cover 로 깔린다 — 그릴 때(50-render)와 똑같은 식으로 환산해
+   버튼의 «실제 아레나 좌표»를 구한다. 화면 크기가 달라도 그림 속 버튼 위에 놓인다. */
+function oraGeom(B) {
+  const bd = B.bounds;
+  let iw = ORA_MAP.imgW, ih = ORA_MAP.imgH;
+  if (typeof MAP_IMG !== 'undefined' && MAP_IMG && MAP_IMG.ora && MAP_IMG.ora.naturalWidth > 0) {
+    iw = MAP_IMG.ora.naturalWidth; ih = MAP_IMG.ora.naturalHeight;
+  }
+  const k = Math.max(bd.w / iw, bd.h / ih);
+  return { k, iw, ih, x0: bd.x + (bd.w - iw * k) / 2, y0: bd.y + (bd.h - ih * k) / 2 };
+}
+
+function oraButton(B, key) {
+  const g = oraGeom(B);
+  const c = key === 'yare' ? ORA_MAP.btnYare : ORA_MAP.btnOra;
+  return { key, x: g.x0 + c.u * g.iw * g.k, y: g.y0 + c.v * g.ih * g.k, r: c.r * g.iw * g.k };
+}
+
+/* 매 프레임 — 날아가는 공이 버튼에 박히면 벽꿍 + 발동, 그 뒤 앰뷸런스 폭주 갱신 */
+function updateOraMap(B, dt) {
+  /* 판이 끝났거나 · 시간 정지 · 컷신으로 전장이 멈춘 동안에는 버튼도 앰뷸런스도 움직이지 않는다 */
+  if (!oraMapOn() || B.over || B.ts) return;
+
+  const S = GS.S, st = oraState(B);
+  for (const key of ['ora', 'yare']) {
+    const q = st[key];
+    if (q.press > 0) q.press = Math.max(0, q.press - dt);
+    q.t = (q.t || 0) + dt;
+  }
+  for (const key of ['ora', 'yare']) {
+    if (st[key].used) continue;
+    const btn = oraButton(B, key);
+    for (const b of B.balls) {
+      if (b.dead || b.isMarine || b.isAmbulance || b.dash) continue;
+      if (b.wallSlamCd > 0) continue;
+      if (!((b.knockT || 0) > 0 && (b.knockSpd || 0) >= 360 * S)) continue;   /* 벽꿍 판정이 살아 있는 비행만 */
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp < 170 * S) continue;
+      if (dist(b.x, b.y, btn.x, btn.y) > btn.r + b.r) continue;
+      oraButtonSlam(B, b, key, sp);
+      break;
+    }
+  }
+}
+
+/* 버튼에 «벽꿍» — 벽에 박힌 것과 같은 피해·연출을 버튼 자리에서 내고, 공을 튕겨 보낸다 */
+function oraButtonSlam(B, b, key, speed) {
+  const S = GS.S, st = oraState(B), btn = oraButton(B, key);
+  const k = clamp(((b.knockSpd || 0) / (620 * S) - 1) / 1.4, 0, 1);
+  const pow = slamPowOf(b);
+  st[key].used = true; st[key].press = .55;
+  b.wallSlamCd = WALLSLAM.cd;
+  b.knockT = 0; b.knockSpd = 0; b.slamDampT = .3;
+  const dmg = Math.round((WALLSLAM.dmg + Math.round(k * 4)) * pow);
+  dealDamage(B, b, dmg, b.lastHitBy || null, { raw: true, silent: true, bd: true, tag: 'wall' });
+  b.stun = Math.max(b.stun, .5 * pow);
+  /* 버튼에서 튕겨 나간다 (버튼 한가운데에 정통으로 박았으면 온 방향으로 되돌린다) */
+  let nx = b.x - btn.x, ny = b.y - btn.y;
+  const nl = Math.hypot(nx, ny);
+  if (nl < .001) { nx = -b.vx; ny = -b.vy; }
+  const n = norm(nx, ny);
+  b.vx = n.x * speed * .78; b.vy = n.y * speed * .78;
+  B.hitStop = Math.max(B.hitStop, .09);
+  B.shake = Math.max(B.shake, 26 * S);
+  B.flash = Math.max(B.flash, .14); B.flashColor = '#ffd9d9';
+  addFx(B, { t: 'ring', x: btn.x, y: btn.y, r: btn.r * .4, r2: btn.r * 3.4, life: .45, dur: .45, color: '#ffe9a8', w: 5 * S });
+  addFx(B, { t: 'impact', x: btn.x, y: btn.y, r: btn.r * 1.4, life: .32, dur: .32, color: '#ff6b5a' });
+  sparks(B, btn.x, btn.y, 22, '#ffe9a8', 1.8);
+  sparks(B, btn.x, btn.y, 12, '#ff6b5a', 1.5);
+  if (B.nums.length < 16) B.nums.push({ x: btn.x, y: btn.y - btn.r, vx: 0, vy: -78, life: 1, max: 1, text: '벽꿍!', color: '#ffd23f', size: 18 });
+  callout(B, '벽꿍!', '#ffd23f', key === 'ora' ? 'ORA BUTTON' : 'YARE YARE DAZE');
+  SFX.play('crunch');
+  try { WALLVOICE.play('crash'); } catch (e) {}
+  if (key === 'ora') oraSpawnMarines(B); else ambSpawn(B);
+}
+
+/* ---------- ORA — 해양생물 떼 ---------- */
+function oraSpawnMarines(B) {
+  const S = GS.S, bd = B.bounds, n = MARINE_LIST.length;
+  for (let i = 0; i < n; i++) {
+    const def = MARINE_LIST[i];
+    const a = (i / n) * TAU + rnd(-.18, .18);
+    const rr = rnd(.58, .92);
+    const x = clamp(bd.x + bd.w / 2 + Math.cos(a) * bd.w * .46 * rr, bd.x + 16 * S, bd.x + bd.w - 16 * S);
+    const y = clamp(bd.y + bd.h / 2 + Math.sin(a) * bd.h * .46 * rr, bd.y + 16 * S, bd.y + bd.h - 16 * S);
+    oraSpawnMarine(B, def.k, x, y);
+  }
+  addFx(B, { t: 'ring', x: bd.x + bd.w / 2, y: bd.y + bd.h / 2, r: 10 * S, r2: Math.max(bd.w, bd.h) * .62, life: .7, dur: .7, color: '#8fe4ff', w: 6 * S });
+  callout(B, 'ORA ORA ORA!', '#bfeaff', '해양생물 ' + n + '마리');
+  B.shake = Math.max(B.shake, 12 * S);
+  B.flash = Math.max(B.flash, .18); B.flashColor = '#bfeaff';
+  SFX.play('buff');
+}
+
+function oraSpawnMarine(B, key, x, y, opt) {
+  const def = MARINE_BY_KEY[key] || MARINE_LIST[0];
+  const S = GS.S;
+  const m = spawnBall(B, 'marine', { team: -1, isPlayer: false });
+  m.isSummon = true; m.isMarine = true; m.marineKey = def.k;
+  m.sumId = 'mar_' + def.k + '_' + Math.round(rnd(0, 9999));
+  /* 크기는 잘라 낸 그림의 면적에서 — 큰 고래·범고래는 크고 조개·해마는 작다 */
+  m.r = clamp(10 + Math.sqrt(def.w * def.h) * .055, 11, 20) * S;
+  m.rMul = 1;
+  m.maxHp = ORA_MAP.marineHp;
+  m.hp = (opt && opt.hp != null) ? Math.max(1, opt.hp) : m.maxHp;
+  m.mass = .35; m.spdMul = 1;
+  m.guard = false; m.guardG = 0; m.guardCd = 999; m.guardBrokenT = 0;
+  m.awk = 0; m.awkT = 0; m.hamon = 0; m.empower = 0;
+  m.cd = { s1: 999, s2: 999, ult: 999, basic: 999 };
+  m.spawnT = 0; m.nameT = 0; m.hitCd = .25; m.moT = rnd(0, TAU);
+  m.face = Math.atan2(B.bounds.y + B.bounds.h / 2 - y, B.bounds.x + B.bounds.w / 2 - x);
+  m.aim = { x: Math.cos(m.face), y: Math.sin(m.face) };
+  m.x = x; m.y = y; m.vx = 0; m.vy = 0;
+  addFx(B, { t: 'summonpop', x, y, r: m.r * 3.4, life: .28, dur: .28, color: '#bfeaff', seed: rnd(0, 6) });
+  addFx(B, { t: 'ring', x, y, r: m.r * .5, r2: m.r * 3.2, life: .34, dur: .34, color: '#ffffff', w: 2.6 * S });
+  return m;
+}
+
+/* 생물 한 마리 — 가장 가까운 플레이어 공을 쫓아 헤엄친다 */
+function updateMarine(B, m, dt) {
+  const S = GS.S, bd = B.bounds;
+  m.moT = (m.moT || 0) + dt;
+  m.hitCd = Math.max(0, (m.hitCd || 0) - dt);
+  m.hitFlash = Math.max(0, (m.hitFlash || 0) - dt * 4);
+  let best = null, b2 = Infinity;
+  for (const o of B.balls) {
+    if (o.dead || o.isMarine || o.isAmbulance) continue;
+    const d = dist2(m.x, m.y, o.x, o.y);
+    if (d < b2) { b2 = d; best = o; }
+  }
+  if (best) {
+    const d = Math.sqrt(b2) || 1;
+    const nx = (best.x - m.x) / d, ny = (best.y - m.y) / d;
+    const wob = Math.sin(m.moT * 3.2 + m.id * 1.7) * .34;      /* 물결치며 헤엄 */
+    const sp = ORA_MAP.marineSpeed * S;
+    const k = Math.min(1, dt * 4.5);
+    m.vx = lerp(m.vx, (nx - ny * wob) * sp, k);
+    m.vy = lerp(m.vy, (ny + nx * wob) * sp, k);
+    if (Math.abs(m.vx) + Math.abs(m.vy) > 1) m.face = Math.atan2(m.vy, m.vx);
+  }
+  m.x += m.vx * dt; m.y += m.vy * dt;
+  const r = m.r;
+  if (m.x - r < bd.x) { m.x = bd.x + r; m.vx = Math.abs(m.vx) * .7; }
+  if (m.x + r > bd.x + bd.w) { m.x = bd.x + bd.w - r; m.vx = -Math.abs(m.vx) * .7; }
+  if (m.y - r < bd.y) { m.y = bd.y + r; m.vy = Math.abs(m.vy) * .7; }
+  if (m.y + r > bd.y + bd.h) { m.y = bd.y + bd.h - r; m.vy = -Math.abs(m.vy) * .7; }
+}
+
+/* 생물이 플레이어에 닿았을 때 — 한 마리마다 0.48초에 한 번만 2 피해 */
+function marineTouch(B, m, o) {
+  if (!m || !o || m.dead || o.dead) return;
+  if (o.isMarine || o.isAmbulance) return;         /* 생물끼리·앰뷸런스와는 피해 없음 */
+  if (!B.started || B.over) return;
+  if ((m.hitCd || 0) > 0) return;
+  m.hitCd = ORA_MAP.touchCd;
+  const n = norm(o.x - m.x, o.y - m.y);
+  dealDamage(B, o, ORA_MAP.touchDmg, m, { exact: true, noHamon: true, noAwk: true, silent: true });
+  o.vx += (n.x || 0) * 120 * GS.S; o.vy += (n.y || 0) * 120 * GS.S;
+  addFx(B, { t: 'ring', x: o.x, y: o.y, r: m.r * .8, r2: o.r * 1.5, life: .26, dur: .26, color: '#8fe4ff', w: 2 * GS.S });
+  sparks(B, o.x, o.y, 5, '#bfeaff', .8);
+  SFX.play('hit');
+}
+
+/* 생물이 공격에 맞았을 때 — 체력 10에서 깎이고 0이면 사라진다 */
+function marineHurt(B, m, amount, src, opt) {
+  if (!m || m.dead) return 0;
+  opt = opt || {};
+  let dmg = amount;
+  if (!opt.raw && src && src !== m) {
+    dmg *= (src.atkMul || 1);
+    if (src.buffAtkT > 0) dmg *= 1.25;
+  }
+  dmg = Math.max(1, Math.round(dmg));
+  m.hp -= dmg;
+  m.hitFlash = 1;
+  if (src && src !== m) {
+    src.dmgDealt = (src.dmgDealt || 0) + dmg;
+    const n = norm(m.x - src.x, m.y - src.y);
+    if (n.x || n.y) { m.vx += n.x * 210 * GS.S; m.vy += n.y * 210 * GS.S; }
+  }
+  if (B.nums.length < 20) B.nums.push({
+    x: m.x + rnd(-6, 6), y: m.y - m.r - 4, vx: rnd(-22, 22), vy: -74,
+    life: .72, max: .72, text: String(dmg), color: '#fff0a8', size: 13
+  });
+  sparks(B, m.x, m.y, 6, '#bfeaff', .9);
+  SFX.play('hit');
+  if (m.hp <= 0) marineDie(B, m, src);
+  return dmg;
+}
+
+function marineDie(B, m, src) {
+  if (m.dead) return;
+  m.dead = true; m.hp = 0; m.koT = 0; m.vx *= .4; m.vy *= .4;
+  addFx(B, { t: 'ring', x: m.x, y: m.y, r: m.r * .6, r2: m.r * 3.4, life: .34, dur: .34, color: '#bfeaff', w: 2.4 * GS.S });
+  sparks(B, m.x, m.y, 10, '#dff6ff', 1.1);
+  SFX.play('whiff');
+}
+
+/* ---------- YARE YARE DAZE — 폭주 앰뷸런스 ---------- */
+function ambSpawn(B) {
+  const S = GS.S, bd = B.bounds;
+  const a = spawnBall(B, 'ambulance', { team: -2, isPlayer: false });
+  a.isSummon = true; a.isAmbulance = true; a.sumId = 'ambulance';
+  a.r = 30 * S; a.mass = 9; a.spdMul = 1;
+  a.maxHp = ORA_MAP.ambHits; a.hp = ORA_MAP.ambHits;
+  a.hits = 0; a.rams = 0;
+  a.guard = false; a.guardG = 0; a.guardCd = 999;
+  a.cd = { s1: 999, s2: 999, ult: 999, basic: 999 };
+  a.awk = 0; a.awkT = 0; a.hamon = 0; a.empower = 0;
+  a.spawnT = 0; a.nameT = 0; a.hitFlash = 0;
+  a.x = bd.x + bd.w * .5; a.y = bd.y + bd.h * .5;
+  a.ang = rnd(0, TAU); a.turnT = .25; a.ramCd = .9;
+  a.vx = Math.cos(a.ang) * ORA_MAP.ambSpeed * S;
+  a.vy = Math.sin(a.ang) * ORA_MAP.ambSpeed * S;
+  a.face = a.ang;
+  B.amb = a;
+  addFx(B, { t: 'ring', x: a.x, y: a.y, r: a.r * .5, r2: a.r * 4.2, life: .45, dur: .45, color: '#ff6b5a', w: 5 * S });
+  sparks(B, a.x, a.y, 20, '#ffb3a8', 1.7);
+  callout(B, '삐뽀삐뽀!', '#ff8a8a', '앰뷸런스 폭주');
+  B.shake = Math.max(B.shake, 16 * S);
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#ffd0d0';
+  SFX.play('hiss');
+  SFX.play('zap');
+}
+
+/* 앰뷸런스 — 아레나 안을 겁나 빠르게 사방으로 돌진하며 벽에서 튕긴다 */
+function updateAmbulance(B, dt) {
+  const a = B.amb;
+  if (!a || a.dead) return;
+  const S = GS.S, bd = B.bounds;
+  a.turnT = (a.turnT || 0) - dt;
+  a.ramCd = Math.max(0, (a.ramCd || 0) - dt);
+  a.hitFlash = Math.max(0, (a.hitFlash || 0) - dt * 4);
+  const sp = ORA_MAP.ambSpeed * S;
+  if (a.turnT <= 0) {
+    a.turnT = rnd(.40, .78);
+    let tx = null, ty = null;
+    if (Math.random() < .58) {                 /* 절반은 가까운 공을 향해, 나머지는 아무 데나 */
+      let best = null, b2 = Infinity;
+      for (const o of B.balls) {
+        if (o.dead || o.isSummon) continue;
+        const d = dist2(a.x, a.y, o.x, o.y);
+        if (d < b2) { b2 = d; best = o; }
+      }
+      if (best) { tx = best.x; ty = best.y; }
+    }
+    if (tx == null) {
+      tx = bd.x + rnd(.10, .90) * bd.w;
+      ty = bd.y + rnd(.10, .90) * bd.h;
+    }
+    a.ang = Math.atan2(ty - a.y, tx - a.x) + rnd(-.16, .16);
+  }
+  a.vx = Math.cos(a.ang) * sp;
+  a.vy = Math.sin(a.ang) * sp;
+  a.x += a.vx * dt; a.y += a.vy * dt;
+  const r = a.r;
+  if (a.x - r < bd.x) { a.x = bd.x + r; a.ang = Math.PI - a.ang; }
+  if (a.x + r > bd.x + bd.w) { a.x = bd.x + bd.w - r; a.ang = Math.PI - a.ang; }
+  if (a.y - r < bd.y) { a.y = bd.y + r; a.ang = -a.ang; }
+  if (a.y + r > bd.y + bd.h) { a.y = bd.y + bd.h - r; a.ang = -a.ang; }
+  a.x = clamp(a.x, bd.x + r, bd.x + bd.w - r);
+  a.y = clamp(a.y, bd.y + r, bd.y + bd.h - r);
+  a.face = a.ang;
+  /* 지나가는 자리에 속도선 */
+  if (Math.random() < .55) {
+    addFx(B, { t: 'trail', x: a.x - Math.cos(a.ang) * r * .6, y: a.y - Math.sin(a.ang) * r * .6,
+      r: r * .78, life: .22, dur: .22, color: '#ffb3a8' });
+  }
+  if (a.ramCd <= 0 && B.started && !B.over) {
+    for (const o of B.balls) {
+      if (o.dead || o.isSummon) continue;
+      if (dist(a.x, a.y, o.x, o.y) > a.r + o.r) continue;
+      a.ramCd = ORA_MAP.ambHitCd;
+      const n = norm(o.x - a.x, o.y - a.y);
+      a.rams = (a.rams || 0) + 1;
+      dealDamage(B, o, ORA_MAP.ambHitDmg, a, { exact: true, noHamon: true, noAwk: true });
+      pushBall(o, n.x || Math.cos(a.ang), n.y || Math.sin(a.ang), ORA_MAP.ambKnock * S);
+      B.hitStop = Math.max(B.hitStop, .06);
+      B.shake = Math.max(B.shake, 17 * S);
+      addFx(B, { t: 'ring', x: o.x, y: o.y, r: o.r * .6, r2: o.r * 3.6, life: .4, dur: .4, color: '#ffb3a8', w: 4 * S });
+      addFx(B, { t: 'impact', x: o.x, y: o.y, r: o.r * 1.3, life: .3, dur: .3, color: '#ff6b5a' });
+      sparks(B, o.x, o.y, 16, '#ffd7c2', 1.5);
+      callout(B, '삐뽀!', '#ff8a8a', '앰뷸런스 ' + a.rams + '번째');
+      SFX.play('heavy');
+      /* 사라지는 조건은 «플레이어에게 3번 맞을 때» 하나뿐 — 부딪히는 횟수로는 안 사라진다.
+         (부딪힐 때마다 3번이면 곧 사라져 «여기저기 돌진»을 볼 틈이 없다) */
+    }
+  }
+}
+
+/* 앰뷸런스가 «맞았을 때» — 3번 맞으면 사라진다 */
+function ambHurt(B, a, amount, src, opt) {
+  if (!a || a.dead) return 0;
+  /* «3번 때리면 사라진다» 는 사람이 조종하는 공의 타격만 센다 — 상대 AI의 견제탄에
+     이벤트가 순식간에 끝나 버리지 않게 (플레이어·온라인 게스트 모두 포함) */
+  const byHuman = !!(src && (src.isPlayer || src.netCtl));
+  if (!byHuman) {
+    sparks(B, a.x, a.y, 5, '#ffd7c2', .9);
+    if (B.nums.length < 20) B.nums.push({ x: a.x + rnd(-8, 8), y: a.y - a.r - 6, vx: 0, vy: -50,
+      life: .5, max: .5, text: '팅!', color: '#ffd7c2', size: 12 });
+    return Math.max(1, Math.round(amount));
+  }
+  a.hits = (a.hits || 0) + 1;
+  if (window.__DEBUG_LOG) (GS.dmgLog = GS.dmgLog || []).push([+B.t.toFixed(2), 'ambulance', src ? src.char.id : '-', 1, 'amb']);
+  a.hp = Math.max(0, ORA_MAP.ambHits - a.hits);
+  a.hitFlash = 1;
+  if (B.nums.length < 20) B.nums.push({
+    x: a.x + rnd(-10, 10), y: a.y - a.r - 6, vx: rnd(-16, 16), vy: -70,
+    life: .8, max: .8, text: a.hits + ' / ' + ORA_MAP.ambHits, color: '#ffd7a8', size: 14
+  });
+  sparks(B, a.x, a.y, 10, '#ffd7c2', 1.2);
+  SFX.play('clash');
+  if (a.hits >= ORA_MAP.ambHits) ambDie(B, a, false);
+  return Math.max(1, Math.round(amount));
+}
+
+function ambDie(B, a, byRam) {
+  if (!a || a.dead) return;
+  a.dead = true; a.hp = 0; a.koT = 0;
+  if (B.amb === a) B.amb = null;
+  addFx(B, { t: 'ring', x: a.x, y: a.y, r: a.r * .4, r2: a.r * 5, life: .5, dur: .5, color: '#ffd7c2', w: 5 * GS.S });
+  addFx(B, { t: 'impact', x: a.x, y: a.y, r: a.r * 1.8, life: .4, dur: .4, color: '#ff6b5a' });
+  sparks(B, a.x, a.y, 26, '#ffb3a8', 2.0);
+  sparks(B, a.x, a.y, 14, '#ffffff', 1.4);
+  B.shake = Math.max(B.shake, 22 * GS.S);
+  B.hitStop = Math.max(B.hitStop, .08);
+  callout(B, byRam ? '다 처치!' : '앰뷸런스 격파!', '#ffd7c2', '사라진다');
+  SFX.play('ko');
 }

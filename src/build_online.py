@@ -458,6 +458,25 @@ def main():
             mapsrc[key] = data_uri(p, 'image/webp')
     map_js = 'const MAP_SRC = ' + json.dumps(mapsrc, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 🚑 ORA 맵 (#7410) — 사용자가 보낸 «해양생물 모음» 그림(626×443)에서 개체마다 따로
+    #   잘라 낸 스프라이트 스무 개와 «앰뷸런스» 그림(550×356).
+    #   흰 배경은 가장자리부터 플러드필로 지워 투명 PNG 로 만들었다(앰뷸런스의 하얀 차체는
+    #   어두운 외곽선 안쪽이라 그대로 남는다). 파일 이름 → 게임에서 쓰는 이름. */
+    marine_files = (
+        ('orca', 'm04'), ('whale', 'm10'), ('dolphin', 'm07'), ('shark', 'm19'),
+        ('angler', 'm20'), ('turtle', 'm15'), ('manta', 'm16'), ('squid', 'm03'),
+        ('jelly', 'm05'), ('seahorse', 'm12'), ('puffer', 'm06'), ('stripefish', 'm14'),
+        ('bluefish', 'm13'), ('bcrab', 'm09'), ('dcrab', 'm08'), ('scallop', 'm11'),
+        ('conch', 'm01'), ('nautilus', 'm02'), ('coral', 'm17'), ('bcoral', 'm18'))
+    marine = {}
+    for key, stem in marine_files:
+        p = os.path.join(ASSETS, 'marine', stem + '.png')
+        if os.path.exists(p):
+            marine[key] = data_uri(p, 'image/png')
+    marine_js = 'const MARINE_SRC = ' + json.dumps(marine, ensure_ascii=False, separators=(',', ':')) + ';\n'
+    amb = os.path.join(ASSETS, 'ambulance.png')
+    amb_js = 'const AMBULANCE_SRC = "%s";\n' % data_uri(amb, 'image/png') if os.path.exists(amb) else 'const AMBULANCE_SRC = "";\n'
+
     # 배경음악(BGM) — 사용자가 보낸 노래(#6885 «이거 브금» → #7008 mp3). 원곡 282.92초에서
     #   뒤 3.25초 완전 무음만 덜고, 끝 3초와 앞 3초를 크로스페이드해 이음매를 지운 276.65초 루프.
     #   −16 LUFS · 스테레오 48kHz · AAC 96kbps · 3.39MB. 21-mix.js 의 BGM 이 <audio loop> 로 무한 반복한다.
@@ -535,7 +554,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = map_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + horse_js + rbook_js + snow_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = map_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + horse_js + rbook_js + snow_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
