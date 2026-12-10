@@ -1448,12 +1448,23 @@ const UI = {
   },
 
   loop(ts) {
+    /* 다음 프레임을 «먼저» 예약한다 — 이번 프레임에서 예외가 나도 화면이 그대로
+       얼어붙지 않는다 (온라인 대전 중 한 번의 오류로 «멈춘 게임판» 이 남던 문제, #7280) */
+    requestAnimationFrame(t => this.loop(t));
+    try {
+      this.step(ts);
+    } catch (e) {
+      GS.frameErr = (GS.frameErr | 0) + 1;
+      GS.lastFrameErr = String((e && e.message) || e);
+    }
+  },
+
+  step(ts) {
     const dt = Math.min(.05, Math.max(0, (ts - GS.lastT) / 1000)) || .016;
     GS.lastT = ts;
     /* 검증용 일시정지 — 화면을 멈춘 채 한 프레임을 찍을 수 있게 한다 */
     if (GS.freeze) {
       render();
-      requestAnimationFrame(t => this.loop(t));
       return;
     }
     if (GS.screen === 'battle' && GS.B) {
@@ -1472,7 +1483,6 @@ const UI = {
       this.updateHud();
     }
     render();
-    requestAnimationFrame(t => this.loop(t));
   }
 };
 

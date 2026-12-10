@@ -497,7 +497,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     return !!(a && !a.paused && a.currentTime > 0);
   }
 
-  return {
+  const API = {
     prime, play, stop, stopAll, time, isPlaying,
     ready(k) { return AUDIO_ENGINE.ready(prefix + k) || (els[k] ? els[k].readyState >= 2 : false); },
     duration(k) {
@@ -514,6 +514,13 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     },
     get playing() { return curKey; }
   };
+  /* 온라인 대전 — 게스트 화면에서도 호스트가 낸 같은 음성을 낼 수 있도록
+     이 음성 플레이어를 이름표(prefix)로 등록해 둔다 (70-online.js 가 일괄로 감싼다) */
+  try {
+    window.VOICE_BOX = window.VOICE_BOX || {};
+    if (prefix && !window.VOICE_BOX[prefix]) window.VOICE_BOX[prefix] = API;
+  } catch (e) {}
+  return API;
 }
 
 /* ============================================================

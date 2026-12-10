@@ -3450,7 +3450,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     return !!(a && !a.paused && a.currentTime > 0);
   }
 
-  return {
+  const API = {
     prime, play, stop, stopAll, time, isPlaying,
     ready(k) { return AUDIO_ENGINE.ready(prefix + k) || (els[k] ? els[k].readyState >= 2 : false); },
     duration(k) {
@@ -3467,6 +3467,13 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     },
     get playing() { return curKey; }
   };
+  /* 온라인 대전 — 게스트 화면에서도 호스트가 낸 같은 음성을 낼 수 있도록
+     이 음성 플레이어를 이름표(prefix)로 등록해 둔다 (70-online.js 가 일괄로 감싼다) */
+  try {
+    window.VOICE_BOX = window.VOICE_BOX || {};
+    if (prefix && !window.VOICE_BOX[prefix]) window.VOICE_BOX[prefix] = API;
+  } catch (e) {}
+  return API;
 }
 
 /* ============================================================
@@ -20946,12 +20953,23 @@ const UI = {
   },
 
   loop(ts) {
+    /* 다음 프레임을 «먼저» 예약한다 — 이번 프레임에서 예외가 나도 화면이 그대로
+       얼어붙지 않는다 (온라인 대전 중 한 번의 오류로 «멈춘 게임판» 이 남던 문제, #7280) */
+    requestAnimationFrame(t => this.loop(t));
+    try {
+      this.step(ts);
+    } catch (e) {
+      GS.frameErr = (GS.frameErr | 0) + 1;
+      GS.lastFrameErr = String((e && e.message) || e);
+    }
+  },
+
+  step(ts) {
     const dt = Math.min(.05, Math.max(0, (ts - GS.lastT) / 1000)) || .016;
     GS.lastT = ts;
     /* 검증용 일시정지 — 화면을 멈춘 채 한 프레임을 찍을 수 있게 한다 */
     if (GS.freeze) {
       render();
-      requestAnimationFrame(t => this.loop(t));
       return;
     }
     if (GS.screen === 'battle' && GS.B) {
@@ -20970,7 +20988,6 @@ const UI = {
       this.updateHud();
     }
     render();
-    requestAnimationFrame(t => this.loop(t));
   }
 };
 
@@ -22902,13 +22919,17 @@ const NET = {
     myChar: null, myReady: false, oppChar: null, oppReady: false, oppName: '',
     oppKey: null, joined: false, members: 0
   },
-  fxQ: [], sparkQ: [], sfxQ: [], voQ: [],
+  fxQ: [], sparkQ: [], sfxQ: [], voQ: [], bannerQ: [],
   snapT: 0, inT: 0, tick: 0, joinTimer: 0, rematchTimer: 0,
   resultSent: false, statsDone: false, lastGuard: false, startedAnnounced: false,
   /* 상태 동기화·자동 복구용 */
   trackSig: '', trackAt: 0, trackTimer: 0, hbTimer: 0, watchTimer: 0,
   peerSeen: 0, peerWelcomeKey: null,
   startPack: null, startTimer: 0, guestAck: false, matchNo: 0,
+  /* 연출 동기화 — 벽 균열은 처음 한 번만 모양을 보내고 그 뒤엔 남은 시간만 (#7280) */
+  crackSeq: 0, crkIds: null, mudaSent: null,
+  /* 결과 화면 «캐릭터 선택» — 한 번 보내고 잊지 않도록 확인(ack)받을 때까지 다시 보낸다 (#7280) */
+  lobbyPack: null, lobbyTimer: 0, lobbyTries: 0, lobbyAckT: 0,
   /* 🎰 지금 슬롯머신 룰렛을 돌리고 있는 매치 번호 (0 = 없음) — start 재수신·스냅샷 복구를 막는다 (#7147) */
   starting: 0,
   reopening: false, reopenAt: 0,
@@ -23139,6 +23160,7 @@ async function netBindChannel(code) {
   ch.on('broadcast', { event: 'rematch' }, ({ payload }) => netOnRematch(payload));
   /* 한쪽이 결과 화면에서 «캐릭터 선택» 을 누르면 둘 다 같은 방의 준비 화면으로 돌아온다 */
   ch.on('broadcast', { event: 'lobby' }, ({ payload }) => netOnLobby(payload));
+  ch.on('broadcast', { event: 'lobbyAck' }, ({ payload }) => netOnLobbyAck(payload));
   ch.on('broadcast', { event: 'bye' }, ({ payload }) => netOnBye(payload));
   /* 서버가 채널을 닫으면(예: presence rate limit) 스스로 다시 붙는다 */
   try {
@@ -23203,6 +23225,8 @@ async function netReopenChannel() {
   if (NET.role === 'guest' && NET.room.joined) netSend('hello', { name: NET.name });
   /* 방장이 이미 대전 중인데 게스트가 못 들어왔다면 시작 패킷을 다시 보낸다 */
   if (NET.live && NET.role === 'host' && NET.startPack && !NET.guestAck) netSend('start', NET.startPack);
+  /* 방으로 돌아가는 중에 채널이 끊겼던 경우 — 그 «캐릭터 선택» 방송을 다시 알린다 (#7280) */
+  if (!NET.live && NET.lobbyPack) netSend('lobby', NET.lobbyPack);
   return true;
 }
 
@@ -23210,6 +23234,7 @@ function netCloseChannel() {
   clearInterval(NET.tick);
   NET.tick = 0;
   clearTimeout(NET.joinTimer); clearTimeout(NET.rematchTimer);
+  clearInterval(NET.lobbyTimer); NET.lobbyTimer = 0; NET.lobbyPack = null;
   clearTimeout(NET.trackTimer); clearInterval(NET.hbTimer); clearInterval(NET.watchTimer);
   clearInterval(NET.startTimer); NET.startTimer = 0; NET.startPack = null; NET.guestAck = false;
   NET.hbTimer = 0; NET.watchTimer = 0; NET.trackSig = ''; NET.trackAt = 0;
@@ -23464,6 +23489,204 @@ function netStartGuest(p) {
 const NR = v => Math.round(v * 10) / 10;
 const NR2 = v => Math.round(v * 100) / 100;
 
+/* ------------------------------------------------------------
+   컷신 · 배너 · 말풍선 · 벽 균열 동기화 (#7280)
+   호스트만 만들던 연출 상태를 스냅샷에 함께 담아 게스트도 같은 화면을 그린다.
+   시간은 «지난 시간(elapsed)» 로 보낸다 — 두 기기의 시계가 달라도 같은 지점에서
+   이어지고, 컷신의 음성·만화 칸 시각도 같이 맞는다.
+   ------------------------------------------------------------ */
+const NET_BODY_CINES = [
+  ['zep-cine', 'zepCine'], ['dio-cine', 'dioCine'], ['jon-cine', 'jonCine'],
+  ['zep-s2-cine', 'zepS2Cine'], ['dio-s1-cine', 'dioS1'], ['leaf-cine', 'leafS1']
+];
+
+function netCinePack(B, s) {
+  if (!B) return;
+  const idx = b => (b ? B.balls.indexOf(b) : -1);
+  const now = B.now || 0;
+  /* 화면 섬광 — 시간 정지·비트다운 마무리·필살 임팩트가 게스트 화면에도 번진다 */
+  s.fl = B.flash > .004 ? NR2(Math.min(.55, B.flash)) : 0;
+  if (s.fl) s.fc = B.flashColor || '#ffffff';
+  /* 시간 정지 */
+  s.ts = B.ts ? [NR2(B.ts.t), NR2(B.ts.dur), idx(B.ts.owner)] : null;
+  /* 체페리 궁극기 — 만화 칸 컷신 (비트다운과 같이 그려진다) */
+  s.zc = B.zepCine ? [idx(B.zepCine.b), B.zepCine.uiOff ? 1 : 0] : null;
+  /* 죠나단 각성 2번 — 차오르고 빠지는 물 */
+  s.jw = B.jonWater ? [idx(B.jonWater.b), B.jonWater.phase || '', NR2(B.jonWater.el || 0), NR2(B.jonWater.lvl || 0)] : null;
+  /* 수중 컷신 · 체페리 각성 2번 · 생명 파문 · 디오 각성 1번 만화 칸 */
+  s.jc = B.jonCine ? [idx(B.jonCine.b), NR2(now - B.jonCine.t0)] : null;
+  s.zs2 = B.zepS2Cine ? [idx(B.zepS2Cine.b), NR2(now - B.zepS2Cine.t0)] : null;
+  s.lf = B.leafS1 ? [idx(B.leafS1.b), B.leafS1.phase || '', NR2(now - B.leafS1.t0), idx(B.leafS1.tgt),
+    (B.leafS1.g0 != null ? NR2(B.leafS1.g0) : -1), (B.leafS1.liftAt != null ? NR2(B.leafS1.liftAt) : -1),
+    (B.leafS1.slamAt != null ? NR2(B.leafS1.slamAt) : -1), (B.leafS1.endAt != null ? NR2(B.leafS1.endAt) : -1),
+    B.leafS1.fast ? 1 : 0] : null;
+  s.d1 = B.dioS1 ? [idx(B.dioS1.b), NR2(now - B.dioS1.t0), B.dioS1.stage | 0,
+    B.dioS1.hit ? 1 : 0, B.dioS1.shattered ? 1 : 0, idx(B.dioS1.tgt)] : null;
+  /* 디오 각성 3번 만화 칸 — t0 가 performance.now() 기준 */
+  s.dc = B.dioCine ? [NR2(Math.max(0, (performance.now() - B.dioCine.t0) / 1000))] : null;
+  /* 궁극기 3단 만화 페이지 (하트·히트·비트) */
+  s.up = B.ultPage ? [idx(B.ultPage.b), NR2(Math.max(0, ultNow(B.ultPage.b) - (B.ultPage.shownAt || 0))),
+    B.ultPage.hits | 0] : null;
+  /* 비트다운 시간표 — 컷인 배너·무다무다 자막·마무리 시각 (#7280) */
+  s.bs = (B.bd && B.bd.sync) ? [NR2(B.bd.sync.flurryAt || 0), NR2(B.bd.sync.finAt || 0), NR2(B.bd.sync.endAt || 0),
+    B.bd.sync.dio ? 1 : 0, B.bd.sync.zep ? 1 : 0, B.bd.sync.aw3 ? 1 : 0, B.bd.sync.aw3s ? 1 : 0,
+    B.bd.sync.cine ? 1 : 0, B.bd.sync.noBand ? 1 : 0,
+    (B.bd.sync.caps || []).map(k => [NR2(k.t), k.text, k.fin ? 1 : 0])] : null;
+  s.bc = B.bd ? (B.bd.combo | 0) : 0;
+  /* «무다!» 글씨 — 새로 생긴 것만 (객체 단위로 한 번) */
+  if (!NET.mudaSent) NET.mudaSent = new WeakSet();
+  const muda = [];
+  for (const m of ((B.bd && B.bd.muda) || [])) {
+    if (NET.mudaSent.has(m)) continue;
+    NET.mudaSent.add(m);
+    muda.push([NR(m.x), NR(m.y), NR2(now - (m.t || now)), NR2(m.life || .42), NR2(m.rot || 0), NR2(m.size || 14), m.col || '#ffffff']);
+  }
+  if (muda.length) s.bm = muda;
+  /* 화면 가운데 콜아웃 — «벽꿍!» «반갈죽!!» «JUST GUARD!» «⚡ 각성!!» 등 */
+  s.ca = (B.calls || []).map(cl => [cl.text, cl.color || '#ffe38a', cl.sub || '', NR2(cl.life), NR2(cl.max)]);
+  /* 말풍선 대사 */
+  s.bb = (B.bubbles || []).map(v => [idx(v.b), v.text, v.pri | 0, NR2(v.life), NR2(v.max), v.hurt ? 1 : 0]);
+  /* ROUND n WIN / LOSE 배너 */
+  s.rb = (B.roundBanner && B.roundBanner.t > 0)
+    ? [B.roundBanner.text, B.roundBanner.sub || '', NR2(B.roundBanner.t), NR2(B.roundBanner.dur || 1.7), B.roundBanner.color || '#ffe38a']
+    : null;
+  /* 벽 균열 — 모양은 처음 한 번만, 그 뒤에는 남은 시간만 */
+  if (!NET.crkIds) NET.crkIds = new WeakMap();
+  const crk = [], crkL = [], ids = [];
+  for (const k of (B.wallCracks || [])) {
+    let id = NET.crkIds.get(k);
+    if (!id) {
+      id = ++NET.crackSeq;
+      NET.crkIds.set(k, id);
+      crk.push([id, NR(k.x), NR(k.y), NR2(k.scale || 1), NR2(k.life), NR2(k.max || k.life),
+        (k.arms || []).map(a => a.map(p => [NR(p[0]), NR(p[1])])),
+        (k.chips || []).map(ch => [NR(ch[0]), NR(ch[1]), NR2(ch[2])])]);
+    } else crkL.push([id, NR2(k.life)]);
+    ids.push(id);
+  }
+  if (crk.length) s.cr = crk;
+  if (crkL.length) s.cl = crkL;
+  s.ci = ids;
+  /* 즉석 얼음·레이저 결장 */
+  s.ic = (B.iceFields || []).map(f => [NR(f.x), NR(f.y), NR(f.r), NR2(f.t || 0)]);
+  s.bf = (B.beamFields || []).map(f => [NR(f.x1), NR(f.y1), NR(f.x2), NR(f.y2), NR(f.halfW), NR2(f.t || 0)]);
+  /* DOM 배너(UI.banner) — 호스트가 띄운 «파문!» «⚡ 각성!!» 문구들 */
+  if (NET.bannerQ.length) { s.bn = NET.bannerQ.slice(0, 4); NET.bannerQ.length = 0; }
+}
+
+/* 게스트 : 받은 연출 상태를 내 전장에 그대로 세운다 */
+function netCineApply(B, s) {
+  if (!B || !s) return;
+  const ball = i => (i >= 0 && i < B.balls.length ? B.balls[i] : null);
+  const now = B.now || 0;
+  /* 섬광 */
+  if (s.fl) { B.flash = Math.max(B.flash || 0, s.fl); B.flashColor = s.fc || '#ffffff'; }
+  /* 시간 정지 — 남은 시간은 호스트가 매번 보내 준다 */
+  if (s.ts) B.ts = { t: s.ts[0], dur: s.ts[1] || s.ts[0], owner: ball(s.ts[2]) };
+  else if (B.ts) B.ts = null;
+  /* 체페리 궁극기 만화 칸 */
+  if (s.zc) {
+    const b = ball(s.zc[0]);
+    B.zepCine = { b, v: (B.bd && B.bd.v) || null, t0: b && b.ultT0 ? b.ultT0 : performance.now(), uiOff: !!s.zc[1] };
+  } else if (B.zepCine) B.zepCine = null;
+  /* 물 차오름 */
+  if (s.jw) {
+    const b = ball(s.jw[0]), prev = B.jonWater;
+    B.jonWater = { b, phase: s.jw[1] || 'rise', el: s.jw[2] || 0, lvl: s.jw[3] || 0,
+      hit: !!(prev && prev.hit), t0: prev ? prev.t0 : now, face: b ? b.face : 0 };
+  } else if (B.jonWater) B.jonWater = null;
+  /* 만화 칸 컷신들 — 지난 시간만큼 t0 를 되돌려 세운다 */
+  if (s.jc) {
+    const b = ball(s.jc[0]);
+    B.jonCine = { b, t0: now - (s.jc[1] || 0), hits: (B.jonCine && B.jonCine.hits) || 0, shownAt: 0 };
+  } else if (B.jonCine) B.jonCine = null;
+  if (s.zs2) {
+    const b = ball(s.zs2[0]);
+    B.zepS2Cine = { b, t0: now - (s.zs2[1] || 0), hit: !!(B.zepS2Cine && B.zepS2Cine.hit),
+      launched: !!(B.zepS2Cine && B.zepS2Cine.launched), hold: (B.zepS2Cine && B.zepS2Cine.hold) || [] };
+  } else if (B.zepS2Cine) B.zepS2Cine = null;
+  if (s.lf) {
+    const b = ball(s.lf[0]);
+    const t0 = now - (s.lf[2] || 0);
+    B.leafS1 = { b, tgt: ball(s.lf[3]), t0, phase: s.lf[1] || 'cine',
+      hit: !!(B.leafS1 && B.leafS1.hit), g0: s.lf[4] >= 0 ? s.lf[4] : undefined,
+      liftAt: s.lf[5] >= 0 ? s.lf[5] : undefined, slamAt: s.lf[6] >= 0 ? s.lf[6] : undefined,
+      endAt: s.lf[7] >= 0 ? s.lf[7] : undefined, fast: !!s.lf[8] };
+  } else if (B.leafS1) B.leafS1 = null;
+  if (s.d1) {
+    const b = ball(s.d1[0]);
+    B.dioS1 = { b, tgt: ball(s.d1[5]), t0: now - (s.d1[1] || 0), stage: s.d1[2] | 0,
+      hit: !!s.d1[3], shattered: !!s.d1[4] };
+  } else if (B.dioS1) B.dioS1 = null;
+  if (s.dc) B.dioCine = { t0: performance.now() - (s.dc[0] || 0) * 1000, stage: B.dioCine ? (B.dioCine.stage | 0) : 0 };
+  else if (B.dioCine) B.dioCine = null;
+  if (s.up) {
+    const b = ball(s.up[0]);
+    if (b) {
+      const at = ultNow(b);
+      B.ultPage = { b, t0: b.ultT0 || 0, shownAt: at - (s.up[1] || 0), hits: s.up[2] | 0 };
+    }
+  } else if (B.ultPage) B.ultPage = null;
+  /* 비트다운 시간표 */
+  if (s.bs && B.bd) {
+    B.bd.sync = {
+      t0: (B.bd.a && B.bd.a.ultT0) || 0,
+      flurryAt: s.bs[0], finAt: s.bs[1], endAt: s.bs[2],
+      dio: !!s.bs[3], zep: !!s.bs[4], aw3: !!s.bs[5], aw3s: !!s.bs[6],
+      cine: !!s.bs[7], noBand: !!s.bs[8], soundOn: true,
+      caps: (s.bs[9] || []).map(k => ({ t: k[0], text: k[1], fin: !!k[2] }))
+    };
+  } else if (B.bd && B.bd.sync) B.bd.sync = null;
+  if (B.bd && typeof s.bc === 'number') B.bd.combo = s.bc | 0;
+  if (s.bm && B.bd) {
+    if (!B.bd.muda) B.bd.muda = [];
+    for (const m of s.bm) B.bd.muda.push({ x: m[0], y: m[1], t: now - (m[2] || 0), life: m[3], rot: m[4], size: m[5], col: m[6] });
+    if (B.bd.muda.length > 12) B.bd.muda.splice(0, B.bd.muda.length - 12);
+  }
+  /* 콜아웃 */
+  if (Array.isArray(s.ca)) {
+    B.calls = s.ca.map(cl => ({ text: cl[0], color: cl[1], sub: cl[2] || '', life: cl[3], max: cl[4] || cl[3] }));
+  } else if (B.calls) B.calls.length = 0;
+  /* 말풍선 */
+  if (Array.isArray(s.bb)) {
+    B.bubbles = s.bb.map(v => ({
+      b: ball(v[0]), text: v[1], pri: v[2] | 0, life: v[3], max: v[4] || v[3], hurt: !!v[5],
+      seed: (v[0] | 0) * 3.7 + ((v[1] || '').length || 1)
+    })).filter(v => !!v.b);
+  } else if (B.bubbles) B.bubbles.length = 0;
+  /* ROUND n 배너 */
+  if (s.rb) B.roundBanner = { text: s.rb[0], sub: s.rb[1], t: s.rb[2], dur: s.rb[3], color: s.rb[4] };
+  /* 벽 균열 */
+  if (s.cr || s.cl) {
+    if (!B.wallCracks) B.wallCracks = [];
+    const byId = {};
+    for (const k of B.wallCracks) byId[k.nid] = k;
+    for (const f of (s.cr || [])) {
+      byId[f[0]] = { nid: f[0], x: f[1], y: f[2], side: '', scale: f[3], life: f[4], max: f[5],
+        arms: f[6] || [], chips: f[7] || [] };
+    }
+    for (const u of (s.cl || [])) if (byId[u[0]]) byId[u[0]].life = u[1];
+    const keep = Array.isArray(s.ci) ? s.ci : null;
+    B.wallCracks = Object.keys(byId).map(id => byId[id])
+      .filter(k => !keep || keep.indexOf(k.nid) >= 0)
+      .sort((p, q) => p.nid - q.nid);
+  } else if (B.wallCracks && B.wallCracks.length) B.wallCracks.length = 0;
+  /* 얼음·레이저 결장 */
+  if (Array.isArray(s.ic)) B.iceFields = s.ic.map(f => ({ x: f[0], y: f[1], r: f[2], t: f[3], owner: null }));
+  else if (B.iceFields) B.iceFields.length = 0;
+  if (Array.isArray(s.bf)) B.beamFields = s.bf.map(f => ({ x1: f[0], y1: f[1], x2: f[2], y2: f[3], halfW: f[4], t: f[5], owner: null }));
+  else if (B.beamFields) B.beamFields.length = 0;
+  /* DOM 배너 */
+  if (Array.isArray(s.bn)) for (const bn of s.bn) { try { UI.banner(bn[0], bn[1]); } catch (e) {} }
+  /* 컷신 동안 조작부·패널을 감추는 body 클래스도 같이 */
+  for (const [cls, key] of NET_BODY_CINES) {
+    let on = !!B[key];
+    if (key === 'leafS1' && B.leafS1) on = B.leafS1.phase === 'cine';
+    try { document.body.classList.toggle(cls, on); } catch (e) {}
+  }
+  try { ultPageUI(!!B.ultPage); } catch (e) {}
+}
+
 function netSnapshot(B) {
   const pack = b => ({
     x: NR(b.x), y: NR(b.y), vx: NR(b.vx), vy: NR(b.vy), r: NR(b.r),
@@ -23479,6 +23702,8 @@ function netSnapshot(B) {
     bc: NR2(b.cd.basic), s1: NR2(b.cd.s1), s2: NR2(b.cd.s2), u: NR2(b.cd.ult),
     df: Math.round(b.dmgDealt || 0), ep: NR2(b.empower || 0),
     aw: Math.round(b.awk || 0), awt: NR2(b.awkT || 0), ng: NR2(b.awNoGainT || 0),
+    /* 궁극기 시계 — 게스트도 같은 순간에 같은 만화 칸·컷인 배너를 보도록 (#7280) */
+    ut: b.ultT0 ? NR2(ultNow(b)) : -1,
     /* 이 매치의 몇 번째 각성인가 — 게스트도 두 번째 각성 «딩» 을 같이 듣는다 (#6259) */
     awc: b.awkCount | 0,
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다 */
@@ -23521,6 +23746,8 @@ function netSnapshot(B) {
     /* ⚡ 각성 컷신 — 게스트 화면도 같은 순간에 같은 만화 칸을 보도록 남은 시간을 보낸다 (#4990) */
     ac: B.awkCine ? { ci: B.awkCine.id, t: NR2(Math.max(0, B.awkCine.dur - awkCineNow(B))), d: NR2(B.awkCine.dur) } : null
   };
+  /* 컷신·배너·말풍선·벽 균열 — 예전에는 호스트 화면에서만 그려지던 «이것저것» (#7280) */
+  netCinePack(B, s);
   /* 피해 숫자 — 아직 안 보낸 것만 */
   if (!NET.sentNums) NET.sentNums = new Set();
   const fresh = B.nums.filter(n => !NET.sentNums.has(n));
@@ -23537,7 +23764,7 @@ function netSnapshot(B) {
   const fx = NET.fxQ.concat(NET.sparkQ);
   if (fx.length) s.fx = fx;
   if (NET.sfxQ.length) s.sf = NET.sfxQ.slice(0, 10);
-  if (NET.voQ.length) s.vo = NET.voQ.slice(0, 4);
+  if (NET.voQ.length) s.vo = NET.voQ.slice(0, 8);
   NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = [];
   return s;
 }
@@ -23747,7 +23974,16 @@ function netApplyState(B, s) {
     if (B.balls.length > 2) {
       for (let i = B.balls.length - 1; i >= 2; i--) if (B.balls[i].isSummon) B.balls.splice(i, 1);
     }
-    b.summons = [];
+    B.summons = [];
+    /* 새 판 — 지난 판의 연출도 같이 거둔다 (#7280) */
+    B.ts = null; B.zepCine = null; B.dioCine = null; B.jonCine = null; B.jonWater = null;
+    B.zepS2Cine = null; B.leafS1 = null; B.dioS1 = null; B.ultPage = null;
+    if (B.calls) B.calls.length = 0;
+    if (B.bubbles) B.bubbles.length = 0;
+    if (B.wallCracks) B.wallCracks.length = 0;
+    if (B.iceFields) B.iceFields.length = 0;
+    if (B.beamFields) B.beamFields.length = 0;
+    try { ultPageUI(false); } catch (e) {}
     B.projs = []; B.fx = []; B.bd = null; B.cutin = null; B.comboDmg = null;
     B.swFounds = [];
     if (!B.roundWins) B.roundWins = { 0: 0, 1: 0 };
@@ -23786,6 +24022,12 @@ function netApplyState(B, s) {
     b.cd.basic = p.bc; b.cd.s1 = p.s1; b.cd.s2 = p.s2; b.cd.ult = p.u;
     b.dmgDealt = p.df || 0; b.empower = p.ep || 0;
     b.awk = p.aw || 0; b.awkT = p.awt || 0; b.awNoGainT = p.ng || 0;
+    /* 궁극기 시계 — 호스트가 보낸 «지난 시간» 에 맞춰 다시 세운다.
+       0.35초 넘게 벌어졌을 때만 (새 궁극기) 맞춘다 — 매번 맞추면 흠들린다 (#7280) */
+    if (typeof p.ut === 'number' && p.ut >= 0) {
+      const mine = b.ultT0 ? ultNow(b) : -1;
+      if (Math.abs(mine - p.ut) > .35) b.ultT0 = performance.now() - p.ut * 1000;
+    } else if (b.ultT0) b.ultT0 = 0;
     /* 두 번째 각성 «딩» (#6259) — 호스트의 각성 횟수가 늘었고 그게 2번째 이상이면 게스트 화면도 같은 소리를 튼다 */
     if (typeof p.awc === 'number') {
       const wasAwc = b.awkCount | 0;
@@ -23869,7 +24111,7 @@ function netApplyState(B, s) {
     if (s.cu.ci) B.cutin.charId = s.cu.ci;
   } else if (B.cutin) B.cutin = null;
   if (Array.isArray(s.sf)) for (const n of s.sf) { try { SFX.play(n); } catch (e) {} }
-  if (Array.isArray(s.vo)) for (const v of s.vo) { try { v ? (v.indexOf('d:') === 0 ? DIOVOICE.play(v.slice(2)) : v.indexOf('x:') === 0 ? SWBOXV.play(v.slice(2)) : VOICE.play(v)) : VOICE.stopAll(); } catch (e) {} }
+  if (Array.isArray(s.vo)) for (const v of s.vo) { try { netPlayVoiceToken(v); } catch (e) {} }
   if (Array.isArray(s.fx)) {
     NET.fxIn = (NET.fxIn || 0) + s.fx.length;
     for (const f of s.fx) {
@@ -23896,6 +24138,8 @@ function netApplyState(B, s) {
   } else if (B.comboDmg) {
     B.comboDmg.t = 0; B.comboDmg.total = 0; B.comboDmg.hits = 0; B.comboDmg.delta = 0;
   }
+  /* 컷신 · 배너 · 말풍선 · 벽 균열 — 호스트 화면에만 뜨던 연출을 게스트도 (#7280) */
+  netCineApply(B, s);
 }
 
 function netOnState(payload) {
@@ -23912,7 +24156,13 @@ function netOnState(payload) {
   if (NET.role !== 'guest' || !NET.live) return;
   const B = GS.B;
   if (!B || !B.netGuest) return;
-  netApplyState(B, payload && payload.s ? payload.s : payload);
+  /* 한 패킷이 이상해도 받기 통로가 멈추지 않게 — 오류는 세어 두고 다음 패킷을 계속 받는다 (#7280) */
+  try {
+    netApplyState(B, payload && payload.s ? payload.s : payload);
+  } catch (e) {
+    NET.applyErr = (NET.applyErr | 0) + 1;
+    NET.lastApplyErr = String((e && e.message) || e);
+  }
 }
 
 function netGuestStep(B, dt) {
@@ -23994,10 +24244,74 @@ function netOnRematch() {
   if (NET.room.myChar && NET.room.oppChar) netStartMatch(true);   // 재대전은 즉시 다시 시작
 }
 
-/* 결과 화면에서 «캐릭터 선택» — 방은 그대로 두고 같은 방의 준비 화면으로 돌아간다 */
-function netOnLobby() {
-  if (!NET.live) return;
+/* «캐릭터 선택» · «다시 대전» · «나가기» 가 공통으로 하는 정리 —
+   전투 루프·오버레이·컷신·음성·타이머를 한 번에 거둔다 (#7280) */
+function netClearMatchUi() {
+  clearInterval(NET.tick); NET.tick = 0;
+  clearInterval(NET.lobbyTimer); NET.lobbyTimer = 0;
+  clearInterval(NET.rematchTimer); NET.rematchTimer = 0;
+  NET.live = false;
+  NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
+  NET.room.myReady = false; NET.room.oppReady = false;
+  if (GS.B && GS.B.online) { GS.B = null; }
+  /* 다음 판이 깨끗하게 시작하도록 큐·번호표를 비운다 */
+  NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = []; NET.bannerQ = [];
+  NET.sentNums = new Set(); NET.crackSeq = 0; NET.crkIds = new WeakMap(); NET.mudaSent = new WeakSet();
+  NET.startPack = null; NET.guestAck = false;
+  /* 방으로 돌아가도 그 순간 울리던 캐릭터 음성·컷신 흔적은 남기지 않는다 */
+  try { stopAllCharVoices(); } catch (e) {}
+  netClearCineDom();
+}
+
+/* body 에 남은 컷신 클래스 · 화면 덮개 · 중앙 배너를 걷는다 */
+function netClearCineDom() {
+  try {
+    ['awk-cine', 'zep-cine', 'dio-cine', 'jon-cine', 'zep-s2-cine', 'leaf-cine', 'dio-s1-cine', 'dio-s2-cine']
+      .forEach(c => document.body.classList.remove(c));
+  } catch (e) {}
+  try { dimUltPageOff(); } catch (e) {}
+  try { UI.banner('', 1); } catch (e) {}
+  try { UI.el.hint.textContent = ''; UI.el.hint.classList.remove('on'); } catch (e) {}
+}
+
+function dimUltPageOff() {
+  const hud = document.getElementById('hud');
+  if (hud) hud.classList.remove('page-cine');
+}
+
+/* 결과 화면에서 «캐릭터 선택» — 방은 그대로 두고 같은 방의 준비 화면으로 돌아간다.
+   방송은 한 번만 보내면 모바일 회선에서 유실될 수 있다. 그래서 상대가 «확인» 을
+   보낼 때까지 몇 번 더 보낸다 — 예전에는 유실되면 상대가 멈춘 게임판에 갇혔다 (#7280). */
+function netOnLobby(p) {
+  /* 채널이 self:true 라 내가 보낸 방송도 되돌아온다 — 내 것은 무시 */
+  if (p && p.from && p.from === netMyKey()) return;
+  const m = (p && typeof p.m === 'number') ? p.m : -1;
+  /* 이미 더 새로운 판을 하고 있으면 지난 판의 요청은 무시하고 확인만 해 준다 */
+  if (m >= 0 && (NET.matchNo | 0) > m) { netSend('lobbyAck', { m, from: netMyKey() }); return; }
+  netSend('lobbyAck', { m, from: netMyKey() });
+  if (!NET.live && !(GS.B && GS.B.online)) { netResyncRoom(); return; }   // 이미 방 안이다
   netBackToRoom(true);          // 이미 방송을 받았으니 되보내지 않는다
+}
+
+function netOnLobbyAck(p) {
+  /* 상대가 확인해 줘야만 재전송을 멈춘다 (내 방송이 되돌아온 것은 무시) */
+  if (!p || !p.from || p.from === netMyKey()) return;
+  clearInterval(NET.lobbyTimer); NET.lobbyTimer = 0;
+  NET.lobbyPack = null;
+}
+
+/* «캐릭터 선택» 을 누른 쪽 — 확인이 올 때까지 재전송 */
+function netStartLobbyBroadcast() {
+  clearInterval(NET.lobbyTimer);
+  NET.lobbyPack = { name: NET.name, char: NET.room.myChar, m: NET.matchNo | 0, from: netMyKey() };
+  let tries = 0;
+  const send = () => {
+    if (!NET.ch) return;
+    if (tries++ > 12) { clearInterval(NET.lobbyTimer); NET.lobbyTimer = 0; return; }
+    netSend('lobby', NET.lobbyPack);
+  };
+  send();
+  NET.lobbyTimer = setInterval(send, 450);
 }
 
 function netOnStart(p) {
@@ -24010,12 +24324,9 @@ function netOnStart(p) {
 }
 
 function netOnBye(p) {
-  if (!NET.ch) return;
   const nm = (p && p.name) || '상대';
-  netLeaveRoom(true);
-  if (GS.B && GS.B.online) { GS.B = null; }
-  /* 상대가 나가 매치가 끝나면, 그 순간 울리던 캐릭터 음성도 끊는다 (로비까지 남지 않게) */
-  try { stopAllCharVoices(); } catch (e) {}
+  if (NET.ch) netLeaveRoom(true);
+  netClearMatchUi();
   if (typeof NETUI !== 'undefined') {
     NETUI.endBattleUI();
     NETUI.toast(nm + '님이 나갔습니다');
@@ -24025,7 +24336,7 @@ function netOnBye(p) {
 
 /* 결과 화면 «다시 대전» — 방을 나가지 않고 같은 방에서 한 판 더.
    · 방장 : 바로 새 판을 시작한다 (게스트에게 start 패킷이 다시 간다)
-   · 게스트 : 방장에게 재대전을 요청한다 (예전에는 토스트만 띄우고 아무것도 안 보냈다) */
+   · 게스트 : 방장에게 재대전을 요청한다 — 요청도 유실될 수 있어 새 판이 올 때까지 몇 번 보낸다 (#7280) */
 function netRematchClick() {
   if (!NET.live) return false;
   if (!NET.room.oppChar) {
@@ -24035,7 +24346,16 @@ function netRematchClick() {
   if (NET.role === 'host') {
     netStartMatch(true);
   } else {
-    netSend('rematch', { name: NET.name });
+    clearInterval(NET.rematchTimer);
+    const from = NET.matchNo | 0;
+    let tries = 0;
+    const ask = () => {
+      if ((NET.matchNo | 0) !== from || !NET.ch) { clearInterval(NET.rematchTimer); NET.rematchTimer = 0; return; }
+      if (tries++ > 6) { clearInterval(NET.rematchTimer); NET.rematchTimer = 0; return; }
+      netSend('rematch', { name: NET.name, m: from });
+    };
+    ask();
+    NET.rematchTimer = setInterval(ask, 700);
     if (typeof NETUI !== 'undefined') NETUI.toast('재대전을 요청했습니다 · 방장이 시작하면 바로 이어집니다');
   }
   return true;
@@ -24044,15 +24364,9 @@ function netRematchClick() {
 /* 결과 화면 «캐릭터 선택» — 방(코드)은 그대로 두고 같은 방의 캐릭터 선택 · 준비 화면으로 돌아간다.
    예전에는 방을 나가 버려서 방 코드를 다시 입력하는 화면으로 떨어졌다 (다시 플레이 → 코드 입력 버그) */
 function netBackToRoom(silent) {
-  if (!NET.live) return false;
-  clearInterval(NET.tick); NET.tick = 0;
-  NET.live = false;
-  NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
-  NET.room.myReady = false; NET.room.oppReady = false;
-  if (GS.B && GS.B.online) { GS.B = null; }
-  /* 방으로 돌아가도 그 순간 울리던 캐릭터 음성은 남기지 않는다 */
-  try { stopAllCharVoices(); } catch (e) {}
-  if (!silent) netSend('lobby', { name: NET.name, char: NET.room.myChar });
+  if (!NET.live && !(GS.B && GS.B.online)) return false;
+  netClearMatchUi();
+  if (!silent) netStartLobbyBroadcast();
   if (typeof NETUI !== 'undefined') {
     try { UI.el.hud.classList.add('hidden'); } catch (e) {}
     try {
@@ -24079,10 +24393,71 @@ function netResyncRoom() {
 function netExitMatch() {
   if (!NET.live) return false;
   netLeaveRoom(false);
+  netClearMatchUi();
   /* ✕ 나가기 — 로비로 떨어지기 전에 그 순간 울리던 캐릭터 음성을 끊는다 */
   try { stopAllCharVoices(); } catch (e) {}
   if (typeof NETUI !== 'undefined') NETUI.endBattleUI();
   return true;
+}
+
+/* 모든 캐릭터 음성 플레이어(체페리·죠나단·디오 컷신·스피드왜건 …)를 한 번에 감싼다.
+   20-audio.js 의 makeVoice 가 window.VOICE_BOX[prefix] 로 등록해 둔 것을 쓴다.
+   → 호스트가 낸 음성은 게스트도 «같은 음원·같은 순간» 에 낸다 (#7280, 궁극기 음성이
+     한쪽에서만 들리던 문제). 각성 컷신 음성('awk')과 보급 상자 음성은 게스트가
+     이미 상태(ac · swb)를 보고 직접 내므로 중복되지 않게 건너뛴다. */
+const NET_VOICE_SKIP = { swbox_: 1 };
+const NET_VOICE_SKIP_KEYS = { awk: 1, ding: 1 };
+
+function netHookVoices() {
+  let box = null;
+  try { box = window.VOICE_BOX || null; } catch (e) { box = null; }
+  if (!box) return;
+  for (const prefix in box) {
+    if (NET_VOICE_SKIP[prefix]) continue;
+    const v = box[prefix];
+    if (!v || v.__netHooked || typeof v.play !== 'function') continue;
+    v.__netHooked = true;
+    const _play = v.play, _stopAll = v.stopAll;
+    v.play = function (k) {
+      const r = _play.apply(v, arguments);
+      if (NET.live && NET.role === 'host' && NET.ch && !NET_VOICE_SKIP_KEYS[k] && NET.voQ.length < 8) {
+        NET.voQ.push('@' + prefix + '|' + k);
+      }
+      return r;
+    };
+    v.stopAll = function () {
+      const r = _stopAll.apply(v, arguments);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 8) NET.voQ.push('@!' + prefix);
+      return r;
+    };
+  }
+}
+
+/* 게스트 : 호스트가 보낸 음성 토큰을 그대로 재생 */
+function netPlayVoiceToken(v) {
+  if (!v) { try { VOICE.stopAll(); } catch (e) {} return; }
+  if (v.indexOf('@!') === 0) {
+    const box = window.VOICE_BOX || {};
+    const inst = box[v.slice(2)];
+    try { if (inst && inst.stopAll) inst.stopAll(); } catch (e) {}
+    return;
+  }
+  if (v.indexOf('@') === 0) {
+    const body = v.slice(1);
+    const k = body.indexOf('|');
+    if (k < 0) return;
+    const box = window.VOICE_BOX || {};
+    const inst = box[body.slice(0, k)];
+    const key = body.slice(k + 1);
+    try { if (inst && inst.play) inst.play(key); } catch (e) {}
+    return;
+  }
+  /* 예전 형식 — 다른 기기와 섞여도 소리가 나도록 남겨 둔다 */
+  try {
+    if (v.indexOf('d:') === 0) DIOVOICE.play(v.slice(2));
+    else if (v.indexOf('x:') === 0) SWBOXV.play(v.slice(2));
+    else VOICE.play(v);
+  } catch (e) {}
 }
 
 /* ------------------------------------------------------------
@@ -24097,39 +24472,19 @@ function netExitMatch() {
       return r;
     };
   } catch (e) {}
+  /* 화면 가운데 DOM 배너도 호스트에서 게스트로 — «파문!» «⚡ 각성!!» «쿨초기화» 같은 문구 (#7280) */
   try {
-    const _vo = VOICE.play;
-    VOICE.play = function (k, v) {
-      const r = _vo.call(VOICE, k, v);
-      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push(k);
-      return r;
-    };
-    const _stop = VOICE.stopAll;
-    VOICE.stopAll = function () {
-      const r = _stop.call(VOICE);
-      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
+    const _bn = UI.banner;
+    UI.banner = function (text, ms) {
+      const r = _bn.call(UI, text, ms);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.bannerQ.length < 8) NET.bannerQ.push([text || '', ms || 600]);
       return r;
     };
   } catch (e) {}
-  /* 디오 스킬 음성도 호스트에서 게스트로 — 'd:' 접두사로 구분한다 */
-  try {
-    const _dp = DIOVOICE.play;
-    DIOVOICE.play = function (k, v, o) {
-      const r = _dp.call(DIOVOICE, k, v, o);
-      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('d:' + k);
-      return r;
-    };
-    const _ds = DIOVOICE.stopAll;
-    DIOVOICE.stopAll = function () {
-      const r = _ds.call(DIOVOICE);
-      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
-      return r;
-    };
-  } catch (e) {}
-  /* 스피드왜건 각성 2번 «재단 보급 투하» 소리는 이제 «상자마다» 난다 (#6965 · #6978).
-     호스트가 상자 22개의 휘파람·충돌음을 한 줄씩 보내면 음성 큐(4칸)가 금방 차므로,
-     게스트는 동기화된 상자 상태(swb)를 보고 자기 화면에서 같은 소리를 직접 낸다.
-     (받는 쪽의 'x:' 처리는 예전 호스트와 맞출 때를 위해 SWBOXV 그대로 남겨 둔다.) */
+  /* 스피드왜건 각성 2번 «재단 보급 투하» 소리는 «상자마다» 난다 (#6965 · #6978).
+     호스트가 상자 22개의 휘파람·충돌음을 한 줄씩 보내면 음성 큐가 금방 차므로,
+     게스트는 동기화된 상자 상태(swb)를 보고 자기 화면에서 같은 소리를 직접 낸다. */
+  netHookVoices();
 })();
 
 /* ------------------------------------------------------------
