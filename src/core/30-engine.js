@@ -4002,18 +4002,75 @@ const SW_FOUND = {
   hitCd: .42,             /* 한 공이 연달아 세는 것을 막는 간격 */
   knock: [300, 340, 1180],/* 튕겨 나가는 힘 — 3타만 «로켓» 비행으로 벽까지 */
   riseT: .42,             /* 솟아오르는 시간 */
-  breakT: 1.05            /* 반갈죽 조각이 흩어져 사라지는 시간 */
+  breakT: 1.05,           /* 반갈죽 조각이 흩어져 사라지는 시간 */
+  /* 판정 상자 = 그리는 그림의 가장자리 (#6810). 예전에는 .44/.42 로 안쪽으로 줄여 두어
+     그림에 공이 절반 넘게 파고들어도 안 맞았다(412 화면에서 좌우 18px · 위아래 10px 틈).
+     이제 그림 윤곽과 같은 .49 로 두어 «닿으면 맞는다». 그래도 건물(306px)과 아레나(396px)
+     사이 통로는 48px 로 공 지름(≈40px)보다 넓게 남는다. */
+  boxW: .49, boxH: .49,
+  /* 설치 — 스피드왜건 둘레 «설치 반경» 안에서 원하는 자리에 세운다 (#6810) */
+  range: 275,             /* 스피드왜건 중심에서 설치 지점까지 최대 거리 (× GS.S).
+                             412 화면에서 191px — 설치 범위 원(지름 382px)이 아레나 폭(396px)
+                             안에 들어와 어디까지 놓을 수 있는지 한눈에 보인다. */
+  edge: 5                 /* 건물이 아레나 벽에서 떨어지는 최소 간격 (× GS.S) */
 };
 
-function speedwagonAwS1(B, b) {
-  if (!b || b.dead || !B.started || B.over) return false;
+/* 조준 중인 설치 지점 — 버튼을 누르고 끄는 동안의 손가락 이동량(월드 px).
+   UI(60-ui)가 채우고, 그리기(50-render)가 읽어 «설치 범위 원 + 재단 미리보기»를 그린다. */
+const SWF_AIM = { on: false, ox: 0, oy: 0, ax: 0, ay: 0, drag: false };
+
+/* 설치 지점을 아레나 안으로 당긴다 — 건물이 벽 밖으로 삐져나가지 않게 (#6810) */
+function swFoundPlace(B, x, y) {
   const S = GS.S, bx = B.bounds;
   const w = SW_FOUND.w * S, h = w * SW_FOUND.aspect;
-  const cx = bx.x + bx.w * .5, cy = bx.y + bx.h * .5;
+  const hw = w * SW_FOUND.boxW, hh = h * SW_FOUND.boxH, m = SW_FOUND.edge * S;
+  const cx = clamp(x, bx.x + hw + m, bx.x + bx.w - hw - m);
+  const cy = clamp(y, bx.y + hh + m, bx.y + bx.h - hh - m);
+  return { x: cx, y: cy, clamped: (Math.abs(cx - x) > .5 || Math.abs(cy - y) > .5) };
+}
+
+/* 조준 중인 설치 지점 — 버튼을 누를 때 잡아 둔 자리(ax·ay) 에서 손가락이 움직인 만큼
+   옮기고, 스피드왜건 둘레 «설치 반경» 안 · 아레나 안쪽으로 당긴다 (#6810).
+   자리는 누를 때 한 번만 잡으므로, 조준 중에 적이 움직여도 미리보기가 저 혼자 흘러가지 않는다. */
+function swFoundAimPoint(B, b) {
+  const S = GS.S, R = SW_FOUND.range * S;
+  let x = SWF_AIM.ax + (SWF_AIM.ox || 0);
+  let y = SWF_AIM.ay + (SWF_AIM.oy || 0);
+  const dx = x - b.x, dy = y - b.y, d = Math.hypot(dx, dy);
+  if (d > R) { x = b.x + dx / d * R; y = b.y + dy / d * R; }
+  const far = d > R + .5;
+  const p = swFoundPlace(B, x, y);
+  p.far = far;
+  return p;
+}
+
+/* 끌지 않고 짧게 탭했을 때 — 가장 가까운 적 쪽, 스피드왜건과 적 사이 적당한 거리 (#6810) */
+function swFoundAutoPoint(B, b) {
+  const S = GS.S, R = SW_FOUND.range * S;
+  const t = nearestEnemy(B, b, 0);
+  let dx = 0, dy = -1, d = R * .62;
+  if (t) {
+    const n = norm(t.x - b.x, t.y - b.y);
+    if (n.l > .01) { dx = n.x; dy = n.y; }
+    d = clamp(dist(b.x, b.y, t.x, t.y) * .55, R * .3, R);
+  } else {
+    const a = norm(b.aim.x || 0, b.aim.y || -1);
+    if (a.l > .01) { dx = a.x; dy = a.y; }
+  }
+  return swFoundPlace(B, b.x + dx * d, b.y + dy * d);
+}
+
+function speedwagonAwS1(B, b, o) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  const S = GS.S;
+  const w = SW_FOUND.w * S, h = w * SW_FOUND.aspect;
+  /* 드래그로 지정한 자리(opts.at) — 없으면(탭·AI) 가장 가까운 적 쪽에 자동으로 (#6810) */
+  const at = (o && o.at && isFinite(o.at.x) && isFinite(o.at.y)) ? swFoundPlace(B, o.at.x, o.at.y) : swFoundAutoPoint(B, b);
+  const cx = at.x, cy = at.y;
   const list = B.swFounds || (B.swFounds = []);
   /* 이미 세운 재단이 있으면 그 자리를 새로 갈아 세운다 (겹쳐 쌓이지 않는다) */
   let f = null;
-  for (const o of list) if (o.owner === b && o.brk < 0) { f = o; break; }
+  for (const o2 of list) if (o2.owner === b && o2.brk < 0) { f = o2; break; }
   if (!f) { f = { owner: b, team: b.team, seed: (Math.random() * 1e9) | 0 }; list.push(f); }
   f.x = cx; f.y = cy; f.w = w; f.h = h;
   f.hits = 0; f.age = 0; f.hitT = 0; f.shakeT = 0; f.brk = -1; f.brkDir = 1; f.marks = [];
@@ -4031,6 +4088,8 @@ function speedwagonAwS1(B, b) {
 
 /* 재단의 시계 — 솟아오르기 · 맞은 자리의 흔들림 · 반갈죽 조각이 흘어지는 시간 */
 function updateSwFound(B, dt) {
+  /* 손가락이 이미 떨어졌는데 pointerup 을 놓친 경우 — 조준 표시가 남지 않게 (#6810) */
+  if (SWF_AIM.on && !AIM.active) { SWF_AIM.on = false; SWF_AIM.drag = false; }
   const list = B.swFounds;
   if (!list || !list.length) return;
   for (let i = list.length - 1; i >= 0; i--) {
@@ -4045,29 +4104,91 @@ function updateSwFound(B, dt) {
   }
 }
 
+/* 재단의 판정 상자 — «그리는 그림»과 같은 자리·같은 크기 (#6810).
+   솟아오르는 0.42초에는 그림이 아래에서 올라오며 86%→100% 로 커지므로,
+   판정도 똑같이 따라간다 (그림에 안 닿았는데 맞거나, 닿았는데 안 맞는 일이 없다). */
+function swFoundBox(f) {
+  let dy = 0, k = 1;
+  if (f.brk < 0) {
+    const rise = Math.min(1, (f.age || 0) / SW_FOUND.riseT);
+    const ease = 1 - Math.pow(1 - rise, 3);
+    dy = (1 - ease) * f.h * .55;
+    k = .86 + .14 * ease;
+  }
+  return { cx: f.x, cy: f.y + dy, hw: f.w * SW_FOUND.boxW * k, hh: f.h * SW_FOUND.boxH * k, k, dy };
+}
+
+/* 공이 이번 스텝에 지나온 길(prev → 지금)이 상자를 «스쳐 지나갔는지».
+   빠른 공·모서리 스침에서 한 프레임 건너뛰는 것을 막는다 (#6810).
+   들어온 면(nx,ny)과 그 지점의 t(0~1)을 돌려준다. */
+function swFoundSweep(x0, y0, x1, y1, HX, HY) {
+  const dx = x1 - x0, dy = y1 - y0;
+  let tIn = 0, tOut = 1, nx = 0, ny = 0;
+  /* x 축 */
+  if (Math.abs(dx) < 1e-7) {
+    if (Math.abs(x0) > HX) return null;
+  } else {
+    let a = (-HX - x0) / dx, bb = (HX - x0) / dx, n = -1;
+    if (a > bb) { const t = a; a = bb; bb = t; n = 1; }
+    if (a > tIn) { tIn = a; nx = n; ny = 0; }
+    if (bb < tOut) tOut = bb;
+    if (tIn > tOut) return null;
+  }
+  /* y 축 */
+  if (Math.abs(dy) < 1e-7) {
+    if (Math.abs(y0) > HY) return null;
+  } else {
+    let a = (-HY - y0) / dy, bb = (HY - y0) / dy, n = -1;
+    if (a > bb) { const t = a; a = bb; bb = t; n = 1; }
+    if (a > tIn) { tIn = a; nx = 0; ny = n; }
+    if (bb < tOut) tOut = bb;
+    if (tIn > tOut) return null;
+  }
+  if (tIn <= 0 || tIn > 1) return null;
+  return { t: tIn, nx, ny };
+}
+
 /* 재단과 공의 충돌 — 건물은 움직이지 않는 벽이고, 상대 공은 부딪힐 때마다 3타까지 센다 */
 function collideSwFound(B) {
   const list = B.swFounds;
   if (!list || !list.length || !B.started || B.over) return;
   for (const f of list) {
     if (f.brk >= 0) continue;
-    const hw = f.w * .44, hh = f.h * .42;
+    const box = swFoundBox(f);
     for (const b of B.balls) {
       if (!b || b.dead) continue;
-      const dx = b.x - f.x, dy = b.y - f.y;
-      const ox = hw + b.r - Math.abs(dx);
-      const oy = hh + b.r - Math.abs(dy);
-      if (ox <= 0 || oy <= 0) continue;
-      /* 겹친 쪽이 짧은 축으로 밀어낸다 */
-      if (oy < ox) {
-        b.y = f.y + (dy >= 0 ? hh + b.r : -(hh + b.r));
-        if ((dy >= 0 && b.vy < 0) || (dy < 0 && b.vy > 0)) b.vy *= -.62;
-        b.vx *= .82;
-      } else {
-        b.x = f.x + (dx >= 0 ? hw + b.r : -(hw + b.r));
-        if ((dx >= 0 && b.vx < 0) || (dx < 0 && b.vx > 0)) b.vx *= -.62;
-        b.vy *= .82;
-      }
+      const hw = box.hw + b.r, hh = box.hh + b.r;
+      const dx = b.x - box.cx, dy = b.y - box.cy;
+      const ox = hw - Math.abs(dx), oy = hh - Math.abs(dy);
+      if (ox > 0 && oy > 0) {
+        /* 겹쳤다 — 짧은 축으로 밀어낸다 */
+        if (oy < ox) {
+          b.y = box.cy + (dy >= 0 ? hh : -hh);
+          if ((dy >= 0 && b.vy < 0) || (dy < 0 && b.vy > 0)) b.vy *= -.62;
+          b.vx *= .82;
+        } else {
+          b.x = box.cx + (dx >= 0 ? hw : -hw);
+          if ((dx >= 0 && b.vx < 0) || (dx < 0 && b.vx > 0)) b.vx *= -.62;
+          b.vy *= .82;
+        }
+      } else if (b.swPrevX != null) {
+        /* 이번 프레임에 건물을 «건너뛰었는지» — 들어온 면에 세우고 튕긴다 */
+        const sw = swFoundSweep(b.swPrevX - box.cx, b.swPrevY - box.cy, dx, dy, hw, hh);
+        if (!sw) continue;
+        const ix = b.swPrevX + (b.x - b.swPrevX) * sw.t;
+        const iy = b.swPrevY + (b.y - b.swPrevY) * sw.t;
+        if (sw.ny) {
+          b.y = box.cy + (sw.ny > 0 ? hh : -hh) + sw.ny * .6;
+          b.x = ix;
+          if ((sw.ny > 0 && b.vy < 0) || (sw.ny < 0 && b.vy > 0)) b.vy *= -.62;
+          b.vx *= .82;
+        } else {
+          b.x = box.cx + (sw.nx > 0 ? hw : -hw) + sw.nx * .6;
+          b.y = iy;
+          if ((sw.nx > 0 && b.vx < 0) || (sw.nx < 0 && b.vx > 0)) b.vx *= -.62;
+          b.vy *= .82;
+        }
+      } else continue;
       if (b.team === f.team || b.isDummy || b.isSummon) continue;
       if ((b.swFHitAt || -9) > B.t) continue;
       b.swFHitAt = B.t + SW_FOUND.hitCd;
@@ -5664,8 +5785,8 @@ const SKILLS = {
     },
     /* 3번 (각성 전) — 오거 스트리트 소환 : 타투 · 아마토 (#5158) */
     s3(B, b) { return speedwagonS3(B, b); },
-    /* 각성 1번 — 스피드왜건 재단 : 아레나 한가운데에 재단 건물을 세운다 (#6295) */
-    awS1(B, b) { return speedwagonAwS1(B, b); },
+    /* 각성 1번 — 스피드왜건 재단 : 스피드왜건 둘레 원하는 자리에 세운다 (#6295 · #6810) */
+    awS1(B, b, o) { return speedwagonAwS1(B, b, o); },
     ult(B, b) { beatdownUlt(B, b); }
   },
   /* ---------------- DIRE ---------------- */
@@ -6562,6 +6683,8 @@ function simulate(B, dt) {
 
   for (const b of B.balls) {
     if (b.dead) continue;
+    /* 재단 판정용 — 이번 스텝에 움직이기 전 자리 (#6810) */
+    b.swPrevX = b.x; b.swPrevY = b.y;
 
     /* 궁 자리·각성 스킬이 도는 동안 — 각성 게이지를 막는 시간을 계속 되살린다 (#5483) */
     b.awNoGainT = Math.max(0, (b.awNoGainT || 0) - dt);
@@ -7417,6 +7540,7 @@ function resetRoundState(B) {
   B.iceFields.length = 0; B.beamFields.length = 0; B.wallCracks.length = 0; B.summons.length = 0;
   /* 새 판 — 지난 판의 스피드왜건 재단은 거둔다 (#6295) */
   if (B.swFounds) B.swFounds.length = 0;
+  SWF_AIM.on = false; SWF_AIM.ox = 0; SWF_AIM.oy = 0; SWF_AIM.drag = false;
   B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
   B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
   B.roundWinner = null;

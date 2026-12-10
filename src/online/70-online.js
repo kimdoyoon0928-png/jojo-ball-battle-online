@@ -706,8 +706,11 @@ function netGuestCast(b, slot, o) {
   const dir = (o && o.dir) ? { x: NR2(o.dir.x), y: NR2(o.dir.y) } : null;
   if (slot === 'special') { netSend('a', { a: 'sp' }); return false; }
   if (slot === 's1') {
-    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT) });
-    else netSend('a', { a: 's1', d: dir });
+    /* 재단 설치 지점 — 화면 크기가 달라도 같은 자리에 서도록 아레나 비율로 보낸다 (#6810) */
+    const bd = GS.B && GS.B.bounds;
+    const at = (o && o.at && bd) ? { fx: NR2((o.at.x - bd.x) / bd.w), fy: NR2((o.at.y - bd.y) / bd.h) } : null;
+    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT), at });
+    else netSend('a', { a: 's1', d: dir, at });
     return false;
   }
   netSend('a', { a: slot, d: dir });
@@ -759,15 +762,18 @@ function netOnAction(p) {
   const g = B.balls[1];
   if (!g || g.dead) return;
   const dir = (p.d && typeof p.d.x === 'number') ? { x: p.d.x, y: p.d.y } : null;
+  /* 게스트가 보낸 재단 설치 지점(아레나 비율) — 호스트 좌표로 되돌린다 (#6810) */
+  const at = (p.at && typeof p.at.fx === 'number' && typeof p.at.fy === 'number')
+    ? { x: B.bounds.x + p.at.fx * B.bounds.w, y: B.bounds.y + p.at.fy * B.bounds.h } : null;
   if (dir) { g.aim = { x: dir.x, y: dir.y }; g.forcedAimT = .45; }
   const S = GS.S;
   try {
     switch (p.a) {
       case 'basic': castBasic(B, g, dir ? { dir } : null); break;
-      case 's1': castSkill(B, g, 's1', dir ? { dir } : null); break;
+      case 's1': castSkill(B, g, 's1', at ? { dir, at } : (dir ? { dir } : null)); break;
       case 's1rel':
         if (g.charge) releaseHamonCharge(B, g, dir);
-        else castSkill(B, g, 's1', { stage: p.h ? hamonStageOf(+p.h) : 1, holdT: +p.h || 0, dir: dir || null });
+        else castSkill(B, g, 's1', { stage: p.h ? hamonStageOf(+p.h) : 1, holdT: +p.h || 0, dir: dir || null, at });
         break;
       case 'chg': beginHamonCharge(B, g); break;
       case 'awk':

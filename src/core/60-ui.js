@@ -473,6 +473,7 @@ const UI = {
       el.classList.remove('aiming', 'charging');
       knobTo(0, 0);
       AIM.active = false; AIM.pid = null; AIM.slot = null; AIM.dir = null;
+      SWF_AIM.on = false; SWF_AIM.drag = false;
     };
 
     el.addEventListener('pointerdown', ev => {
@@ -504,6 +505,13 @@ const UI = {
       if (slot === 's1' && p.char.id === 'jonathan' && !GS.auto && p.awkT <= 0) {
         if (beginHamonCharge(GS.B, p)) { charging = true; el.classList.add('charging'); }
       }
+      /* 스피드왜건 각성 1번 «스피드왜건 재단» — 누르고 끄는 동안 설치 범위 원과
+         재단 미리보기가 따라다니고, 떼면 그 자리에 세운다 (#6810) */
+      if (slot === 's1' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
+        const a = swFoundAutoPoint(GS.B, p);
+        SWF_AIM.on = true; SWF_AIM.ox = 0; SWF_AIM.oy = 0;
+        SWF_AIM.ax = a.x; SWF_AIM.ay = a.y; SWF_AIM.drag = false;
+      }
     });
 
     el.addEventListener('pointermove', ev => {
@@ -513,8 +521,11 @@ const UI = {
       if (d > DEAD) {
         dir = { x: dx / d, y: dy / d };
         AIM.dir = dir;
+        /* 재단 설치 — 손가락이 움직인 만큼 설치 지점이 스피드왜건 둘레를 따라온다 */
+        if (SWF_AIM.on) { SWF_AIM.ox = dx; SWF_AIM.oy = dy; SWF_AIM.drag = true; }
       } else {
         dir = null; AIM.dir = null;
+        if (SWF_AIM.on) { SWF_AIM.ox = 0; SWF_AIM.oy = 0; SWF_AIM.drag = false; }
       }
       const k = Math.min(PULL, d);
       knobTo(d > .01 ? dx / d * k : 0, d > .01 ? dy / d * k : 0);
@@ -529,6 +540,9 @@ const UI = {
       const held = performance.now() - downAt;
       const wasTap = held < 420 && !dir;                             // 끌지 않은 짧은 탭
       const usedDir = dir, wasCharging = charging;
+      /* 재단 설치 — 떼는 순간의 설치 지점을 먼저 붙잡아 둔다 (#6810) */
+      let placeAt = null;
+      if (SWF_AIM.on && GS.B && GS.B.player) placeAt = swFoundAimPoint(GS.B, GS.B.player);
       resetState();
 
       if (!GS.B || GS.screen !== 'battle') return;
@@ -545,7 +559,7 @@ const UI = {
         this.pulse('s1');
         return;
       }
-      castSkill(GS.B, p, slot, { dir: aimDir });
+      castSkill(GS.B, p, slot, placeAt ? { dir: aimDir, at: placeAt } : { dir: aimDir });
       if (p.cd[slot] > 0) this.pulse(slot);
     };
 
@@ -1392,6 +1406,10 @@ window.__game = {
       list: (B.swFounds || []).map(f => ({ x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h),
         hits: f.hits, age: +(f.age || 0).toFixed(2), brk: +(f.brk == null ? -1 : f.brk).toFixed(2), team: f.team })),
       portrait: b ? (b.portrait || null) : null,
+      aim: { on: !!SWF_AIM.on, drag: !!SWF_AIM.drag, ox: Math.round(SWF_AIM.ox || 0), oy: Math.round(SWF_AIM.oy || 0),
+        at: b ? (() => { const p = swFoundAimPoint(B, b); return { x: Math.round(p.x), y: Math.round(p.y), far: !!p.far }; })() : null,
+        auto: b ? (() => { const p = swFoundAutoPoint(B, b); return { x: Math.round(p.x), y: Math.round(p.y) }; })() : null },
+      me: b ? { x: Math.round(b.x), y: Math.round(b.y), awk: b.awkT > 0 } : null,
       hudOld: !!(hud && typeof AVATARS.speedwagon_old === 'string' && hud.src === AVATARS.speedwagon_old),
       label: UI.el.s1.querySelector('.lbl').textContent,
       ico: UI.el.s1.querySelector('.ico').textContent,

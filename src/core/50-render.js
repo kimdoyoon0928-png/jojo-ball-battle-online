@@ -285,6 +285,7 @@ function render() {
   drawDomains(c, B);
   drawIceFields(c, B);
   drawSwFound(c, B);
+  drawSwFoundAim(c, B);
   drawWallCracks(c, B);
   drawWaterBack(c, B);
   drawAimGuide(c, B);
@@ -1470,7 +1471,9 @@ const AIM_SKILL_SHAPE = {
                 awS1:{ t:'leafslam' },
                 awS2:{ t:'kickblink' } },
   speedwagon: { s1:{ t:'capsule', len:250, halfW:15 },
-                s2:{ t:'self', r:66 } },
+                s2:{ t:'self', r:66 },
+                /* 각성 1번 «재단» — 설치 범위·미리보기를 따로 그린다 (drawSwFoundAim · #6810) */
+                awS1:{ t:'none' } },
   dire:       { s1:{ t:'dash', len:300 },
                 s2:{ t:'capsule', len:520 * 2.4, halfW:9 } },
   straizo:    { s1:{ t:'circle', r:96 },
@@ -2453,6 +2456,86 @@ function drawIceFields(c, B) {
 }
 
 /* ============================================================
+   스피드왜건 재단 — «설치 조준» (#6810)
+   각성 1번 버튼을 누르고 끄는 동안, 스피드왜건 둘레에 설치 범위 원과
+   조준한 자리의 재단 미리보기(반투명 실루엣)를 그린다.
+   ============================================================ */
+function drawSwFoundAim(c, B) {
+  if (!SWF_AIM.on) return;
+  const p = B.player;
+  if (!p || p.dead || B.bd || !B.started) return;
+  if (p.char.id !== 'speedwagon' || !isAwakened(p)) return;
+  const S = GS.S, bx = B.bounds;
+  const R = SW_FOUND.range * S;
+  const w = SW_FOUND.w * S, h = w * SW_FOUND.aspect;
+  const pt = swFoundAimPoint(B, p);
+  const img = (typeof SWFOUND_IMG !== 'undefined') ? SWFOUND_IMG : null;
+  const col = pt.far ? '#8fd4ff' : '#ffd27a';
+
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+
+  /* ---- 설치 범위 원 ---- */
+  c.globalAlpha = .12;
+  const rg = c.createRadialGradient(p.x, p.y, R * .1, p.x, p.y, R);
+  rg.addColorStop(0, 'rgba(255,210,122,.55)');
+  rg.addColorStop(1, 'rgba(255,210,122,0)');
+  c.fillStyle = rg;
+  c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.fill();
+  c.globalAlpha = .85;
+  c.strokeStyle = 'rgba(255,210,122,.75)';
+  c.lineWidth = 2 * S;
+  c.setLineDash([10 * S, 8 * S]);
+  c.lineDashOffset = -B.t * 40 * S;
+  c.beginPath(); c.arc(p.x, p.y, R, 0, TAU); c.stroke();
+  c.setLineDash([]);
+
+  /* ---- 바닥에 깔리는 설치 위치 그림자 ---- */
+  const gy = pt.y + h * .36;
+  c.globalAlpha = .8;
+  c.fillStyle = 'rgba(0,0,0,.42)';
+  c.beginPath(); c.ellipse(pt.x, gy, w * .5, h * .27, 0, 0, TAU); c.fill();
+
+  /* ---- 재단 미리보기 (반투명 실루엣) ---- */
+  c.globalAlpha = .38;
+  if (img && img.complete && img.naturalWidth) {
+    c.drawImage(img, pt.x - w / 2, pt.y - h / 2, w, h);
+  } else {
+    c.fillStyle = 'rgba(255,233,168,.5)';
+    c.fillRect(pt.x - w * .5, pt.y - h * .5, w, h);
+  }
+  /* 판정 상자 테두리 — «여기까지 닿으면 맞는다» */
+  c.globalAlpha = .75;
+  c.strokeStyle = pt.far ? 'rgba(143,212,255,.8)' : 'rgba(255,240,200,.8)';
+  c.lineWidth = 1.4 * S;
+  c.strokeRect(pt.x - w * SW_FOUND.boxW, pt.y - h * SW_FOUND.boxH, w * SW_FOUND.boxW * 2, h * SW_FOUND.boxH * 2);
+  /* 바닥에 깔리는 설치 위치 표식 — 그림 위에 그려야 보인다 */
+  c.globalAlpha = .95;
+  c.strokeStyle = pt.far ? 'rgba(143,212,255,.95)' : 'rgba(255,233,168,.95)';
+  c.lineWidth = 2.4 * S;
+  c.setLineDash([7 * S, 6 * S]);
+  c.lineDashOffset = B.t * 34 * S;
+  c.beginPath(); c.ellipse(pt.x, gy, w * .5, h * .27, 0, 0, TAU); c.stroke();
+  c.setLineDash([]);
+  /* 스피드왜건 → 설치 지점 */
+  c.globalAlpha = .7;
+  c.strokeStyle = col;
+  c.lineWidth = 2 * S;
+  c.setLineDash([6 * S, 7 * S]);
+  c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(pt.x, pt.y); c.stroke();
+  c.setLineDash([]);
+  c.globalAlpha = 1;
+
+  /* ---- 안내 ---- */
+  aimTag(c, B, pt.x, pt.y - h * .5 - 14 * S, pt.far ? '설치 범위 끝' : '여기에 재단', col, S);
+  if (!SWF_AIM.drag) {
+    aimTag(c, B, p.x, p.y - p.r - 30 * S, '끌어서 설치 · 떼면 소환', '#ffe9a8', S);
+  }
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+/* ============================================================
    스피드왜건 재단 — 아레나 한가운데에 서는 건물 (#6295)
    솟아오르고 → 맞을수록 금이 가고 → 3타에 반갈죽으로 갈라져 터진다
    ============================================================ */
@@ -2476,14 +2559,14 @@ function drawSwFound(c, B) {
     c.restore();
     if (!img || !img.complete || !img.naturalWidth) continue;
     if (f.brk < 0) {
-      /* 솟아오르기 0.42초 — 땅에서 올라오며 또렷해진다 */
-      const rise = Math.min(1, (f.age || 0) / .42);
-      const ease = 1 - Math.pow(1 - rise, 3);
+      /* 솟아오르기 0.42초 — 땅에서 올라오며 또렷해진다 (판정도 같은 값을 쓴다 · #6810) */
+      const box = swFoundBox(f);
+      const rise = Math.min(1, (f.age || 0) / SW_FOUND.riseT);
       const sx = (f.shakeT > 0) ? rnd(-1, 1) * 3.2 * S * (f.shakeT / .26) : 0;
       c.save();
       c.globalAlpha = Math.min(1, .15 + rise * 1.2);
-      c.translate(f.x + sx, f.y + (1 - ease) * h * .55);
-      const scl = .86 + .14 * ease;
+      c.translate(f.x + sx, box.cy);
+      const scl = box.k;
       c.scale(scl, scl);
       c.drawImage(img, -w / 2, -h / 2, w, h);
       drawSwFoundCracks(c, f, -w / 2, -h / 2, w, h, S);
