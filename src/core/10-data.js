@@ -7,6 +7,28 @@
      finDmg: 마무리 일격 피해
      style : 연타 이펙트 (slash/punch/hamon/beam/chain/ice/claw/viper/hair/scalpel)
    ============================================================ */
+
+/* ============================================================
+   🎰 맵 — 배틀 시작 전 슬롯머신 룰렛이 하나를 뽑는다 (#7147 · #7159 · #7171)
+   · 일반 맵만 캔버스가 그리는 보라색 ゴゴ 아레나이고, 나머지 셋은 사용자가 고른 그림 맵이다.
+     그림은 build_online.py 가 MAP_SRC 에 base64(WebP) 로 심는다.
+   · 어느 맵이 뽑히든 아레나 크기·충돌 경계는 똑같다 — 배경만 바뀐다.
+   ============================================================ */
+const MAPS = [
+  { id:'normal',  name:'일반 맵',       sub:'ゴゴゴ 아레나',        accent:'#b07bff', img:'' },
+  { id:'rohan',   name:'로한 집 앞',     sub:'죠스케 · 오쿠야스',    accent:'#5ad7a8', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.rohan) || '' },
+  { id:'pikachu', name:'피카츄 레퀴엠',  sub:'This is… Requiem.',   accent:'#ffd83d', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.pikachu) || '' },
+  { id:'johnny',  name:'웃는 죠니',     sub:'타임 투 세이 굿바이',   accent:'#8fc7ff', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.johnny) || '' },
+  { id:'ora',     name:'ORA 버튼',      sub:'YARE YARE DAZE',      accent:'#c9a6ff', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.ora) || '' },
+  { id:'letitgo', name:'렛 잇 고',      sub:'죠르노 · 엘사',        accent:'#bcd8ff', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.letitgo) || '' },
+  { id:'dio',     name:'DIO',           sub:'WRYYYYY!',            accent:'#ffcf4d', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.dio) || '' },
+  { id:'view',    name:'훌륭한 경치',    sub:'What a great view…',  accent:'#e6b6ff', img:(typeof MAP_SRC !== 'undefined' && MAP_SRC.view) || '' }
+];
+const MAP_BY_ID = {};
+MAPS.forEach(m => { MAP_BY_ID[m.id] = m; });
+const mapById = id => MAP_BY_ID[id] || MAPS[0];
+const pickMapId = () => MAPS[Math.floor(Math.random() * MAPS.length)].id;
+
 const CHARS = [
   {
     id:'jonathan', name:'죠나단 죠스타', short:'죠나단', en:'JONATHAN JOESTAR', title:'파문의 청년',

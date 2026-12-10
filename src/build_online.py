@@ -422,6 +422,21 @@ def main():
         lv['leaf'] = data_uri(p_leaf, 'audio/mp4')
     leafvo_js = 'const LEAF_SRC = ' + json.dumps(lv, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 🎰 맵 룰렛 배경 그림 (#7147 · #7159 · #7171) — 사용자가 고른 맵 네 가지 중 그림 셋.
+    #   원본이 작아서(253×199 · 427×468 · 380×526) 아레나에 꽉 차게 깔면 뭉개진다.
+    #   그래서 작은 그림은 Lanczos 로 ×4, 나머지는 ×2 로 키우고 약한 디블로킹(가우시안)
+    #   + 샤픈(UnsharpMask)만 준 뒤 WebP 품질 94 로 담았다(무손실은 아니지만 눈에 띄는 손실 없음).
+    #   일반 맵은 그림이 없고 캔버스가 ゴゴ 아레나를 그린다.
+    mapsrc = {}
+    for key, fn in (('rohan', 'map_rohan.webp'), ('pikachu', 'map_pikachu.webp'),
+                    ('johnny', 'map_johnny.webp'),
+                    ('ora', 'map_ora.webp'), ('letitgo', 'map_letitgo.webp'),
+                    ('dio', 'map_dio.webp'), ('view', 'map_view.webp')):
+        p = os.path.join(ASSETS, 'maps', fn)
+        if os.path.exists(p):
+            mapsrc[key] = data_uri(p, 'image/webp')
+    map_js = 'const MAP_SRC = ' + json.dumps(mapsrc, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 배경음악(BGM) — 사용자가 보낸 노래(#6885 «이거 브금» → #7008 mp3). 원곡 282.92초에서
     #   뒤 3.25초 완전 무음만 덜고, 끝 3초와 앞 3초를 크로스페이드해 이음매를 지운 276.65초 루프.
     #   −16 LUFS · 스테레오 48kHz · AAC 96kbps · 3.39MB. 21-mix.js 의 BGM 이 <audio loop> 로 무한 반복한다.
@@ -499,7 +514,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = map_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

@@ -4,6 +4,8 @@
 const GS = {
   screen: 'select', mode: '1v1', playerId: 'jonathan', oppId: null, auto: false,
   bubbles: true,
+  /* 🎰 지금 싸우는 맵 — 배틀 시작 전 슬롯머신 룰렛이 정한다 (#7147). 판이 넘어가도 그대로다 */
+  mapId: 'normal',
   cv: null, ctx: null, dpr: 1, W: 0, H: 0, S: 1,
   B: null, raf: 0, lastT: 0
 };

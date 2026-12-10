@@ -34,6 +34,206 @@ const PTR = { down: new Set() };
   document.addEventListener('visibilitychange', () => { if (document.hidden) PTR.down.clear(); }, true);
 })();
 
+/* ============================================================
+   🎰 MAPSLOT — 배틀 시작 전 슬롯머신 랜덤 맵 룰렛 (#7147)
+   · 가운데 릴 창에 맵 미리보기 + 이름이 위아래로 돌다가 당첨 맵에 딱 멈춘다.
+   · 오른쪽 빨간 레버가 툭 당겨졌다 올라오고, 멈출 때 «틱-틱-틱-띵!» + 플래시.
+     소리는 SFX 로 나므로 «효과음» 볼륨 슬라이더를 그대로 따라간다.
+   · 온라인 2P — 방장이 뽑은 mapId 를 게스트도 같은 연출로 거쳐 같은 맵에서 시작한다.
+   ============================================================ */
+const MAPSLOT = {
+  root: null, cv: null, nameEl: null, flashEl: null,
+  busy: false, _raf: 0, _timers: [], _cx: null, _w: 0, _h: 0, _dpr: 1,
+  _thumbs: null, _thumbKey: '',
+
+  init() {
+    const $ = id => document.getElementById(id);
+    this.root = $('map-slot');
+    if (!this.root) return;
+    this.cv = $('ms-cv');
+    this.nameEl = $('ms-name');
+    this.flashEl = $('ms-flash');
+  },
+
+  /* 릴 창의 캔버스를 화면 배율에 맞춰 잡는다 (숨김 상태에서는 크기가 0 이라 표시한 뒤에 부른다) */
+  _size() {
+    const cv = this.cv;
+    if (!cv) return;
+    const w = cv.clientWidth || 300, h = cv.clientHeight || 130;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    this._cx = cv.getContext('2d');
+    this._w = w; this._h = h; this._dpr = dpr;
+    /* 같은 크기면 지난번에 줄여 둔 그림을 그대로 — 룰렛을 여러 번 돌려도 캔버스를 새로 만들지 않는다 */
+    const key = w + 'x' + h + 'x' + dpr;
+    if (this._thumbKey !== key) {
+      this._thumbs = this._buildThumbs(w, h, dpr);
+      this._thumbKey = key;
+    }
+  },
+
+  /* 맵 그림을 릴 크기로 «한 번만» 줄여 둔다 — 매 프레임 큰 원본을 축소해 그리면
+     소프트웨어 렌더러(저사양 폰 포함)에서 메모리가 터진다 */
+  _buildThumbs(w, h, dpr) {
+    const out = {};
+    if (typeof MAP_IMG === 'undefined') return out;
+    const cw = Math.max(2, Math.round(w * dpr)), ch = Math.max(2, Math.round(h * dpr));
+    MAPS.forEach(m => {
+      const im = m.img ? MAP_IMG[m.id] : null;
+      if (!im || !im.complete || !im.naturalWidth) return;
+      const cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      const g = cv.getContext('2d');
+      const k = Math.max(cw / im.naturalWidth, ch / im.naturalHeight);
+      const dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(im, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+      out[m.id] = cv;
+    });
+    return out;
+  },
+
+  /* 릴 한 칸 — 그림(있으면) 꽉 채우고(cover) 아래에 맵 이름 */
+  _drawItem(m, y, H) {
+    const g = this._cx, W = this._w;
+    if (!g) return;
+    g.save();
+    g.beginPath(); g.rect(0, y, W, H); g.clip();
+    const img = (m.img && this._thumbs) ? this._thumbs[m.id] : null;
+    if (img) {
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, y, W, H);
+    } else {
+      const rg = g.createRadialGradient(W / 2, y + H * .4, 4, W / 2, y + H * .4, Math.max(W, H) * .7);
+      rg.addColorStop(0, '#3a1957'); rg.addColorStop(1, '#0c0514');
+      g.fillStyle = rg; g.fillRect(0, y, W, H);
+      g.fillStyle = 'rgba(242,194,48,.52)';
+      g.font = `900 ${Math.round(H * .2)}px system-ui,sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('ゴゴゴ', W / 2, y + H * .42);
+    }
+    /* 이름이 묻히지 않게 아래를 어둡게 */
+    const lg = g.createLinearGradient(0, y + H * .42, 0, y + H);
+    lg.addColorStop(0, 'rgba(4,2,8,0)');
+    lg.addColorStop(1, 'rgba(4,2,8,.86)');
+    g.fillStyle = lg; g.fillRect(0, y, W, H);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const nf = Math.round(H * .105);
+    g.font = `900 ${nf}px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif`;
+    g.fillStyle = m.accent || '#f2c230';
+    g.fillText(m.name, 9, y + H - 10);
+    const nw = g.measureText(m.name).width;
+    g.font = `700 ${Math.round(H * .072)}px 'Pretendard',system-ui,sans-serif`;
+    /* 이름과 겹치면 설명은 건너뛴다 — 좁은 칸에서 글자가 포개지지 않게 */
+    if (9 + nw + 7 + g.measureText(m.sub).width <= W - 8) {
+      g.fillStyle = 'rgba(236,222,250,.82)';
+      g.fillText(m.sub, 9 + nw + 7, y + H - 11);
+    }
+    g.restore();
+    /* 칸 구분선 */
+    g.save();
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, y + H - .5); g.lineTo(W, y + H - .5); g.stroke();
+    g.restore();
+  },
+
+  /* p = 지금 몇 번째 칸인가 (소수) — 가운데 칸이 정확히 창에 앉는다 */
+  _paint(p) {
+    const g = this._cx;
+    if (!g) return;
+    const H = this._h, W = this._w;
+    g.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const fl = Math.floor(p);
+    const frac = p - fl;
+    const n = MAPS.length;
+    for (let j = -1; j <= 1; j++) {
+      const idx = fl + j;
+      const y = (j - frac) * H;
+      this._drawItem(MAPS[((idx % n) + n) % n], y, H);
+    }
+  },
+
+  _after(ms, fn) {
+    const id = setTimeout(fn, ms);
+    this._timers.push(id);
+    return id;
+  },
+
+  /* spin(mapId, {dur:초, hold:멈춘 뒤 머무는 ms}, done(mapId)) */
+  spin(mapId, opts, done) {
+    opts = opts || {};
+    if (!this.root || this.busy) {
+      if (!this.busy) done && done(mapId);       /* 룰렛이 없으면 그냥 시작 */
+      return;                                    /* 이미 도는 중이면 한 번만 */
+    }
+    const dur = Math.max(.6, +opts.dur || 2.0);
+    const n = MAPS.length;
+    const target = (typeof mapById === 'function')
+      ? mapById(mapId)
+      : { id: mapId, name: String(mapId), sub: '', accent: '#f2c230', img: '' };
+    const tid = MAPS.findIndex(m => m.id === target.id);
+    const F = n * 3 + (tid < 0 ? 0 : tid);       /* 세 바퀴 돌고 당첨 칸에 선다 */
+
+    this.busy = true;
+    if (this.nameEl) this.nameEl.textContent = '? ? ?';
+    this.root.classList.remove('hidden');
+    this.root.classList.remove('win');
+    this._size();
+    this._paint(0);
+    /* 화면에 나타난 다음 프레임에 당겨야 transition 이 산다 */
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      this.root.classList.add('pull');                 /* 레버 당김 */
+      this._after(430, () => this.root.classList.remove('pull'));
+      SFX.play('lever');
+    }));
+
+    const land = () => {
+      const b0 = performance.now();
+      const bounce = now => {
+        const u = Math.min(1, (now - b0) / 170);
+        /* 살짝 튕겼다 돌아온다 — 당첨 칸이 창 안에서 위아래로 한 번 흔들린다 */
+        if (u < 1) this.cv.style.transform = `translateY(${(Math.sin(Math.PI * u) * 6).toFixed(2)}px)`;
+        if (u < 1) { this._raf = requestAnimationFrame(bounce); return; }
+        this.cv.style.transform = '';
+        this.root.classList.add('win');
+        if (this.nameEl) this.nameEl.textContent = target.name;
+        if (this.flashEl) {
+          this.flashEl.classList.remove('on');
+          void this.flashEl.offsetWidth;
+          this.flashEl.classList.add('on');
+        }
+        SFX.play('slotStop');
+        this._after(Math.max(240, +opts.hold || 620), () => {
+          this.root.classList.remove('win');
+          this.root.classList.add('hidden');
+          this.busy = false;
+          done && done(target.id);
+        });
+      };
+      this._raf = requestAnimationFrame(bounce);
+    };
+
+    const t0 = performance.now();
+    let lastIdx = 0;
+    const step = now => {
+      const t = Math.min(1, (now - t0) / 1000 / dur);
+      /* 슬롯 감속 — 처음엔 빠르게, 끝으로 갈수록 한 칸씩 또각 */
+      const e = 1 - Math.pow(1 - t, 4.6);
+      const p = F * e;
+      const k = Math.floor(p);
+      if (k !== lastIdx) { lastIdx = k; SFX.play('slotTick'); }
+      this._paint(p);
+      if (t < 1) this._raf = requestAnimationFrame(step);
+      else land();
+    };
+    this._raf = requestAnimationFrame(step);
+  },
+};
+
 const UI = {
   el: {},
   emyEls: [],
@@ -69,6 +269,7 @@ const UI = {
     };
     GS.cv = document.getElementById('cv');
     GS.ctx = GS.cv.getContext('2d');
+    try { MAPSLOT.init(); } catch (e) {}      /* 🎰 맵 룰렛 (#7147) */
 
     this.buildSelect();
     this.bind();
@@ -236,8 +437,30 @@ const UI = {
     this.buildOpponents();
   },
 
-  /* ---------------- battle start ---------------- */
-  startBattle() {
+  /* ---------------- battle start ----------------
+     🎰 배틀 시작 전에 슬롯머신 룰렛이 맵을 뽑는다 (#7147).
+       opts.mapId    — 이미 정해진 맵 (온라인 방장이 뽑은 맵 · 게스트가 받은 맵)
+       opts.skipRoll — 룰렛 없이 바로 (검증·내부 호출용)
+       opts.rollDur  — 룰렛이 도는 시간(초). 연습 더미는 짧게
+       opts.onStart  — 전투가 실제로 만들어진 직후 (B) 로 부른다
+     판이 넘어가도 맵은 그대로이고, 새 경기(배틀 시작 · 다시 대전)마다 다시 돌린다. */
+  startBattle(opts) {
+    opts = opts || {};
+    if (this._starting) return;                       /* 룰렛이 도는 중 — 한 번만 */
+    const begin = id => { this._starting = false; return this._beginBattle(id, opts); };
+    if (opts.skipRoll || typeof MAPSLOT === 'undefined' || !MAPSLOT.root) {
+      return begin(opts.mapId || GS.mapId || 'normal');
+    }
+    const mapId = opts.mapId || ((typeof pickMapId === 'function') ? pickMapId() : 'normal');
+    const dur = opts.rollDur || (GS.mode === 'dummy' ? .95 : 2.0);
+    this._starting = true;
+    MAPSLOT.spin(mapId, { dur }, begin);
+  },
+
+  _beginBattle(mapId, opts) {
+    opts = opts || {};
+    /* 뽑힌 맵 — 아레나 배경은 buildArenaBg 가 이 값으로 그린다 */
+    GS.mapId = (typeof mapById === 'function') ? mapById(mapId).id : (mapId || 'normal');
     let opp = this.oppId;
     if (!opp || opp === 'random' || ((typeof isUnlocked === 'function') && !isUnlocked(opp))) {
       const others = UNLOCKED_CHARS().filter(c => c.id !== GS.playerId);
@@ -261,8 +484,11 @@ const UI = {
     placeBalls(GS.B);
     buildArenaBg();
     this.setupHud();
+    try { HUDLAYOUT.apply(); } catch (e) {}     /* 저장한 버튼 배치를 새 전투에 */
     SFX.unlock();
     SFX.play('ui');
+    if (typeof opts.onStart === 'function') opts.onStart(GS.B);
+    return GS.B;
   },
 
   startBattleWith(playerId, oppId, mode) {
@@ -273,7 +499,7 @@ const UI = {
     this.oppId = oppId;
     GS.mode = m;
     [...this.el.modeRow.children].forEach(b => b.classList.toggle('active', b.dataset.mode === m));
-    this.startBattle();
+    this.startBattle(m === 'dummy' ? { rollDur: .95 } : null);
   },
 
   setupHud() {
@@ -1253,7 +1479,8 @@ const UI = {
 /* debug / test hook */
 window.__game = {
   GS, UI, CHARS,
-  start(mode, player, opp) {
+  /* 검증 훅 — mapId 를 주면 그 맵으로, 안 주면 룰렛 없이 지금 맵 그대로 바로 시작한다 */
+  start(mode, player, opp, mapId) {
     GS.playerId = player || 'jonathan';
     if ((typeof isUnlocked === 'function') && !isUnlocked(GS.playerId)) GS.playerId = 'jonathan';
     GS.mode = mode || '1v1';
@@ -1262,7 +1489,7 @@ window.__game = {
       const others = CHARS.filter(c => c.id !== GS.playerId && ((typeof isUnlocked !== 'function') || isUnlocked(c.id)));
       UI.oppId = others[0].id;
     }
-    UI.startBattle();
+    UI.startBattle({ skipRoll: true, mapId: mapId || GS.mapId });
     return this.state();
   },
   cast(slot) { if (GS.B) castSkill(GS.B, GS.B.player, slot); },

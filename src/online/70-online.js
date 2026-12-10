@@ -29,6 +29,8 @@ const NET = {
   trackSig: '', trackAt: 0, trackTimer: 0, hbTimer: 0, watchTimer: 0,
   peerSeen: 0, peerWelcomeKey: null,
   startPack: null, startTimer: 0, guestAck: false, matchNo: 0,
+  /* 🎰 지금 슬롯머신 룰렛을 돌리고 있는 매치 번호 (0 = 없음) — start 재수신·스냅샷 복구를 막는다 (#7147) */
+  starting: 0,
   reopening: false, reopenAt: 0,
   code_: ''
 };
@@ -485,7 +487,10 @@ function netStartMatch(rematch) {
   if (NET.live && !rematch) return;
   /* 재대전도 한 매치로 센다 — 게스트가 «이전 매치의 start 재전송» 과 «새 매치» 를 구분한다 */
   NET.matchNo = (NET.matchNo | 0) + 1;
-  const pack = { host: h, guest: g, hostName: NET.name, guestName: NET.room.oppName, n: NET.matchNo };
+  /* 🎰 이번 매치의 맵 — 방장이 뽑아 start 신호에 실어 보낸다.
+     게스트도 같은 슬롯머신 연출을 거쳐 같은 맵에서 시작한다 (#7147) */
+  const mapId = (typeof pickMapId === 'function') ? pickMapId() : 'normal';
+  const pack = { host: h, guest: g, hostName: NET.name, guestName: NET.room.oppName, n: NET.matchNo, map: mapId };
   NET.startPack = pack; NET.guestAck = false;
   clearInterval(NET.startTimer);
   let tries = 0;
@@ -498,34 +503,36 @@ function netStartMatch(rematch) {
     if (!NET.startPack) { clearInterval(NET.startTimer); NET.startTimer = 0; return; }
     if (NET.ch && NET.ch.state === 'joined') sendStart();
   }, tries < 10 ? 350 : 1200);
-  netStartHost(h, g);
+  netStartHost(h, g, mapId);
 }
 
 /* ------------------------------------------------------------
    매치 시작 (양쪽)
    ------------------------------------------------------------ */
-function netStartHost(hc, gc) {
+function netStartHost(hc, gc, mapId) {
   if (typeof isUnlocked === 'function') { if (!isUnlocked(hc)) hc = 'jonathan'; if (!isUnlocked(gc)) gc = 'dio'; }
   GS.playerId = hc; GS.oppId = gc; UI.oppId = gc; GS.auto = false;
   GS.mode = '1v1';
   UI.el.autoCheck.checked = false;
-  UI.startBattle();
-  const B = GS.B;
-  if (!B) return;
-  B.online = true; B.host = true;
-  NET.role = 'host';
-  const guest = B.balls[1];
-  if (guest) {
-    guest.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
-    guest.isPlayer = false;
-    guest.char = guest.char;
-  }
-  NET.live = true; NET.resultSent = false; NET.statsDone = false;
-  NET.startedAnnounced = false;
-  NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = []; NET.sentNums = new Set();
-  if (typeof NETUI !== 'undefined') { NETUI.hideScreens(); NETUI.onlineTag(true); }
-  clearInterval(NET.tick);
-  NET.tick = setInterval(netHostTick, 1000 / NET_CFG.snapHz);
+  /* 🎰 방장이 뽑은 맵으로 — 슬롯머신 룰렛을 거친 뒤에 전투가 만들어진다 (#7147) */
+  UI.startBattle({ mapId: mapId, onStart: () => {
+    const B = GS.B;
+    if (!B) return;
+    B.online = true; B.host = true;
+    NET.role = 'host';
+    const guest = B.balls[1];
+    if (guest) {
+      guest.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
+      guest.isPlayer = false;
+      guest.char = guest.char;
+    }
+    NET.live = true; NET.resultSent = false; NET.statsDone = false;
+    NET.startedAnnounced = false;
+    NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = []; NET.sentNums = new Set();
+    if (typeof NETUI !== 'undefined') { NETUI.hideScreens(); NETUI.onlineTag(true); }
+    clearInterval(NET.tick);
+    NET.tick = setInterval(netHostTick, 1000 / NET_CFG.snapHz);
+  }});
 }
 
 /* 지금 «판이 실제로 돌고 있나» — 결과 화면에서 재대전 start 를 받으면 다시 시작해야 한다 */
@@ -536,32 +543,37 @@ function netInLiveMatch() {
 function netStartGuest(p) {
   if (!p) return;
   const n = p.n | 0;
-  if (netInLiveMatch() && n <= (NET.matchNo | 0)) return;   // 같은 매치의 중복 start 패킷 무시
+  /* 같은 매치의 중복 start 패킷 무시 — 룰렛이 도는 동안 다시 받은 것도 버린다 (#7147) */
+  if (n <= (NET.matchNo | 0) && (netInLiveMatch() || NET.starting === n)) return;
   NET.matchNo = n;
+  NET.starting = n;
   if (typeof isUnlocked === 'function') { if (!isUnlocked(p.host)) p.host = 'jonathan'; if (!isUnlocked(p.guest)) p.guest = 'dio'; }
   GS.playerId = p.host; GS.oppId = p.guest; UI.oppId = p.guest; GS.auto = false;
   GS.mode = '1v1';
   NET.room.oppReady = true;                 // 시작했다면 상대도 준비 완료였다
   UI.el.autoCheck.checked = false;
-  UI.startBattle();
-  const B = GS.B;
-  if (!B) return;
-  B.online = true; B.netGuest = true;
-  NET.role = 'guest';
-  const hostBall = B.balls[0], me = B.balls[1];
-  if (me && hostBall) {
-    me.isPlayer = true; me.netGuest = true;
-    hostBall.isPlayer = false;
-    B.player = me;
-  }
-  NET.live = true; NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
-  if (typeof NETUI !== 'undefined') {
-    NETUI.hideScreens();
-    UI.setupHud();
-    NETUI.onlineTag(true);
-  }
-  clearInterval(NET.tick);
-  NET.tick = setInterval(netGuestInputTick, 1000 / NET_CFG.inputHz);
+  /* 🎰 방장이 뽑은 맵(p.map)을 그대로 — 같은 룰렛 연출 뒤 같은 맵에서 시작한다 (#7147) */
+  UI.startBattle({ mapId: p.map, onStart: () => {
+    NET.starting = 0;
+    const B = GS.B;
+    if (!B) return;
+    B.online = true; B.netGuest = true;
+    NET.role = 'guest';
+    const hostBall = B.balls[0], me = B.balls[1];
+    if (me && hostBall) {
+      me.isPlayer = true; me.netGuest = true;
+      hostBall.isPlayer = false;
+      B.player = me;
+    }
+    NET.live = true; NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
+    if (typeof NETUI !== 'undefined') {
+      NETUI.hideScreens();
+      UI.setupHud();
+      NETUI.onlineTag(true);
+    }
+    clearInterval(NET.tick);
+    NET.tick = setInterval(netGuestInputTick, 1000 / NET_CFG.inputHz);
+  }});
   /* 호스트에게 "들어왔다"고 알려 start 재전송을 멈추게 한다 */
   netSend('go', { name: NET.name });
 }
@@ -597,6 +609,8 @@ function netSnapshot(B) {
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
+    /* 🎰 지금 싸우는 맵 — start 를 놓치고 스냅샷으로 뒤늦게 들어오는 게스트도 같은 맵 (#7147) */
+    mp: GS.mapId,
     /* 3판 2선승 — 판 스코어·판 번호 (양쪽 HUD 가 같게 보이도록) */
     rw: [B.roundWins ? (B.roundWins[0] | 0) : 0, B.roundWins ? (B.roundWins[1] | 0) : 0],
     rd: B.round | 0,
@@ -1005,12 +1019,14 @@ function netApplyState(B, s) {
 }
 
 function netOnState(payload) {
-  /* 게스트가 start 방송을 놓쳤는데 대전은 이미 돌고 있다 → 스냅샷을 보고 바로 입장 */
-  if (NET.role === 'guest' && !NET.live) {
+  /* 게스트가 start 방송을 놓쳤는데 대전은 이미 돌고 있다 → 스냅샷을 보고 바로 입장.
+     단, 지금 내 슬롯머신 룰렛이 도는 중(NET.starting)이면 그 연출을 그대로 마친다 (#7147) */
+  if (NET.role === 'guest' && !NET.live && !NET.starting) {
     const s = payload && payload.s ? payload.s : payload;
     if (s && (s.st === 1 || (typeof s.cd === 'number' && s.cd > .15))) {
       const h = NET.room.oppChar, g = NET.room.myChar;
-      if (h && g) { netStartGuest({ host: h, guest: g, hostName: NET.room.oppName, guestName: NET.name }); return; }
+      /* 호스트가 어느 맵에서 싸우는지 스냅샷이 알려 준다 → 같은 맵으로 맞춘다 */
+      if (h && g) { netStartGuest({ host: h, guest: g, hostName: NET.room.oppName, guestName: NET.name, map: s.mp }); return; }
     }
   }
   if (NET.role !== 'guest' || !NET.live) return;

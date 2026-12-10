@@ -4,7 +4,8 @@
 const SFX = (() => {
   let ac = null, master = null, noiseBuf = null, muted = false, volume = 1;
   const lastAt = {};
-  const LIMIT = { bounce:.035, hit:.028, slash:.04, zap:.05, shoot:.05, heal:.15, bdhit:.015, bdhit2:.015, guardHit:.05, guardUp:.05, justGuard:.06, guardBreak:.15, guardCrush:.15, impact:.035, clash:.05, m1a:.02, m1b:.02, m1c:.025, m1f:.05, crunch:.07, whirl:.3, icebreak:.12 };
+  const LIMIT = { bounce:.035, hit:.028, slash:.04, zap:.05, shoot:.05, heal:.15, bdhit:.015, bdhit2:.015, guardHit:.05, guardUp:.05, justGuard:.06, guardBreak:.15, guardCrush:.15, impact:.035, clash:.05, m1a:.02, m1b:.02, m1c:.025, m1f:.05, crunch:.07, whirl:.3, icebreak:.12,
+    slotTick:.022, slotStop:.12, lever:.16 };
 
   function ctx() {
     try {
@@ -102,6 +103,11 @@ const SFX = (() => {
     m1c()   { noise(.1, .22, 2300, 200, 0, .85); tone(450, 150, .1, 'sawtooth', .13); tone(900, 600, .07, 'square', .05, .01); },
     m1f()   { noise(.26, .3, 1500, 70, 0, .7); tone(148, 42, .3, 'sawtooth', .22); tone(760, 170, .15, 'square', .1, .012); tone(70, 34, .36, 'sine', .16); },
     clash()  { noise(.2, .32, 4200, 120, 0, .8); tone(96, 36, .3, 'sawtooth', .22); tone(1100, 300, .16, 'square', .09, .01); tone(2400, 1600, .1, 'triangle', .05, .02); },
+    /* 🎰 맵 룰렛 (#7147) — 레버를 당기는 소리 · 릴이 한 칸 지나갈 때 «틱» · 멈출 때 «띵!» */
+    lever()    { noise(.09, .13, 1100, 180, 0, .8); tone(96, 44, .16, 'square', .13); },
+    slotTick() { tone(1560, 1180, .028, 'square', .05); noise(.02, .05, 5400, 3200, 0, 1.8); },
+    slotStop() { tone(1046, 1046, .5, 'sine', .13); tone(1568, 1568, .42, 'sine', .07, .006);
+                 tone(2093, 2093, .34, 'triangle', .045, .01); noise(.12, .05, 7000, 4200, 0, 2.2); },
     win()   { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, .22, 'triangle', .12, i * .12)); },
     lose()  { [392, 330, 262, 196].forEach((f, i) => tone(f, f, .28, 'sine', .12, i * .14)); }
   };

@@ -1000,3 +1000,92 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 /* ---------- 저장된 배치가 있을 때 조작부 ---------- */
 .actions.custom{position:absolute;inset:0;display:block;pointer-events:none}
 .actions.custom .act{position:absolute}
+
+/* ===================== 🎰 맵 슬롯머신 룰렛 (#7147) =====================
+   배틀 시작 직전에 뜨는 레트로 슬롯머신 — 오른쪽 빨간 레버를 당기면
+   가운데 릴 창이 맵 미리보기를 위아래로 돌리다가 한 맵에 딱 멈춘다. */
+/* backdrop-filter 는 일부 저사양 폰·소프트웨어 렌더러에서 캔버스를 죽인다 → 불투명 막으로 대신한다 */
+.map-slot{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;
+  background:radial-gradient(78% 66% at 50% 42%,rgba(64,14,86,.97),rgba(4,2,8,.995) 74%);
+  animation:ms-in .16s ease-out both}
+@keyframes ms-in{from{opacity:0}to{opacity:1}}
+.ms-kana{position:absolute;font-weight:900;line-height:1;letter-spacing:-3px;user-select:none;pointer-events:none;
+  color:rgba(242,194,48,.13);font-size:34px}
+.ms-kana.k1{left:7%;top:15%;transform:rotate(-9deg)}
+.ms-kana.k2{right:6%;top:23%;font-size:24px;color:rgba(214,52,58,.20);transform:rotate(8deg)}
+.ms-kana.k3{left:11%;bottom:13%;font-size:22px;color:rgba(214,52,58,.15);transform:rotate(6deg)}
+
+.ms-cab{position:relative;width:min(342px,86vw);padding:11px 11px 9px;border-radius:20px;
+  background:linear-gradient(158deg,#63636f 0%,#3a3a45 18%,#1b1b23 58%,#33333d 88%,#4a4a56 100%);
+  border:2px solid #86868f;--ms-h:clamp(124px,36vw,172px);
+  box-shadow:0 22px 46px rgba(0,0,0,.82),inset 0 1px 0 rgba(255,255,255,.30),
+             inset 0 -2px 8px rgba(0,0,0,.75),0 0 30px rgba(214,52,58,.22);
+  transition:box-shadow .2s ease}
+.ms-cab::before{content:'';position:absolute;inset:5px;border-radius:16px;pointer-events:none;
+  background:repeating-linear-gradient(115deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px);opacity:.55}
+.map-slot.win .ms-cab{box-shadow:0 22px 46px rgba(0,0,0,.82),inset 0 1px 0 rgba(255,255,255,.30),
+  inset 0 -2px 8px rgba(0,0,0,.75),0 0 34px rgba(242,194,48,.55)}
+.ms-top{display:flex;align-items:baseline;gap:7px;padding:0 4px 7px;position:relative}
+.ms-top b{font-size:11px;letter-spacing:.22em;color:#ffd9a0;text-shadow:0 0 12px rgba(242,194,48,.6)}
+.ms-top i{font-style:normal;font-size:9px;letter-spacing:.16em;color:#b9a6c9;margin-left:auto}
+
+.ms-frame{position:relative;display:flex;align-items:center;gap:5px;padding:9px 30px 9px 8px;border-radius:14px;
+  background:linear-gradient(#2b2b35,#101017 60%,#1a1a22);border:2px solid #54545e;
+  box-shadow:inset 0 0 20px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.12)}
+.ms-arrow{flex:0 0 auto;font-size:15px;font-weight:900;line-height:1;color:var(--gold);
+  text-shadow:0 0 10px rgba(242,194,48,.85);opacity:.9}
+.ms-arrow.l{animation:ms-arrowL .9s ease-in-out infinite alternate}
+.ms-arrow.r{animation:ms-arrowR .9s ease-in-out infinite alternate}
+@keyframes ms-arrowL{from{transform:translateX(0)}to{transform:translateX(3px)}}
+@keyframes ms-arrowR{from{transform:translateX(0)}to{transform:translateX(-3px)}}
+
+.ms-window{position:relative;flex:1 1 auto;height:var(--ms-h);overflow:hidden;border-radius:8px;
+  background:#090206;border:2px solid #7a1c25;
+  box-shadow:inset 0 0 26px rgba(214,52,58,.45),inset 0 0 4px rgba(255,120,120,.45);
+  transition:border-color .18s ease,box-shadow .18s ease}
+.map-slot.win .ms-window{border-color:var(--gold);
+  box-shadow:inset 0 0 26px rgba(242,194,48,.42),0 0 20px rgba(242,194,48,.7)}
+/* 릴은 캔버스 한 장으로 그린다 — 그림을 DOM 레이어로 돌리면 저사양 폰에서 렌더러가 무거워진다 */
+.ms-cv{position:absolute;inset:0;width:100%;height:100%;display:block;
+  transition:transform .12s cubic-bezier(.3,1.6,.5,1)}
+.ms-glass{position:absolute;inset:0;pointer-events:none;border-radius:6px;
+  background:linear-gradient(186deg,rgba(255,255,255,.17) 0%,rgba(255,255,255,.02) 26%,
+             rgba(0,0,0,.10) 55%,rgba(0,0,0,.36) 100%)}
+.ms-pay{position:absolute;left:0;right:0;top:50%;height:1px;transform:translateY(-.5px);pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(242,194,48,.85),transparent);opacity:.5}
+.ms-window::before,.ms-window::after{content:'';position:absolute;left:0;right:0;height:22px;pointer-events:none;z-index:2}
+.ms-window::before{top:0;background:linear-gradient(#07010a,rgba(7,1,10,0))}
+.ms-window::after{bottom:0;background:linear-gradient(rgba(7,1,10,0),#07010a)}
+.ms-star{position:absolute;left:50%;top:1px;transform:translateX(-50%);z-index:4;font-size:12px;
+  color:var(--gold2);opacity:.95;pointer-events:none;text-shadow:0 0 10px rgba(242,194,48,.95),0 1px 4px #000}
+
+.ms-lever{position:absolute;right:2px;top:6px;bottom:6px;width:24px;display:flex;align-items:flex-end;
+  justify-content:center;pointer-events:none}
+.ms-lever .arm{position:relative;display:flex;flex-direction:column;align-items:center;
+  transform-origin:50% 100%;transition:transform .14s cubic-bezier(.4,0,.55,1);margin-bottom:6px}
+.ms-lever .knob{width:17px;height:17px;border-radius:50%;margin-bottom:-2px;
+  background:radial-gradient(circle at 34% 30%,#ffb4b4,#e0353d 52%,#7c0b12);
+  box-shadow:0 0 12px rgba(230,60,66,.85),inset -1px -2px 4px rgba(0,0,0,.5)}
+.ms-lever .rod{width:6px;height:62px;border-radius:3px;
+  background:linear-gradient(90deg,#ff9a9a,#e0333b 42%,#8c1018);
+  box-shadow:0 0 9px rgba(214,52,58,.55),inset 0 0 3px rgba(0,0,0,.45)}
+.ms-lever .hub{position:absolute;bottom:0;width:20px;height:9px;border-radius:4px;
+  background:linear-gradient(#6e6e79,#2a2a33);border:1px solid #8a8a95}
+.map-slot.pull .ms-lever .arm{transform:translateY(14px) rotate(15deg)}
+
+.ms-plate{margin-top:9px;display:flex;align-items:center;gap:8px;justify-content:center;padding:7px 10px;
+  border-radius:11px;background:linear-gradient(#241033,#12081c);border:1.5px solid rgba(242,194,48,.35);
+  box-shadow:inset 0 0 14px rgba(0,0,0,.7)}
+.ms-tag{font-size:8.5px;font-weight:900;letter-spacing:.14em;color:#12081c;background:var(--gold);
+  padding:2px 6px;border-radius:5px;opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s}
+.map-slot.win .ms-tag{opacity:1;transform:none}
+.ms-plate b{font-size:16px;font-weight:900;letter-spacing:.02em;color:#f6ecd8;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.map-slot.win .ms-plate b{color:var(--gold2);text-shadow:0 0 16px rgba(242,194,48,.9);
+  animation:ms-pop .42s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes ms-pop{0%{transform:scale(.72)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.ms-foot{margin-top:7px;text-align:center;font-size:9px;letter-spacing:.14em;color:#a793bd}
+.ms-flash{position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(46% 40% at 50% 45%,rgba(255,246,214,.92),rgba(242,194,48,.26) 46%,transparent 73%)}
+.ms-flash.on{animation:ms-flash .52s ease-out both}
+@keyframes ms-flash{0%{opacity:.92}100%{opacity:0}}
+@media (max-height:540px){.ms-cab{--ms-h:96px}.ms-lever .rod{height:44px}.ms-foot{display:none}}

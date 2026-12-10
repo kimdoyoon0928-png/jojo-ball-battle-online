@@ -249,6 +249,33 @@
     <p class="he-tip">버튼을 눌러 고르고 · 끌어서 이동 · 슬라이더로 크기</p>
   </div>
 
+  <!-- ===== 🎰 맵 슬롯머신 룰렛 — 배틀 시작 직전에 맵을 뽑는다 (#7147) ===== -->
+  <div id="map-slot" class="map-slot hidden" role="dialog" aria-modal="true" aria-label="랜덤 맵 룰렛">
+    <div class="ms-kana k1">ゴ</div>
+    <div class="ms-kana k2">ゴ</div>
+    <div class="ms-kana k3">ゴ</div>
+    <div class="ms-cab" id="ms-cab">
+      <div class="ms-top"><b>MAP ROULETTE</b><i>랜덤 맵</i></div>
+      <div class="ms-frame">
+        <span class="ms-arrow l">＞</span>
+        <div class="ms-window" id="ms-window">
+          <canvas class="ms-cv" id="ms-cv" aria-hidden="true"></canvas>
+          <div class="ms-glass"></div>
+          <div class="ms-pay"></div>
+          <div class="ms-star">☆</div>
+        </div>
+        <span class="ms-arrow r">＜</span>
+        <div class="ms-lever" id="ms-lever" aria-hidden="true">
+          <span class="arm"><span class="knob"></span><span class="rod"></span></span>
+          <span class="hub"></span>
+        </div>
+      </div>
+      <div class="ms-plate" id="ms-plate"><span class="ms-tag">당첨</span><b id="ms-name">? ? ?</b></div>
+      <div class="ms-foot">☆ 뽑힌 맵에서 싸운다 ☆</div>
+    </div>
+    <div class="ms-flash" id="ms-flash"></div>
+  </div>
+
   <!-- ===== RESULT ===== -->
   <div id="scr-result" class="result hidden">
     <div class="res-card">

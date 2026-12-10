@@ -33,6 +33,15 @@ if (SWFOUND_IMG) SWFOUND_IMG.src = SWFOUND_SRC;
 /* 스피드왜건 각성 2번 «재단 보급 투하» — 사용자가 보낸 상자 그림에서 흰 배경을 따 낸 PNG (#6840) */
 const SWBOX_IMG = (typeof SWBOX_SRC === 'string' && SWBOX_SRC) ? new Image() : null;
 if (SWBOX_IMG) SWBOX_IMG.src = SWBOX_SRC;
+/* 🎰 맵 룰렛 — 사용자가 고른 그림 맵 셋 (#7159). build_online.py 가 MAP_SRC 에 base64 WebP 로 심는다.
+   일반 맵은 그림이 없으므로 여기에도 없다(캔버스가 ゴゴ 아레나를 그린다). */
+const MAP_IMG = {};
+if (typeof MAP_SRC !== 'undefined' && MAP_SRC) {
+  for (const key in MAP_SRC) {
+    if (!MAP_SRC[key]) continue;
+    const im = new Image(); im.src = MAP_SRC[key]; MAP_IMG[key] = im;
+  }
+}
 /* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건 (#6284) */
 const EXTRA_AV = ['speedwagon_old'];
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
@@ -74,8 +83,9 @@ function loadImages() {
   return new Promise(resolve => {
     const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
     const standImgs = Object.values(STAND_IMG);
+    const mapImgs = Object.values(MAP_IMG);
     const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0) + (SWFOUND_IMG ? 1 : 0) + (SWBOX_IMG ? 1 : 0) + EXTRA_AV.filter(k => AVATARS[k]).length;
-    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + extra;
+    let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + mapImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
       const im = new Image();
@@ -116,6 +126,7 @@ function loadImages() {
       IMG[k] = im;
     });
     fistImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
+    mapImgs.forEach(im => { if (im.complete) done(); else im.onload = im.onerror = done; });
     if (!left) resolve();
   });
 }
@@ -142,49 +153,73 @@ function buildArenaBg() {
   c.fillStyle = rg; c.fillRect(0, 0, W, H);
 
   // arena field
+  const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+  const R = Math.min(bx.w, bx.h) * .42;
+  /* 🎰 뽑힌 맵 (#7147) — 그림 맵이면 그 그림을, 일반 맵이면 지금까지의 ゴゴ 아레나를 그린다 */
+  const _map = (typeof mapById === 'function') ? mapById(GS.mapId) : null;
+  const _mimg = (_map && _map.img) ? MAP_IMG[_map.id] : null;
+  const _useImg = !!(_mimg && _mimg.complete && _mimg.naturalWidth > 0);
   c.save();
   roundRect(c, bx.x, bx.y, bx.w, bx.h, 18);
   c.clip();
-  const fg = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
-  fg.addColorStop(0, '#2f1445');
-  fg.addColorStop(.5, '#1d0e2c');
-  fg.addColorStop(1, '#120820');
-  c.fillStyle = fg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
 
-  // diagonal manga stripes
-  c.strokeStyle = 'rgba(255,255,255,.028)';
-  c.lineWidth = 14;
-  for (let x = -bx.h; x < bx.w + bx.h; x += 46) {
-    c.beginPath(); c.moveTo(bx.x + x, bx.y); c.lineTo(bx.x + x + bx.h, bx.y + bx.h); c.stroke();
-  }
-  // centre ring
-  const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
-  const R = Math.min(bx.w, bx.h) * .42;
-  c.strokeStyle = 'rgba(242,194,48,.10)'; c.lineWidth = 2;
-  c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
-  c.beginPath(); c.arc(cx, cy, R * .58, 0, TAU); c.stroke();
-  c.setLineDash([6, 10]);
-  c.strokeStyle = 'rgba(242,194,48,.14)';
-  c.beginPath(); c.arc(cx, cy, R * .2, 0, TAU); c.stroke();
-  c.setLineDash([]);
-  // faint cross lines
-  c.strokeStyle = 'rgba(255,255,255,.04)';
-  c.beginPath(); c.moveTo(cx, bx.y); c.lineTo(cx, bx.y + bx.h); c.stroke();
-  c.beginPath(); c.moveTo(bx.x, cy); c.lineTo(bx.x + bx.w, cy); c.stroke();
+  if (_useImg) {
+    /* 그림 맵 — 비율을 지키며 아레나를 꽉 채우고(cover · 넘치는 쪽은 잘라 낸다),
+       그 위로 공·이펙트·피해 숫자가 묻히지 않도록 어두운 막과 비네트만 살짝 얹는다 (#7159 #7171) */
+    const iw = _mimg.naturalWidth, ih = _mimg.naturalHeight;
+    const k = Math.max(bx.w / iw, bx.h / ih);
+    const dw = iw * k, dh = ih * k;
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(_mimg, bx.x + (bx.w - dw) / 2, bx.y + (bx.h - dh) / 2, dw, dh);
+    c.fillStyle = 'rgba(9,4,16,.34)';
+    c.fillRect(bx.x, bx.y, bx.w, bx.h);
+    const tg = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
+    tg.addColorStop(0, 'rgba(6,2,12,.46)');
+    tg.addColorStop(.30, 'rgba(6,2,12,.05)');
+    tg.addColorStop(.72, 'rgba(6,2,12,.10)');
+    tg.addColorStop(1, 'rgba(6,2,12,.52)');
+    c.fillStyle = tg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
+  } else {
+    const fg = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
+    fg.addColorStop(0, '#2f1445');
+    fg.addColorStop(.5, '#1d0e2c');
+    fg.addColorStop(1, '#120820');
+    c.fillStyle = fg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
 
-  // halftone dot field near the edges
-  c.fillStyle = 'rgba(255,255,255,.045)';
-  const step = 16;
-  for (let x = bx.x + 10; x < bx.x + bx.w; x += step) {
-    for (let y = bx.y + 10; y < bx.y + bx.h; y += step) {
-      const edge = Math.min(x - bx.x, bx.x + bx.w - x, y - bx.y, bx.y + bx.h - y);
-      if (edge > 110) continue;
-      const k = 1 - edge / 110;
-      c.globalAlpha = .05 * k;
-      c.beginPath(); c.arc(x, y, 1.5 * GS.S, 0, TAU); c.fill();
+    // diagonal manga stripes
+    c.strokeStyle = 'rgba(255,255,255,.028)';
+    c.lineWidth = 14;
+    for (let x = -bx.h; x < bx.w + bx.h; x += 46) {
+      c.beginPath(); c.moveTo(bx.x + x, bx.y); c.lineTo(bx.x + x + bx.h, bx.y + bx.h); c.stroke();
     }
+    // centre ring
+    c.strokeStyle = 'rgba(242,194,48,.10)'; c.lineWidth = 2;
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
+    c.beginPath(); c.arc(cx, cy, R * .58, 0, TAU); c.stroke();
+    c.setLineDash([6, 10]);
+    c.strokeStyle = 'rgba(242,194,48,.14)';
+    c.beginPath(); c.arc(cx, cy, R * .2, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    // faint cross lines
+    c.strokeStyle = 'rgba(255,255,255,.04)';
+    c.beginPath(); c.moveTo(cx, bx.y); c.lineTo(cx, bx.y + bx.h); c.stroke();
+    c.beginPath(); c.moveTo(bx.x, cy); c.lineTo(bx.x + bx.w, cy); c.stroke();
+
+    // halftone dot field near the edges
+    c.fillStyle = 'rgba(255,255,255,.045)';
+    const step = 16;
+    for (let x = bx.x + 10; x < bx.x + bx.w; x += step) {
+      for (let y = bx.y + 10; y < bx.y + bx.h; y += step) {
+        const edge = Math.min(x - bx.x, bx.x + bx.w - x, y - bx.y, bx.y + bx.h - y);
+        if (edge > 110) continue;
+        const k2 = 1 - edge / 110;
+        c.globalAlpha = .05 * k2;
+        c.beginPath(); c.arc(x, y, 1.5 * GS.S, 0, TAU); c.fill();
+      }
+    }
+    c.globalAlpha = 1;
   }
-  c.globalAlpha = 1;
 
   // inner vignette
   const vg = c.createRadialGradient(cx, cy, Math.min(bx.w, bx.h) * .25, cx, cy, Math.max(bx.w, bx.h) * .62);
@@ -192,13 +227,28 @@ function buildArenaBg() {
   vg.addColorStop(1, 'rgba(0,0,0,.45)');
   c.fillStyle = vg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
 
-  // corner ゴゴゴ
-  c.font = `900 ${Math.round(26 * GS.S)}px system-ui,sans-serif`;
-  c.fillStyle = 'rgba(242,194,48,.09)';
-  c.save(); c.translate(bx.x + bx.w - 14, bx.y + 44); c.textAlign = 'right';
-  c.fillText('ゴ', 0, 0); c.fillText('ゴ', -2, 30); c.restore();
-  c.save(); c.translate(bx.x + 16, bx.y + bx.h - 16); c.textAlign = 'left';
-  c.fillText('ゴ', 0, 0); c.restore();
+  // corner ゴゴゴ (일반 맵) — 그림 맵에서는 그 자리에 맵 이름을 작게 적는다
+  if (_useImg) {
+    c.save();
+    c.globalAlpha = .62;
+    c.font = `900 ${Math.round(10.5 * GS.S)}px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif`;
+    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    const label = 'MAP · ' + _map.name;
+    const lw = c.measureText(label).width;
+    const lx = bx.x + 12, ly = bx.y + bx.h - 12;
+    c.fillStyle = 'rgba(6,2,12,.55)';
+    roundRect(c, lx, ly - 14, lw + 14, 20, 9); c.fill();
+    c.fillStyle = _map.accent || '#f2c230';
+    c.fillText(label, lx + 7, ly + 0.5);
+    c.restore();
+  } else {
+    c.font = `900 ${Math.round(26 * GS.S)}px system-ui,sans-serif`;
+    c.fillStyle = 'rgba(242,194,48,.09)';
+    c.save(); c.translate(bx.x + bx.w - 14, bx.y + 44); c.textAlign = 'right';
+    c.fillText('ゴ', 0, 0); c.fillText('ゴ', -2, 30); c.restore();
+    c.save(); c.translate(bx.x + 16, bx.y + bx.h - 16); c.textAlign = 'left';
+    c.fillText('ゴ', 0, 0); c.restore();
+  }
   c.restore();
 
   // border
