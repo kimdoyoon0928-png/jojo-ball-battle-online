@@ -4319,6 +4319,24 @@ function swBoxPlace(B, x, y) {
   return { x: cx, y: cy, clamped: (Math.abs(cx - x) > .5 || Math.abs(cy - y) > .5) };
 }
 
+/* 아레나 밖으로 나간 자리를 «반사»해 안으로 접는다 — 아레나 가장자리를 조준해도
+   24개가 한 꼭짓점에 겹쳐 쌓이지 않고, 퍼진 모양 그대로 안쪽으로 접혀 들어온다. */
+function swBoxReflect(v, a, b) {
+  const w = b - a;
+  if (w <= 0) return (a + b) * .5;
+  let t = (v - a) % (2 * w);
+  if (t < 0) t += 2 * w;
+  return a + (t <= w ? t : 2 * w - t);
+}
+function swBoxWrap(B, x, y) {
+  const S = GS.S, bx = B.bounds;
+  const hw = SW_BOX.w * S * .42, hh = SW_BOX.w * SW_BOX.aspect * S * .42, m = SW_BOX.edge * S;
+  return {
+    x: swBoxReflect(x, bx.x + hw + m, bx.x + bx.w - hw - m),
+    y: swBoxReflect(y, bx.y + hh + m, bx.y + bx.h - hh - m)
+  };
+}
+
 /* 조준 중인 투하 지점 — 누를 때 잡아 둔 자리(ax·ay) 에서 손가락이 움직인 만큼 옮긴다.
    재단(#6810)과 달리 «아레나 어디든» 놓을 수 있다 — 하늘에서 떨어지는 상자라 거리 제한이 없다. */
 function swBoxAimPoint(B, b) {
@@ -4409,7 +4427,7 @@ function swBoxRain(B, b, cx, cy) {
     const k = near ? SW_BOX.core * Math.sqrt(((seed >>> 8) % 97) / 97)
                    : Math.sqrt(((seed >>> 8) % 211) / 211);
     const rad = SW_BOX.spread * S * k;
-    const pt = swBoxPlace(B, cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
+    const pt = swBoxWrap(B, cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
     const ft = SW_BOX.fallT + ((((seed >>> 11) % 100) / 100) - .5) * 2 * SW_BOX.fallJit;
     list.push({
       id: B.swBoxSeq * 100 + i, owner: b, team: b.team,
