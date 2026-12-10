@@ -422,6 +422,12 @@ def main():
         lv['leaf'] = data_uri(p_leaf, 'audio/mp4')
     leafvo_js = 'const LEAF_SRC = ' + json.dumps(lv, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
+    # 배경음악(BGM) — 사용자가 보낸 노래(#6885 «이거 브금» → #7008 mp3). 원곡 282.92초에서
+    #   뒤 3.25초 완전 무음만 덜고, 끝 3초와 앞 3초를 크로스페이드해 이음매를 지운 276.65초 루프.
+    #   −16 LUFS · 스테레오 48kHz · AAC 96kbps · 3.39MB. 21-mix.js 의 BGM 이 <audio loop> 로 무한 반복한다.
+    bgm = os.path.join(ASSETS, 'bgm.m4a')
+    bgm_js = 'const BGM_SRC = "%s";\n' % data_uri(bgm, 'audio/mp4') if os.path.exists(bgm) else 'const BGM_SRC = "";\n'
+
     fist = {}
     for key, fn in (('normal', 'fist_normal.png'), ('hamon', 'fist_hamon.png')):
         p = os.path.join(ASSETS, 'ref_fists', fn)
@@ -493,7 +499,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

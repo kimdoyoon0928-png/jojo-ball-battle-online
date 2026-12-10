@@ -389,8 +389,11 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
         g = c.createGain();
         g.gain.value = v;
         node.connect(g);
-        /* 스킬·캐릭터 음성은 «스킬·음성» 채널 버스를 거친다 — 설정 슬라이더가 실제로 곱해진다 */
-        g.connect(bus('voice') || c.destination);
+        /* 스킬·캐릭터 음성은 «스킬·음성» 채널 버스를 거친다 — 설정 슬라이더가 실제로 곱해진다
+           (bus() 는 AUDIO_ENGINE 안쪽 이름이라 여기서는 AUDIO_ENGINE.bus 로 부른다 —
+            a280994 에서 bus('voice') 로 적힌 탓에 ReferenceError 가 나
+            모든 음성이 <audio> 폴백으로 떨어지고 있었다) */
+        g.connect(AUDIO_ENGINE.bus('voice') || c.destination);
         const off = Math.min(skip, Math.max(0, b.duration - .01));
         curKey = k;
         node.onended = () => {

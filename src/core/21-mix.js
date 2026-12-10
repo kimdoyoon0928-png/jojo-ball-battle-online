@@ -81,133 +81,91 @@ const AUDIO_MIX = (() => {
 })();
 
 /* ============================================================
-   BGM — «노래» 채널에 실제로 흐르는 배경음악
-   게임에는 원래 배경음악이 없었다 — 설정의 «노래» 슬라이더가 진짜로 무언가를
-   조절하도록, WebAudio 로 만든 짧은 다크 ostinato 를 여기서 돌린다.
-   · 곡 : D단조 4마디 (Dm – B♭ – F – A) · 92 BPM · 8분음표 32칸 루프
-   · 구성: 낮은 베이스 + 낮게 깔리는 화음 패드 + 심벌/킥 + 드문 브라스 스탬프
-   · 출력: AUDIO_ENGINE 'music' 버스 → 설정 «노래» 볼륨이 그대로 곱해진다
-   · 시작: 첫 터치(오디오 잠금 해제) 뒤. «노래» 끄기·전체 음소거(🎵)면 멈춘다.
+   BGM — «노래» 채널로 흐르는 «실제 음원» 배경음악
+   a280994 에서 설정 화면을 만들며 임시로 넣었던 WebAudio 합성 ostinato 루프를 걷어내고,
+   사용자가 보낸 노래로 바꿨다 (#6885 «이거 브금» · #7008 파일).
+   · 음원   : src/assets/bgm.m4a — 빌드가 base64 로 index.html 안에 심고 BGM_SRC 로 넘긴다.
+              원곡 282.92초에서 뒤 3.25초 완전 무음만 덜고, 끝 3초와 앞 3초를 크로스페이드한
+              276.65초 루프 (−16 LUFS · 스테레오 48kHz · AAC 96kbps · 3.39MB)
+   · 재생   : <audio loop> 하나를 계속 돌린다 (loop = true · 무한 루프). 첫 터치 뒤 시작.
+   · 볼륨   : 설정 «노래» 슬라이더·켜기/끄기 값(AUDIO_MIX.eff('music'))이 이 엘리먼트의
+              volume 에 그대로 들어간다. 슬라이더를 움직인 그 순간 바뀌고, 0%·끄기면 멈춘다.
+              🎵 전체 음소거에서도 멈추고 해제하면 다시 흐른다.
    ============================================================ */
 const BGM = (() => {
-  const BPM = 92;
-  const SD = 60 / BPM / 2;          /* 8분음표 길이(초) */
-  const LOOP = 32;                  /* 4마디 × 8칸 */
-  const ROOT = [146.83, 116.54, 174.61, 110.00];             /* D3 · B♭2 · F3 · A2 */
-  const CHORD = [
-    [220.00, 261.63, 329.63],       /* Dm  */
-    [233.08, 293.66, 349.23],       /* B♭  */
-    [261.63, 329.63, 392.00],       /* F   */
-    [220.00, 277.18, 329.63]        /* A   */
-  ];
-  let timer = null, nextT = 0, step = 0, on = false, busNode = null, unlocked = false;
+  const SRC = (typeof BGM_SRC !== 'undefined' && BGM_SRC) ? BGM_SRC : '';
+  let el = null, blobUrl = null, unlocked = false, lastErr = '', plays = 0;
 
-  function out() {
-    if (typeof AUDIO_ENGINE === 'undefined' || !AUDIO_ENGINE.ctx) return null;
-    const c = AUDIO_ENGINE.ctx();
-    if (!c) return null;
-    if (!busNode) busNode = AUDIO_ENGINE.bus('music');
-    return busNode ? c : null;
+  /* 실제로 넣을 볼륨(0~1) — 꺼짐·0% 는 0 */
+  function effVol() {
+    let v = 1;
+    try { if (typeof AUDIO_MIX !== 'undefined') v = AUDIO_MIX.eff('music'); } catch (e) {}
+    return Math.max(0, Math.min(1, +v || 0));
   }
 
-  function tone(c, t, f, dur, type, peak, glide) {
-    if (!busNode) return;
+  function media() {
+    if (el || !SRC) return el;
+    let src = SRC;
+    /* data: URI 를 <audio> 에 그대로 넣으면 아이폰 사파리가 긴 음원을 못 여는 경우가 있어
+       바이너리로 풀어 Blob URL 로 넘긴다 — 풀지 못하면 원래 data URI 그대로 쓴다 */
     try {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = type || 'sine';
-      o.frequency.setValueAtTime(f, t);
-      if (glide) o.frequency.exponentialRampToValueAtTime(Math.max(20, glide), t + dur);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(peak, .0002), t + .012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(busNode);
-      o.start(t); o.stop(t + dur + .04);
-    } catch (e) {}
-  }
-
-  function hit(c, t, dur, peak, hp) {
-    if (!busNode) return;
-    try {
-      const n = Math.floor(c.sampleRate * dur);
-      const buf = c.createBuffer(1, n, c.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-      const s = c.createBufferSource(); s.buffer = buf;
-      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 5200;
-      const g = c.createGain();
-      g.gain.setValueAtTime(peak, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      s.connect(f); f.connect(g); g.connect(busNode);
-      s.start(t); s.stop(t + dur + .02);
-    } catch (e) {}
-  }
-
-  function stepAt(c, i, t) {
-    const bar = Math.floor(i / 8) % 4, s = i % 8;
-    const root = ROOT[bar], ch = CHORD[bar];
-    /* 베이스 — 1·2·4·6칸 */
-    if (s === 0) tone(c, t, root / 2, .42, 'sawtooth', .085, root / 2 * .98);
-    if (s === 2) tone(c, t, root / 2 * 1.5, .2, 'triangle', .05);
-    if (s === 4) tone(c, t, root / 2, .3, 'sawtooth', .07);
-    if (s === 6) tone(c, t, root / 2 * 1.25, .16, 'triangle', .045);
-    /* 마디 첫 칸 — 낮게 깔리는 화음 패드 */
-    if (s === 0) for (const f of ch) tone(c, t, f, 1.15, 'sine', .028);
-    /* 브라스 스탬프 — 0 · 3 · 5칸에 짧게 */
-    if (s === 0 || s === 3) {
-      for (const f of ch) tone(c, t, f * 2, .12, 'sawtooth', .018);
-    }
-    /* 리듬 — 킥 0·4, 심벌 홀수 칸 */
-    if (s === 0 || s === 4) tone(c, t, 120, .16, 'sine', .1, 45);
-    if (s % 2 === 1) hit(c, t, .05, .012, 6200);
-    if (s === 7) hit(c, t, .12, .02, 3800);
-  }
-
-  function tick() {
-    const c = AUDIO_ENGINE.ctx && AUDIO_ENGINE.ctx();
-    if (!c) return;
-    if (c.state === 'suspended') { try { c.resume().catch(() => {}); } catch (e) {} return; }
-    if (!busNode) { if (!out()) return; }
-    if (nextT < c.currentTime) nextT = c.currentTime + .03;
-    let guard = 0;
-    while (nextT < c.currentTime + .28 && guard++ < 40) {
-      try { stepAt(c, step, nextT); } catch (e) {}
-      nextT += SD;
-      step = (step + 1) % LOOP;
-    }
+      const i = SRC.indexOf('base64,');
+      const bin = atob(i >= 0 ? SRC.slice(i + 7) : SRC);
+      const u = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) u[j] = bin.charCodeAt(j);
+      blobUrl = URL.createObjectURL(new Blob([u], { type: 'audio/mp4' }));
+      src = blobUrl;
+    } catch (e) { blobUrl = null; }
+    const a = new Audio();
+    a.preload = 'auto';
+    a.loop = true;                       /* 무한 루프 */
+    a.setAttribute('playsinline', '');
+    a.setAttribute('webkit-playsinline', '');
+    a.volume = effVol();
+    a.addEventListener('error', () => {
+      lastErr = 'media ' + (a.error ? a.error.code : '?') + ' · ' + (a.currentSrc || '').slice(0, 24);
+    });
+    a.src = src;
+    el = a;
+    try { a.load(); } catch (e) {}
+    return a;
   }
 
   function shouldPlay() {
-    try {
-      if (typeof SFX !== 'undefined' && SFX && SFX.muted) return false;   /* 🎵 전체 음소거 */
-      if (typeof AUDIO_MIX !== 'undefined' && AUDIO_MIX.v.offMusic) return false;
-      if (typeof AUDIO_MIX !== 'undefined' && AUDIO_MIX.v.music <= 0) return false;
-    } catch (e) {}
-    return true;
+    try { if (typeof SFX !== 'undefined' && SFX && SFX.muted) return false; } catch (e) {}
+    return effVol() > 0;
+  }
+
+  function isPlaying() {
+    return !!(el && !el.paused && !el.ended);
   }
 
   function start() {
-    if (on) return true;
-    if (!unlocked) return false;      /* 아직 사용자가 화면을 누르지 않았다 — 그 전에는 울리지 않는다 */
-    const c = out();
-    if (!c) return false;
-    if (!shouldPlay()) return false;
-    on = true;
-    step = 0;
-    nextT = c.currentTime + .06;
-    try { clearInterval(timer); timer = setInterval(tick, 45); } catch (e) { on = false; return false; }
+    if (!unlocked || !shouldPlay()) return false;
+    const a = media();
+    if (!a) return false;
+    a.volume = effVol();                 /* 켜기 전에 볼륨부터 — 큰 소리로 튀지 않게 */
+    if (!a.paused) return true;
+    try {
+      const p = a.play();
+      plays++;
+      if (p && p.catch) p.catch(err => { lastErr = (err && err.name) ? err.name : String(err); });
+    } catch (e) { lastErr = String(e); return false; }
     return true;
   }
 
   function stop() {
-    on = false;
-    try { clearInterval(timer); } catch (e) {}
-    timer = null;
+    if (!el) return false;
+    try { el.pause(); } catch (e) {}
+    return false;
   }
 
-  /* 설정·음소거 변화에 맞춰 켜고 끈다 */
+  /* 설정·음소거 변화에 맞춰 볼륨을 넣고 켜고 끈다 — 슬라이더·토글이 부르는 곳 */
   function sync() {
+    if (!SRC) return false;
     if (shouldPlay()) start(); else stop();
-    return on;
+    if (el) { try { el.volume = effVol(); } catch (e) {} }
+    return isPlaying();
   }
 
   /* 첫 터치 — 오디오 잠금이 풀렸으니 이제 소리를 낼 수 있다 */
@@ -218,8 +176,21 @@ const BGM = (() => {
 
   return {
     start, stop, sync, unlock,
-    get playing() { return on; },
-    state() { return { on, step, bpm: BPM, bus: busNode ? +busNode.gain.value.toFixed(3) : null }; }
+    get playing() { return isPlaying(); },
+    el() { return el; },
+    state() {
+      const a = el;
+      return {
+        ok: !!SRC, unlocked, playing: isPlaying(),
+        loop: a ? !!a.loop : false,
+        volume: a ? +a.volume.toFixed(3) : null,
+        eff: +effVol().toFixed(3),
+        t: a ? +a.currentTime.toFixed(2) : 0,
+        dur: a && isFinite(a.duration) ? +a.duration.toFixed(2) : null,
+        src: a ? (blobUrl ? 'blob' : 'data') : null,
+        plays, lastErr
+      };
+    }
   };
 })();
 
