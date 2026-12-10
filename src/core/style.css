@@ -239,7 +239,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
   background:conic-gradient(#ffe38a calc(var(--chg,0) * 1%),rgba(255,255,255,.10) 0);
   -webkit-mask:radial-gradient(circle,transparent 0 66%,#000 67%);
   mask:radial-gradient(circle,transparent 0 66%,#000 67%)}
-.act.charging{border-color:#ffe38a;box-shadow:0 0 22px -4px #f2c230,inset 0 0 16px rgba(242,194,48,.35);transform:scale(.96)}
+.act.charging{border-color:#ffe38a;box-shadow:0 0 22px -4px #f2c230,inset 0 0 16px rgba(242,194,48,.35);transform:scale(calc(var(--hsc,1) * .96))}
 .act.charging .chg{opacity:1}
 .act.charging .lbl{color:#fff6cf}
 
@@ -369,8 +369,11 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
   color:#f0e4ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
   cursor:pointer;overflow:hidden;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.5);touch-action:none;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
-  transition:transform .07s}
-.act:active{transform:scale(.93)}
+  transition:transform .07s;
+  /* 버튼 크기 (설정 → 게임플레이 → 버튼 위치 수정) — 중심 고정 확대/축소.
+     변환(transform)으로 키우므로 터치 판정·조준 좌표가 자동으로 같이 커진다. */
+  transform:scale(var(--hsc,1));transform-origin:50% 50%}
+.act:active{transform:scale(calc(var(--hsc,1) * .93))}
 .act .ico{font-size:19px;line-height:1;text-shadow:0 0 10px var(--c,var(--gold))}
 .act .lbl{font-size:7.5px;font-weight:800;letter-spacing:.01em;color:#c9b6dd;margin-top:1px;max-width:86%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .act .cool{position:absolute;inset:0;border-radius:50%;pointer-events:none;opacity:0}
@@ -425,7 +428,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
   border-radius:50%;pointer-events:none;opacity:0;transform:translate(0,0);
   background:radial-gradient(circle at 35% 30%,#fff,rgba(255,255,255,.62));
   box-shadow:0 0 8px rgba(255,255,255,.7);transition:opacity .1s}
-.act.aiming{transform:scale(1.05);border-color:#fff;
+.act.aiming{transform:scale(calc(var(--hsc,1) * 1.05));border-color:#fff;
   box-shadow:0 0 24px rgba(255,255,255,.5),inset 0 0 20px rgba(255,255,255,.16)}
 .act.aiming .aimknob{opacity:.95}
 @keyframes aimSpin{to{transform:rotate(360deg)}}
@@ -475,7 +478,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .act.sp.soon .lbl{display:none}
 .act.sp.soon{border-style:dashed;border-color:rgba(200,182,221,.4);filter:saturate(.5)}
 .act.sp.nope{animation:spNope .22s ease}
-@keyframes spNope{0%,100%{transform:translateX(0)}35%{transform:translateX(-3px)}70%{transform:translateX(3px)}}
+@keyframes spNope{0%,100%{transform:scale(var(--hsc,1)) translateX(0)}35%{transform:scale(var(--hsc,1)) translateX(-3px)}70%{transform:scale(var(--hsc,1)) translateX(3px)}}
 @keyframes spPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
 @keyframes pulseGlow{0%,100%{box-shadow:0 4px 14px rgba(0,0,0,.5)}50%{box-shadow:0 0 16px -2px var(--c,var(--gold))}}
 @keyframes ultGlow{0%,100%{box-shadow:0 0 10px -4px var(--gold)}50%{box-shadow:0 0 26px 0 rgba(242,194,48,.85)}}
@@ -939,11 +942,26 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .he-items{position:absolute;inset:0}
 .he-item{position:absolute;margin:0;touch-action:none;cursor:grab;
   outline:2px dashed rgba(255,227,138,.5);outline-offset:4px}
+/* 선택된 버튼 — 툴바의 크기 슬라이더가 이 버튼을 키우고 줄인다 */
+.he-item.sel,.he-pad.sel{outline:3px solid #fff6cf;outline-offset:5px;
+  box-shadow:0 0 0 4px rgba(242,194,48,.22),0 0 28px rgba(242,194,48,.6),0 6px 18px rgba(0,0,0,.5);z-index:2}
 .he-item.dragging{cursor:grabbing;outline-color:#fff6cf;
   box-shadow:0 0 22px rgba(242,194,48,.7),0 6px 18px rgba(0,0,0,.55)}
 .he-lbl{position:absolute;left:50%;bottom:-19px;transform:translateX(-50%);font-size:8.5px;font-weight:900;
   color:#ffe9a8;background:rgba(8,4,14,.9);border:1px solid rgba(242,194,48,.5);border-radius:999px;
   padding:1.5px 7px;white-space:nowrap;pointer-events:none;letter-spacing:-.02em}
+/* 이름표는 버튼을 키우거나 줄여도 같은 크기로 읽힌다 */
+.he-item .he-lbl,.he-pad .he-lbl{transform:translateX(-50%) scale(calc(1 / var(--hsc,1)))}
+/* 크기 조절 줄 — 선택한 버튼의 이름 + 60~160% 슬라이더 + % 표시 */
+.he-scale{position:absolute;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 92px);z-index:4;
+  display:flex;align-items:center;gap:9px;padding:7px 11px 8px;border-radius:14px;
+  background:rgba(10,5,16,.9);border:1.5px solid rgba(242,194,48,.45);
+  box-shadow:0 10px 26px -12px #000;pointer-events:auto}
+.he-scale .hs-name{flex:0 0 auto;max-width:96px;font-size:11px;font-weight:900;color:#ffe9a8;
+  letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.he-scale .hs-range{flex:1;min-width:0;touch-action:none}
+.he-scale .hs-val{flex:0 0 44px;text-align:right;font-size:11.5px;font-weight:900;color:#fff6cf;
+  font-variant-numeric:tabular-nums}
 .he-pad{position:absolute;width:118px;height:118px;border-radius:50%;cursor:grab;touch-action:none;
   background:radial-gradient(circle,rgba(242,194,48,.10),rgba(0,0,0,.22) 72%);
   border:2px dashed rgba(242,194,48,.55);box-shadow:0 0 0 6px rgba(242,194,48,.05)}
@@ -962,14 +980,15 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   box-shadow:0 4px 14px -6px var(--gold)}
 .he-reset{color:#ffe9a8;background:rgba(242,194,48,.14);border:1.5px solid rgba(242,194,48,.5)}
 .he-cancel{color:#e8d9f7;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.18)}
-.he-tip{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 96px);z-index:3;
+.he-tip{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 142px);z-index:3;
   text-align:center;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;
   font-size:10px;font-weight:700;color:#e8dcf5;pointer-events:none;padding:6px 13px;border-radius:999px;
   background:rgba(8,4,14,.72);border:1px solid rgba(242,194,48,.3);text-shadow:0 1px 6px #000}
 
 /* ---------- 전투 이동 패드 (설정에서 저장한 위치) ---------- */
 .stick-pad{position:absolute;z-index:2;width:118px;height:118px;margin:-59px 0 0 -59px;
-  pointer-events:none;opacity:.5;transition:opacity .14s}
+  pointer-events:none;opacity:.5;transition:opacity .14s;
+  transform:scale(var(--hsc,1));transform-origin:50% 50%}
 .stick-pad .spb{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(242,194,48,.45);
   background:radial-gradient(circle,rgba(242,194,48,.10),rgba(0,0,0,.18) 72%);
   box-shadow:inset 0 0 26px rgba(0,0,0,.4)}

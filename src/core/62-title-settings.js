@@ -129,11 +129,17 @@ const SETTINGS = {
     }));
 
     if (e.hud) e.hud.addEventListener('click', () => { try { SFX.play('ui'); } catch (err) {} HUDEDIT.open(); });
-    /* 편집 툴바 — 저장 · 초기화 · 취소 */
+    /* 편집 툴바 — 저장 · 초기화 · 취소 · 선택한 버튼의 크기 슬라이더 */
     const heSave = $('he-save'), heReset = $('he-reset'), heCancel = $('he-cancel');
     if (heSave) heSave.addEventListener('click', () => HUDEDIT.save());
     if (heReset) heReset.addEventListener('click', () => HUDEDIT.reset());
     if (heCancel) heCancel.addEventListener('click', () => HUDEDIT.cancel());
+    const heRange = $('he-scale-range');
+    if (heRange) {
+      const onScale = () => HUDEDIT.setScale(HUDEDIT.sel, (+heRange.value) / 100);
+      heRange.addEventListener('input', onScale);
+      heRange.addEventListener('change', onScale);
+    }
     if (e.hudReset) e.hudReset.addEventListener('click', () => {
       try { SFX.play('ui'); } catch (err) {}
       HUDLAYOUT.clear();
@@ -203,15 +209,17 @@ const SETTINGS = {
     const el = this.el.hudState;
     if (!el) return;
     el.textContent = HUDLAYOUT.has()
-      ? '저장된 배치 적용 중 · 버튼 위치를 다시 바꿀 수 있습니다'
+      ? '저장된 배치 적용 중 · 버튼 위치와 크기를 다시 바꿀 수 있습니다'
       : '저장된 배치 없음 · 기본 배치';
   }
 };
 
 /* ============================================================
-   HUDLAYOUT — 전투 버튼 배치(정규화 좌표) 저장 · 적용
+   HUDLAYOUT — 전투 버튼 배치(정규화 좌표) · 크기(scale) 저장 · 적용
    좌표는 «화면 크기 대비 비율(0~1)» 로 저장해서 360×640 · 375×812 · 412×915
    어디서 열어도 같은 자리에 놓인다.
+   크기는 버튼 «중심» 기준 배율(0.6~1.6). CSS transform 이라서 버튼이 커지면
+   터치 판정 영역과 조준 좌표도 같이 커지고, 작아져도 어긋나지 않는다.
    ============================================================ */
 const HUDLAYOUT = (() => {
   const KEY = 'jojo_hud_layout_v1';
@@ -219,7 +227,16 @@ const HUDLAYOUT = (() => {
   const BASE = { s1: '', s2: '', ult: 'ult', basic: 'basic', sp: 'awk', guard: 'guard' };
   const NAME = { s1: '스킬1', s2: '스킬2', ult: '3번', basic: '공격', sp: '각성', guard: '방어' };
   const PAD_DEF = { x: .17, y: .62 };
+  const SC_MIN = .6, SC_MAX = 1.6, SC_DEF = 1;
   let data = null;
+  let padAt = null;          /* 실제로 놓인 이동 패드 중심(px) */
+
+  /* 저장된 크기 값을 60~160% 로 다듬는다. 없으면 100%(기존 저장 데이터 호환) */
+  function scaleOf(s) {
+    s = +s;
+    if (!isFinite(s) || s <= 0) return SC_DEF;
+    return Math.max(SC_MIN, Math.min(SC_MAX, s));
+  }
 
   function btn(k) {
     if (typeof UI === 'undefined' || !UI.el) return null;
@@ -233,8 +250,11 @@ const HUDLAYOUT = (() => {
       if (raw) {
         const o = JSON.parse(raw);
         if (o && o.items && KEYS.every(k => o.items[k] && isFinite(o.items[k].x) && isFinite(o.items[k].y))) {
-          data = { v: 1, items: {}, pad: o.pad && isFinite(o.pad.x) && isFinite(o.pad.y) ? { x: +o.pad.x, y: +o.pad.y } : null };
-          KEYS.forEach(k => { data.items[k] = { x: +o.items[k].x, y: +o.items[k].y }; });
+          data = { v: 2, items: {}, pad: o.pad && isFinite(o.pad.x) && isFinite(o.pad.y)
+            ? { x: +o.pad.x, y: +o.pad.y, scale: scaleOf(o.pad.scale) } : null };
+          KEYS.forEach(k => {
+            data.items[k] = { x: +o.items[k].x, y: +o.items[k].y, scale: scaleOf(o.items[k].scale) };
+          });
         }
       }
     } catch (e) { data = null; }
@@ -255,7 +275,7 @@ const HUDLAYOUT = (() => {
 
   const has = () => !!data;
 
-  /* 저장된 배치를 실제 버튼에 입힌다 */
+  /* 저장된 배치·크기를 실제 버튼에 입힌다 */
   function apply() {
     const row = document.getElementById('act-row');
     const padEl = document.getElementById('stick-pad');
@@ -267,23 +287,33 @@ const HUDLAYOUT = (() => {
       const el = btn(k);
       if (!el) continue;
       const it = data.items[k];
-      const w = el.offsetWidth || 60, h = el.offsetHeight || 60;
-      let x = it.x * W - w / 2, y = it.y * H - h / 2;
-      x = Math.max(4, Math.min(W - w - 4, x));
-      y = Math.max(4, Math.min(H - h - 4, y));
-      el.style.left = x.toFixed(1) + 'px';
-      el.style.top = y.toFixed(1) + 'px';
+      const s = scaleOf(it.scale);
+      el.style.setProperty('--hsc', s);
+      const lw = el.offsetWidth || 60, lh = el.offsetHeight || 60;
+      const w = lw * s, h = lh * s;          /* 화면에 보이는(확대된) 크기 */
+      let cx = it.x * W, cy = it.y * H;
+      cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, cx));
+      cy = Math.max(h / 2 + 4, Math.min(H - h / 2 - 4, cy));
+      el.style.left = (cx - lw / 2).toFixed(1) + 'px';
+      el.style.top = (cy - lh / 2).toFixed(1) + 'px';
     }
     if (padEl) {
       if (data.pad) {
+        const s = scaleOf(data.pad.scale);
         padEl.classList.remove('hidden');
-        padEl.style.left = (data.pad.x * W).toFixed(1) + 'px';
-        padEl.style.top = (data.pad.y * H).toFixed(1) + 'px';
-      } else padEl.classList.add('hidden');
+        padEl.style.setProperty('--hsc', s);
+        const pw = (padEl.offsetWidth || 118) * s;
+        let cx = data.pad.x * W, cy = data.pad.y * H;
+        cx = Math.max(pw / 2, Math.min(W - pw / 2, cx));
+        cy = Math.max(pw / 2, Math.min(H - pw / 2, cy));
+        padEl.style.left = cx.toFixed(1) + 'px';
+        padEl.style.top = cy.toFixed(1) + 'px';
+        padAt = { x: cx, y: cy };
+      } else { padEl.classList.add('hidden'); padAt = null; }
     }
   }
 
-  /* CSS 기본 배치로 되돌린다 */
+  /* CSS 기본 배치로 되돌린다 (크기도 100%) */
   function reset() {
     const row = document.getElementById('act-row');
     if (row) row.classList.remove('custom');
@@ -292,17 +322,28 @@ const HUDLAYOUT = (() => {
       if (!el) continue;
       el.style.left = '';
       el.style.top = '';
+      el.style.removeProperty('--hsc');
     }
     const padEl = document.getElementById('stick-pad');
-    if (padEl) { padEl.classList.add('hidden'); padEl.style.left = ''; padEl.style.top = ''; }
+    if (padEl) {
+      padEl.classList.add('hidden');
+      padEl.style.left = '';
+      padEl.style.top = '';
+      padEl.style.removeProperty('--hsc');
+    }
+    padAt = null;
   }
 
-  /* 이동 패드 — 지금 화면에서의 중심 좌표(px) */
+  /* 이동 패드 — 지금 화면에서의 중심 좌표(px)
+     r  : 화면에 보이는 반지름(손가락 판정용, 크기 배율 포함)
+     r0 : 배율 전 반지름(패드 안 손잡이가 움직일 거리 계산용) */
   function padBox() {
     if (!data || !data.pad) return null;
     const el = document.getElementById('stick-pad');
-    const r = (el && el.offsetWidth) ? el.offsetWidth / 2 : 59;
-    return { x: data.pad.x * window.innerWidth, y: data.pad.y * window.innerHeight, r };
+    const s = scaleOf(data.pad.scale);
+    const r0 = (el && el.offsetWidth) ? el.offsetWidth / 2 : 59;
+    const at = padAt || { x: data.pad.x * window.innerWidth, y: data.pad.y * window.innerHeight };
+    return { x: at.x, y: at.y, r: r0 * s, r0, s };
   }
 
   /* 손가락이 패드 안에서 시작했나 — 그러면 패드 중심 기준으로 이동한다 */
@@ -321,7 +362,7 @@ const HUDLAYOUT = (() => {
     if (!el || el.classList.contains('hidden')) return;
     const knob = el.querySelector('.spk');
     if (!knob) return;
-    const R = p.r * .78;
+    const R = (p.r0 || p.r) * .78;      /* 손잡이는 배율이 곱해지기 전 좌표로 움직인다 */
     const dx = (INPUT.x || 0) * R, dy = (INPUT.y || 0) * R;
     knob.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
     el.classList.toggle('live', !!(INPUT.active && (INPUT.x || INPUT.y)));
@@ -330,20 +371,24 @@ const HUDLAYOUT = (() => {
   function snapshot() { return data ? JSON.parse(JSON.stringify(data)) : null; }
 
   return {
-    KEY, KEYS, BASE, NAME, PAD_DEF,
+    KEY, KEYS, BASE, NAME, PAD_DEF, SC_MIN, SC_MAX,
     load, persist, clear, apply, reset, has, padBox, padHit, syncPad, snapshot,
+    clampScale: scaleOf,
     get data() { return data; },
     btnExists: k => !!btn(k)
   };
 })();
 
 /* ============================================================
-   HUDEDIT — 버튼 위치 편집 화면
+   HUDEDIT — 버튼 위치·크기 편집 화면
    · 실제 전투 화면 위에 HUD 버튼들이 그대로 놓이고, 끌어서 옮긴다
-   · 저장 → localStorage, 초기화 → 기본 위치, 취소 → 열기 전 상태로
+   · 버튼을 탭하거나 끌면 그 버튼이 선택되고, 위 툴바의 슬라이더(60~160%)로
+     크기를 바로 바꾼다
+   · 저장 → localStorage, 초기화 → 기본 위치·100% 크기, 취소 → 열기 전 상태로
    ============================================================ */
 const HUDEDIT = {
-  on: false, items: {}, pad: null, defaults: null, prev: null, _t: 0,
+  on: false, items: {}, scales: {}, pad: null, padScale: 1,
+  defaults: null, prev: null, sel: 'basic', _t: 0,
 
   open() {
     const $ = id => document.getElementById(id);
@@ -356,6 +401,9 @@ const HUDEDIT = {
     overlay.classList.remove('hidden');
     document.body.classList.add('hud-editing');
     this.on = true;
+    /* 슬라이더가 바로 보이게 하나를 선택해 둔다 — 마지막으로 만진 버튼, 없으면 공격 */
+    const first = (this.sel && this.items[this.sel]) ? this.sel : (this.items.basic ? 'basic' : Object.keys(this.items)[0]);
+    this.select(first);
     try { SFX.play('ui'); } catch (e) {}
   },
 
@@ -366,12 +414,14 @@ const HUDEDIT = {
     const wasHidden = !!(hud && hud.classList.contains('hidden'));
     const wasCustom = !!(row && row.classList.contains('custom'));
     const inline = [];
+    /* 저장된 크기가 잰 값을 흐리지 않게 잠시 100% 로 되돌려 놓는다 */
+    HUDLAYOUT.KEYS.forEach(k => {
+      const el = HUDL_EL(k);
+      if (el) inline.push([el, el.style.left, el.style.top, el.style.getPropertyValue('--hsc')]);
+    });
     if (wasCustom) {
       row.classList.remove('custom');
-      HUDLAYOUT.KEYS.forEach(k => {
-        const el = HUDL_EL(k);
-        if (el) { inline.push([el, el.style.left, el.style.top]); el.style.left = ''; el.style.top = ''; }
-      });
+      inline.forEach(([el]) => { el.style.left = ''; el.style.top = ''; el.style.removeProperty('--hsc'); });
     }
     if (wasHidden && hud) { hud.classList.remove('hidden'); hud.style.visibility = 'hidden'; }
     const W = window.innerWidth, H = window.innerHeight;
@@ -384,10 +434,11 @@ const HUDEDIT = {
       out[k] = { x: (r.left + r.width / 2) / W, y: (r.top + r.height / 2) / H, w: r.width, h: r.height };
     });
     if (wasHidden && hud) { hud.classList.add('hidden'); hud.style.visibility = ''; }
-    if (wasCustom) {
-      row.classList.add('custom');
-      inline.forEach(([el, l, t]) => { el.style.left = l; el.style.top = t; });
-    }
+    if (wasCustom) row.classList.add('custom');
+    inline.forEach(([el, l, t, sc]) => {
+      el.style.left = l; el.style.top = t;
+      if (sc) el.style.setProperty('--hsc', sc);
+    });
     return out;
   },
 
@@ -396,29 +447,31 @@ const HUDEDIT = {
     if (!wrap) return;
     wrap.innerHTML = '';
     this.items = {};
+    this.scales = {};
     const W = window.innerWidth, H = window.innerHeight;
     const saved = HUDLAYOUT.data;
     HUDLAYOUT.KEYS.forEach(k => {
       const src = HUDL_EL(k);
       if (!src) return;
-      const size = this.defaults[k] || { w: src.offsetWidth || 60, h: src.offsetHeight || 60 };
       const c = src.cloneNode(true);
       c.removeAttribute('id');
       c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
       c.className = 'act ' + HUDLAYOUT.BASE[k] + ' he-item';
       c.dataset.key = k;
       c.setAttribute('role', 'button');
-      c.setAttribute('aria-label', HUDLAYOUT.NAME[k] + ' 위치');
+      c.setAttribute('aria-label', HUDLAYOUT.NAME[k] + ' 위치·크기');
       const badge = document.createElement('span');
       badge.className = 'he-lbl';
       badge.textContent = HUDLAYOUT.NAME[k];
       c.appendChild(badge);
       wrap.appendChild(c);
-      const w = c.offsetWidth || size.w, h = c.offsetHeight || size.h;
+      const s = HUDLAYOUT.clampScale((saved && saved.items[k]) ? saved.items[k].scale : 1);
+      this.scales[k] = s;
+      c.style.setProperty('--hsc', s);
       const pos = (saved && saved.items[k]) ? saved.items[k] : (this.defaults[k] || { x: .8, y: .8 });
-      this.place(c, pos.x * W, pos.y * H);
+      this.place(c, pos.x * W, pos.y * H, s);
       this.items[k] = c;
-      this.drag(c);
+      this.drag(c, k);
     });
 
     /* 이동 패드 */
@@ -426,25 +479,36 @@ const HUDEDIT = {
     pad.className = 'he-pad';
     pad.innerHTML = '<span class="he-pad-base"></span><span class="he-pad-knob"></span><span class="he-lbl">이동 패드</span>';
     wrap.appendChild(pad);
+    this.padScale = HUDLAYOUT.clampScale((saved && saved.pad) ? saved.pad.scale : 1);
+    pad.style.setProperty('--hsc', this.padScale);
     const p = (saved && saved.pad) ? saved.pad : HUDLAYOUT.PAD_DEF;
-    this.place(pad, p.x * W, p.y * H);
+    this.place(pad, p.x * W, p.y * H, this.padScale);
     this.pad = pad;
-    this.drag(pad);
+    this.drag(pad, 'pad');
   },
 
-  place(el, cx, cy) {
-    const w = el.offsetWidth || 60, h = el.offsetHeight || 60;
-    const x = Math.max(4, Math.min(window.innerWidth - w - 4, cx - w / 2));
-    const y = Math.max(4, Math.min(window.innerHeight - h - 4, cy - h / 2));
-    el.style.left = x.toFixed(1) + 'px';
-    el.style.top = y.toFixed(1) + 'px';
+  /* (cx,cy) 를 중심으로 놓되, 키운 크기까지 포함해 화면 밖으로 나가지 않게 한다 */
+  place(el, cx, cy, s) {
+    if (!el) return;
+    s = s || 1;
+    const lw = el.offsetWidth || 60, lh = el.offsetHeight || 60;
+    const w = lw * s, h = lh * s;
+    cx = Math.max(w / 2 + 4, Math.min(window.innerWidth - w / 2 - 4, cx));
+    cy = Math.max(h / 2 + 4, Math.min(window.innerHeight - h / 2 - 4, cy));
+    el.style.left = (cx - lw / 2).toFixed(1) + 'px';
+    el.style.top = (cy - lh / 2).toFixed(1) + 'px';
   },
 
-  drag(el) {
+  drag(el, key) {
     let pid = null, dx = 0, dy = 0;
+    const sc = () => {
+      const v = parseFloat(el.style.getPropertyValue('--hsc'));
+      return (isFinite(v) && v > 0) ? v : 1;
+    };
     el.addEventListener('pointerdown', ev => {
       ev.preventDefault();
       ev.stopPropagation();
+      this.select(key);          /* 탭해도 선택된다 — 툴바 슬라이더가 이 버튼으로 */
       pid = ev.pointerId;
       try { el.setPointerCapture(pid); } catch (e) {}
       const r = el.getBoundingClientRect();
@@ -456,12 +520,7 @@ const HUDEDIT = {
     el.addEventListener('pointermove', ev => {
       if (pid === null || ev.pointerId !== pid) return;
       ev.preventDefault();
-      const w = el.offsetWidth || 60, h = el.offsetHeight || 60;
-      let cx = ev.clientX - dx, cy = ev.clientY - dy;
-      cx = Math.max(w / 2 + 4, Math.min(window.innerWidth - w / 2 - 4, cx));
-      cy = Math.max(h / 2 + 4, Math.min(window.innerHeight - h / 2 - 4, cy));
-      el.style.left = (cx - w / 2).toFixed(1) + 'px';
-      el.style.top = (cy - h / 2).toFixed(1) + 'px';
+      this.place(el, ev.clientX - dx, ev.clientY - dy, sc());
     });
     const end = () => { if (pid !== null) { pid = null; el.classList.remove('dragging'); } };
     el.addEventListener('pointerup', end);
@@ -470,7 +529,52 @@ const HUDEDIT = {
     el.addEventListener('contextmenu', e => e.preventDefault());
   },
 
-  /* 저장 — 지금 화면의 위치를 비율로 담는다 */
+  /* 선택 — 하이라이트 + 툴바(크기 슬라이더)를 이 버튼으로 바꿔 준다 */
+  select(key) {
+    if (!key) return;
+    const el = key === 'pad' ? this.pad : this.items[key];
+    if (!el) return;
+    this.sel = key;
+    Object.keys(this.items).forEach(k => this.items[k].classList.toggle('sel', k === key));
+    if (this.pad) this.pad.classList.toggle('sel', key === 'pad');
+    this.paintScale();
+  },
+
+  scaleOfKey(k) {
+    if (k === 'pad') return this.padScale || 1;
+    return this.scales[k] || 1;
+  },
+
+  /* 슬라이더 → 선택한 버튼 크기 (실시간) */
+  setScale(key, s) {
+    const k = key || this.sel;
+    const el = k === 'pad' ? this.pad : this.items[k];
+    if (!el) return;
+    s = HUDLAYOUT.clampScale(s);
+    if (k === 'pad') this.padScale = s; else this.scales[k] = s;
+    el.style.setProperty('--hsc', s);
+    /* 중심은 그대로 두고, 화면 밖으로 나가면 안쪽으로 밀어 넣는다 */
+    const r = el.getBoundingClientRect();
+    this.place(el, r.left + r.width / 2, r.top + r.height / 2, s);
+    this.paintScale();
+  },
+
+  /* 슬라이더·이름·% 표시를 지금 선택한 버튼에 맞춘다 */
+  paintScale() {
+    const k = this.sel;
+    const pct = Math.round(this.scaleOfKey(k) * 100);
+    const nameEl = document.getElementById('he-sel-name');
+    const range = document.getElementById('he-scale-range');
+    const val = document.getElementById('he-scale-val');
+    if (nameEl) nameEl.textContent = k === 'pad' ? '이동 패드' : (HUDLAYOUT.NAME[k] || '버튼');
+    if (range) {
+      range.value = pct;
+      range.style.setProperty('--p', Math.max(0, Math.min(100, pct - 60)) + '%');
+    }
+    if (val) val.textContent = pct + '%';
+  },
+
+  /* 저장 — 지금 화면의 위치와 크기를 담는다 */
   save() {
     if (!this.on) return;
     const W = window.innerWidth, H = window.innerHeight;
@@ -479,21 +583,29 @@ const HUDEDIT = {
       const el = this.items[k];
       if (!el) return;
       const r = el.getBoundingClientRect();
-      items[k] = { x: +(((r.left + r.width / 2) / W).toFixed(4)), y: +(((r.top + r.height / 2) / H).toFixed(4)) };
+      items[k] = {
+        x: +(((r.left + r.width / 2) / W).toFixed(4)),
+        y: +(((r.top + r.height / 2) / H).toFixed(4)),
+        scale: +(this.scales[k] || 1).toFixed(3)
+      };
     });
     let pad = null;
     if (this.pad) {
       const r = this.pad.getBoundingClientRect();
-      pad = { x: +(((r.left + r.width / 2) / W).toFixed(4)), y: +(((r.top + r.height / 2) / H).toFixed(4)) };
+      pad = {
+        x: +(((r.left + r.width / 2) / W).toFixed(4)),
+        y: +(((r.top + r.height / 2) / H).toFixed(4)),
+        scale: +(this.padScale || 1).toFixed(3)
+      };
     }
-    HUDLAYOUT.persist({ v: 1, items, pad });
+    HUDLAYOUT.persist({ v: 2, items, pad });
     HUDLAYOUT.apply();
     this.close();
     SETTINGS.syncState();
-    this.toast('버튼 위치를 저장했습니다 — 전투에 그대로 적용됩니다');
+    this.toast('버튼 위치·크기를 저장했습니다 — 전투에 그대로 적용됩니다');
   },
 
-  /* 초기화 — 기본 위치로 (저장된 배치도 지운다) */
+  /* 초기화 — 위치와 크기 모두 기본값(100%)으로 (저장된 배치도 지운다) */
   reset() {
     if (!this.on) return;
     HUDLAYOUT.clear();
@@ -501,12 +613,19 @@ const HUDEDIT = {
     HUDLAYOUT.KEYS.forEach(k => {
       const el = this.items[k];
       if (!el) return;
+      this.scales[k] = 1;
+      el.style.setProperty('--hsc', 1);
       const d = this.defaults[k];
-      if (d) this.place(el, d.x * W, d.y * H);
+      if (d) this.place(el, d.x * W, d.y * H, 1);
     });
-    if (this.pad) this.place(this.pad, HUDLAYOUT.PAD_DEF.x * W, HUDLAYOUT.PAD_DEF.y * H);
+    this.padScale = 1;
+    if (this.pad) {
+      this.pad.style.setProperty('--hsc', 1);
+      this.place(this.pad, HUDLAYOUT.PAD_DEF.x * W, HUDLAYOUT.PAD_DEF.y * H, 1);
+    }
+    this.paintScale();
     try { SFX.play('select'); } catch (e) {}
-    this.toast('기본 위치로 되돌렸습니다 · 저장을 누르면 이대로 적용됩니다');
+    this.toast('기본 위치·크기(100%)로 되돌렸습니다 · 저장을 누르면 이대로 적용됩니다');
   },
 
   /* 취소 — 열기 전 배치로 되돌린다 */
@@ -525,7 +644,9 @@ const HUDEDIT = {
     document.body.classList.remove('hud-editing');
     this.on = false;
     this.items = {};
+    this.scales = {};
     this.pad = null;
+    this.padScale = 1;
     const wrap = document.getElementById('he-items');
     if (wrap) wrap.innerHTML = '';
   },
