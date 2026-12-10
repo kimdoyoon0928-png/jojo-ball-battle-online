@@ -813,7 +813,9 @@ function netSnapshot(B) {
     sm: b.isSummon ? b.char.id : '',
     /* 각성으로 바뀜 얼굴(늙은 스피드왜건) — 게스트 화면도 같은 초상을 쓴다 (#6284) */
     po: b.portrait || '',
-    mh: Math.round(b.maxHp || b.char.hp || 0)
+    mh: Math.round(b.maxHp || b.char.hp || 0),
+    /* ❄ 빙결 남은 시간 · 🔪 출혈 남은 시간 · ⚡ 감전 남은 시간 (#7327 · #7341 · #7388) */
+    bt: NR2(b.freezeT || 0), bl: b.bleed ? NR2(b.bleed.t || 0) : 0, sk: NR2(b.shockT || 0)
   });
   const s = {
     t: NR2(B.t), cd: NR2(B.countdown), st: B.started ? 1 : 0, ov: B.over ? 1 : 0,
@@ -834,6 +836,25 @@ function netSnapshot(B) {
     swb: (B.swBoxes || []).filter(f => !(f.delay > 0)).map(f => ({ i: f.id | 0, x: NR(f.x), y: NR(f.y),
       t: NR2(f.t || 0), ft: NR2(f.ft || SW_BOX.fallT), ln: f.land ? 1 : 0, cr: NR2(f.crush || 0),
       sd: f.seed | 0, tm: f.team | 0 })),
+    /* 🗺 맵 전용 이벤트 — 달리는 말 · 날아가는 책을 게스트 화면에도 같은 자리에 (#7298 · #7313) */
+    jh: B.johnnyHorse ? {
+      ph: B.johnnyHorse.phase, t: NR2(B.johnnyHorse.t || 0), a: NR2(B.johnnyHorse.age || 0),
+      x: NR(B.johnnyHorse.x), y: NR(B.johnnyHorse.y), vx: NR(B.johnnyHorse.vx), vy: NR(B.johnnyHorse.vy),
+      d: B.johnnyHorse.dir | 0,
+      sx: NR(B.johnnyHorse.sx), sy: NR(B.johnnyHorse.sy),
+      ex: NR(B.johnnyHorse.ex), ey: NR(B.johnnyHorse.ey)
+    } : null,
+    bk: (B.books || []).map(k => ({ i: k.id | 0, x: NR(k.x), y: NR(k.y), vx: NR(k.vx), vy: NR(k.vy),
+      r: NR2(k.rot || 0), s: NR2(k.spin || 0), a: NR2(k.age || 0) })),
+    /* ❄ 렛 잇 고 — 바닥에 관 피어난 눈꽃 (#7327) */
+    sn: (B.snows || []).map(k => ({ i: k.id | 0, k: k.kind | 0, x: NR(k.x), y: NR(k.y),
+      a: NR2(k.age || 0), r: NR2(k.rot || 0) })),
+    /* 🔪 DIO — 벽에 박힌 칼 / 날아가는 칼 (#7341) */
+    kn: (B.knives || []).map(k => ({ i: k.id | 0, m: k.mode === 'fly' ? 1 : 0, x: NR(k.x), y: NR(k.y),
+      a: NR(k.ang || 0), ag: NR2(k.age || 0), lf: NR2(k.life || 0), vx: NR(k.vx || 0), vy: NR(k.vy || 0) })),
+    /* ⚡ 피카츄 레퀴엠 — 불규칙하게 떠도는 전기 (#7388) */
+    zp: (B.zaps || []).map(k => ({ i: k.id | 0, x: NR(k.x), y: NR(k.y), vx: NR(k.vx), vy: NR(k.vy),
+      a: NR2(k.age || 0), s: NR2(k.seed || 0) })),
     pr: (B.projs || []).map(p => ({
       x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
       k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1),
@@ -1138,6 +1159,11 @@ function netApplyState(B, s) {
       if (b.awkCount > wasAwc && b.awkCount >= 2) { try { AWK2VOICE.play('ding'); } catch (e) {} }
     }
     b.maxHp = b.maxHp || b.char.hp;
+    /* ❄ 빙결 · 🔪 출혈 — 게스트 화면도 같은 얼음·핏방울을 그린다 */
+    b.freezeT = p.bt || 0;
+    if (p.bl > 0) { if (!b.bleed) b.bleed = { t: p.bl, tick: 99, dmg: 0 }; b.bleed.t = p.bl; }
+    else b.bleed = null;
+    b.shockT = p.sk || 0;
     /* 각성으로 늙은 스피드왜건 — 게스트 화면의 공·HUD 도 같은 초상 (#6284) */
     b.portrait = (typeof p.po === 'string' && p.po) ? p.po : null;
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
@@ -1184,6 +1210,52 @@ function netApplyState(B, s) {
     }
     B.swBoxes = out;
   } else if (B.swBoxes) B.swBoxes.length = 0;
+  /* 🗺 맵 전용 이벤트 — 호스트의 말·책을 같은 비율로 옮겨 그린다 (#7298 · #7313).
+     피해 판정은 호스트만 하고, 게스트는 보기만 한다(다음 스냅샷에 자리를 맞춘다). */
+  if (s.jh) {
+    const j = s.jh;
+    const isNew = !B.johnnyHorse;
+    const g = B.johnnyHorse || (B.johnnyHorse = { hit: {}, net: true, age: 0, t: 0 });
+    g.phase = j.ph === 'run' ? 'run' : 'warn';
+    g.t = j.t || 0; g.age = j.a || 0;
+    g.x = MX(j.x); g.y = MY(j.y);
+    g.vx = (j.vx || 0) * kx; g.vy = (j.vy || 0) * ky;
+    g.dir = j.d < 0 ? -1 : 1;
+    g.sx = MX(j.sx); g.sy = MY(j.sy); g.ex = MX(j.ex); g.ey = MY(j.ey);
+    if (isNew) callout(B, '말이 달려온다!', '#8fc7ff', '웃는 죠니');
+  } else if (B.johnnyHorse) B.johnnyHorse = null;
+  if (Array.isArray(s.bk)) {
+    const prev = {};
+    for (const k of (B.books || [])) prev[k.id] = k;
+    B.books = s.bk.map(k => {
+      const old = prev[k.i | 0];
+      return {
+        id: k.i | 0, x: MX(k.x), y: MY(k.y),
+        vx: (k.vx || 0) * kx, vy: (k.vy || 0) * ky,
+        rot: k.r || 0, spin: k.s || 0, age: k.a || 0,
+        hit: old ? old.hit : {}, gone: false
+      };
+    });
+  } else if (B.books) B.books.length = 0;
+  /* ❄ 렛 잇 고 — 바닥에 피어난 눈꽃을 같은 나이·같은 종류로 (#7327) */
+  if (Array.isArray(s.sn)) {
+    B.snows = s.sn.map(n => ({ id: n.i | 0, kind: n.k | 0, x: MX(n.x), y: MY(n.y),
+      age: n.a || 0, rot: n.r || 0, gone: false }));
+  } else if (B.snows) B.snows.length = 0;
+  /* 🔪 DIO — 벽에 박힌 칼·날아가는 칼 (#7341) */
+  if (Array.isArray(s.kn)) {
+    B.knives = s.kn.map(n => ({ id: n.i | 0, mode: n.m ? 'fly' : 'wall', side: '',
+      x: MX(n.x), y: MY(n.y), ang: n.a || 0,
+      nx: Math.cos(n.a || 0), ny: Math.sin(n.a || 0),
+      vx: (n.vx || 0) * kx, vy: (n.vy || 0) * ky,
+      age: n.ag || 0, life: n.lf || 0 }));
+  } else if (B.knives) B.knives.length = 0;
+  /* ⚡ 피카츄 레퀴엠 — 떠도는 전기 (#7388) */
+  if (Array.isArray(s.zp)) {
+    B.zaps = s.zp.map(n => ({ id: n.i | 0, x: MX(n.x), y: MY(n.y),
+      vx: (n.vx || 0) * kx, vy: (n.vy || 0) * ky, age: n.a || 0, seed: n.s || 0,
+      r: PIKACHU_ZAP.r * GS.S, spin: 0, dirT: 9 }));
+  } else if (B.zaps) B.zaps.length = 0;
   /* ⚡ 각성 컷신 — 호스트가 시작하면 게스트 화면도 같은 만화 칸과 음성으로 맞춘다 (#4990) */
   if (s.ac) {
     if (!B.awkCine || B.awkCine.id !== s.ac.ci) {
@@ -1300,6 +1372,33 @@ function netGuestStep(B, dt) {
       b.trail.push({ x: b.x, y: b.y });
       if (b.trail.length > 8) b.trail.shift();
     }
+  }
+  /* 🗺 맵 전용 이벤트 — 다음 스냅샷(20Hz)까지 말·책을 자기 속도로 미리 움짐여 부드럽게 (#7298 · #7313) */
+  const jh = B.johnnyHorse;
+  if (jh) {
+    jh.age = (jh.age || 0) + dt;
+    if (jh.phase === 'run') { jh.x += (jh.vx || 0) * dt; jh.y += (jh.vy || 0) * dt; }
+    else jh.t = (jh.t || 0) + dt;
+  }
+  if (B.books) for (const k of B.books) {
+    k.age = (k.age || 0) + dt;
+    k.x += (k.vx || 0) * dt; k.y += (k.vy || 0) * dt; k.rot += (k.spin || 0) * dt;
+  }
+  /* ❄ 렛 잇 고 눈꽃 · 🔪 DIO 칼 — 다음 스냅샷까지 미리 움직인다 */
+  if (B.snows) for (const n of B.snows) { n.age = (n.age || 0) + dt; n.rot += (n.spin || .9) * dt; }
+  if (B.knives) for (const n of B.knives) {
+    n.age = (n.age || 0) + dt;
+    if (n.mode === 'fly') { n.x += (n.vx || 0) * dt; n.y += (n.vy || 0) * dt; }
+  }
+  if (B.zaps) for (const n of B.zaps) {
+    n.age = (n.age || 0) + dt;
+    n.x += (n.vx || 0) * dt; n.y += (n.vy || 0) * dt;
+  }
+  /* ❄ 빙결 · 🔪 출혈 남은 시간은 게스트도 흐른다 (피해 판정은 호스트만) */
+  for (const b of B.balls) {
+    if (b.freezeT > 0) b.freezeT = Math.max(0, b.freezeT - dt);
+    if (b.bleed) { b.bleed.t = Math.max(0, b.bleed.t - dt); if (b.bleed.t <= 0) b.bleed = null; }
+    if (b.shockT > 0) b.shockT = Math.max(0, b.shockT - dt);
   }
   if (B.cutin) {
     B.cutin.t = Math.max(0, B.cutin.t - dt);

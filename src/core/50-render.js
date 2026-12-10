@@ -33,6 +33,14 @@ if (SWFOUND_IMG) SWFOUND_IMG.src = SWFOUND_SRC;
 /* 스피드왜건 각성 2번 «재단 보급 투하» — 사용자가 보낸 상자 그림에서 흰 배경을 따 낸 PNG (#6840) */
 const SWBOX_IMG = (typeof SWBOX_SRC === 'string' && SWBOX_SRC) ? new Image() : null;
 if (SWBOX_IMG) SWBOX_IMG.src = SWBOX_SRC;
+/* 🐴 웃는 죠니 맵 이벤트 — 슬로우 댄서를 탄 죠니 (#7298) */
+const JOHNNYHORSE_IMG = (typeof JOHNNYHORSE_SRC === 'string' && JOHNNYHORSE_SRC) ? new Image() : null;
+if (JOHNNYHORSE_IMG) JOHNNYHORSE_IMG.src = JOHNNYHORSE_SRC;
+/* 📖 로한 집 앞 맵 이벤트 — 날아오는 책 (#7313) */
+const ROHANBOOK_IMG = (typeof ROHANBOOK_SRC === 'string' && ROHANBOOK_SRC) ? new Image() : null;
+if (ROHANBOOK_IMG) ROHANBOOK_IMG.src = ROHANBOOK_SRC;
+/* ❄ 렛 잇 고 맵 이벤트 — 눈꽃 12종 (#7327) */
+const SNOW_IMG = (typeof SNOW_SRC !== 'undefined' ? SNOW_SRC : []).map(src => { const im = new Image(); im.src = src; return im; });
 /* 🎰 맵 룰렛 — 사용자가 고른 그림 맵 셋 (#7159). build_online.py 가 MAP_SRC 에 base64 WebP 로 심는다.
    일반 맵은 그림이 없으므로 여기에도 없다(캔버스가 ゴゴ 아레나를 그린다). */
 const MAP_IMG = {};
@@ -343,12 +351,21 @@ function render() {
   /* 스피드왜건 각성 2번 — 떨어지는 상자의 그림자·표적 원은 바닥에, 상자 자체는 공 위에 */
   drawSwBoxGround(c, B);
   drawSwBoxAim(c, B);
+  /* 🗺 맵 전용 이벤트 — 말이 지나갈 길의 예고선 · 책의 바닥 그림자 · 눈꽃 · 벽 나이프 (#7298~#7341) */
+  drawJohnnyHorseGround(c, B);
+  drawRohanBookGround(c, B);
+  drawLetitgoSnows(c, B);
   drawWallCracks(c, B);
   drawWaterBack(c, B);
   drawAimGuide(c, B);
   drawStands(c, B);
   drawProjectiles(c, B);
   drawBalls(c, B);
+  /* 🗺 맵 전용 이벤트 — 달리는 말 · 날아가는 책은 공 위에 그린다 (#7298 · #7313) */
+  drawJohnnyHorseRun(c, B);
+  drawRohanBookAir(c, B);
+  drawDioKnives(c, B);
+  drawPikachuZaps(c, B);
   drawSwBoxAir(c, B);
   drawSwBoxFrag(c, B);
   drawDioBeams(c, B);
@@ -1166,6 +1183,90 @@ function drawBall(c, B, b) {
   c.restore();
 
   if (b.tornado || b.tornadoView) drawTornadoFront(c, b);
+
+  /* ❄ 빙결 — 눈꽃 장판을 밟았을 때 1초 (#7327): 파란 얼음 껍질 + 결정 */
+  if (b.freezeT > 0) {
+    const k = Math.min(1, b.freezeT / .28);
+    c.save();
+    c.translate(b.x, b.y);
+    const fg = c.createRadialGradient(0, 0, b.r * .2, 0, 0, b.r * 1.26);
+    fg.addColorStop(0, 'rgba(214,246,255,.30)');
+    fg.addColorStop(.72, 'rgba(120,200,255,.42)');
+    fg.addColorStop(1, 'rgba(96,176,255,.04)');
+    c.globalAlpha = .95 * k;
+    c.fillStyle = fg;
+    c.beginPath(); c.arc(0, 0, b.r * 1.26, 0, TAU); c.fill();
+    c.globalAlpha = .85 * k;
+    c.strokeStyle = 'rgba(226,248,255,.95)';
+    c.lineWidth = 1.8 * S;
+    c.shadowColor = '#8fd8ff'; c.shadowBlur = 12 * S;
+    for (let i = 0; i < 6; i++) {
+      const a0 = i / 6 * TAU + .26;
+      const r0 = b.r * .42, r1 = b.r * 1.3;
+      c.beginPath(); c.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0);
+      c.lineTo(Math.cos(a0) * r1, Math.sin(a0) * r1); c.stroke();
+      const mx = Math.cos(a0) * b.r * .88, my = Math.sin(a0) * b.r * .88;
+      c.beginPath();
+      c.moveTo(mx + Math.cos(a0 + .5) * b.r * .24, my + Math.sin(a0 + .5) * b.r * .24);
+      c.lineTo(mx, my);
+      c.lineTo(mx + Math.cos(a0 - .5) * b.r * .24, my + Math.sin(a0 - .5) * b.r * .24);
+      c.stroke();
+    }
+    c.shadowBlur = 0;
+    c.globalAlpha = .8 * k;
+    c.strokeStyle = 'rgba(190,235,255,.7)';
+    c.lineWidth = 1.4 * S;
+    c.beginPath(); c.arc(0, 0, b.r * 1.04, 0, TAU); c.stroke();
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
+  /* ⚡ 감전 — 방금 전기에 닿은 공 둘레로 지직거리는 전기 (#7388) */
+  if (b.shockT > 0) {
+    const k = Math.min(1, b.shockT / .35);
+    c.save();
+    c.translate(b.x, b.y);
+    c.globalAlpha = .9 * k;
+    c.strokeStyle = '#ffe86a';
+    c.shadowColor = '#ffe14a'; c.shadowBlur = 12 * S;
+    c.lineWidth = 1.6 * S;
+    c.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const a0 = B.t * 14 + i * 1.257;
+      let px = Math.cos(a0) * b.r * .7, py = Math.sin(a0) * b.r * .7;
+      c.beginPath(); c.moveTo(px, py);
+      const r1 = b.r * 1.45;
+      const a1 = a0 + Math.sin(B.t * 26 + i) * .5;
+      c.lineTo(Math.cos(a1) * r1, Math.sin(a1) * r1);
+      c.stroke();
+    }
+    c.shadowBlur = 0;
+    c.globalAlpha = .22 * k;
+    c.fillStyle = '#ffe86a';
+    c.beginPath(); c.arc(0, 0, b.r * 1.2, 0, TAU); c.fill();
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
+  /* 🔪 출혈 — 붉은 테와 흘러내리는 핏방울 (#7341) */
+  if (b.bleed) {
+    const k = Math.min(1, (b.bleed.t || 0) / .6);
+    c.save();
+    c.globalAlpha = .45 * k;
+    c.fillStyle = 'rgba(176,18,30,.5)';
+    c.beginPath(); c.arc(b.x, b.y, b.r * 1.2 + Math.sin(B.t * 7) * 1.4 * S, 0, TAU); c.fill();
+    for (let i = 0; i < 3; i++) {
+      const ph = ((B.t * .85 + i / 3) % 1);
+      c.globalAlpha = (1 - ph) * .8 * k;
+      c.fillStyle = '#c81e2a';
+      c.beginPath();
+      c.arc(b.x + Math.sin(i * 2.1 + b.id) * b.r * .7, b.y + b.r * .55 + ph * b.r * 1.15,
+        Math.max(.6, (2.6 - ph * 1.4) * S), 0, TAU);
+      c.fill();
+    }
+    c.restore();
+    c.globalAlpha = 1;
+  }
 
   /* 특별 — 공 둘레를 도는 황금 파문 고리 */
   if (spOn) {
@@ -2710,6 +2811,349 @@ function drawSwBoxAir(c, B) {
     c.restore();
   }
   c.globalAlpha = 1;
+}
+
+/* ============================================================
+   🗺 맵 전용 이벤트 (#7298 · #7313)
+     · 웃는 죠니 — 말을 탄 죠니가 아레나를 가로질러 달린다
+     · 로한 집 앞 — 책이 아무 데서나 날아와 가로질러 날아간다
+   둘 다 아레나 사각형 안으로 잘라 그린다 — 밖에서 들어와 밖으로 빠져나가는 것처럼 보이게.
+   ============================================================ */
+
+/* 말이 아레나 안으로 들어오는 지점 — 예고선 위의 «!» 를 여기에 단다 */
+function mapEvEntryPoint(bx, sx, sy, ex, ey) {
+  const inside = (x, y) => x >= bx.x && x <= bx.x + bx.w && y >= bx.y && y <= bx.y + bx.h;
+  for (let i = 0; i <= 80; i++) {
+    const t = i / 80;
+    const x = sx + (ex - sx) * t, y = sy + (ey - sy) * t;
+    if (inside(x, y)) return { x, y };
+  }
+  return null;
+}
+
+function drawJohnnyHorseGround(c, B) {
+  const h = B.johnnyHorse;
+  if (!h || h.phase !== 'warn') return;
+  const S = GS.S, bx = B.bounds;
+  const k = clamp(h.t / JOHNNY_HORSE.warn, 0, 1);
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+  /* 지나갈 길 — 굵은 점선이 달려가는 방향으로 흘러간다 */
+  c.globalAlpha = .28 + .42 * k;
+  c.strokeStyle = 'rgba(143,199,255,.95)';
+  c.lineWidth = (2 + 4.5 * k) * S;
+  c.setLineDash([15 * S, 13 * S]);
+  c.lineDashOffset = -h.t * 180 * S;
+  c.beginPath(); c.moveTo(h.sx, h.sy); c.lineTo(h.ex, h.ey); c.stroke();
+  c.setLineDash([]);
+  /* 들어오는 자리 — 「!」 와 화살촉 */
+  const ep = mapEvEntryPoint(bx, h.sx, h.sy, h.ex, h.ey);
+  if (ep) {
+    const n = norm(h.vx, h.vy), ang = Math.atan2(n.y, n.x);
+    const pulse = .7 + .3 * Math.sin(h.t * 26);
+    c.globalAlpha = .35 + .55 * k;
+    c.save();
+    c.translate(ep.x, ep.y);
+    c.rotate(ang);
+    c.fillStyle = '#8fc7ff';
+    c.beginPath();
+    c.moveTo(20 * S * pulse, 0);
+    c.lineTo(-6 * S, 13 * S * pulse);
+    c.lineTo(0, 0);
+    c.lineTo(-6 * S, -13 * S * pulse);
+    c.closePath(); c.fill();
+    c.restore();
+    c.globalAlpha = .85 * (0.6 + .4 * k);
+    c.font = `900 ${Math.round(13 * S)}px system-ui,'Apple SD Gothic Neo',sans-serif`;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#dff0ff';
+    c.fillText('!', ep.x - n.x * 16 * S, ep.y - n.y * 16 * S - 2 * S);
+  }
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+function drawJohnnyHorseRun(c, B) {
+  const h = B.johnnyHorse;
+  if (!h) return;
+  const img = (typeof JOHNNYHORSE_IMG !== 'undefined') ? JOHNNYHORSE_IMG : null;
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const S = GS.S, bx = B.bounds;
+  const w = JOHNNY_HORSE.w * S, hh = w * JOHNNY_HORSE.aspect;
+  const n = norm(h.vx, h.vy);
+  const run = h.phase === 'run';
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+
+  /* 발굽 먼지 — 말 뒤로 피어오르는 황토 먼지 */
+  if (run) {
+    for (let i = 0; i < 7; i++) {
+      const ph = (h.age * 1.5 + i / 7) % 1;
+      const back = w * (.28 + (1 - ph) * 1.05);
+      const x = h.x - n.x * back + Math.sin(i * 2.3 + h.age * 2.4) * 8 * S;
+      const y = h.y - n.y * back + hh * .34 + Math.cos(i * 1.9) * 5 * S + ph * 5 * S;
+      c.globalAlpha = (1 - ph) * .30;
+      c.fillStyle = (i % 3) ? '#d8c7a6' : '#efe3cb';
+      c.beginPath(); c.arc(x, y, (7 + ph * 17) * S, 0, TAU); c.fill();
+    }
+    /* 달리는 속도선 — 몸통 뒤쪽으로 짧게 빠져나가는 선 */
+    c.globalAlpha = .5;
+    c.strokeStyle = 'rgba(226,240,255,.75)';
+    c.lineWidth = 2 * S;
+    for (let i = 0; i < 4; i++) {
+      const off = (i - 1.5) * hh * .16;
+      const len = w * (.34 + (i % 2) * .18);
+      c.beginPath();
+      c.moveTo(h.x - n.x * w * .34 - n.y * off, h.y - n.y * w * .34 + n.x * off);
+      c.lineTo(h.x - n.x * (w * .34 + len) - n.y * off, h.y - n.y * (w * .34 + len) + n.x * off);
+      c.stroke();
+    }
+  }
+
+  /* 바닥 그림자 — 말이 공중에 살짝 떠 보이게 */
+  c.globalAlpha = .32;
+  c.fillStyle = '#000';
+  c.beginPath(); c.ellipse(h.x, h.y + hh * .44, w * .28, w * .075, 0, 0, TAU); c.fill();
+  c.globalAlpha = 1;
+
+  /* 말 — 달리는 방향(vx)으로 좌우를 뒤집어 앞을 보고 달리게 */
+  const bob = run ? Math.sin(h.age * 29) * 2.6 * S : 0;
+  c.save();
+  c.translate(h.x, h.y + bob);
+  c.scale(h.dir, 1);
+  c.drawImage(img, -w / 2, -hh / 2, w, hh);
+  c.restore();
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+function drawRohanBookGround(c, B) {
+  const list = B.books;
+  if (!list || !list.length) return;
+  const S = GS.S, bx = B.bounds;
+  const w = ROHAN_BOOK.w * S;
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+  c.fillStyle = '#000';
+  for (const k of list) {
+    c.globalAlpha = .16;
+    c.beginPath();
+    c.ellipse(k.x + w * .07, k.y + w * ROHAN_BOOK.aspect * .62, w * .34, w * .11, 0, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+function drawRohanBookAir(c, B) {
+  const list = B.books;
+  if (!list || !list.length) return;
+  const img = (typeof ROHANBOOK_IMG !== 'undefined') ? ROHANBOOK_IMG : null;
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const S = GS.S, bx = B.bounds;
+  const w = ROHAN_BOOK.w * S, hh = w * ROHAN_BOOK.aspect;
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+  for (const k of list) {
+    const bob = Math.sin(k.age * 7.5 + k.id) * 3 * S;
+    /* 뒤에 옅게 남는 종이 잔상 */
+    c.globalAlpha = .18;
+    c.save();
+    c.translate(k.x - k.vx * .035, k.y - k.vy * .035 + bob);
+    c.rotate(k.rot - k.spin * .035);
+    c.drawImage(img, -w / 2, -hh / 2, w, hh);
+    c.restore();
+    c.globalAlpha = 1;
+    c.save();
+    c.translate(k.x, k.y + bob);
+    c.rotate(k.rot);
+    c.drawImage(img, -w / 2, -hh / 2, w, hh);
+    c.restore();
+  }
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+/* ❄ 렛 잇 고 — 바닥에서 피어오르는 눈꽃 (#7327) */
+function drawLetitgoSnows(c, B) {
+  const list = B.snows;
+  if (!list || !list.length) return;
+  const S = GS.S, bx = B.bounds;
+  const R = LETITGO_SNOW.r * S, W = LETITGO_SNOW.w * S;
+  const RISE = LETITGO_SNOW.rise, FADE0 = LETITGO_SNOW.rise + LETITGO_SNOW.life;
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+  for (const k of list) {
+    const rise = clamp(k.age / RISE, 0, 1);
+    const e = 1 - Math.pow(1 - rise, 3);                 /* 바닥에서 «쫙» */
+    const fade = k.age > FADE0 ? clamp(1 - (k.age - FADE0) / LETITGO_SNOW.fade, 0, 1) : 1;
+    const a = Math.min(1, rise * 1.5) * fade;
+    const lift = (1 - e) * 30 * S;                       /* 바닥에서 솟아오르는 높이 */
+    const sc = (.22 + .78 * e) * (1 + .04 * Math.sin(B.t * 3.4 + k.id));
+    /* 얼음빛 오라 — 바닥에 번지는 빛무리 */
+    const rr = R * (1.05 + .08 * Math.sin(B.t * 2.6 + k.id));
+    const g = c.createRadialGradient(k.x, k.y, R * .1, k.x, k.y, rr);
+    g.addColorStop(0, 'rgba(190,240,255,.55)');
+    g.addColorStop(.55, 'rgba(110,200,255,.28)');
+    g.addColorStop(1, 'rgba(90,170,255,0)');
+    c.globalAlpha = .9 * a;
+    c.fillStyle = g;
+    c.beginPath(); c.arc(k.x, k.y, rr, 0, TAU); c.fill();
+    /* 바닥에 도는 얼음 고리 */
+    c.globalAlpha = .55 * a;
+    c.strokeStyle = 'rgba(190,238,255,.9)';
+    c.lineWidth = 1.8 * S;
+    c.setLineDash([7 * S, 7 * S]);
+    c.lineDashOffset = -B.t * 26 * S;
+    c.beginPath(); c.arc(k.x, k.y, R * .92, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    /* 눈꽃 — 회전하며 커진다 */
+    const img = SNOW_IMG[k.kind % SNOW_IMG.length];
+    c.save();
+    c.globalAlpha = a;
+    c.translate(k.x, k.y - lift);
+    c.rotate(k.rot);
+    c.scale(sc, sc);
+    c.shadowColor = '#9fe0ff'; c.shadowBlur = 14 * S;
+    if (img && img.complete && img.naturalWidth) c.drawImage(img, -W / 2, -W / 2, W, W);
+    else {
+      c.strokeStyle = '#dff4ff'; c.lineWidth = 2 * S;
+      for (let i = 0; i < 6; i++) {
+        const a0 = i / 6 * TAU;
+        c.beginPath(); c.moveTo(0, 0);
+        c.lineTo(Math.cos(a0) * W * .4, Math.sin(a0) * W * .4); c.stroke();
+      }
+    }
+    c.shadowBlur = 0;
+    c.restore();
+  }
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+/* 🔪 DIO — 은색 날 + 검은 손잡이. +x 방향으로 뻗은 칼 한 자루 (#7341) */
+function drawMSKnife(c, L, S) {
+  const W = Math.max(2.2, L * .19);
+  /* 손잡이 */
+  c.fillStyle = '#2b2230';
+  c.fillRect(-L * .46, -W * .62, L * .40, W * 1.24);
+  c.strokeStyle = 'rgba(12,14,20,.9)'; c.lineWidth = 1 * S;
+  c.strokeRect(-L * .46, -W * .62, L * .40, W * 1.24);
+  /* 가드 */
+  c.fillStyle = '#c9d3e0';
+  c.fillRect(-L * .08, -W * 1.3, W * .32, W * 2.6);
+  /* 날 */
+  const g = c.createLinearGradient(0, -W, L, W);
+  g.addColorStop(0, '#8fa6bd'); g.addColorStop(.45, '#eef6ff'); g.addColorStop(1, '#ffffff');
+  c.fillStyle = g;
+  c.shadowColor = '#dbe9ff'; c.shadowBlur = 8 * S;
+  c.beginPath();
+  c.moveTo(L, 0);
+  c.lineTo(L * .12, -W);
+  c.lineTo(0, -W * .82);
+  c.lineTo(0, W * .82);
+  c.lineTo(L * .12, W);
+  c.closePath(); c.fill();
+  c.shadowBlur = 0;
+  c.strokeStyle = 'rgba(22,30,44,.85)'; c.lineWidth = 1.2 * S; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = .8 * S;
+  c.beginPath(); c.moveTo(L * .92, 0); c.lineTo(L * .14, 0); c.stroke();
+}
+
+function drawDioKnives(c, B) {
+  const list = B.knives;
+  if (!list || !list.length) return;
+  const S = GS.S, bx = B.bounds, L = DIO_KNIFE.len * S;
+  c.save();
+  c.beginPath(); c.rect(bx.x - 6 * S, bx.y - 6 * S, bx.w + 12 * S, bx.h + 12 * S); c.clip();
+  for (const k of list) {
+    if (k.mode === 'fly') {
+      c.save();
+      c.translate(k.x, k.y);
+      c.rotate(Math.atan2(k.vy, k.vx));
+      /* 날아가는 잔상 */
+      c.globalAlpha = .22;
+      c.strokeStyle = '#cfe4ff'; c.lineWidth = L * .2; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(-L * 1.1, 0); c.stroke();
+      c.lineCap = 'butt'; c.globalAlpha = 1;
+      drawMSKnife(c, L, S);
+      c.restore();
+      continue;
+    }
+    /* 벽에 박힌 칼 — 박힐 때 반짝 */
+    c.save();
+    c.translate(k.x, k.y);
+    c.rotate(k.ang);
+    drawMSKnife(c, L, S);
+    if (k.age < .5) {
+      const gl = 1 - k.age / .5;
+      c.globalAlpha = gl * .95;
+      c.fillStyle = '#ffffff';
+      c.shadowColor = '#cfe4ff'; c.shadowBlur = 18 * S;
+      c.beginPath(); c.arc(L * .55, 0, (2.6 + gl * 3) * S, 0, TAU); c.fill();
+      c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.4 * S;
+      for (let i = 0; i < 4; i++) {
+        const a0 = i / 4 * TAU + .4;
+        c.beginPath();
+        c.moveTo(L * .55 + Math.cos(a0) * 5 * S, Math.sin(a0) * 5 * S);
+        c.lineTo(L * .55 + Math.cos(a0) * 12 * S, Math.sin(a0) * 12 * S);
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+  c.globalAlpha = 1;
+  c.restore();
+}
+
+/* ⚡ 피카츄 레퀴엠 — 지직거리며 떠도는 전기 구체 (#7388) */
+function drawPikachuZaps(c, B) {
+  const list = B.zaps;
+  if (!list || !list.length) return;
+  const S = GS.S, bx = B.bounds;
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+  for (const k of list) {
+    const R = k.r;
+    const fade = Math.min(1, (PIKACHU_ZAP.life - k.age) / .35) * Math.min(1, k.age / .12);
+    /* 전기 덩어리의 빛 */
+    const g = c.createRadialGradient(k.x, k.y, R * .1, k.x, k.y, R * 2.1);
+    g.addColorStop(0, 'rgba(255,255,230,.85)');
+    g.addColorStop(.35, 'rgba(255,226,80,.5)');
+    g.addColorStop(1, 'rgba(255,190,40,0)');
+    c.globalAlpha = .95 * fade;
+    c.fillStyle = g;
+    c.beginPath(); c.arc(k.x, k.y, R * 2.1, 0, TAU); c.fill();
+    /* 심 */
+    c.fillStyle = '#fffbe0';
+    c.beginPath(); c.arc(k.x, k.y, R * .46, 0, TAU); c.fill();
+    /* 지직거리는 번개 덩굴 — 매 프레임 모양이 바뀐다 */
+    c.globalAlpha = .95 * fade;
+    c.strokeStyle = '#ffe86a';
+    c.shadowColor = '#ffe14a'; c.shadowBlur = 12 * S;
+    c.lineWidth = 1.6 * S;
+    c.lineCap = 'round';
+    for (let a = 0; a < 6; a++) {
+      const base = B.t * 7 + a * 1.047 + k.seed;
+      let px = k.x + Math.cos(base) * R * .5, py = k.y + Math.sin(base) * R * .5;
+      c.beginPath(); c.moveTo(px, py);
+      for (let seg = 1; seg <= 3; seg++) {
+        const ang = base + Math.sin(B.t * 21 + a * 3 + seg) * .9;
+        const rr = R * (.5 + seg * .34);
+        px = k.x + Math.cos(ang) * rr; py = k.y + Math.sin(ang) * rr;
+        c.lineTo(px, py);
+      }
+      c.stroke();
+    }
+    c.shadowBlur = 0;
+    /* 테두리 고리 */
+    c.globalAlpha = .5 * fade;
+    c.strokeStyle = 'rgba(255,244,170,.9)'; c.lineWidth = 1.4 * S;
+    c.beginPath(); c.arc(k.x, k.y, R * (.82 + .06 * Math.sin(B.t * 9 + k.id)), 0, TAU); c.stroke();
+  }
+  c.globalAlpha = 1;
+  c.restore();
 }
 
 /* ============================================================

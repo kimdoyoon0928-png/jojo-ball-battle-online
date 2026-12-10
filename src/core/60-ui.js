@@ -1503,6 +1503,14 @@ window.__game = {
     return this.state();
   },
   cast(slot) { if (GS.B) castSkill(GS.B, GS.B.player, slot); },
+  /* 🗺 맵 전용 이벤트를 지금 바로 한 번 — 검증용 (#7298 · #7313) */
+  horseNow() { if (!GS.B) return false; johnnyHorseSpawn(GS.B); return true; },
+  bookNow() { return GS.B ? rohanBookSpawn(GS.B) : null; },
+  snowNow() { return GS.B ? letitgoSnowSpawn(GS.B) : null; },
+  knifeNow() { return GS.B ? dioKnifeSpawn(GS.B) : null; },
+  zapNow() { return GS.B ? pikachuZapSpawn(GS.B) : null; },
+  /* 확률 훅 — 책 판정만 n번 굴려 몇 번 나오는지 (검증용) */
+  bookRoll(n) { let c = 0; for (let i = 0; i < (n || 100); i++) if (rohanBookRoll()) c++; return c; },
   castStage(stage) { if (GS.B) castSkill(GS.B, GS.B.player, 's1', { stage }); },
   chargeStart() { return !!(GS.B && beginHamonCharge(GS.B, GS.B.player)); },
   chargeRelease() { return !!(GS.B && releaseHamonCharge(GS.B, GS.B.player)); },
@@ -2103,6 +2111,27 @@ window.__game = {
         stun: +(b.stun || 0).toFixed(2), gb: +(b.guardBrokenT || 0).toFixed(2),
         healT: +(b.dummyRegenDelay || 0).toFixed(2) })),
       projs: B.projs.length, fx: B.fx.length, result: B.result,
+      /* 🗺 맵 전용 이벤트 검증용 (#7298 · #7313) */
+      mapEv: {
+        map: GS.mapId,
+        jhT: +(B.jhT || 0).toFixed(2), rbT: +(B.rbT || 0).toFixed(2),
+        lgT: +(B.lgT || 0).toFixed(2), dkT: +(B.dkT || 0).toFixed(2), pkT: +(B.pkT || 0).toFixed(2),
+        rolls: B.evRolls | 0, fired: B.evFired | 0,
+        snowN: B.evSnow | 0, knifeN: B.evKnife | 0, zapN: B.evZap | 0,
+        horse: B.johnnyHorse ? { phase: B.johnnyHorse.phase, x: Math.round(B.johnnyHorse.x), y: Math.round(B.johnnyHorse.y),
+          sx: Math.round(B.johnnyHorse.sx), sy: Math.round(B.johnnyHorse.sy),
+          ex: Math.round(B.johnnyHorse.ex), ey: Math.round(B.johnnyHorse.ey),
+          vx: Math.round(B.johnnyHorse.vx), vy: Math.round(B.johnnyHorse.vy) } : null,
+        books: (B.books || []).map(k => ({ x: Math.round(k.x), y: Math.round(k.y), rot: +k.rot.toFixed(2),
+          sx: Math.round(k.sx), sy: Math.round(k.sy), ex: Math.round(k.ex), ey: Math.round(k.ey),
+          vx: Math.round(k.vx), vy: Math.round(k.vy) })),
+        snows: (B.snows || []).map(k => ({ x: Math.round(k.x), y: Math.round(k.y), kind: k.kind | 0,
+          age: +(k.age || 0).toFixed(2), rot: +(k.rot || 0).toFixed(2) })),
+        knives: (B.knives || []).map(k => ({ id: k.id | 0, x: Math.round(k.x), y: Math.round(k.y), mode: k.mode || 'wall',
+          ang: +(k.ang || 0).toFixed(2), age: +(k.age || 0).toFixed(2), life: +(k.life || 0).toFixed(2) })),
+        zaps: (B.zaps || []).map(k => ({ x: Math.round(k.x), y: Math.round(k.y),
+          age: +(k.age || 0).toFixed(2) }))
+      },
       dummy: B.mode === 'dummy' ? { mode: B.dummyMode, ...(B.dummyState || {}) } : null,
       bd: B.bd ? { a: B.bd.a.char.id, v: B.bd.v.char.id, phase: B.bd.phase, combo: B.bd.i, n: B.bd.n } : null
     };

@@ -405,6 +405,27 @@ def main():
     box = os.path.join(ASSETS, 'sw_box.png')
     box_js = 'const SWBOX_SRC = "%s";\n' % data_uri(box, 'image/png') if os.path.exists(box) else 'const SWBOX_SRC = "";\n'
 
+    # 🐴 웃는 죠니 맵 전용 이벤트 (#7298) — 사용자가 보낸 «슬로우 댄서를 탄 죠니» 그림(221×228).
+    #   흰 배경을 가장자리부터 따 내고, 고삐 고리 안에 갇힌 흰 배경까지 지운 투명 PNG.
+    #   말 내부의 흰 털·무늬는 그대로 남긴다.
+    horse = os.path.join(ASSETS, 'johnny_horse.png')
+    horse_js = 'const JOHNNYHORSE_SRC = "%s";\n' % data_uri(horse, 'image/png') if os.path.exists(horse) else 'const JOHNNYHORSE_SRC = "";\n'
+
+    # 📖 로한 집 앞 맵 전용 이벤트 (#7313) — 사용자가 보낸 펼쳐진 책 그림(540×370).
+    #   바깥 흰 배경만 가장자리부터 따 내고, 안쪽 노란/아이보리 페이지는 그대로 남긴다.
+    rbook = os.path.join(ASSETS, 'rohan_book.png')
+    rbook_js = 'const ROHANBOOK_SRC = "%s";\n' % data_uri(rbook, 'image/png') if os.path.exists(rbook) else 'const ROHANBOOK_SRC = "";\n'
+
+    # ❄ 렛 잇 고 맵 전용 이벤트 (#7327) — 사용자가 보낸 «눈꽃 12종» 판(356×360)에서
+    #   3×4 격자로 하나씩 잘라, 남색 배경을 알파로 빼고 흰 결정만 남긴 PNG 12장.
+    snow = []
+    snow_dir = os.path.join(ASSETS, 'snow')
+    for i in range(1, 13):
+        p_ = os.path.join(snow_dir, 'snow_%02d.png' % i)
+        if os.path.exists(p_):
+            snow.append(data_uri(p_, 'image/png'))
+    snow_js = 'const SNOW_SRC = ' + json.dumps(snow, separators=(',', ':')) + ';\n'
+
     # 스피드왜건 각성 2번 «재단 보급 투하» 두 소리 — 사용자가 보낸 mp3 두 개 (#6840).
     #   앞뒤 무음만 덜고(휘파람 0.12~3.00초 · 충돌 0.28~1.05초) 모노 44.1kHz · −16 LUFS
     #   · AAC 112kbps 로 맞췄다. 휘파람은 2.88초로 낙하 시간(SW_BOX.fallT)과 같다.
@@ -514,7 +535,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = map_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = map_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + horse_js + rbook_js + snow_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

@@ -80,9 +80,28 @@ function newBattle(mode, playerId, oppId) {
     swFrags: [],          /* 그 상자가 착지하며 4갈래로 쪼개진 조각 (#6955) */
     swBoxSeq: 0,          /* 시전마다 올라가는 상자 id 번호 — 게스트 화면의 소리·파편 중복을 막는다 */
     dioSummonSeq: null,   /* 디오 각성 2번 — 이름을 부를 때마다 «똭!» 하고 하나씩 세우는 중 */
+    /* 🗺 맵 전용 이벤트 (#7298 · #7313 · #7327 · #7341) */
+    johnnyHorse: null,    /* 웃는 죠니 — 지금 달리는 말 */
+    jhT: 0,               /* 다음 말까지 남은 시간(초) — 첫 말은 카운트다운 뒤 20초 */
+    books: [],            /* 로한 집 앞 — 지금 날아가는 책 */
+    rbT: 0,               /* 다음 «날아올까?» 판정까지 남은 시간(초) */
+    snows: [],            /* 렛 잇 고 — 바닥에 피어난 눈꽃 */
+    lgT: 0,               /* 다음 눈꽃까지 남은 시간(초) */
+    knives: [],           /* DIO — 벽에 박힌 나이프 */
+    dkT: 0,               /* 다음 나이프까지 남은 시간(초) */
+    zaps: [],             /* 피카츄 레퀴엠 — 떠도는 전기 */
+    pkT: 0,               /* 다음 전기까지 남은 시간(초) */
+    bookSeq: 0, evRolls: 0, evFired: 0,
+    snowSeq: 0, evSnow: 0, knifeSeq: 0, evKnife: 0, zapSeq: 0, evZap: 0,
     dummyMode: 'idle', dummyState: null
   };
   GS.S = worldScale(GS.W, GS.H);
+  /* 🗺 맵 이벤트 시계 — 첫 말은 카운트다운이 끝나고 20초, 첫 책 판정은 5초 (#7298 · #7313) */
+  B.jhT = (typeof JOHNNY_HORSE !== 'undefined') ? JOHNNY_HORSE.interval : 20;
+  B.rbT = (typeof ROHAN_BOOK !== 'undefined') ? ROHAN_BOOK.every : 5;
+  B.lgT = (typeof LETITGO_SNOW !== 'undefined') ? LETITGO_SNOW.every : 5;
+  B.dkT = (typeof DIO_KNIFE !== 'undefined') ? DIO_KNIFE.every : 4;
+  B.pkT = (typeof PIKACHU_ZAP !== 'undefined') ? PIKACHU_ZAP.every : 7.5;
   /* 새 대전 — 이전 판의 컷신 흔적을 지운다 */
   try { document.body.classList.remove('zep-cine'); } catch (e) {}
   try { document.body.classList.remove('jon-cine'); } catch (e) {}
@@ -4576,9 +4595,516 @@ function updateSwDebris(B, dt) {
   }
 }
 
+/* ============================================================
+   🗺 맵 전용 이벤트 (#7298 · #7313 · #7327 · #7341)
+     · 웃는 죠니(johnny) — 20초마다 «말을 탄 죠니»가 아레나를 가로질러 달린다 (정확히 30 피해)
+     · 로한 집 앞(rohan) — 5초마다 10% 확률로 책 한 권이 아무 데서나 날아온다 (정확히 22 피해)
+     · 렛 잇 고(letitgo) — 5초마다 눈꽃이 바닥에서 피어오르고, 밟으면 1초 빙결
+     · DIO(dio) — 3.5~4초마다 벽에서 나이프가 날아온다 (정확히 10 피해 + 출혈)
+   모두 그 맵에서만, 카운트다운이 끝난 뒤에만 돈다. 컷신·시간 정지·판 종료에는 멈춘다.
+   피해는 피아 구분 없이(난투 포함) 들어가고, 한 번 지나가는 동안 같은 공은 한 번만 맞는다.
+   ============================================================ */
+const MAPEV_SIDES = ['top', 'bottom', 'left', 'right'];
+
+function updateMapEvents(B, dt) {
+  updateJohnnyHorse(B, dt);
+  updateRohanBooks(B, dt);
+  updateLetitgoSnows(B, dt);
+  updateDioKnives(B, dt);
+  updatePikachuZaps(B, dt);
+}
+
+/* 한 변에서 떨어진 한 점 — 모서리는 피해서 (말·책이 아레나를 확실히 가로지르게) */
+function mapEvSidePoint(bx, side, off) {
+  const t = rnd(.16, .84);
+  if (side === 'top') return { x: bx.x + bx.w * t, y: bx.y - off };
+  if (side === 'bottom') return { x: bx.x + bx.w * t, y: bx.y + bx.h + off };
+  if (side === 'left') return { x: bx.x - off, y: bx.y + bx.h * t };
+  return { x: bx.x + bx.w + off, y: bx.y + bx.h * t };
+}
+
+/* 아레나 네 면 중 랜덤한 한 면 밖 → «다른» 랜덤한 면 밖으로 지나는 길.
+   한가운데를 충분히 스치는 길만 고른다 — 모서리만 스치고 지나가지 않게. */
+function mapEvPath(bx, off) {
+  const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+  const minD = Math.min(bx.w, bx.h) * .28;
+  let fallback = null;
+  for (let i = 0; i < 24; i++) {
+    const from = MAPEV_SIDES[(Math.random() * 4) | 0];
+    const rest = MAPEV_SIDES.filter(s => s !== from);
+    const to = rest[(Math.random() * rest.length) | 0];
+    const p0 = mapEvSidePoint(bx, from, off), p1 = mapEvSidePoint(bx, to, off);
+    const p = { from, to, sx: p0.x, sy: p0.y, ex: p1.x, ey: p1.y };
+    if (!fallback) fallback = p;
+    if (distToSegment(cx, cy, p0.x, p0.y, p1.x, p1.y) > minD) continue;
+    return p;
+  }
+  return fallback;
+}
+
+/* ---------- 🐴 웃는 죠니 — 말을 탄 죠니의 돌진 ---------- */
+
+/* 20초 시계 — 말이 달리는 중에는 시계가 멈춰 있다가, 말이 빠져나가면 다시 20초 */
+function updateJohnnyHorse(B, dt) {
+  if (GS.mapId !== 'johnny') { if (B.johnnyHorse) B.johnnyHorse = null; return; }
+  if (!B.started || B.over || B.ts) return;
+  if (B.johnnyHorse) { johnnyHorseAdvance(B, dt); return; }
+  B.jhT = (typeof B.jhT === 'number') ? B.jhT - dt : JOHNNY_HORSE.interval;
+  if (B.jhT > 0) return;
+  B.jhT = JOHNNY_HORSE.interval;
+  johnnyHorseSpawn(B);
+}
+
+function johnnyHorseSpawn(B) {
+  const bx = B.bounds, S = GS.S;
+  const p = mapEvPath(bx, JOHNNY_HORSE.off * S);
+  const n = norm(p.ex - p.sx, p.ey - p.sy);
+  const sp = JOHNNY_HORSE.speed * S;
+  B.johnnyHorse = {
+    phase: 'warn', t: 0, age: 0,
+    sx: p.sx, sy: p.sy, ex: p.ex, ey: p.ey, x: p.sx, y: p.sy,
+    vx: n.x * sp, vy: n.y * sp, dir: n.x < 0 ? -1 : 1,
+    from: p.from, to: p.to, hit: {}
+  };
+  /* 온라인 게스트 — 호스트가 보낸 말을 그대로 그린다 */
+  if (!B.netGuest) callout(B, '말이 달려온다!', '#8fc7ff', '웃는 죠니');
+  return B.johnnyHorse;
+}
+
+function johnnyHorseAdvance(B, dt) {
+  const h = B.johnnyHorse;
+  h.age += dt; h.t += dt;
+  if (h.phase === 'warn') {
+    if (h.t < JOHNNY_HORSE.warn) return;
+    h.phase = 'run'; h.t = 0;
+    SFX.play('whirl');
+  }
+  h.x += h.vx * dt; h.y += h.vy * dt;
+  johnnyHorseHits(B, h);
+  /* 도착점을 지나면 아레나 밖으로 빠져나간 것으로 본다 */
+  if ((h.x - h.ex) * h.vx + (h.y - h.ey) * h.vy > 0) B.johnnyHorse = null;
+}
+
+function johnnyHorseHits(B, h) {
+  const S = GS.S, R = JOHNNY_HORSE.hitR * S, half = JOHNNY_HORSE.hitHalf * S;
+  const n = norm(h.vx, h.vy);
+  const x0 = h.x - n.x * half, y0 = h.y - n.y * half;
+  const x1 = h.x + n.x * half, y1 = h.y + n.y * half;
+  for (const b of B.balls) {
+    if (!b || b.dead || h.hit[b.id]) continue;
+    if (distToSegment(b.x, b.y, x0, y0, x1, y1) > R + b.r) continue;
+    h.hit[b.id] = 1;            /* 한 번 지나가는 동안 같은 공은 한 번만 */
+    /* 정확히 30 — 아레나 피해 배율(dmgScale)과 그 캐릭터의 피해 배율(takenMul)을 미리 나눠 둔다 */
+    const mul = (B.dmgScale || 1) * (b.takenMul || 1);
+    dealDamage(B, b, JOHNNY_HORSE.dmg / mul, null, { raw: true, ignoreGuard: true, tag: 'horse' });
+    if (!b.dead) {
+      let out = norm(b.x - h.x, b.y - h.y);
+      if (out.l < .01) out = { x: h.dir, y: 0, l: 1 };
+      const p = norm(out.x * .55 + n.x * .8, out.y * .55 + n.y * .8);
+      pushBall(b, p.x, p.y, JOHNNY_HORSE.knock * S);
+      b.stun = Math.max(b.stun, JOHNNY_HORSE.stun);
+    }
+    addFx(B, { t: 'ring', x: h.x, y: h.y, r: R * .5, r2: R * 2.6, life: .32, dur: .32, color: '#8fc7ff', w: 3 * S });
+    B.hitStop = Math.max(B.hitStop, .05);
+    B.shake = Math.max(B.shake, 8 * S);
+  }
+}
+
+/* ---------- 📖 로한 집 앞 — 책이 날아온다 ---------- */
+
+function rohanBookRoll() { return Math.random() < ROHAN_BOOK.chance; }
+
+function updateRohanBooks(B, dt) {
+  if (GS.mapId !== 'rohan') { if (B.books && B.books.length) B.books.length = 0; return; }
+  if (!B.started || B.over || B.ts) return;
+  /* 5초마다 한 번, 10% 확률로 책 한 권 */
+  B.rbT = (typeof B.rbT === 'number') ? B.rbT - dt : ROHAN_BOOK.every;
+  if (B.rbT <= 0) {
+    B.rbT = ROHAN_BOOK.every + Math.min(0, B.rbT);
+    if (B.rbT <= 0) B.rbT = ROHAN_BOOK.every;
+    B.evRolls = (B.evRolls | 0) + 1;
+    if (rohanBookRoll()) {
+      B.evFired = (B.evFired | 0) + 1;
+      rohanBookSpawn(B);
+    }
+  }
+  const list = B.books;
+  if (!list || !list.length) return;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const k = list[i];
+    k.age += dt;
+    k.x += k.vx * dt; k.y += k.vy * dt;
+    k.rot += k.spin * dt;
+    rohanBookHits(B, k);
+    if (k.gone) { list.splice(i, 1); continue; }
+    if ((k.x - k.ex) * k.vx + (k.y - k.ey) * k.vy > 0) list.splice(i, 1);
+  }
+}
+
+function rohanBookSpawn(B) {
+  const bx = B.bounds, S = GS.S;
+  const p = mapEvPath(bx, ROHAN_BOOK.off * S);
+  const n = norm(p.ex - p.sx, p.ey - p.sy);
+  const sp = ROHAN_BOOK.speed * S;
+  B.books = B.books || [];
+  const k = {
+    id: (B.bookSeq = ((B.bookSeq | 0) + 1) % 900),
+    x: p.sx, y: p.sy, sx: p.sx, sy: p.sy, ex: p.ex, ey: p.ey,
+    vx: n.x * sp, vy: n.y * sp,
+    rot: rnd(-.5, .5), spin: rnd(1.1, 2.4) * (Math.random() < .5 ? -1 : 1),
+    age: 0, hit: {}, gone: false
+  };
+  B.books.push(k);
+  while (B.books.length > 6) B.books.shift();
+  if (!B.netGuest) SFX.play('whiff');
+  return k;
+}
+
+function rohanBookHits(B, k) {
+  const S = GS.S, R = ROHAN_BOOK.r * S;
+  for (const b of B.balls) {
+    if (!b || b.dead || k.hit[b.id]) continue;
+    if (dist(b.x, b.y, k.x, k.y) > R + b.r) continue;
+    k.hit[b.id] = 1;
+    /* 정확히 22 — 배율을 미리 나눠 두고 raw 로 넣는다 */
+    const mul = (B.dmgScale || 1) * (b.takenMul || 1);
+    dealDamage(B, b, ROHAN_BOOK.dmg / mul, null, { raw: true, ignoreGuard: true, tag: 'book' });
+    if (!b.dead) {
+      let out = norm(b.x - k.x, b.y - k.y);
+      if (out.l < .01) out = { x: k.vx, y: k.vy, l: 1 };
+      const p = norm(out.x * .7 + k.vx / (Math.hypot(k.vx, k.vy) || 1) * .5,
+                     out.y * .7 + k.vy / (Math.hypot(k.vx, k.vy) || 1) * .5);
+      pushBall(b, p.x, p.y, ROHAN_BOOK.knock * S);
+      b.stun = Math.max(b.stun, ROHAN_BOOK.stun);
+    }
+    /* 맞은 책은 종이 조각을 흩뿌리며 펄럭 사라진다 */
+    sparks(B, k.x, k.y, 12, '#f6e6c2', 1.3);
+    sparks(B, k.x, k.y, 6, '#b08250', 1.1);
+    addFx(B, { t: 'ring', x: k.x, y: k.y, r: R * .5, r2: R * 2.4, life: .3, dur: .3, color: '#f6e6c2', w: 2.6 * S });
+    B.shake = Math.max(B.shake, 6 * S);
+    k.gone = true;
+    return;
+  }
+}
+
+/* ---------- ❄ 렛 잇 고 — 바닥에서 피어오르는 눈꽃 ---------- */
+
+function updateLetitgoSnows(B, dt) {
+  if (GS.mapId !== 'letitgo') { if (B.snows && B.snows.length) B.snows.length = 0; return; }
+  if (!B.started || B.over || B.ts) return;
+  B.lgT = (typeof B.lgT === 'number') ? B.lgT - dt : LETITGO_SNOW.every;
+  if (B.lgT <= 0) {
+    B.lgT = LETITGO_SNOW.every + Math.min(0, B.lgT);
+    if (B.lgT <= 0) B.lgT = LETITGO_SNOW.every;
+    B.evSnow = (B.evSnow | 0) + 1;
+    letitgoSnowSpawn(B);
+  }
+  const list = B.snows;
+  if (!list || !list.length) return;
+  const keep = LETITGO_SNOW.rise + LETITGO_SNOW.life;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const k = list[i];
+    k.age += dt; k.rot += k.spin * dt;
+    /* 피어오른 뒤에만 밟을 수 있다 */
+    if (!k.gone && k.age >= LETITGO_SNOW.rise && k.age <= keep) letitgoSnowStep(B, k);
+    if (k.gone || k.age >= keep + LETITGO_SNOW.fade) list.splice(i, 1);
+  }
+}
+
+function letitgoSnowSpawn(B) {
+  const bx = B.bounds, S = GS.S, m = LETITGO_SNOW.margin * S;
+  B.snows = B.snows || [];
+  const k = {
+    id: (B.snowSeq = ((B.snowSeq | 0) + 1) % 900),
+    kind: (Math.random() * LETITGO_SNOW.kinds) | 0,     /* 12종 중 랜덤 하나 */
+    x: rnd(bx.x + m, bx.x + bx.w - m),
+    y: rnd(bx.y + m, bx.y + bx.h - m),
+    age: 0, rot: rnd(0, TAU), spin: rnd(.9, 1.8) * (Math.random() < .5 ? -1 : 1),
+    gone: false
+  };
+  B.snows.push(k);
+  while (B.snows.length > 4) B.snows.shift();
+  /* 바닥에서 솟구치는 얼음 가루 */
+  for (let i = 0; i < 10; i++) {
+    const a = rnd(0, TAU), rr = rnd(6, LETITGO_SNOW.r * .8) * S;
+    addFx(B, { t: 'spark', x: k.x + Math.cos(a) * rr, y: k.y + Math.sin(a) * rr,
+      vx: Math.cos(a) * rnd(10, 40) * S, vy: -rnd(30, 90) * S,
+      size: rnd(1.6, 3.2) * S, life: rnd(.35, .6), dur: .6, color: i % 3 ? '#8fd8ff' : '#e8faff' });
+  }
+  SFX.play('freeze');
+  return k;
+}
+
+/* 밟았다 — 눈꽃이 얼음 파편과 함께 터지고 그 공이 1초 동안 얼어붙는다 */
+function letitgoSnowStep(B, k) {
+  const S = GS.S, R = LETITGO_SNOW.r * S;
+  let stepped = null;
+  for (const b of B.balls) {
+    if (!b || b.dead) continue;
+    if (dist(b.x, b.y, k.x, k.y) > R + b.r * .82) continue;
+    stepped = stepped || [];
+    stepped.push(b);
+  }
+  if (!stepped) return;
+  k.gone = true;
+  for (const b of stepped) {
+    /* 정확히 1초 빙결 — 이동·공격·스킬이 모두 멈춘다 */
+    b.freezeT = LETITGO_SNOW.freeze;
+    b.stun = Math.max(b.stun, LETITGO_SNOW.freeze);
+    b.vx *= .18; b.vy *= .18;
+    b.charge = null; b.dash = null;
+    addFx(B, { t: 'ice', x: b.x, y: b.y, r: b.r * 1.1, r2: b.r * 1.9, life: 1.0, dur: 1.0, color: '#bfe9ff' });
+    if (B.nums.length < 18) B.nums.push({ x: b.x, y: b.y - b.r - 8, vx: 0, vy: -52, life: .9, max: .9,
+      text: '빙결!', color: '#9fe0ff', size: 13 });
+  }
+  /* 눈꽃이 터진다 */
+  addFx(B, { t: 'ring', x: k.x, y: k.y, r: R * .35, r2: R * 2.2, life: .4, dur: .4, color: '#9fe0ff', w: 3.4 * S });
+  addFx(B, { t: 'shockwave', x: k.x, y: k.y, r: R * 2.4, life: .35, dur: .35, color: '#cdefff' });
+  sparks(B, k.x, k.y, 18, '#d8f2ff', 1.8);
+  sparks(B, k.x, k.y, 10, '#6fd0ff', 1.5);
+  B.shake = Math.max(B.shake, 5 * S);
+  SFX.play('icebreak');
+}
+
+/* ---------- 🔪 DIO — 벽에 꽂히는 나이프 / 벽이 차면 날아오는 나이프 ---------- */
+
+function updateDioKnives(B, dt) {
+  if (GS.mapId !== 'dio') { if (B.knives && B.knives.length) B.knives.length = 0; return; }
+  if (!B.started || B.over || B.ts) return;
+  B.dkT = (typeof B.dkT === 'number') ? B.dkT - dt : DIO_KNIFE.every;
+  if (B.dkT <= 0) {
+    B.dkT = DIO_KNIFE.every + rnd(-DIO_KNIFE.jitter, DIO_KNIFE.jitter);
+    B.evKnife = (B.evKnife | 0) + 1;
+    dioKnifeSpawn(B);
+  }
+  const list = B.knives;
+  if (!list || !list.length) return;
+  const bx = B.bounds, S = GS.S;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const k = list[i];
+    k.age += dt;
+    if (k.mode === 'fly') {
+      /* 벽이 꽉 차서 날아오는 칼 — 아레나를 가로질러 날아간다 */
+      k.x += k.vx * dt; k.y += k.vy * dt;
+      if (dioKnifeHits(B, k)) { list.splice(i, 1); continue; }
+      if (k.age > DIO_KNIFE.flyLife ||
+          k.x < bx.x - 40 * S || k.x > bx.x + bx.w + 40 * S ||
+          k.y < bx.y - 40 * S || k.y > bx.y + bx.h + 40 * S) list.splice(i, 1);
+      continue;
+    }
+    /* 벽에 박힌 칼 — 15~20초 유지, 바든 공이 있으면 사라진다 */
+    if (dioKnifeHits(B, k)) { list.splice(i, 1); continue; }
+    if (k.age >= k.life) list.splice(i, 1);
+  }
+}
+
+/* 기존에 꽂혀 있는 칼과 «겹치지 않는» 자리 — 최소 gap 만큼 떨어져야 한다 (#7362) */
+function dioKnifeFreeSpot(B, x, y) {
+  const gap = DIO_KNIFE.gap * GS.S;
+  for (const k of (B.knives || [])) {
+    if (k.mode === 'fly') continue;
+    if (dist(k.x, k.y, x, y) < gap) return false;
+  }
+  return true;
+}
+
+/* 벽의 한 자리를 골라 안쪽을 향해 꽂는다. 자리가 없으면 null (#7362) */
+function dioKnifeWall(B) {
+  const bx = B.bounds, S = GS.S;
+  const wallCount = (B.knives || []).filter(k => k.mode !== 'fly').length;
+  if (wallCount >= DIO_KNIFE.max) return null;
+  for (let tries = 0; tries < 24; tries++) {
+    const side = MAPEV_SIDES[(Math.random() * 4) | 0];
+    let x, y, ang;
+    const t = rnd(.08, .92);
+    if (side === 'top') { x = bx.x + bx.w * t; y = bx.y + 2 * S; ang = Math.PI / 2; }
+    else if (side === 'bottom') { x = bx.x + bx.w * t; y = bx.y + bx.h - 2 * S; ang = -Math.PI / 2; }
+    else if (side === 'left') { x = bx.x + 2 * S; y = bx.y + bx.h * t; ang = 0; }
+    else { x = bx.x + bx.w - 2 * S; y = bx.y + bx.h * t; ang = Math.PI; }
+    if (!dioKnifeFreeSpot(B, x, y)) continue;
+    ang += rnd(-DIO_KNIFE.spread, DIO_KNIFE.spread);   /* 벽에서 안쪽을 향해 박힌다 */
+    const k = {
+      id: (B.knifeSeq = ((B.knifeSeq | 0) + 1) % 900),
+      mode: 'wall', x, y, side, ang,
+      nx: Math.cos(ang), ny: Math.sin(ang),
+      age: 0, life: DIO_KNIFE.wallLife + rnd(-DIO_KNIFE.wallLifeJit, DIO_KNIFE.wallLifeJit)
+    };
+    B.knives.push(k);
+    /* 박힐 때 «쨍그랑» 번쩍임 */
+    addFx(B, { t: 'spark', x: k.x + k.nx * 8 * S, y: k.y + k.ny * 8 * S, vx: 0, vy: 0,
+      size: 5 * S, life: .22, dur: .22, color: '#eaf4ff' });
+    addFx(B, { t: 'ring', x: k.x, y: k.y, r: 2 * S, r2: DIO_KNIFE.len * S, life: .3, dur: .3, color: '#cfe4ff', w: 2.2 * S });
+    if (!B.netGuest) SFX.play('shoot');
+    return k;
+  }
+  return null;      /* 빈 자리가 없다 — 이번엔 벽에 생기지 않는다 */
+}
+
+/* 벽에 빈 자리가 없을 때 — 벽에서 안쪽으로 날아가는 칼 (#7375) */
+function dioKnifeThrow(B) {
+  const bx = B.bounds, S = GS.S;
+  const side = MAPEV_SIDES[(Math.random() * 4) | 0];
+  let x, y, ang;
+  const t = rnd(.10, .90);
+  if (side === 'top') { x = bx.x + bx.w * t; y = bx.y - 6 * S; ang = Math.PI / 2; }
+  else if (side === 'bottom') { x = bx.x + bx.w * t; y = bx.y + bx.h + 6 * S; ang = -Math.PI / 2; }
+  else if (side === 'left') { x = bx.x - 6 * S; y = bx.y + bx.h * t; ang = 0; }
+  else { x = bx.x + bx.w + 6 * S; y = bx.y + bx.h * t; ang = Math.PI; }
+  ang += rnd(-DIO_KNIFE.spread * .7, DIO_KNIFE.spread * .7);
+  const sp = DIO_KNIFE.flySpeed * S;
+  const k = {
+    id: (B.knifeSeq = ((B.knifeSeq | 0) + 1) % 900),
+    mode: 'fly', x, y, side, ang,
+    nx: Math.cos(ang), ny: Math.sin(ang),
+    vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+    age: 0, life: DIO_KNIFE.flyLife
+  };
+  B.knives = B.knives || [];
+  B.knives.push(k);
+  if (!B.netGuest) SFX.play('whiff');
+  return k;
+}
+
+function dioKnifeSpawn(B) {
+  B.knives = B.knives || [];
+  const wall = dioKnifeWall(B);
+  if (wall) return wall;
+  return dioKnifeThrow(B);      /* 벽이 다 찼다 — 이제는 날아온다 */
+}
+
+function dioKnifeHits(B, k) {
+  const S = GS.S, R = DIO_KNIFE.r * S, L = DIO_KNIFE.len * S;
+  /* 날아가는 칼은 짧은 날 하나, 벽칼은 벽에서 안쪽으로 뻗은 날 */
+  const x0 = k.x, y0 = k.y;
+  const x1 = k.x + k.nx * L, y1 = k.y + k.ny * L;
+  for (const b of B.balls) {
+    if (!b || b.dead) continue;
+    if (distToSegment(b.x, b.y, x0, y0, x1, y1) > R + b.r * .92) continue;
+    /* 베였다 — 즉시 정확히 10 피해 */
+    const mul = (B.dmgScale || 1) * (b.takenMul || 1);
+    dealDamage(B, b, DIO_KNIFE.dmg / mul, null, { raw: true, ignoreGuard: true, tag: 'knife' });
+    if (!b.dead) {
+      /* 출혈 — 0.5초마다 2씩 3초 */
+      b.bleed = { t: DIO_KNIFE.bleedT, tick: DIO_KNIFE.bleedTick, dmg: DIO_KNIFE.bleedDmg };
+      let out = norm(b.x - k.x, b.y - k.y);
+      if (out.l < .01) out = { x: k.nx, y: k.ny, l: 1 };
+      pushBall(b, out.x * .6 + k.nx * .6, out.y * .6 + k.ny * .6, 150 * S);
+      b.stun = Math.max(b.stun, .12);
+    }
+    /* 피가 튀기며 칼은 뽑힌 듯 사라진다 */
+    sparks(B, x1, y1, 14, '#d5252f', 1.5);
+    sparks(B, x1, y1, 8, '#ff9a9a', 1.1);
+    addFx(B, { t: 'impact', x: x1, y: y1, r: R * 1.6, life: .26, dur: .26, color: '#ff8a8a' });
+    B.shake = Math.max(B.shake, 5 * S);
+    return true;
+  }
+  return false;
+}
+
+/* 출혈 틱 — 맞은 뒤 0.5초마다 2씩, 붉은 피방울과 함께 (호스트만 판정) */
+function tickBleed(B, b, dt) {
+  if (!b.bleed) return;
+  b.bleed.t -= dt; b.bleed.tick -= dt;
+  if (b.bleed.tick <= 0) {
+    b.bleed.tick += DIO_KNIFE.bleedTick;
+    if (!B.netGuest) {
+      const mul = (B.dmgScale || 1) * (b.takenMul || 1);
+      dealDamage(B, b, b.bleed.dmg / mul, null, { raw: true, silent: true, ignoreGuard: true, noHamon: true, tag: 'bleed' });
+    }
+    sparks(B, b.x, b.y, 3, '#c81e2a', .9);
+    addFx(B, { t: 'spark', x: b.x + rnd(-6, 6) * GS.S, y: b.y + rnd(-4, 8) * GS.S,
+      vx: rnd(-20, 20) * GS.S, vy: rnd(20, 60) * GS.S, size: 2.4 * GS.S, life: .45, dur: .45, color: '#e0323c' });
+  }
+  if (b.bleed.t <= 0) b.bleed = null;
+}
+
+/* ---------- ⚡ 피카츄 레퀴엠 — 불규칙하게 떠도는 전기 ---------- */
+
+function updatePikachuZaps(B, dt) {
+  if (GS.mapId !== 'pikachu') { if (B.zaps && B.zaps.length) B.zaps.length = 0; return; }
+  if (!B.started || B.over || B.ts) return;
+  B.pkT = (typeof B.pkT === 'number') ? B.pkT - dt : PIKACHU_ZAP.every;
+  if (B.pkT <= 0) {
+    B.pkT = PIKACHU_ZAP.every + rnd(-PIKACHU_ZAP.jitter, PIKACHU_ZAP.jitter);
+    B.evZap = (B.evZap | 0) + 1;
+    pikachuZapSpawn(B);
+  }
+  const list = B.zaps;
+  if (!list || !list.length) return;
+  const bx = B.bounds, S = GS.S;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const k = list[i];
+    k.age += dt;
+    /* 패턴 없이 — 짧은 간격으로 방향을 껴고, 벽에 부딪히면 튕긴다 */
+    k.dirT -= dt;
+    if (k.dirT <= 0) {
+      k.dirT = rnd(PIKACHU_ZAP.turn[0], PIKACHU_ZAP.turn[1]);
+      const sp = PIKACHU_ZAP.speed * S;
+      const a = rnd(0, TAU);
+      k.vx = Math.cos(a) * sp; k.vy = Math.sin(a) * sp;
+      k.spin = rnd(-4, 4);
+    }
+    k.x += k.vx * dt; k.y += k.vy * dt;
+    const m = k.r + 2 * S;
+    if (k.x < bx.x + m) { k.x = bx.x + m; k.vx = Math.abs(k.vx); }
+    if (k.x > bx.x + bx.w - m) { k.x = bx.x + bx.w - m; k.vx = -Math.abs(k.vx); }
+    if (k.y < bx.y + m) { k.y = bx.y + m; k.vy = Math.abs(k.vy); }
+    if (k.y > bx.y + bx.h - m) { k.y = bx.y + bx.h - m; k.vy = -Math.abs(k.vy); }
+    if (pikachuZapHits(B, k)) { list.splice(i, 1); continue; }
+    if (k.age >= PIKACHU_ZAP.life) list.splice(i, 1);
+  }
+}
+
+function pikachuZapSpawn(B) {
+  const bx = B.bounds, S = GS.S;
+  B.zaps = B.zaps || [];
+  if (B.zaps.length >= PIKACHU_ZAP.max) B.zaps.shift();
+  const m = (PIKACHU_ZAP.r + 24) * S;
+  const sp = PIKACHU_ZAP.speed * S;
+  const a = rnd(0, TAU);
+  const k = {
+    id: (B.zapSeq = ((B.zapSeq | 0) + 1) % 900),
+    x: rnd(bx.x + m, bx.x + bx.w - m),
+    y: rnd(bx.y + m, bx.y + bx.h - m),
+    vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+    dirT: rnd(PIKACHU_ZAP.turn[0], PIKACHU_ZAP.turn[1]),
+    age: 0, r: PIKACHU_ZAP.r * S, spin: rnd(-4, 4), seed: rnd(0, TAU)
+  };
+  B.zaps.push(k);
+  /* 생길 때 — 지직 */
+  addFx(B, { t: 'ring', x: k.x, y: k.y, r: k.r * .3, r2: k.r * 2.2, life: .3, dur: .3, color: '#ffe86a', w: 2.6 * S });
+  sparks(B, k.x, k.y, 12, '#ffe86a', 1.4);
+  if (!B.netGuest) SFX.play('zap');
+  return k;
+}
+
+function pikachuZapHits(B, k) {
+  const S = GS.S;
+  for (const b of B.balls) {
+    if (!b || b.dead) continue;
+    if (dist(b.x, b.y, k.x, k.y) > k.r + b.r * .92) continue;
+    /* 감전 — 즉시 정확히 15 피해 */
+    const mul = (B.dmgScale || 1) * (b.takenMul || 1);
+    dealDamage(B, b, PIKACHU_ZAP.dmg / mul, null, { raw: true, ignoreGuard: true, tag: 'zap' });
+    if (!b.dead) {
+      b.stun = Math.max(b.stun, PIKACHU_ZAP.shock);
+      b.shockT = PIKACHU_ZAP.shock;         /* 지직거리는 감전 그림 */
+      b.vx *= .35; b.vy *= .35;
+    }
+    /* 전기가 터진다 */
+    addFx(B, { t: 'ring', x: k.x, y: k.y, r: k.r * .4, r2: k.r * 2.6, life: .32, dur: .32, color: '#ffe86a', w: 3 * S });
+    sparks(B, k.x, k.y, 18, '#ffe86a', 1.8);
+    sparks(B, k.x, k.y, 10, '#fff8c0', 1.4);
+    B.shake = Math.max(B.shake, 6 * S);
+    B.flash = Math.max(B.flash, .1); B.flashColor = '#ffe86a';
+    if (!B.netGuest) SFX.play('zap');
+    return true;
+  }
+  return false;
+}
+
 /* 3번 소환 음성 — 실패해도 게임은 그대로 흘러간다 */
-function swVoice(key, vol) { try { SPEEDWAGONVOICE.play(key, vol == null ? 1 : vol); } catch (e) {} }
-/* 음원이 지금 어디까지 흘렀는지(초) — 소리를 껐거나 아직 디코딩 전이면 0 */
+function swVoice(key, vol) { try { SPEEDWAGONVOICE.play(key, vol == null ? 1 : vol); } catch (e) {} }/* 음원이 지금 어디까지 흘렀는지(초) — 소리를 껐거나 아직 디코딩 전이면 0 */
 function swVoiceTime(key) {
   try { return swVoiceOn(key) ? (SPEEDWAGONVOICE.time(key) || 0) : 0; } catch (e) { return 0; }
 }
@@ -6975,6 +7501,10 @@ function simulate(B, dt) {
     return;
   }
 
+  /* 🗺 맵 전용 이벤트 — 웃는 죠니의 말 · 로한 집 앞의 책 (#7298 · #7313)
+     컷신·시간 정지에는 멈춰야 해서, 전장이 멈추는 자리(이 함수 앞의 early return) 뒤에 둔다 */
+  updateMapEvents(B, dt);
+
   /* 시간 정지 — 시간이 흐르는 동안 멈췄던 세계가 다시 움직인다 */
   if (B.ts) {
     B.ts.t -= dt;
@@ -7007,6 +7537,12 @@ function simulate(B, dt) {
     for (const k in b.cd) b.cd[k] = Math.max(0, b.cd[k] - dt * cdk);
     b.invulnT = Math.max(0, b.invulnT - dt);
     b.stun = Math.max(0, b.stun - dt);
+    /* ❄ 렛 잇 고 — 밟은 눈꽃에 얼어붙은 시간 (#7327) */
+    b.freezeT = Math.max(0, (b.freezeT || 0) - dt);
+    /* ⚡ 피카츄 레퀴엠 — 감전으로 지직거리는 시간 (#7388) */
+    b.shockT = Math.max(0, (b.shockT || 0) - dt);
+    /* 🔪 DIO — 출혈 지속 피해 (#7341) */
+    if (b.bleed) tickBleed(B, b, dt);
     b.slowT = Math.max(0, b.slowT - dt);
     b.buffAtkT = Math.max(0, b.buffAtkT - dt);
     b.buffSpdT = Math.max(0, b.buffSpdT - dt);
@@ -7856,6 +8392,14 @@ function resetRoundState(B) {
   /* 새 판 — 지난 판에 떨어지고 있던 상자와 4갈래 파편도 거둔다 (#6840 #6955) */
   if (B.swBoxes) B.swBoxes.length = 0;
   if (B.swFrags) B.swFrags.length = 0;
+  /* 🗺 새 판 — 달리던 말과 날아가던 책도 거두고 20초·5초 시계를 되돌린다 (#7298 · #7313) */
+  B.johnnyHorse = null; B.jhT = JOHNNY_HORSE.interval;
+  if (B.books) B.books.length = 0; B.rbT = ROHAN_BOOK.every;
+  /* 새 판 — 피어난 눈꽃과 벽에 박힌 나이프도 거둔다 (#7327 · #7341) */
+  if (B.snows) B.snows.length = 0; B.lgT = LETITGO_SNOW.every;
+  if (B.knives) B.knives.length = 0; B.dkT = DIO_KNIFE.every;
+  /* 새 판 — 떠돌던 전기도 거둔다 (#7388) */
+  if (B.zaps) B.zaps.length = 0; B.pkT = PIKACHU_ZAP.every;
   SWB_AIM.on = false; SWB_AIM.ox = 0; SWB_AIM.oy = 0; SWB_AIM.drag = false;
   B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
   B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
@@ -7905,10 +8449,13 @@ function resetBallForRound(b) {
   /* b.awkCutinSeen(각성 스킬 컷신) · b.awkCineSeen(각성 컷신) · b.awkCount(몇 번째 각성) 는 «한 판» 기록이다 —
      새 라운드에서도 지우지 않는다 (#5722 · #6259). 새 경기(newBattle)에서 새 공을 만들 때 초기화된다. */
   b.forcedAimT = 0; b.atkAnimT = 0;
+  b.freezeT = 0; b.bleed = null;      /* ❄ 빙결 · 🔪 출혈 — 새 판에는 이어 가지 않는다 (#7327 · #7341) */
+  b.shockT = 0;                       /* ⚡ 감전 (#7388) */
   b.specialT = 0; b.specialCd = 0; b.specialFlash = 0; b.specialMoteT = 0;
   b.dummyRegenDelay = 0; b.dummyHealing = false; b.regenAcc = 0;
   /* 기술 진행 상태 */
   b.dash = null; b.orbit = null; b.dot = null; b.charge = null; b.recast = null;
+  b.freezeT = 0; b.bleed = null; b.shockT = 0;
   b.domain = null; b.swordMark = null; b.dioS2 = null; b.dioBeam = null; b.dioS3 = null;
   b.dioS3Root = false; b.dioUltPending = false;
   b.jonS3 = null; b.zepS1 = null; b.zepS2 = null; b.zepS3 = null; b.zepTether = null;
