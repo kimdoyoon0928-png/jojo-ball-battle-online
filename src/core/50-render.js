@@ -963,6 +963,7 @@ function drawAmbulance(c, B) {
   const a = B.amb;
   if (!a || a.dead) return;
   const S = GS.S, im = AMB_IMG;
+  /* 그림 폭은 몸 반지름(ORA_MAP.ambR)의 3배 — 반지름을 키우면 그림도 같이 커진다 (#7663) */
   const w = a.r * 3.0;
   const h = w * ((im && im.naturalWidth) ? im.naturalHeight / im.naturalWidth : .69);
   const flip = a.vx < 0 ? -1 : 1;

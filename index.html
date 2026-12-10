@@ -1787,6 +1787,8 @@ const ORA_MAP = {
   marineSpeed: 122,      /* ×S — 플레이어(최고 500대)보다 느리지만 떼로 몰린다 */
   /* 앰뷸런스 */
   ambSpeed: 1010,        /* ×S — 겁나 빠르게 사방으로 */
+  ambR: 45,              /* 몸 반지름 (×S) — 30 에서 1.5배로 키웠다. 그림 폭(3r)·부딪히는 판정·벽 반동이
+                            모두 이 값 하나를 따라 함께 커진다 (#7663) */
   ambHitDmg: 1,          /* 부딪히면 1 피해 */
   ambHits: 3,            /* 3번 맞으면(때리면) 사라진다 */
   ambHitCd: .62,         /* 한 번에 두 번 부딪히지 않게 */
@@ -1863,12 +1865,12 @@ const JOHNNY_HORSE = {
 
 /* ============================================================
    📖 «로한 집 앞» 맵 전용 이벤트 (#7313)
-   3초마다 10% 확률로 책 한 권이 아레나 아무 데서나 날아와 가로질러 날아간다.
+   1초마다 50% 확률로 책 한 권이 아레나 아무 데서나 날아와 가로질러 날아간다 (#7663).
    맞은 공은 피아 구분 없이 정확히 22 피해를 입는다.
    ============================================================ */
 const ROHAN_BOOK = {
-  every: 3,          /* 초 — 3초마다 한 번 «날아올까?»를 굴린다 (원래 5초 · #7580) */
-  chance: .10,       /* 그때 10% 확률로 책 한 권 */
+  every: 1,          /* 초 — 1초마다 한 번 «날아올까?»를 굴린다 (3초 → 1초 · #7663) */
+  chance: .50,       /* 그때 50% 확률로 책 한 권 (10% → 50% · #7663) */
   speed: 620,        /* 나는 속도 (월드 단위/초 × GS.S) */
   w: 104,            /* 그림 폭 (월드 단위 × GS.S) — 원본 540×370 비율 그대로 */
   off: 90,           /* 아레나 밖에서 출발하는 거리 (× GS.S) */
@@ -9398,7 +9400,7 @@ function updateSwDebris(B, dt) {
 /* ============================================================
    🗺 맵 전용 이벤트 (#7298 · #7313 · #7327 · #7341)
      · 웃는 죠니(johnny) — 20초마다 «말을 탄 죠니»가 아레나를 가로질러 달린다 (정확히 30 피해)
-     · 로한 집 앞(rohan) — 5초마다 10% 확률로 책 한 권이 아무 데서나 날아온다 (정확히 22 피해)
+     · 로한 집 앞(rohan) — 1초마다 50% 확률로 책 한 권이 아무 데서나 날아온다 (정확히 22 피해 · #7663)
      · 렛 잇 고(letitgo) — 5초마다 눈꽃이 바닥에서 피어오르고, 밟으면 1초 빙결
      · DIO(dio) — 3.5~4초마다 벽에서 나이프가 날아온다 (정확히 10 피해 + 출혈)
    모두 그 맵에서만, 카운트다운이 끝난 뒤에만 돈다. 컷신·시간 정지·판 종료에는 멈춘다.
@@ -9520,7 +9522,7 @@ function rohanBookRoll() { return Math.random() < ROHAN_BOOK.chance; }
 function updateRohanBooks(B, dt) {
   if (GS.mapId !== 'rohan') { if (B.books && B.books.length) B.books.length = 0; return; }
   if (!B.started || B.over || B.ts) return;
-  /* 5초마다 한 번, 10% 확률로 책 한 권 */
+  /* 1초마다 한 번, 50% 확률로 책 한 권 (#7663) */
   B.rbT = (typeof B.rbT === 'number') ? B.rbT - dt : ROHAN_BOOK.every;
   if (B.rbT <= 0) {
     B.rbT = ROHAN_BOOK.every + Math.min(0, B.rbT);
@@ -13532,7 +13534,7 @@ function ambSpawn(B) {
   const S = GS.S, bd = B.bounds;
   const a = spawnBall(B, 'ambulance', { team: -2, isPlayer: false });
   a.isSummon = true; a.isAmbulance = true; a.sumId = 'ambulance';
-  a.r = 30 * S; a.mass = 9; a.spdMul = 1;
+  a.r = ORA_MAP.ambR * S; a.mass = 9; a.spdMul = 1;
   a.maxHp = ORA_MAP.ambHits; a.hp = ORA_MAP.ambHits;
   a.hits = 0; a.rams = 0;
   a.guard = false; a.guardG = 0; a.guardCd = 999;
@@ -15168,6 +15170,7 @@ function drawAmbulance(c, B) {
   const a = B.amb;
   if (!a || a.dead) return;
   const S = GS.S, im = AMB_IMG;
+  /* 그림 폭은 몸 반지름(ORA_MAP.ambR)의 3배 — 반지름을 키우면 그림도 같이 커진다 (#7663) */
   const w = a.r * 3.0;
   const h = w * ((im && im.naturalWidth) ? im.naturalHeight / im.naturalWidth : .69);
   const flip = a.vx < 0 ? -1 : 1;

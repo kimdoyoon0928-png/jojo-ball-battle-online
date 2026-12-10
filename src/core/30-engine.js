@@ -4637,7 +4637,7 @@ function updateSwDebris(B, dt) {
 /* ============================================================
    🗺 맵 전용 이벤트 (#7298 · #7313 · #7327 · #7341)
      · 웃는 죠니(johnny) — 20초마다 «말을 탄 죠니»가 아레나를 가로질러 달린다 (정확히 30 피해)
-     · 로한 집 앞(rohan) — 5초마다 10% 확률로 책 한 권이 아무 데서나 날아온다 (정확히 22 피해)
+     · 로한 집 앞(rohan) — 1초마다 50% 확률로 책 한 권이 아무 데서나 날아온다 (정확히 22 피해 · #7663)
      · 렛 잇 고(letitgo) — 5초마다 눈꽃이 바닥에서 피어오르고, 밟으면 1초 빙결
      · DIO(dio) — 3.5~4초마다 벽에서 나이프가 날아온다 (정확히 10 피해 + 출혈)
    모두 그 맵에서만, 카운트다운이 끝난 뒤에만 돈다. 컷신·시간 정지·판 종료에는 멈춘다.
@@ -4759,7 +4759,7 @@ function rohanBookRoll() { return Math.random() < ROHAN_BOOK.chance; }
 function updateRohanBooks(B, dt) {
   if (GS.mapId !== 'rohan') { if (B.books && B.books.length) B.books.length = 0; return; }
   if (!B.started || B.over || B.ts) return;
-  /* 5초마다 한 번, 10% 확률로 책 한 권 */
+  /* 1초마다 한 번, 50% 확률로 책 한 권 (#7663) */
   B.rbT = (typeof B.rbT === 'number') ? B.rbT - dt : ROHAN_BOOK.every;
   if (B.rbT <= 0) {
     B.rbT = ROHAN_BOOK.every + Math.min(0, B.rbT);
@@ -8771,7 +8771,7 @@ function ambSpawn(B) {
   const S = GS.S, bd = B.bounds;
   const a = spawnBall(B, 'ambulance', { team: -2, isPlayer: false });
   a.isSummon = true; a.isAmbulance = true; a.sumId = 'ambulance';
-  a.r = 30 * S; a.mass = 9; a.spdMul = 1;
+  a.r = ORA_MAP.ambR * S; a.mass = 9; a.spdMul = 1;
   a.maxHp = ORA_MAP.ambHits; a.hp = ORA_MAP.ambHits;
   a.hits = 0; a.rams = 0;
   a.guard = false; a.guardG = 0; a.guardCd = 999;
