@@ -41,7 +41,7 @@ ASSETS = os.path.join(SRC, 'assets')
 DST = os.path.join(ROOT, 'index.html')
 OLD_PART1 = os.path.join(ROOT, 'part1.html')
 
-SHARED_JS = ['10-data.js', '20-audio.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '64-part345.js', '65-parts.js']
+SHARED_JS = ['10-data.js', '20-audio.js', '21-mix.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '62-title-settings.js', '64-part345.js', '65-parts.js']
 ONLINE_JS = ['70-online.js', '80-online-ui.js']
 
 # 예전에 공유된 part1.html 주소를 새 메인(index.html)으로 넘기는 안내 페이지

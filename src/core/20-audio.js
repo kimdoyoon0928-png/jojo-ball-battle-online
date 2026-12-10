@@ -2,7 +2,7 @@
    SFX — tiny WebAudio synth (no external files)
    ============================================================ */
 const SFX = (() => {
-  let ac = null, master = null, noiseBuf = null, muted = false;
+  let ac = null, master = null, noiseBuf = null, muted = false, volume = 1;
   const lastAt = {};
   const LIMIT = { bounce:.035, hit:.028, slash:.04, zap:.05, shoot:.05, heal:.15, bdhit:.015, bdhit2:.015, guardHit:.05, guardUp:.05, justGuard:.06, guardBreak:.15, guardCrush:.15, impact:.035, clash:.05, m1a:.02, m1b:.02, m1c:.025, m1f:.05, crunch:.07, whirl:.3, icebreak:.12 };
 
@@ -13,7 +13,7 @@ const SFX = (() => {
         if (!AC) return null;
         ac = new AC();
         master = ac.createGain();
-        master.gain.value = .55;
+        master.gain.value = .55 * volume;   /* 효과음 설정값 — 설정 화면 슬라이더가 여기에 곱해진다 */
         master.connect(ac.destination);
         const len = Math.floor(ac.sampleRate * .5);
         noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
@@ -117,6 +117,13 @@ const SFX = (() => {
       try { (lib[name] || lib.hit)(); } catch (e) {}
     },
     unlock() { ctx(); },
+    /* 효과음 채널 볼륨(0~1) — 설정 화면 «효과음» 슬라이더 */
+    setVolume(v) {
+      volume = Math.max(0, Math.min(1, +v || 0));
+      try { if (master) master.gain.value = .55 * volume; } catch (e) {}
+      return volume;
+    },
+    get volume() { return volume; },
     get muted() { return muted; },
     toggle() { muted = !muted; if (!muted) this.play('ui'); return muted; }
   };
@@ -134,6 +141,13 @@ const AUDIO_ENGINE = (() => {
   const want = {}, bufs = {}, busy = {};
   const queue = [];
   let draining = false, warmed = false;
+  /* ===== 채널 볼륨 (설정 화면) =====
+     music : 노래(BGM)  · voice : 스킬·캐릭터 음성  · sfx : 효과음(SFX 쪽에서 따로 곱한다)
+     소리는 모두 이 채널 GainNode 를 거쳐 destination 으로 나간다. */
+  const chVol = { music: .55, voice: 1, sfx: 1 };
+  const buses = {};
+  const trackEls = [];
+  let outNode = null;   /* 채널들을 한데 모으는 최종 출력 */
 
   function Ctor() { return window.AudioContext || window.webkitAudioContext; }
 
@@ -153,6 +167,32 @@ const AUDIO_ENGINE = (() => {
       try { const p = c.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
     }
     return c;
+  }
+
+  function outGain() {
+    const c = ctx();
+    if (!c) return null;
+    if (!outNode) {
+      try {
+        outNode = c.createGain();
+        outNode.gain.value = 1;
+        outNode.connect(c.destination);
+      } catch (e) { outNode = null; }
+    }
+    return outNode;
+  }
+
+  /* 채널 버스 — 처음 쓰일 때 만든다. 볼륨은 setVol 로 바로 바뀐다 */
+  function bus(name) {
+    const c = ctx();
+    if (!c) return null;
+    if (buses[name]) return buses[name];
+    const g = c.createGain();
+    g.gain.value = chVol[name] == null ? 1 : chVol[name];
+    const o = outGain();
+    g.connect(o || c.destination);
+    buses[name] = g;
+    return g;
   }
 
   function toArrayBuffer(src) {
@@ -210,7 +250,23 @@ const AUDIO_ENGINE = (() => {
 
   return {
     register(key, src) { if (src && !want[key]) { want[key] = src; queue.push(key); } },
-    unlock, ctx, decode, drain,
+    unlock, ctx, decode, drain, bus,
+    /* <audio> 폴백 요소 — 볼륨 변경 때 한꺼번에 다시 계산하려고 모아 둔다 */
+    trackEl(a) { if (a && trackEls.indexOf(a) < 0) trackEls.push(a); return a; },
+    /* 채널 볼륨(0~1) — 설정 화면 슬라이더가 부르는 곳 */
+    setVol(name, v) {
+      v = Math.max(0, Math.min(1, +v || 0));
+      chVol[name] = v;
+      const g = buses[name];
+      if (g) { try { g.gain.value = v; } catch (e) {} }
+      if (name === 'voice') {
+        for (const a of trackEls) {
+          try { a.volume = Math.max(0, Math.min(1, (a._base == null ? 1 : a._base) * v)); } catch (e) {}
+        }
+      }
+      return v;
+    },
+    getVol(name) { return chVol[name] == null ? 1 : chVol[name]; },
     buffer(key) { return bufs[key] || null; },
     ready(key) { return !!bufs[key]; },
     state() { return ac ? ac.state : 'none'; },
@@ -247,6 +303,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     a.preload = 'auto';
     a.setAttribute('playsinline', '');
     a.src = src;
+    AUDIO_ENGINE.trackEl(a);
     els[k] = a;
     try { a.load(); } catch (e) {}
     return a;
@@ -283,6 +340,13 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     } catch (e) {}
   }
 
+  /* <audio> 폴백의 볼륨 — 채널 볼륨을 곱해서 넣는다 */
+  function setElVol(a, base) {
+    a._base = base;
+    const ch = AUDIO_ENGINE.getVol('voice');
+    try { a.volume = Math.max(0, Math.min(1, base * ch)); } catch (e) {}
+  }
+
   /* 첫 터치/키 입력에서 오디오 잠금을 푼다 */
   function prime() {
     if (primed) return;
@@ -295,10 +359,10 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
       try {
         a.volume = 0;
         const p = a.play();
-        const back = () => { try { a.pause(); a.currentTime = 0; } catch (e) {} try { a.volume = defVol; } catch (e) {} };
-        if (p && p.then) p.then(back).catch(() => { try { a.volume = defVol; } catch (e) {} });
+        const back = () => { try { a.pause(); a.currentTime = 0; } catch (e) {} try { setElVol(a, defVol); } catch (e) {} };
+        if (p && p.then) p.then(back).catch(() => { try { setElVol(a, defVol); } catch (e) {} });
         else back();
-      } catch (e) { try { a.volume = defVol; } catch (e2) {} }
+      } catch (e) { try { setElVol(a, defVol); } catch (e2) {} }
     }
   }
 
@@ -324,7 +388,9 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
         if (rate !== 1) node.playbackRate.value = rate;
         g = c.createGain();
         g.gain.value = v;
-        node.connect(g); g.connect(c.destination);
+        node.connect(g);
+        /* 스킬·캐릭터 음성은 «스킬·음성» 채널 버스를 거친다 — 설정 슬라이더가 실제로 곱해진다 */
+        g.connect(bus('voice') || c.destination);
         const off = Math.min(skip, Math.max(0, b.duration - .01));
         curKey = k;
         node.onended = () => {
@@ -369,7 +435,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
       try { a.pause(); } catch (e) {}
       try { a.currentTime = 0; } catch (e) {}
       try { a.playbackRate = rate; } catch (e) {}
-      a.volume = v;
+      setElVol(a, v);
       const p = a.play();
       if (p && p.catch) p.catch(() => {});
       curKey = k;

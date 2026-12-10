@@ -14,8 +14,33 @@
 <div id="app">
   <canvas id="cv"></canvas>
 
+  <!-- ===== TITLE / START SCREEN ===== -->
+  <section id="scr-title" class="screen title-scr active">
+    <div class="ttl-wrap">
+      <div class="ttl-kana k1">ゴゴゴ</div>
+      <div class="ttl-kana k2">ゴゴゴ</div>
+      <div class="ttl-rays"></div>
+      <div class="ttl-top">
+        <p class="ttl-eyebrow">JOJO'S BIZARRE ADVENTURE · 1~6부</p>
+        <h1 class="ttl-logo"><span class="t1">죠죠</span><span class="t2">공 싸움</span></h1>
+        <p class="ttl-tag"><i>ゴ</i> 공 하나로 전부를 건다 <i>ゴ</i></p>
+      </div>
+      <div class="ttl-btns">
+        <button id="btn-play" class="ttl-btn ttl-play" type="button" aria-label="플레이 — 캐릭터 선택으로">
+          <span class="word">PLAY</span>
+          <span class="kr">플레이</span>
+        </button>
+        <button id="btn-set-title" class="ttl-btn ttl-set" type="button" aria-label="설정 열기">
+          <span class="word">SETTINGS</span>
+          <span class="kr">설정</span>
+        </button>
+      </div>
+      <p class="ttl-foot">노래 · 스킬 음성 · 효과음 · 버튼 위치까지 여기서</p>
+    </div>
+  </section>
+
   <!-- ===== SELECT SCREEN ===== -->
-  <section id="scr-select" class="screen active">
+  <section id="scr-select" class="screen">
     <div class="sel-wrap">
       <header class="sel-head">
         <div class="kana k1">ゴゴゴ</div>
@@ -24,7 +49,10 @@
           <h1 class="sel-title"><span class="t1">죠죠</span><span class="t2">공 싸움</span></h1>
           <div class="hd-side">
             <button id="btn-online" class="hd-online" type="button" aria-label="온라인 대전"><span class="hd-ico">🌐</span>온라인 대전</button>
-            <button id="btn-account" class="hd-acct" type="button"><span>로그인</span><span class="wa">온라인</span></button>
+            <span class="hd-row2">
+              <button id="btn-account" class="hd-acct" type="button"><span>로그인</span><span class="wa">온라인</span></button>
+              <button id="btn-set-select" class="hd-gear" type="button" aria-label="설정">⚙</button>
+            </span>
           </div>
         </div>
         <p class="sel-tip" id="sel-tip"><b>🛡 방어</b> 누르고 있으면 피해 75% 경감 · 맞기 직전 0.25초에 올리면 <b>저스트 가드</b> — 피해 0, 투사체 반사 · 너무 많이 막으면 <b>가드 브레이크</b></p>
@@ -88,6 +116,7 @@
       <div class="topbtns">
         <button id="btn-auto" class="mini" title="관전 모드">AUTO</button>
         <button id="btn-talk" class="mini" title="말풍선 켜기/끄기">💬</button>
+        <button id="btn-set-battle" class="mini" title="설정">⚙</button>
         <button id="btn-sound" class="mini" title="소리">♪</button>
         <button id="btn-quit" class="mini" title="나가기">✕</button>
       </div>
@@ -117,8 +146,9 @@
     </div>
     <div id="banner" class="banner"></div>
     <div id="hint" class="hint">드래그로 이동 · 오른쪽 버튼으로 스킬 · 🛡 길게 눌러 방어</div>
+    <div id="stick-pad" class="stick-pad hidden" aria-hidden="true"><div class="spb"></div><div class="spk"></div></div>
     <div id="stick" class="stick"><div class="stick-base"></div><div class="stick-knob"></div></div>
-    <div class="actions">
+    <div id="act-row" class="actions">
       <button class="act" id="act-s1" aria-label="스킬1 (길게 눌러 조준)"><span class="ico">☀</span><span class="lbl">스킬1</span><i class="cool"></i><b class="cdn"></b><i class="chg"></i><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act" id="act-s2" aria-label="스킬2 (길게 눌러 조준)"><span class="ico">⚔</span><span class="lbl">스킬2</span><i class="cool"></i><b class="cdn"></b><b class="rc">재시전!</b><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act ult" id="act-ult" aria-label="3번 스킬 · 각성하면 원래 궁극기 (길게 눌러 조준)"><span class="ico">③</span><span class="lbl">3번</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
@@ -126,6 +156,91 @@
       <button class="act awk" id="act-sp" aria-label="각성 (게이지 100%에서 발동 · 12초 강화)"><span class="ico">⚡</span><span class="lbl">각성</span><i class="chg"></i><i class="cool"></i><b class="cdn"></b><i class="dur"></i></button>
       <button class="act guard" id="act-guard" aria-label="방어 (길게 눌러 가드)"><span class="gauge"></span><span class="ico">🛡</span><span class="lbl">방어</span><b class="gbrk">붕괴</b></button>
     </div>
+  </div>
+
+  <!-- ===== SETTINGS (오디오 · 게임플레이) ===== -->
+  <div id="scr-settings" class="sheet hidden" role="dialog" aria-modal="true" aria-label="설정">
+    <div class="set-card">
+      <div class="set-head">
+        <b class="set-title">SETTINGS</b>
+        <div class="set-tabs">
+          <button class="set-tab on" data-tab="audio" type="button">오디오</button>
+          <button class="set-tab" data-tab="play" type="button">게임플레이</button>
+        </div>
+        <button id="set-close" class="set-x" type="button" aria-label="설정 닫기">✕</button>
+      </div>
+
+      <div class="set-body">
+        <!-- 오디오 -->
+        <div id="set-audio" class="set-pane on">
+          <div class="srow" data-ch="music">
+            <div class="srow-top">
+              <span class="sico">🎵</span><b>노래</b><em>배경음악</em>
+              <button class="smute" data-ch="music" type="button" aria-pressed="false">켜짐</button>
+            </div>
+            <div class="sline">
+              <input class="srange" type="range" min="0" max="100" step="1" id="vol-music" aria-label="노래 볼륨">
+              <span class="sval" id="val-music">55%</span>
+            </div>
+          </div>
+          <div class="srow" data-ch="voice">
+            <div class="srow-top">
+              <span class="sico">🗣</span><b>스킬 · 음성</b><em>캐릭터 대사와 기술 외침</em>
+              <button class="smute" data-ch="voice" type="button" aria-pressed="false">켜짐</button>
+            </div>
+            <div class="sline">
+              <input class="srange" type="range" min="0" max="100" step="1" id="vol-voice" aria-label="스킬 음성 볼륨">
+              <span class="sval" id="val-voice">100%</span>
+            </div>
+          </div>
+          <div class="srow" data-ch="sfx">
+            <div class="srow-top">
+              <span class="sico">💥</span><b>효과음</b><em>타격 · 벽꿍 · UI</em>
+              <button class="smute" data-ch="sfx" type="button" aria-pressed="false">켜짐</button>
+            </div>
+            <div class="sline">
+              <input class="srange" type="range" min="0" max="100" step="1" id="vol-sfx" aria-label="효과음 볼륨">
+              <span class="sval" id="val-sfx">100%</span>
+            </div>
+          </div>
+          <p class="set-note">슬라이더는 지금 나는 소리에 바로 적용되고, 값은 이 기기에 저장됩니다. 전투 화면의 ♪ 는 전체 음소거입니다.</p>
+        </div>
+
+        <!-- 게임플레이 -->
+        <div id="set-play" class="set-pane">
+          <button id="set-hud" class="set-act" type="button">
+            <span class="sa-ico">🎮</span>
+            <span class="sa-tx"><b>버튼 위치 수정</b><em>공격 · 스킬 · 방어 · 각성 · 이동 패드를 끌어서 옮긴다</em></span>
+            <span class="sa-ar">›</span>
+          </button>
+          <button id="set-hud-reset" class="set-ghost" type="button">기본 위치로 초기화</button>
+          <p class="set-note" id="set-hud-state">저장된 배치 없음 · 기본 배치</p>
+          <p class="set-note">편집 화면에서 <b>저장</b>을 누르면 1:1 · 연습 더미 · 난투 · 온라인 전투 모두에 그대로 적용됩니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== HUD BUTTON LAYOUT EDITOR ===== -->
+  <div id="hud-edit" class="hud-edit hidden" role="dialog" aria-modal="true" aria-label="버튼 위치 수정">
+    <div class="he-stage">
+      <div class="he-arena"><span class="he-ring"></span><span class="he-mid"></span></div>
+      <div class="he-mock">
+        <div class="hm-av"></div>
+        <div class="hm-bars"><i class="hm-hp"></i><i class="hm-ak"></i><i class="hm-gd"></i></div>
+        <div class="hm-timer">0:00</div>
+      </div>
+    </div>
+    <div id="he-items" class="he-items"></div>
+    <div class="he-bar">
+      <span class="he-title">버튼 위치 수정</span>
+      <div class="he-btns">
+        <button id="he-save" class="he-save" type="button">저장</button>
+        <button id="he-reset" class="he-reset" type="button">초기화</button>
+        <button id="he-cancel" class="he-cancel" type="button">취소</button>
+      </div>
+    </div>
+    <p class="he-tip">버튼을 끌어 원하는 자리로 · 화면 밖으로는 나가지 않습니다</p>
   </div>
 
   <!-- ===== RESULT ===== -->

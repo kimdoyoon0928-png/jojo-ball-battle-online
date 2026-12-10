@@ -707,6 +707,13 @@ const UI = {
       SFX.unlock();
       pid = e.pointerId;
       cx = e.clientX; cy = e.clientY;
+      /* 설정에서 «이동 패드»를 저장했다면, 그 패드 안에서 시작한 손가락은
+         패드 중심을 축으로 삼는다 (패드 밖에서 시작하면 예전처럼 누른 지점이 축). */
+      try {
+        const pad = (typeof HUDLAYOUT !== 'undefined' && HUDLAYOUT && HUDLAYOUT.padHit)
+          ? HUDLAYOUT.padHit(e.clientX, e.clientY) : null;
+        if (pad) { cx = pad.x; cy = pad.y; }
+      } catch (err) {}
       tStart = performance.now(); moved = false;
       st.classList.add('active');
       this.el.stickBase.style.left = cx + 'px';

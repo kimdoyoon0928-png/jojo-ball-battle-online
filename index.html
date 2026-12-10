@@ -807,6 +807,191 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   .char-grid.p345-all .card .ring{max-width:52px}
 }
 
+/* =====================================================================
+   시작 화면 (PLAY · SETTINGS) · 설정 창 · 버튼 위치 편집 (#6630)
+   ===================================================================== */
+
+/* ---------- 시작 화면 ---------- */
+#scr-title{z-index:7;overflow:hidden;
+  background:radial-gradient(125% 82% at 50% 16%,#3a1656 0%,#1a0b26 52%,#08040d 100%)}
+.ttl-wrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:clamp(8px,2vh,20px);
+  padding:calc(env(safe-area-inset-top,0px) + 18px) 20px calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center}
+.ttl-rays{position:absolute;inset:-30% -45% auto -45%;height:150%;pointer-events:none;opacity:.42;
+  background:repeating-conic-gradient(from 0deg at 50% 30%,
+    rgba(242,194,48,.18) 0deg 7deg, transparent 7deg 22deg, rgba(214,52,58,.13) 22deg 30deg, transparent 30deg 52deg);
+  -webkit-mask:radial-gradient(closest-side,#000 0%,rgba(0,0,0,.25) 62%,transparent 100%);
+  mask:radial-gradient(closest-side,#000 0%,rgba(0,0,0,.25) 62%,transparent 100%)}
+.ttl-kana{position:absolute;font-weight:900;pointer-events:none;user-select:none;letter-spacing:-4px}
+.ttl-kana.k1{left:5%;top:13%;font-size:clamp(28px,8.4vw,50px);color:rgba(242,194,48,.15);transform:rotate(-8deg)}
+.ttl-kana.k2{right:4%;bottom:16%;font-size:clamp(24px,7.4vw,44px);color:rgba(214,52,58,.20);transform:rotate(7deg)}
+.ttl-top{position:relative;z-index:2}
+.ttl-eyebrow{margin:0;font-size:clamp(8px,2.5vw,10px);font-weight:800;letter-spacing:.22em;color:#c9a75e}
+.ttl-logo{margin:6px 0 0;display:flex;flex-direction:column;line-height:.9;font-weight:900}
+.ttl-logo .t1{font-size:clamp(13px,4.2vw,19px);letter-spacing:.34em;color:var(--gold);
+  text-shadow:0 0 20px rgba(242,194,48,.65);padding-left:.34em}
+.ttl-logo .t2{font-size:clamp(42px,14.6vw,80px);color:#fff;letter-spacing:-.04em;transform:skewX(-8deg);
+  text-shadow:0 4px 0 #8c1f41,0 8px 0 #4c0f26,0 16px 40px rgba(0,0,0,.75)}
+.ttl-tag{margin:10px 0 0;font-size:clamp(9.5px,2.9vw,12px);color:#cbb8de;letter-spacing:.02em}
+.ttl-tag i{font-style:normal;color:rgba(242,194,48,.62);margin:0 7px;font-size:9px}
+.ttl-btns{position:relative;z-index:2;display:flex;flex-direction:column;gap:clamp(9px,1.7vh,16px);
+  width:min(380px,100%);margin-top:clamp(12px,3.6vh,32px)}
+.ttl-btn{position:relative;font-family:inherit;cursor:pointer;border-radius:20px;padding:0;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  touch-action:manipulation;transition:transform .1s ease,box-shadow .12s ease}
+.ttl-btn:active{transform:translateY(2px) scale(.995)}
+.ttl-play{height:clamp(72px,12.6vh,96px);border:none;color:#1a0a10;
+  background:linear-gradient(100deg,#ffe9a2,var(--gold) 55%,#d9a417);
+  box-shadow:0 8px 0 #8a5f00,0 16px 34px -12px rgba(242,194,48,.85),inset 0 1px 0 rgba(255,255,255,.6)}
+.ttl-play:active{box-shadow:0 4px 0 #8a5f00,0 10px 22px -12px rgba(242,194,48,.8)}
+.ttl-play .word{font-size:clamp(29px,10.4vw,44px);font-weight:900;letter-spacing:.12em;transform:skewX(-6deg);
+  text-shadow:0 2px 0 rgba(255,255,255,.45)}
+.ttl-play .kr{font-size:9px;font-weight:900;letter-spacing:.3em;color:#6a4300}
+.ttl-set{height:clamp(58px,9.6vh,76px);color:#ffe9a8;
+  background:linear-gradient(160deg,rgba(62,26,86,.9),rgba(18,9,28,.94));
+  border:2px solid rgba(242,194,48,.55);box-shadow:0 8px 26px -14px #000,inset 0 0 22px rgba(242,194,48,.10)}
+.ttl-set:active{border-color:var(--gold2);box-shadow:0 0 26px -6px var(--gold),inset 0 0 26px rgba(242,194,48,.2)}
+.ttl-set .word{font-size:clamp(19px,6.4vw,28px);font-weight:900;letter-spacing:.2em;transform:skewX(-5deg);
+  text-shadow:0 0 18px rgba(242,194,48,.55)}
+.ttl-set .kr{font-size:8.5px;font-weight:800;letter-spacing:.3em;color:#a98d4f}
+.ttl-foot{position:relative;z-index:2;margin:clamp(8px,1.8vh,18px) 0 0;font-size:9px;color:#8d7aa3}
+@media (orientation:landscape) and (max-height:520px){
+  .ttl-logo .t2{font-size:38px}
+  .ttl-play{height:58px}.ttl-set{height:46px}
+  .ttl-btns{margin-top:8px;gap:7px;width:min(330px,100%)}
+  .ttl-tag,.ttl-foot{display:none}
+}
+
+/* 선택창 · 전투 HUD 의 톱니바퀴(설정) */
+.hd-row2{display:inline-flex;align-items:center;gap:5px}
+.hd-gear{width:22px;height:22px;padding:0;border-radius:8px;display:grid;place-items:center;cursor:pointer;
+  font-family:inherit;font-size:11px;line-height:1;color:#ffe9a8;
+  background:rgba(255,255,255,.06);border:1px solid rgba(242,194,48,.45)}
+.hd-gear:active{transform:scale(.94);border-color:var(--gold2)}
+
+/* ---------- 설정 창 ---------- */
+.sheet{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:14px;
+  background:rgba(4,2,8,.74);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.sheet.hidden{display:none}
+.set-card{width:min(440px,100%);max-height:calc(100dvh - 26px);display:flex;flex-direction:column;overflow:hidden;
+  border-radius:22px;border:2px solid rgba(242,194,48,.5);
+  background:linear-gradient(165deg,rgba(52,22,72,.98),rgba(12,6,18,.99));
+  box-shadow:0 24px 70px rgba(0,0,0,.7),0 0 40px -14px var(--gold);animation:pop .26s cubic-bezier(.2,1.5,.4,1)}
+.set-head{display:flex;align-items:center;gap:8px;padding:13px 13px 10px;border-bottom:1px solid rgba(242,194,48,.18)}
+.set-title{font-size:10.5px;font-weight:900;letter-spacing:.2em;color:var(--gold)}
+.set-tabs{display:flex;gap:5px;margin-left:auto}
+.set-tab{padding:7px 11px;border-radius:999px;font-family:inherit;font-size:11.5px;font-weight:900;cursor:pointer;
+  color:#c9b6dd;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.12)}
+.set-tab.on{color:#1a0d08;background:linear-gradient(180deg,var(--gold2),var(--gold));border-color:var(--gold2);
+  box-shadow:0 4px 14px -6px var(--gold)}
+.set-x{width:28px;height:28px;padding:0;border-radius:9px;font-family:inherit;font-size:12px;font-weight:800;color:#d9c8ea;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);cursor:pointer;display:grid;place-items:center}
+.set-body{padding:11px 13px calc(14px + env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain}
+.set-pane{display:none;flex-direction:column;gap:9px}
+.set-pane.on{display:flex}
+.srow{border-radius:14px;padding:10px 11px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.07)}
+.srow.muted{opacity:.65}
+.srow-top{display:flex;align-items:center;gap:7px;min-width:0}
+.srow-top .sico{font-size:13px;line-height:1;flex:0 0 auto}
+.srow-top b{font-size:12.5px;font-weight:900;letter-spacing:-.02em;color:#f2e8ff;flex:0 0 auto}
+.srow-top em{font-style:normal;font-size:9.5px;color:#8d7aa3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.smute{margin-left:auto;flex:0 0 auto;padding:4px 10px;border-radius:999px;font-family:inherit;font-size:10px;font-weight:900;
+  color:#1a0d08;background:linear-gradient(180deg,#ffe9a2,#e5b52a);border:1px solid var(--gold);cursor:pointer}
+.smute.off{color:#cbb8de;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+.sline{display:flex;align-items:center;gap:9px;margin-top:7px}
+.sval{flex:0 0 40px;text-align:right;font-size:10.5px;font-weight:900;color:#ffe9a8;font-variant-numeric:tabular-nums}
+.srange{-webkit-appearance:none;appearance:none;flex:1;height:22px;background:transparent;cursor:pointer}
+.srange::-webkit-slider-runnable-track{height:8px;border-radius:4px;
+  background:linear-gradient(90deg,var(--gold) 0 var(--p,50%),rgba(255,255,255,.13) var(--p,50%) 100%);
+  border:1px solid rgba(0,0,0,.35)}
+.srange::-moz-range-track{height:8px;border-radius:4px;background:rgba(255,255,255,.13)}
+.srange::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;margin-top:-7px;
+  background:radial-gradient(circle at 34% 30%,#fff8d8,#e0a81a 75%);
+  box-shadow:0 0 12px rgba(242,194,48,.8),0 2px 4px rgba(0,0,0,.5)}
+.srange::-moz-range-thumb{width:18px;height:18px;border:none;border-radius:50%;background:#ffd23f;
+  box-shadow:0 0 12px rgba(242,194,48,.8)}
+.set-note{margin:1px 2px 0;font-size:9.5px;line-height:1.5;color:#8d7aa3}
+.set-note b{color:#ffe9a8}
+.set-act{display:flex;align-items:center;gap:10px;padding:13px 12px;border-radius:14px;text-align:left;cursor:pointer;
+  font-family:inherit;color:#ffe9a8;
+  background:linear-gradient(135deg,rgba(242,194,48,.2),rgba(120,40,120,.5));border:1.5px solid rgba(242,194,48,.55);
+  box-shadow:0 6px 20px -12px var(--gold)}
+.set-act:active{transform:scale(.99)}
+.set-act .sa-ico{font-size:18px;flex:0 0 auto}
+.set-act .sa-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.set-act .sa-tx b{font-size:13px;font-weight:900;color:#fff6cf}
+.set-act .sa-tx em{font-style:normal;font-size:9.5px;color:#c9b6dd;line-height:1.35}
+.set-act .sa-ar{margin-left:auto;font-size:20px;color:var(--gold);flex:0 0 auto}
+.set-ghost{padding:11px;border-radius:12px;font-family:inherit;font-size:12px;font-weight:800;color:#e8d9f7;
+  background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.16);cursor:pointer}
+
+/* ---------- 버튼 위치 편집 ---------- */
+.hud-edit{position:fixed;inset:0;z-index:60;overflow:hidden;
+  background:radial-gradient(120% 92% at 50% 0%,#2b1242 0%,#150a1e 55%,#08040d 100%)}
+.hud-edit.hidden{display:none}
+.he-stage{position:absolute;inset:0;pointer-events:none}
+.he-arena{position:absolute;inset:0;opacity:.6}
+.he-ring{position:absolute;left:50%;top:54%;width:min(70vw,290px);aspect-ratio:1;transform:translate(-50%,-50%);
+  border-radius:50%;border:2px dashed rgba(242,194,48,.22);box-shadow:inset 0 0 70px rgba(242,194,48,.05)}
+.he-mid{position:absolute;left:50%;top:54%;width:2px;height:min(70vw,290px);transform:translate(-50%,-50%);
+  background:linear-gradient(180deg,transparent,rgba(242,194,48,.16),transparent)}
+.he-mock{position:absolute;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 8px);
+  display:flex;align-items:center;gap:8px}
+.he-mock .hm-av{width:28px;height:28px;border-radius:50%;flex:0 0 auto;
+  background:linear-gradient(160deg,#5a2a86,#2a1140);border:2px solid rgba(242,194,48,.5)}
+.he-mock .hm-bars{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.he-mock .hm-bars i{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.12)}
+.he-mock .hm-hp{background:linear-gradient(90deg,#59e08a,#d8f06a 60%,#f2c230);width:78%}
+.he-mock .hm-ak{background:linear-gradient(90deg,#6f3fc9,#b478ff);width:42%}
+.he-mock .hm-gd{background:linear-gradient(90deg,#4fd6ff,#9ff5ff);width:62%}
+.he-mock .hm-timer{font-size:10.5px;font-weight:900;color:var(--gold);padding:3px 8px;border-radius:8px;flex:0 0 auto;
+  background:rgba(0,0,0,.5);border:1px solid rgba(242,194,48,.3)}
+.he-items{position:absolute;inset:0}
+.he-item{position:absolute;margin:0;touch-action:none;cursor:grab;
+  outline:2px dashed rgba(255,227,138,.5);outline-offset:4px}
+.he-item.dragging{cursor:grabbing;outline-color:#fff6cf;
+  box-shadow:0 0 22px rgba(242,194,48,.7),0 6px 18px rgba(0,0,0,.55)}
+.he-lbl{position:absolute;left:50%;bottom:-19px;transform:translateX(-50%);font-size:8.5px;font-weight:900;
+  color:#ffe9a8;background:rgba(8,4,14,.9);border:1px solid rgba(242,194,48,.5);border-radius:999px;
+  padding:1.5px 7px;white-space:nowrap;pointer-events:none;letter-spacing:-.02em}
+.he-pad{position:absolute;width:118px;height:118px;border-radius:50%;cursor:grab;touch-action:none;
+  background:radial-gradient(circle,rgba(242,194,48,.10),rgba(0,0,0,.22) 72%);
+  border:2px dashed rgba(242,194,48,.55);box-shadow:0 0 0 6px rgba(242,194,48,.05)}
+.he-pad.dragging{cursor:grabbing;border-color:#fff6cf;box-shadow:0 0 22px rgba(242,194,48,.55)}
+.he-pad .he-pad-base{position:absolute;inset:10px;border-radius:50%;border:2px solid rgba(242,194,48,.5);
+  background:radial-gradient(circle,rgba(242,194,48,.14),rgba(0,0,0,.25) 70%)}
+.he-pad .he-pad-knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#ffe9a2,#e0a81a 70%);box-shadow:0 0 16px rgba(242,194,48,.6)}
+.he-bar{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 46px);z-index:3;
+  display:flex;align-items:center;gap:8px;padding:8px 12px;pointer-events:none}
+.he-bar .he-title{font-size:11px;font-weight:900;letter-spacing:.05em;color:#ffe9a8;text-shadow:0 1px 4px #000}
+.he-btns{margin-left:auto;display:flex;gap:6px;pointer-events:auto}
+.he-btns button{font-family:inherit;font-size:11.5px;font-weight:900;padding:8px 13px;border-radius:10px;cursor:pointer;
+  letter-spacing:-.02em}
+.he-save{color:#1a0d08;background:linear-gradient(180deg,#ffe9a2,#e5b52a);border:1.5px solid var(--gold2);
+  box-shadow:0 4px 14px -6px var(--gold)}
+.he-reset{color:#ffe9a8;background:rgba(242,194,48,.14);border:1.5px solid rgba(242,194,48,.5)}
+.he-cancel{color:#e8d9f7;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.18)}
+.he-tip{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 96px);z-index:3;
+  text-align:center;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;
+  font-size:10px;font-weight:700;color:#e8dcf5;pointer-events:none;padding:6px 13px;border-radius:999px;
+  background:rgba(8,4,14,.72);border:1px solid rgba(242,194,48,.3);text-shadow:0 1px 6px #000}
+
+/* ---------- 전투 이동 패드 (설정에서 저장한 위치) ---------- */
+.stick-pad{position:absolute;z-index:2;width:118px;height:118px;margin:-59px 0 0 -59px;
+  pointer-events:none;opacity:.5;transition:opacity .14s}
+.stick-pad .spb{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(242,194,48,.45);
+  background:radial-gradient(circle,rgba(242,194,48,.10),rgba(0,0,0,.18) 72%);
+  box-shadow:inset 0 0 26px rgba(0,0,0,.4)}
+.stick-pad .spk{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#ffe9a2,#e0a81a 70%);
+  box-shadow:0 0 16px rgba(242,194,48,.5);transition:transform .06s linear}
+.stick-pad.live{opacity:.92}
+
+/* ---------- 저장된 배치가 있을 때 조작부 ---------- */
+.actions.custom{position:absolute;inset:0;display:block;pointer-events:none}
+.actions.custom .act{position:absolute}
+
 /* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
    ============================================================ */
@@ -991,8 +1176,33 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 <div id="app">
   <canvas id="cv"></canvas>
 
+  <!-- ===== TITLE / START SCREEN ===== -->
+  <section id="scr-title" class="screen title-scr active">
+    <div class="ttl-wrap">
+      <div class="ttl-kana k1">ゴゴゴ</div>
+      <div class="ttl-kana k2">ゴゴゴ</div>
+      <div class="ttl-rays"></div>
+      <div class="ttl-top">
+        <p class="ttl-eyebrow">JOJO'S BIZARRE ADVENTURE · 1~6부</p>
+        <h1 class="ttl-logo"><span class="t1">죠죠</span><span class="t2">공 싸움</span></h1>
+        <p class="ttl-tag"><i>ゴ</i> 공 하나로 전부를 건다 <i>ゴ</i></p>
+      </div>
+      <div class="ttl-btns">
+        <button id="btn-play" class="ttl-btn ttl-play" type="button" aria-label="플레이 — 캐릭터 선택으로">
+          <span class="word">PLAY</span>
+          <span class="kr">플레이</span>
+        </button>
+        <button id="btn-set-title" class="ttl-btn ttl-set" type="button" aria-label="설정 열기">
+          <span class="word">SETTINGS</span>
+          <span class="kr">설정</span>
+        </button>
+      </div>
+      <p class="ttl-foot">노래 · 스킬 음성 · 효과음 · 버튼 위치까지 여기서</p>
+    </div>
+  </section>
+
   <!-- ===== SELECT SCREEN ===== -->
-  <section id="scr-select" class="screen active">
+  <section id="scr-select" class="screen">
     <div class="sel-wrap">
       <header class="sel-head">
         <div class="kana k1">ゴゴゴ</div>
@@ -1001,7 +1211,10 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
           <h1 class="sel-title"><span class="t1">죠죠</span><span class="t2">공 싸움</span></h1>
           <div class="hd-side">
             <button id="btn-online" class="hd-online" type="button" aria-label="온라인 대전"><span class="hd-ico">🌐</span>온라인 대전</button>
-            <button id="btn-account" class="hd-acct" type="button"><span>로그인</span><span class="wa">온라인</span></button>
+            <span class="hd-row2">
+              <button id="btn-account" class="hd-acct" type="button"><span>로그인</span><span class="wa">온라인</span></button>
+              <button id="btn-set-select" class="hd-gear" type="button" aria-label="설정">⚙</button>
+            </span>
           </div>
         </div>
         <p class="sel-tip" id="sel-tip"><b>🛡 방어</b> 누르고 있으면 피해 75% 경감 · 맞기 직전 0.25초에 올리면 <b>저스트 가드</b> — 피해 0, 투사체 반사 · 너무 많이 막으면 <b>가드 브레이크</b></p>
@@ -1076,6 +1289,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <div class="topbtns">
         <button id="btn-auto" class="mini" title="관전 모드">AUTO</button>
         <button id="btn-talk" class="mini" title="말풍선 켜기/끄기">💬</button>
+        <button id="btn-set-battle" class="mini" title="설정">⚙</button>
         <button id="btn-sound" class="mini" title="소리">♪</button>
         <button id="btn-quit" class="mini" title="나가기">✕</button>
       </div>
@@ -1105,8 +1319,9 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
     </div>
     <div id="banner" class="banner"></div>
     <div id="hint" class="hint">드래그로 이동 · 오른쪽 버튼으로 스킬 · 🛡 길게 눌러 방어</div>
+    <div id="stick-pad" class="stick-pad hidden" aria-hidden="true"><div class="spb"></div><div class="spk"></div></div>
     <div id="stick" class="stick"><div class="stick-base"></div><div class="stick-knob"></div></div>
-    <div class="actions">
+    <div id="act-row" class="actions">
       <button class="act" id="act-s1" aria-label="스킬1 (길게 눌러 조준)"><span class="ico">☀</span><span class="lbl">스킬1</span><i class="cool"></i><b class="cdn"></b><i class="chg"></i><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act" id="act-s2" aria-label="스킬2 (길게 눌러 조준)"><span class="ico">⚔</span><span class="lbl">스킬2</span><i class="cool"></i><b class="cdn"></b><b class="rc">재시전!</b><i class="aimring"></i><i class="aimknob"></i></button>
       <button class="act ult" id="act-ult" aria-label="3번 스킬 · 각성하면 원래 궁극기 (길게 눌러 조준)"><span class="ico">③</span><span class="lbl">3번</span><i class="cool"></i><b class="cdn"></b><i class="aimring"></i><i class="aimknob"></i></button>
@@ -1114,6 +1329,91 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <button class="act awk" id="act-sp" aria-label="각성 (게이지 100%에서 발동 · 12초 강화)"><span class="ico">⚡</span><span class="lbl">각성</span><i class="chg"></i><i class="cool"></i><b class="cdn"></b><i class="dur"></i></button>
       <button class="act guard" id="act-guard" aria-label="방어 (길게 눌러 가드)"><span class="gauge"></span><span class="ico">🛡</span><span class="lbl">방어</span><b class="gbrk">붕괴</b></button>
     </div>
+  </div>
+
+  <!-- ===== SETTINGS (오디오 · 게임플레이) ===== -->
+  <div id="scr-settings" class="sheet hidden" role="dialog" aria-modal="true" aria-label="설정">
+    <div class="set-card">
+      <div class="set-head">
+        <b class="set-title">SETTINGS</b>
+        <div class="set-tabs">
+          <button class="set-tab on" data-tab="audio" type="button">오디오</button>
+          <button class="set-tab" data-tab="play" type="button">게임플레이</button>
+        </div>
+        <button id="set-close" class="set-x" type="button" aria-label="설정 닫기">✕</button>
+      </div>
+
+      <div class="set-body">
+        <!-- 오디오 -->
+        <div id="set-audio" class="set-pane on">
+          <div class="srow" data-ch="music">
+            <div class="srow-top">
+              <span class="sico">🎵</span><b>노래</b><em>배경음악</em>
+              <button class="smute" data-ch="music" type="button" aria-pressed="false">켜짐</button>
+            </div>
+            <div class="sline">
+              <input class="srange" type="range" min="0" max="100" step="1" id="vol-music" aria-label="노래 볼륨">
+              <span class="sval" id="val-music">55%</span>
+            </div>
+          </div>
+          <div class="srow" data-ch="voice">
+            <div class="srow-top">
+              <span class="sico">🗣</span><b>스킬 · 음성</b><em>캐릭터 대사와 기술 외침</em>
+              <button class="smute" data-ch="voice" type="button" aria-pressed="false">켜짐</button>
+            </div>
+            <div class="sline">
+              <input class="srange" type="range" min="0" max="100" step="1" id="vol-voice" aria-label="스킬 음성 볼륨">
+              <span class="sval" id="val-voice">100%</span>
+            </div>
+          </div>
+          <div class="srow" data-ch="sfx">
+            <div class="srow-top">
+              <span class="sico">💥</span><b>효과음</b><em>타격 · 벽꿍 · UI</em>
+              <button class="smute" data-ch="sfx" type="button" aria-pressed="false">켜짐</button>
+            </div>
+            <div class="sline">
+              <input class="srange" type="range" min="0" max="100" step="1" id="vol-sfx" aria-label="효과음 볼륨">
+              <span class="sval" id="val-sfx">100%</span>
+            </div>
+          </div>
+          <p class="set-note">슬라이더는 지금 나는 소리에 바로 적용되고, 값은 이 기기에 저장됩니다. 전투 화면의 ♪ 는 전체 음소거입니다.</p>
+        </div>
+
+        <!-- 게임플레이 -->
+        <div id="set-play" class="set-pane">
+          <button id="set-hud" class="set-act" type="button">
+            <span class="sa-ico">🎮</span>
+            <span class="sa-tx"><b>버튼 위치 수정</b><em>공격 · 스킬 · 방어 · 각성 · 이동 패드를 끌어서 옮긴다</em></span>
+            <span class="sa-ar">›</span>
+          </button>
+          <button id="set-hud-reset" class="set-ghost" type="button">기본 위치로 초기화</button>
+          <p class="set-note" id="set-hud-state">저장된 배치 없음 · 기본 배치</p>
+          <p class="set-note">편집 화면에서 <b>저장</b>을 누르면 1:1 · 연습 더미 · 난투 · 온라인 전투 모두에 그대로 적용됩니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== HUD BUTTON LAYOUT EDITOR ===== -->
+  <div id="hud-edit" class="hud-edit hidden" role="dialog" aria-modal="true" aria-label="버튼 위치 수정">
+    <div class="he-stage">
+      <div class="he-arena"><span class="he-ring"></span><span class="he-mid"></span></div>
+      <div class="he-mock">
+        <div class="hm-av"></div>
+        <div class="hm-bars"><i class="hm-hp"></i><i class="hm-ak"></i><i class="hm-gd"></i></div>
+        <div class="hm-timer">0:00</div>
+      </div>
+    </div>
+    <div id="he-items" class="he-items"></div>
+    <div class="he-bar">
+      <span class="he-title">버튼 위치 수정</span>
+      <div class="he-btns">
+        <button id="he-save" class="he-save" type="button">저장</button>
+        <button id="he-reset" class="he-reset" type="button">초기화</button>
+        <button id="he-cancel" class="he-cancel" type="button">취소</button>
+      </div>
+    </div>
+    <p class="he-tip">버튼을 끌어 원하는 자리로 · 화면 밖으로는 나가지 않습니다</p>
   </div>
 
   <!-- ===== RESULT ===== -->
@@ -2461,7 +2761,7 @@ const ultLabel = c => (c && (ULT_SHORT[c.id] || (c.ult && c.ult.short))) || '궁
    SFX — tiny WebAudio synth (no external files)
    ============================================================ */
 const SFX = (() => {
-  let ac = null, master = null, noiseBuf = null, muted = false;
+  let ac = null, master = null, noiseBuf = null, muted = false, volume = 1;
   const lastAt = {};
   const LIMIT = { bounce:.035, hit:.028, slash:.04, zap:.05, shoot:.05, heal:.15, bdhit:.015, bdhit2:.015, guardHit:.05, guardUp:.05, justGuard:.06, guardBreak:.15, guardCrush:.15, impact:.035, clash:.05, m1a:.02, m1b:.02, m1c:.025, m1f:.05, crunch:.07, whirl:.3, icebreak:.12 };
 
@@ -2472,7 +2772,7 @@ const SFX = (() => {
         if (!AC) return null;
         ac = new AC();
         master = ac.createGain();
-        master.gain.value = .55;
+        master.gain.value = .55 * volume;   /* 효과음 설정값 — 설정 화면 슬라이더가 여기에 곱해진다 */
         master.connect(ac.destination);
         const len = Math.floor(ac.sampleRate * .5);
         noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
@@ -2576,6 +2876,13 @@ const SFX = (() => {
       try { (lib[name] || lib.hit)(); } catch (e) {}
     },
     unlock() { ctx(); },
+    /* 효과음 채널 볼륨(0~1) — 설정 화면 «효과음» 슬라이더 */
+    setVolume(v) {
+      volume = Math.max(0, Math.min(1, +v || 0));
+      try { if (master) master.gain.value = .55 * volume; } catch (e) {}
+      return volume;
+    },
+    get volume() { return volume; },
     get muted() { return muted; },
     toggle() { muted = !muted; if (!muted) this.play('ui'); return muted; }
   };
@@ -2593,6 +2900,13 @@ const AUDIO_ENGINE = (() => {
   const want = {}, bufs = {}, busy = {};
   const queue = [];
   let draining = false, warmed = false;
+  /* ===== 채널 볼륨 (설정 화면) =====
+     music : 노래(BGM)  · voice : 스킬·캐릭터 음성  · sfx : 효과음(SFX 쪽에서 따로 곱한다)
+     소리는 모두 이 채널 GainNode 를 거쳐 destination 으로 나간다. */
+  const chVol = { music: .55, voice: 1, sfx: 1 };
+  const buses = {};
+  const trackEls = [];
+  let outNode = null;   /* 채널들을 한데 모으는 최종 출력 */
 
   function Ctor() { return window.AudioContext || window.webkitAudioContext; }
 
@@ -2612,6 +2926,32 @@ const AUDIO_ENGINE = (() => {
       try { const p = c.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
     }
     return c;
+  }
+
+  function outGain() {
+    const c = ctx();
+    if (!c) return null;
+    if (!outNode) {
+      try {
+        outNode = c.createGain();
+        outNode.gain.value = 1;
+        outNode.connect(c.destination);
+      } catch (e) { outNode = null; }
+    }
+    return outNode;
+  }
+
+  /* 채널 버스 — 처음 쓰일 때 만든다. 볼륨은 setVol 로 바로 바뀐다 */
+  function bus(name) {
+    const c = ctx();
+    if (!c) return null;
+    if (buses[name]) return buses[name];
+    const g = c.createGain();
+    g.gain.value = chVol[name] == null ? 1 : chVol[name];
+    const o = outGain();
+    g.connect(o || c.destination);
+    buses[name] = g;
+    return g;
   }
 
   function toArrayBuffer(src) {
@@ -2669,7 +3009,23 @@ const AUDIO_ENGINE = (() => {
 
   return {
     register(key, src) { if (src && !want[key]) { want[key] = src; queue.push(key); } },
-    unlock, ctx, decode, drain,
+    unlock, ctx, decode, drain, bus,
+    /* <audio> 폴백 요소 — 볼륨 변경 때 한꺼번에 다시 계산하려고 모아 둔다 */
+    trackEl(a) { if (a && trackEls.indexOf(a) < 0) trackEls.push(a); return a; },
+    /* 채널 볼륨(0~1) — 설정 화면 슬라이더가 부르는 곳 */
+    setVol(name, v) {
+      v = Math.max(0, Math.min(1, +v || 0));
+      chVol[name] = v;
+      const g = buses[name];
+      if (g) { try { g.gain.value = v; } catch (e) {} }
+      if (name === 'voice') {
+        for (const a of trackEls) {
+          try { a.volume = Math.max(0, Math.min(1, (a._base == null ? 1 : a._base) * v)); } catch (e) {}
+        }
+      }
+      return v;
+    },
+    getVol(name) { return chVol[name] == null ? 1 : chVol[name]; },
     buffer(key) { return bufs[key] || null; },
     ready(key) { return !!bufs[key]; },
     state() { return ac ? ac.state : 'none'; },
@@ -2706,6 +3062,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     a.preload = 'auto';
     a.setAttribute('playsinline', '');
     a.src = src;
+    AUDIO_ENGINE.trackEl(a);
     els[k] = a;
     try { a.load(); } catch (e) {}
     return a;
@@ -2742,6 +3099,13 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
     } catch (e) {}
   }
 
+  /* <audio> 폴백의 볼륨 — 채널 볼륨을 곱해서 넣는다 */
+  function setElVol(a, base) {
+    a._base = base;
+    const ch = AUDIO_ENGINE.getVol('voice');
+    try { a.volume = Math.max(0, Math.min(1, base * ch)); } catch (e) {}
+  }
+
   /* 첫 터치/키 입력에서 오디오 잠금을 푼다 */
   function prime() {
     if (primed) return;
@@ -2754,10 +3118,10 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
       try {
         a.volume = 0;
         const p = a.play();
-        const back = () => { try { a.pause(); a.currentTime = 0; } catch (e) {} try { a.volume = defVol; } catch (e) {} };
-        if (p && p.then) p.then(back).catch(() => { try { a.volume = defVol; } catch (e) {} });
+        const back = () => { try { a.pause(); a.currentTime = 0; } catch (e) {} try { setElVol(a, defVol); } catch (e) {} };
+        if (p && p.then) p.then(back).catch(() => { try { setElVol(a, defVol); } catch (e) {} });
         else back();
-      } catch (e) { try { a.volume = defVol; } catch (e2) {} }
+      } catch (e) { try { setElVol(a, defVol); } catch (e2) {} }
     }
   }
 
@@ -2783,7 +3147,9 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
         if (rate !== 1) node.playbackRate.value = rate;
         g = c.createGain();
         g.gain.value = v;
-        node.connect(g); g.connect(c.destination);
+        node.connect(g);
+        /* 스킬·캐릭터 음성은 «스킬·음성» 채널 버스를 거친다 — 설정 슬라이더가 실제로 곱해진다 */
+        g.connect(bus('voice') || c.destination);
         const off = Math.min(skip, Math.max(0, b.duration - .01));
         curKey = k;
         node.onended = () => {
@@ -2828,7 +3194,7 @@ function makeVoice(prefix, SRC, defVol, SKIP, HOLD) {
       try { a.pause(); } catch (e) {}
       try { a.currentTime = 0; } catch (e) {}
       try { a.playbackRate = rate; } catch (e) {}
-      a.volume = v;
+      setElVol(a, v);
       const p = a.play();
       if (p && p.catch) p.catch(() => {});
       curKey = k;
@@ -3485,6 +3851,265 @@ function stopAllCharVoices() {
   try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
 }
 
+
+/* ==== 21-mix.js ==== */
+/* ============================================================
+   AUDIO_MIX — 설정 화면의 세 가지 소리 채널
+     🎵 노래      : 배경음악(BGM)          → AUDIO_ENGINE 버스 'music'
+     🗣 스킬·음성 : 캐릭터 대사·스킬 음성   → AUDIO_ENGINE 버스 'voice'
+     💥 효과음    : 타격·벽꿍·UI 등 SFX     → SFX.setVolume()
+   값은 0~100(%) 이고 localStorage('jojo_audio_v1')에 남아 새로고침 뒤에도 유지된다.
+   슬라이더를 움직이면 «지금» 출력되는 소리의 게인에 바로 반영된다 (저장만 되고 소리가
+   안 바뀌는 일이 없도록 eff() 값을 실제 GainNode 에 넣는다).
+   ============================================================ */
+const AUDIO_MIX = (() => {
+  const KEY = 'jojo_audio_v1';
+  const DEF = { music: 55, voice: 100, sfx: 100, offMusic: false, offVoice: false, offSfx: false };
+  const v = Object.assign({}, DEF);
+
+  const num = n => Math.max(0, Math.min(100, Math.round(+n || 0)));
+  const bool = b => !!b;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const o = JSON.parse(raw);
+        if (o && typeof o === 'object') {
+          if (o.music != null) v.music = num(o.music);
+          if (o.voice != null) v.voice = num(o.voice);
+          if (o.sfx != null) v.sfx = num(o.sfx);
+          if (o.offMusic != null) v.offMusic = bool(o.offMusic);
+          if (o.offVoice != null) v.offVoice = bool(o.offVoice);
+          if (o.offSfx != null) v.offSfx = bool(o.offSfx);
+        }
+      }
+    } catch (e) {}
+    return v;
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {}
+  }
+
+  /* 채널의 실제 게인 (0~1) — 꺼짐이면 0 */
+  function eff(ch) {
+    if (ch === 'music') return v.offMusic ? 0 : v.music / 100;
+    if (ch === 'voice') return v.offVoice ? 0 : v.voice / 100;
+    if (ch === 'sfx') return v.offSfx ? 0 : v.sfx / 100;
+    return 1;
+  }
+
+  /* 실제 오디오에 반영 — 슬라이더를 움직일 때마다 부른다 */
+  function apply() {
+    try { if (typeof AUDIO_ENGINE !== 'undefined') AUDIO_ENGINE.setVol('music', eff('music')); } catch (e) {}
+    try { if (typeof AUDIO_ENGINE !== 'undefined') AUDIO_ENGINE.setVol('voice', eff('voice')); } catch (e) {}
+    try { if (typeof SFX !== 'undefined' && SFX && SFX.setVolume) SFX.setVolume(eff('sfx')); } catch (e) {}
+    try { if (typeof BGM !== 'undefined') BGM.sync(); } catch (e) {}
+    return gains();
+  }
+
+  function gains() {
+    const g = {};
+    try { const b = AUDIO_ENGINE.bus && AUDIO_ENGINE.ctx() ? AUDIO_ENGINE.bus('music') : null; g.music = b ? +b.gain.value.toFixed(3) : null; } catch (e) { g.music = null; }
+    try { const b = AUDIO_ENGINE.bus && AUDIO_ENGINE.ctx() ? AUDIO_ENGINE.bus('voice') : null; g.voice = b ? +b.gain.value.toFixed(3) : null; } catch (e) { g.voice = null; }
+    try { g.sfx = typeof SFX !== 'undefined' && SFX && SFX.volume != null ? +SFX.volume.toFixed(3) : null; } catch (e) { g.sfx = null; }
+    return g;
+  }
+
+  function set(ch, val) {
+    if (ch === 'music' || ch === 'voice' || ch === 'sfx') v[ch] = num(val);
+    else if (ch === 'offMusic' || ch === 'offVoice' || ch === 'offSfx') v[ch] = bool(val);
+    save();
+    apply();
+    return v[ch];
+  }
+
+  load();
+
+  return {
+    KEY, DEF, v,
+    get(ch) { return v[ch]; },
+    eff, apply, save, load, set, gains,
+    reset() { Object.assign(v, DEF); save(); apply(); return v; }
+  };
+})();
+
+/* ============================================================
+   BGM — «노래» 채널에 실제로 흐르는 배경음악
+   게임에는 원래 배경음악이 없었다 — 설정의 «노래» 슬라이더가 진짜로 무언가를
+   조절하도록, WebAudio 로 만든 짧은 다크 ostinato 를 여기서 돌린다.
+   · 곡 : D단조 4마디 (Dm – B♭ – F – A) · 92 BPM · 8분음표 32칸 루프
+   · 구성: 낮은 베이스 + 낮게 깔리는 화음 패드 + 심벌/킥 + 드문 브라스 스탬프
+   · 출력: AUDIO_ENGINE 'music' 버스 → 설정 «노래» 볼륨이 그대로 곱해진다
+   · 시작: 첫 터치(오디오 잠금 해제) 뒤. «노래» 끄기·전체 음소거(🎵)면 멈춘다.
+   ============================================================ */
+const BGM = (() => {
+  const BPM = 92;
+  const SD = 60 / BPM / 2;          /* 8분음표 길이(초) */
+  const LOOP = 32;                  /* 4마디 × 8칸 */
+  const ROOT = [146.83, 116.54, 174.61, 110.00];             /* D3 · B♭2 · F3 · A2 */
+  const CHORD = [
+    [220.00, 261.63, 329.63],       /* Dm  */
+    [233.08, 293.66, 349.23],       /* B♭  */
+    [261.63, 329.63, 392.00],       /* F   */
+    [220.00, 277.18, 329.63]        /* A   */
+  ];
+  let timer = null, nextT = 0, step = 0, on = false, busNode = null, unlocked = false;
+
+  function out() {
+    if (typeof AUDIO_ENGINE === 'undefined' || !AUDIO_ENGINE.ctx) return null;
+    const c = AUDIO_ENGINE.ctx();
+    if (!c) return null;
+    if (!busNode) busNode = AUDIO_ENGINE.bus('music');
+    return busNode ? c : null;
+  }
+
+  function tone(c, t, f, dur, type, peak, glide) {
+    if (!busNode) return;
+    try {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(f, t);
+      if (glide) o.frequency.exponentialRampToValueAtTime(Math.max(20, glide), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(peak, .0002), t + .012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(busNode);
+      o.start(t); o.stop(t + dur + .04);
+    } catch (e) {}
+  }
+
+  function hit(c, t, dur, peak, hp) {
+    if (!busNode) return;
+    try {
+      const n = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, n, c.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = c.createBufferSource(); s.buffer = buf;
+      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 5200;
+      const g = c.createGain();
+      g.gain.setValueAtTime(peak, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f); f.connect(g); g.connect(busNode);
+      s.start(t); s.stop(t + dur + .02);
+    } catch (e) {}
+  }
+
+  function stepAt(c, i, t) {
+    const bar = Math.floor(i / 8) % 4, s = i % 8;
+    const root = ROOT[bar], ch = CHORD[bar];
+    /* 베이스 — 1·2·4·6칸 */
+    if (s === 0) tone(c, t, root / 2, .42, 'sawtooth', .085, root / 2 * .98);
+    if (s === 2) tone(c, t, root / 2 * 1.5, .2, 'triangle', .05);
+    if (s === 4) tone(c, t, root / 2, .3, 'sawtooth', .07);
+    if (s === 6) tone(c, t, root / 2 * 1.25, .16, 'triangle', .045);
+    /* 마디 첫 칸 — 낮게 깔리는 화음 패드 */
+    if (s === 0) for (const f of ch) tone(c, t, f, 1.15, 'sine', .028);
+    /* 브라스 스탬프 — 0 · 3 · 5칸에 짧게 */
+    if (s === 0 || s === 3) {
+      for (const f of ch) tone(c, t, f * 2, .12, 'sawtooth', .018);
+    }
+    /* 리듬 — 킥 0·4, 심벌 홀수 칸 */
+    if (s === 0 || s === 4) tone(c, t, 120, .16, 'sine', .1, 45);
+    if (s % 2 === 1) hit(c, t, .05, .012, 6200);
+    if (s === 7) hit(c, t, .12, .02, 3800);
+  }
+
+  function tick() {
+    const c = AUDIO_ENGINE.ctx && AUDIO_ENGINE.ctx();
+    if (!c) return;
+    if (c.state === 'suspended') { try { c.resume().catch(() => {}); } catch (e) {} return; }
+    if (!busNode) { if (!out()) return; }
+    if (nextT < c.currentTime) nextT = c.currentTime + .03;
+    let guard = 0;
+    while (nextT < c.currentTime + .28 && guard++ < 40) {
+      try { stepAt(c, step, nextT); } catch (e) {}
+      nextT += SD;
+      step = (step + 1) % LOOP;
+    }
+  }
+
+  function shouldPlay() {
+    try {
+      if (typeof SFX !== 'undefined' && SFX && SFX.muted) return false;   /* 🎵 전체 음소거 */
+      if (typeof AUDIO_MIX !== 'undefined' && AUDIO_MIX.v.offMusic) return false;
+      if (typeof AUDIO_MIX !== 'undefined' && AUDIO_MIX.v.music <= 0) return false;
+    } catch (e) {}
+    return true;
+  }
+
+  function start() {
+    if (on) return true;
+    if (!unlocked) return false;      /* 아직 사용자가 화면을 누르지 않았다 — 그 전에는 울리지 않는다 */
+    const c = out();
+    if (!c) return false;
+    if (!shouldPlay()) return false;
+    on = true;
+    step = 0;
+    nextT = c.currentTime + .06;
+    try { clearInterval(timer); timer = setInterval(tick, 45); } catch (e) { on = false; return false; }
+    return true;
+  }
+
+  function stop() {
+    on = false;
+    try { clearInterval(timer); } catch (e) {}
+    timer = null;
+  }
+
+  /* 설정·음소거 변화에 맞춰 켜고 끈다 */
+  function sync() {
+    if (shouldPlay()) start(); else stop();
+    return on;
+  }
+
+  /* 첫 터치 — 오디오 잠금이 풀렸으니 이제 소리를 낼 수 있다 */
+  function unlock() {
+    unlocked = true;
+    return sync();
+  }
+
+  return {
+    start, stop, sync, unlock,
+    get playing() { return on; },
+    state() { return { on, step, bpm: BPM, bus: busNode ? +busNode.gain.value.toFixed(3) : null }; }
+  };
+})();
+
+/* 첫 터치에서 BGM 시작 (AudioContext 잠금이 풀린 그 순간) */
+(function () {
+  const kick = () => {
+    try { BGM.unlock(); } catch (e) {}
+  };
+  try {
+    window.addEventListener('pointerdown', kick, { passive: true });
+    window.addEventListener('touchstart', kick, { passive: true });
+    window.addEventListener('click', kick);
+    window.addEventListener('keydown', kick);
+  } catch (e) {}
+})();
+
+/* 🎵 전체 음소거를 누르면 BGM 도 함께 멈춘다 (해제하면 다시 흐른다) */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _bgmToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _bgmToggle.call(SFX);
+    try { if (m) BGM.stop(); else BGM.sync(); } catch (e) {}
+    return m;
+  };
+}
+
+/* 설정값을 처음 한 번 실제 오디오에 반영 */
+try { AUDIO_MIX.apply(); } catch (e) {}
+
+/* 검증용 — 설정 화면 없이도 채널 게인을 읽는다 */
+window.__mix = () => ({
+  v: Object.assign({}, AUDIO_MIX.v),
+  gains: AUDIO_MIX.gains(),
+  bgm: BGM.state()
+});
 
 /* ==== 30-engine.js ==== */
 /* ============================================================
@@ -18344,6 +18969,13 @@ const UI = {
       SFX.unlock();
       pid = e.pointerId;
       cx = e.clientX; cy = e.clientY;
+      /* 설정에서 «이동 패드»를 저장했다면, 그 패드 안에서 시작한 손가락은
+         패드 중심을 축으로 삼는다 (패드 밖에서 시작하면 예전처럼 누른 지점이 축). */
+      try {
+        const pad = (typeof HUDLAYOUT !== 'undefined' && HUDLAYOUT && HUDLAYOUT.padHit)
+          ? HUDLAYOUT.padHit(e.clientX, e.clientY) : null;
+        if (pad) { cx = pad.x; cy = pad.y; }
+      } catch (err) {}
       tStart = performance.now(); moved = false;
       st.classList.add('active');
       this.el.stickBase.style.left = cx + 'px';
@@ -19430,6 +20062,597 @@ document.addEventListener('DOMContentLoaded', () => {
     UI.init();
   });
 });
+
+/* ==== 62-title-settings.js ==== */
+/* ============================================================
+   TITLE · SETTINGS · HUD 배치 편집  (사용자 요청 #6630)
+   · 시작 화면 : 게임에 들어오면 캐릭터 선택 전에 PLAY / SETTINGS 두 글자 버튼
+   · 설정      : 오디오(노래 · 스킬·음성 · 효과음) + 게임플레이(버튼 위치 수정)
+   · 편집      : 전투 HUD 버튼(스킬1·스킬2·3번·공격·방어·각성)과 이동 패드를 끌어 옮기고
+                 저장하면 1:1 · 연습 더미 · 난투 · 온라인 전투에 그대로 적용된다.
+   ※ 기존 조작(드래그 조준 · 아이폰 연타 · 탭 대시)은 건드리지 않는다.
+     버튼을 옮길 때는 «위치»만 바꾸고, 눌림 처리는 원래 버튼이 그대로 받는다.
+   ============================================================ */
+const TITLE = {
+  el: {}, on: false,
+
+  init() {
+    const $ = id => document.getElementById(id);
+    this.el = { scr: $('scr-title'), play: $('btn-play'), set: $('btn-set-title') };
+    const p = this.el.play, s = this.el.set;
+    if (p) p.addEventListener('click', () => { try { SFX.unlock(); SFX.play('go'); } catch (e) {} this.play(); });
+    if (s) s.addEventListener('click', () => { try { SFX.play('ui'); } catch (e) {} SETTINGS.open('audio'); });
+    /* 제목 화면에서 Enter / Space 로 바로 플레이 */
+    window.addEventListener('keydown', ev => {
+      if (!this.on) return;
+      if (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.isOpen) return;
+      if (typeof HUDEDIT !== 'undefined' && HUDEDIT && HUDEDIT.on) return;
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.play(); }
+    });
+    this.show();
+    /* 온라인 UI 가 뒤늦게 선택창을 켜는 경우까지 한 번 더 덮는다 */
+    setTimeout(() => { if (this.on) this.show(); }, 120);
+  },
+
+  show() {
+    const $ = id => document.getElementById(id);
+    ['scr-select', 'scr-auth', 'scr-lobby'].forEach(k => {
+      const el = $(k);
+      if (!el) return;
+      el.classList.remove('active');
+      el.style.display = 'none';
+    });
+    const sc = this.el.scr;
+    if (sc) { sc.classList.add('active'); sc.style.display = ''; sc.scrollTop = 0; }
+    this.on = true;
+    GS.screen = 'title';
+    /* 시작 화면에서는 전투 HUD·결과창이 떠 있지 않게 */
+    const hud = $('hud'), res = $('scr-result');
+    if (hud && GS.screen !== 'battle') hud.classList.add('hidden');
+    if (res) res.classList.add('hidden');
+  },
+
+  hide() {
+    const sc = this.el.scr;
+    if (sc) { sc.classList.remove('active'); sc.style.display = 'none'; }
+    this.on = false;
+  },
+
+  /* PLAY — 기존 캐릭터 선택창으로 */
+  play() {
+    this.hide();
+    if (typeof NETUI !== 'undefined' && NETUI && NETUI.show) NETUI.show('scr-select');
+    else {
+      const sel = document.getElementById('scr-select');
+      if (sel) { sel.classList.add('active'); sel.style.display = ''; sel.scrollTop = 0; }
+      GS.screen = 'select';
+    }
+    try { SFX.play('select'); } catch (e) {}
+  }
+};
+
+/* ============================================================
+   SETTINGS — 오디오 · 게임플레이
+   ============================================================ */
+const SETTINGS = {
+  el: {}, tabNow: 'audio', isOpen: false,
+
+  init() {
+    const $ = id => document.getElementById(id);
+    this.el = {
+      sheet: $('scr-settings'), close: $('set-close'),
+      tabs: [...document.querySelectorAll('.set-tab')],
+      panes: { audio: $('set-audio'), play: $('set-play') },
+      ranges: { music: $('vol-music'), voice: $('vol-voice'), sfx: $('vol-sfx') },
+      vals: { music: $('val-music'), voice: $('val-voice'), sfx: $('val-sfx') },
+      mutes: [...document.querySelectorAll('.smute')],
+      hud: $('set-hud'), hudReset: $('set-hud-reset'), hudState: $('set-hud-state')
+    };
+    const e = this.el;
+
+    /* 여는 곳 — 제목 화면 SETTINGS · 선택창 ⚙ · 전투 HUD ⚙ */
+    const gearIds = ['btn-set-select', 'btn-set-battle'];
+    gearIds.forEach(id => {
+      const b = $(id);
+      if (b) b.addEventListener('click', () => { try { SFX.play('ui'); } catch (err) {} this.open('audio'); });
+    });
+
+    if (e.close) e.close.addEventListener('click', () => { try { SFX.play('ui'); } catch (err) {} this.close(); });
+    if (e.sheet) e.sheet.addEventListener('pointerdown', ev => { if (ev.target === e.sheet) this.close(); });
+
+    e.tabs.forEach(t => t.addEventListener('click', () => {
+      try { SFX.play('ui'); } catch (err) {}
+      this.setTab(t.dataset.tab);
+    }));
+
+    /* 오디오 슬라이더 — 움직이는 즉시 실제 게인에 반영 */
+    ['music', 'voice', 'sfx'].forEach(ch => {
+      const r = e.ranges[ch];
+      if (!r) return;
+      const on = () => {
+        const v = +r.value;
+        AUDIO_MIX.set(ch, v);
+        this.paint(ch);
+        try { if (ch === 'music') BGM.sync(); } catch (err) {}
+        try { if (ch === 'voice') VOICE.play('s2'); } catch (err) {}   /* 미리듣기 — 짧은 외침 */
+        try { if (ch === 'sfx') SFX.play('select'); } catch (err) {}
+      };
+      r.addEventListener('input', on);
+      r.addEventListener('change', on);
+    });
+
+    /* 켜기/끄기 (음소거) */
+    e.mutes.forEach(b => b.addEventListener('click', () => {
+      const ch = b.dataset.ch;
+      const offKey = 'off' + ch.charAt(0).toUpperCase() + ch.slice(1);
+      const next = !AUDIO_MIX.v[offKey];
+      AUDIO_MIX.set(offKey, next);
+      this.paint(ch);
+      try {
+        if (ch === 'music') { if (next) BGM.stop(); else BGM.sync(); }
+        if (ch === 'sfx' && !next) SFX.play('select');
+      } catch (err) {}
+    }));
+
+    if (e.hud) e.hud.addEventListener('click', () => { try { SFX.play('ui'); } catch (err) {} HUDEDIT.open(); });
+    /* 편집 툴바 — 저장 · 초기화 · 취소 */
+    const heSave = $('he-save'), heReset = $('he-reset'), heCancel = $('he-cancel');
+    if (heSave) heSave.addEventListener('click', () => HUDEDIT.save());
+    if (heReset) heReset.addEventListener('click', () => HUDEDIT.reset());
+    if (heCancel) heCancel.addEventListener('click', () => HUDEDIT.cancel());
+    if (e.hudReset) e.hudReset.addEventListener('click', () => {
+      try { SFX.play('ui'); } catch (err) {}
+      HUDLAYOUT.clear();
+      HUDLAYOUT.apply();
+      this.syncState();
+      HUDEDIT.toast('버튼을 기본 위치로 되돌렸습니다');
+    });
+
+    window.addEventListener('keydown', ev => {
+      if (ev.key !== 'Escape') return;
+      if (HUDEDIT.on) { HUDEDIT.cancel(); return; }
+      if (this.isOpen) this.close();
+    });
+  },
+
+  openTab(tab) { this.open(tab); },
+
+  open(tab) {
+    const e = this.el;
+    if (!e.sheet) return;
+    this.setTab(tab || this.tabNow || 'audio');
+    this.sync();
+    e.sheet.classList.remove('hidden');
+    this.isOpen = true;
+  },
+
+  close() {
+    if (this.el.sheet) this.el.sheet.classList.add('hidden');
+    this.isOpen = false;
+  },
+
+  setTab(k) {
+    if (!k) return;
+    this.tabNow = k;
+    this.el.tabs.forEach(t => t.classList.toggle('on', t.dataset.tab === k));
+    Object.keys(this.el.panes).forEach(p => {
+      const el = this.el.panes[p];
+      if (el) el.classList.toggle('on', p === k);
+    });
+    if (k === 'play') this.syncState();
+  },
+
+  /* 슬라이더 · 버튼 · % 표시를 저장값과 맞춘다 */
+  paint(ch) {
+    const v = AUDIO_MIX.v[ch];
+    const offKey = 'off' + ch.charAt(0).toUpperCase() + ch.slice(1);
+    const r = this.el.ranges[ch], val = this.el.vals[ch];
+    if (r) { r.value = v; r.style.setProperty('--p', v + '%'); }
+    if (val) val.textContent = v + '%';
+    const m = this.el.mutes.find(b => b.dataset.ch === ch);
+    if (m) {
+      const off = !!AUDIO_MIX.v[offKey];
+      m.textContent = off ? '꺼짐' : '켜짐';
+      m.classList.toggle('off', off);
+      m.setAttribute('aria-pressed', off ? 'true' : 'false');
+    }
+    const row = document.querySelector('.srow[data-ch="' + ch + '"]');
+    if (row) row.classList.toggle('muted', !!AUDIO_MIX.v[offKey] || v === 0);
+  },
+
+  sync() {
+    ['music', 'voice', 'sfx'].forEach(ch => this.paint(ch));
+    this.syncState();
+  },
+
+  syncState() {
+    const el = this.el.hudState;
+    if (!el) return;
+    el.textContent = HUDLAYOUT.has()
+      ? '저장된 배치 적용 중 · 버튼 위치를 다시 바꿀 수 있습니다'
+      : '저장된 배치 없음 · 기본 배치';
+  }
+};
+
+/* ============================================================
+   HUDLAYOUT — 전투 버튼 배치(정규화 좌표) 저장 · 적용
+   좌표는 «화면 크기 대비 비율(0~1)» 로 저장해서 360×640 · 375×812 · 412×915
+   어디서 열어도 같은 자리에 놓인다.
+   ============================================================ */
+const HUDLAYOUT = (() => {
+  const KEY = 'jojo_hud_layout_v1';
+  const KEYS = ['s1', 's2', 'ult', 'basic', 'sp', 'guard'];
+  const BASE = { s1: '', s2: '', ult: 'ult', basic: 'basic', sp: 'awk', guard: 'guard' };
+  const NAME = { s1: '스킬1', s2: '스킬2', ult: '3번', basic: '공격', sp: '각성', guard: '방어' };
+  const PAD_DEF = { x: .17, y: .62 };
+  let data = null;
+
+  function btn(k) {
+    if (typeof UI === 'undefined' || !UI.el) return null;
+    return UI.el[k] || null;
+  }
+
+  function load() {
+    data = null;
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const o = JSON.parse(raw);
+        if (o && o.items && KEYS.every(k => o.items[k] && isFinite(o.items[k].x) && isFinite(o.items[k].y))) {
+          data = { v: 1, items: {}, pad: o.pad && isFinite(o.pad.x) && isFinite(o.pad.y) ? { x: +o.pad.x, y: +o.pad.y } : null };
+          KEYS.forEach(k => { data.items[k] = { x: +o.items[k].x, y: +o.items[k].y }; });
+        }
+      }
+    } catch (e) { data = null; }
+    return data;
+  }
+
+  function persist(d) {
+    data = d;
+    try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {}
+  }
+
+  function clear() {
+    data = null;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    reset();
+    if (typeof SETTINGS !== 'undefined' && SETTINGS) SETTINGS.syncState();
+  }
+
+  const has = () => !!data;
+
+  /* 저장된 배치를 실제 버튼에 입힌다 */
+  function apply() {
+    const row = document.getElementById('act-row');
+    const padEl = document.getElementById('stick-pad');
+    if (!row) return;
+    if (!data) { reset(); return; }
+    row.classList.add('custom');
+    const W = window.innerWidth, H = window.innerHeight;
+    for (const k of KEYS) {
+      const el = btn(k);
+      if (!el) continue;
+      const it = data.items[k];
+      const w = el.offsetWidth || 60, h = el.offsetHeight || 60;
+      let x = it.x * W - w / 2, y = it.y * H - h / 2;
+      x = Math.max(4, Math.min(W - w - 4, x));
+      y = Math.max(4, Math.min(H - h - 4, y));
+      el.style.left = x.toFixed(1) + 'px';
+      el.style.top = y.toFixed(1) + 'px';
+    }
+    if (padEl) {
+      if (data.pad) {
+        padEl.classList.remove('hidden');
+        padEl.style.left = (data.pad.x * W).toFixed(1) + 'px';
+        padEl.style.top = (data.pad.y * H).toFixed(1) + 'px';
+      } else padEl.classList.add('hidden');
+    }
+  }
+
+  /* CSS 기본 배치로 되돌린다 */
+  function reset() {
+    const row = document.getElementById('act-row');
+    if (row) row.classList.remove('custom');
+    for (const k of KEYS) {
+      const el = btn(k);
+      if (!el) continue;
+      el.style.left = '';
+      el.style.top = '';
+    }
+    const padEl = document.getElementById('stick-pad');
+    if (padEl) { padEl.classList.add('hidden'); padEl.style.left = ''; padEl.style.top = ''; }
+  }
+
+  /* 이동 패드 — 지금 화면에서의 중심 좌표(px) */
+  function padBox() {
+    if (!data || !data.pad) return null;
+    const el = document.getElementById('stick-pad');
+    const r = (el && el.offsetWidth) ? el.offsetWidth / 2 : 59;
+    return { x: data.pad.x * window.innerWidth, y: data.pad.y * window.innerHeight, r };
+  }
+
+  /* 손가락이 패드 안에서 시작했나 — 그러면 패드 중심 기준으로 이동한다 */
+  function padHit(x, y) {
+    const p = padBox();
+    if (!p) return null;
+    const d = Math.hypot(x - p.x, y - p.y);
+    return d <= p.r * 1.55 ? p : null;
+  }
+
+  /* 패드 손잡이를 입력에 맞춰 움직인다 (전투 중 시각 피드백) */
+  function syncPad() {
+    const p = padBox();
+    if (!p) return;
+    const el = document.getElementById('stick-pad');
+    if (!el || el.classList.contains('hidden')) return;
+    const knob = el.querySelector('.spk');
+    if (!knob) return;
+    const R = p.r * .78;
+    const dx = (INPUT.x || 0) * R, dy = (INPUT.y || 0) * R;
+    knob.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
+    el.classList.toggle('live', !!(INPUT.active && (INPUT.x || INPUT.y)));
+  }
+
+  function snapshot() { return data ? JSON.parse(JSON.stringify(data)) : null; }
+
+  return {
+    KEY, KEYS, BASE, NAME, PAD_DEF,
+    load, persist, clear, apply, reset, has, padBox, padHit, syncPad, snapshot,
+    get data() { return data; },
+    btnExists: k => !!btn(k)
+  };
+})();
+
+/* ============================================================
+   HUDEDIT — 버튼 위치 편집 화면
+   · 실제 전투 화면 위에 HUD 버튼들이 그대로 놓이고, 끌어서 옮긴다
+   · 저장 → localStorage, 초기화 → 기본 위치, 취소 → 열기 전 상태로
+   ============================================================ */
+const HUDEDIT = {
+  on: false, items: {}, pad: null, defaults: null, prev: null, _t: 0,
+
+  open() {
+    const $ = id => document.getElementById(id);
+    const overlay = $('hud-edit');
+    if (!overlay) return;
+    SETTINGS.close();
+    this.prev = HUDLAYOUT.snapshot();
+    this.defaults = this.measureDefaults();
+    this.build();
+    overlay.classList.remove('hidden');
+    document.body.classList.add('hud-editing');
+    this.on = true;
+    try { SFX.play('ui'); } catch (e) {}
+  },
+
+  /* 기본(CSS) 배치에서 각 버튼의 중심을 잰다 — HUD 가 숨어 있어도 잰다 */
+  measureDefaults() {
+    const hud = document.getElementById('hud');
+    const row = document.getElementById('act-row');
+    const wasHidden = !!(hud && hud.classList.contains('hidden'));
+    const wasCustom = !!(row && row.classList.contains('custom'));
+    const inline = [];
+    if (wasCustom) {
+      row.classList.remove('custom');
+      HUDLAYOUT.KEYS.forEach(k => {
+        const el = HUDL_EL(k);
+        if (el) { inline.push([el, el.style.left, el.style.top]); el.style.left = ''; el.style.top = ''; }
+      });
+    }
+    if (wasHidden && hud) { hud.classList.remove('hidden'); hud.style.visibility = 'hidden'; }
+    const W = window.innerWidth, H = window.innerHeight;
+    const out = {};
+    HUDLAYOUT.KEYS.forEach(k => {
+      const el = HUDL_EL(k);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4) return;
+      out[k] = { x: (r.left + r.width / 2) / W, y: (r.top + r.height / 2) / H, w: r.width, h: r.height };
+    });
+    if (wasHidden && hud) { hud.classList.add('hidden'); hud.style.visibility = ''; }
+    if (wasCustom) {
+      row.classList.add('custom');
+      inline.forEach(([el, l, t]) => { el.style.left = l; el.style.top = t; });
+    }
+    return out;
+  },
+
+  build() {
+    const wrap = document.getElementById('he-items');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    this.items = {};
+    const W = window.innerWidth, H = window.innerHeight;
+    const saved = HUDLAYOUT.data;
+    HUDLAYOUT.KEYS.forEach(k => {
+      const src = HUDL_EL(k);
+      if (!src) return;
+      const size = this.defaults[k] || { w: src.offsetWidth || 60, h: src.offsetHeight || 60 };
+      const c = src.cloneNode(true);
+      c.removeAttribute('id');
+      c.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+      c.className = 'act ' + HUDLAYOUT.BASE[k] + ' he-item';
+      c.dataset.key = k;
+      c.setAttribute('role', 'button');
+      c.setAttribute('aria-label', HUDLAYOUT.NAME[k] + ' 위치');
+      const badge = document.createElement('span');
+      badge.className = 'he-lbl';
+      badge.textContent = HUDLAYOUT.NAME[k];
+      c.appendChild(badge);
+      wrap.appendChild(c);
+      const w = c.offsetWidth || size.w, h = c.offsetHeight || size.h;
+      const pos = (saved && saved.items[k]) ? saved.items[k] : (this.defaults[k] || { x: .8, y: .8 });
+      this.place(c, pos.x * W, pos.y * H);
+      this.items[k] = c;
+      this.drag(c);
+    });
+
+    /* 이동 패드 */
+    const pad = document.createElement('div');
+    pad.className = 'he-pad';
+    pad.innerHTML = '<span class="he-pad-base"></span><span class="he-pad-knob"></span><span class="he-lbl">이동 패드</span>';
+    wrap.appendChild(pad);
+    const p = (saved && saved.pad) ? saved.pad : HUDLAYOUT.PAD_DEF;
+    this.place(pad, p.x * W, p.y * H);
+    this.pad = pad;
+    this.drag(pad);
+  },
+
+  place(el, cx, cy) {
+    const w = el.offsetWidth || 60, h = el.offsetHeight || 60;
+    const x = Math.max(4, Math.min(window.innerWidth - w - 4, cx - w / 2));
+    const y = Math.max(4, Math.min(window.innerHeight - h - 4, cy - h / 2));
+    el.style.left = x.toFixed(1) + 'px';
+    el.style.top = y.toFixed(1) + 'px';
+  },
+
+  drag(el) {
+    let pid = null, dx = 0, dy = 0;
+    el.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      pid = ev.pointerId;
+      try { el.setPointerCapture(pid); } catch (e) {}
+      const r = el.getBoundingClientRect();
+      dx = ev.clientX - (r.left + r.width / 2);
+      dy = ev.clientY - (r.top + r.height / 2);
+      el.classList.add('dragging');
+      try { SFX.play('ui'); } catch (e) {}
+    });
+    el.addEventListener('pointermove', ev => {
+      if (pid === null || ev.pointerId !== pid) return;
+      ev.preventDefault();
+      const w = el.offsetWidth || 60, h = el.offsetHeight || 60;
+      let cx = ev.clientX - dx, cy = ev.clientY - dy;
+      cx = Math.max(w / 2 + 4, Math.min(window.innerWidth - w / 2 - 4, cx));
+      cy = Math.max(h / 2 + 4, Math.min(window.innerHeight - h / 2 - 4, cy));
+      el.style.left = (cx - w / 2).toFixed(1) + 'px';
+      el.style.top = (cy - h / 2).toFixed(1) + 'px';
+    });
+    const end = () => { if (pid !== null) { pid = null; el.classList.remove('dragging'); } };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  },
+
+  /* 저장 — 지금 화면의 위치를 비율로 담는다 */
+  save() {
+    if (!this.on) return;
+    const W = window.innerWidth, H = window.innerHeight;
+    const items = {};
+    HUDLAYOUT.KEYS.forEach(k => {
+      const el = this.items[k];
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      items[k] = { x: +(((r.left + r.width / 2) / W).toFixed(4)), y: +(((r.top + r.height / 2) / H).toFixed(4)) };
+    });
+    let pad = null;
+    if (this.pad) {
+      const r = this.pad.getBoundingClientRect();
+      pad = { x: +(((r.left + r.width / 2) / W).toFixed(4)), y: +(((r.top + r.height / 2) / H).toFixed(4)) };
+    }
+    HUDLAYOUT.persist({ v: 1, items, pad });
+    HUDLAYOUT.apply();
+    this.close();
+    SETTINGS.syncState();
+    this.toast('버튼 위치를 저장했습니다 — 전투에 그대로 적용됩니다');
+  },
+
+  /* 초기화 — 기본 위치로 (저장된 배치도 지운다) */
+  reset() {
+    if (!this.on) return;
+    HUDLAYOUT.clear();
+    const W = window.innerWidth, H = window.innerHeight;
+    HUDLAYOUT.KEYS.forEach(k => {
+      const el = this.items[k];
+      if (!el) return;
+      const d = this.defaults[k];
+      if (d) this.place(el, d.x * W, d.y * H);
+    });
+    if (this.pad) this.place(this.pad, HUDLAYOUT.PAD_DEF.x * W, HUDLAYOUT.PAD_DEF.y * H);
+    try { SFX.play('select'); } catch (e) {}
+    this.toast('기본 위치로 되돌렸습니다 · 저장을 누르면 이대로 적용됩니다');
+  },
+
+  /* 취소 — 열기 전 배치로 되돌린다 */
+  cancel() {
+    if (!this.on) { return; }
+    if (this.prev) HUDLAYOUT.persist(this.prev);
+    else HUDLAYOUT.clear();
+    HUDLAYOUT.apply();
+    this.close();
+    SETTINGS.syncState();
+  },
+
+  close() {
+    const overlay = document.getElementById('hud-edit');
+    if (overlay) overlay.classList.add('hidden');
+    document.body.classList.remove('hud-editing');
+    this.on = false;
+    this.items = {};
+    this.pad = null;
+    const wrap = document.getElementById('he-items');
+    if (wrap) wrap.innerHTML = '';
+  },
+
+  toast(msg) {
+    const t = document.getElementById('pb-toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(this._t);
+    this._t = setTimeout(() => t.classList.remove('on'), 2000);
+  }
+};
+
+/* 편집 화면의 버튼 id → HUD 버튼 요소 */
+function HUDL_EL(k) {
+  if (typeof UI === 'undefined' || !UI.el) return null;
+  return UI.el[k] || null;
+}
+
+/* ============================================================
+   연결 — 부팅 · 전투 시작/리사이즈 · 조이스틱 패드
+   ============================================================ */
+(function wireTitleSettings() {
+  if (typeof UI === 'undefined') return;
+
+  /* UI.init 이 끝나면 제목·설정을 붙인다 */
+  const _init = UI.init;
+  UI.init = function () {
+    const r = _init.apply(this, arguments);
+    try { HUDLAYOUT.load(); } catch (e) {}
+    try { TITLE.init(); } catch (e) {}
+    try { SETTINGS.init(); } catch (e) {}
+    return r;
+  };
+
+  /* 전투에 들어갈 때 저장된 배지를 입힌다 (1:1 · 더미 · 난투 · 온라인 공통) */
+  const _start = UI.startBattle;
+  UI.startBattle = function () {
+    const r = _start.apply(this, arguments);
+    try { HUDLAYOUT.apply(); } catch (e) {}
+    return r;
+  };
+
+  /* 화면 크기가 바뀌면 비율대로 다시 놓는다 */
+  const _resize = UI.resize;
+  UI.resize = function () {
+    const r = _resize.apply(this, arguments);
+    try { if (HUDLAYOUT.has()) HUDLAYOUT.apply(); } catch (e) {}
+    return r;
+  };
+
+  /* HUD 갱신 끝에 이동 패드 손잡이도 맞춘다 */
+  const _hud = UI.updateHud;
+  UI.updateHud = function () {
+    const r = _hud.apply(this, arguments);
+    try { HUDLAYOUT.syncPad(); } catch (e) {}
+    return r;
+  };
+
+})();
 
 /* ==== 64-part345.js ==== */
 /* ============================================================
