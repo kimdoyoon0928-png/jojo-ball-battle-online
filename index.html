@@ -19706,17 +19706,22 @@ const UI = {
     return true;
   },
 
-  /* ⚡ 쿨초기화 — S1·S2·궁극기 쿨다운 0, 파문 세팅, 가드 회복 */
+  /* ⚡ 쿨초기화 — S1·S2·궁극기(각성 1·2·3번) 쿨다운 0, 파문 세팅, 가드 회복
+     각성 중이면 각성 시계(awkT)와 게이지는 손대지 않는다 (#7088) —
+     예전에는 awkT 를 0 으로 밀어 «쿨초기화» 를 누르면 각성이 끝나 버렸다. */
   resetCooldowns() {
     const B = GS.B;
     if (!B || !B.player) return;
     const p = B.player;
+    /* 각성 중이거나 끝나는 연출(각성 스킬 컷신)이 남아 있으면 각성 상태를 유지한다 */
+    const awkLive = p.awkT > 0 || p.awkEndPend;
     p.cd.s1 = 0; p.cd.s2 = 0; p.cd.ult = 0; p.cd.basic = 0;
     p.specialCd = 0;
     p.charge = null;
     p.stun = 0;
     p.guardG = GUARD_MAX; p.guardCd = 0; p.guardBrokenT = 0; p.guardRegenDelay = 0;
-    p.awk = AWK.max; p.awkT = 0;          /* 연습 — 각성을 바로 시험할 수 있게 100%로 */
+    /* 각성 전 — 연습용으로 게이지를 100%로 채운다. 각성 중에는 게이지·남은 시간 그대로 */
+    if (!awkLive) p.awk = AWK.max;
     if (isHamon(p)) { p.hamon = HAMON.max; p.hamonIdle = 0; }
     [this.el.s1, this.el.s2, this.el.ult, this.el.basic].forEach(el => {
       el.classList.remove('used'); el.classList.add('ready');
@@ -19726,7 +19731,7 @@ const UI = {
     });
     addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: p.r * 3.2, life: .45, dur: .45, color: '#8fe9ff', w: 3 * GS.S });
     if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 22 * GS.S, vx: 0, vy: -54, life: .9, max: .9, text: '쿨초기화', color: '#8fe9ff', size: 13 });
-    this.banner('⚡ 쿨초기화 · 각성 100%', 780);
+    this.banner(awkLive ? '⚡ 쿨초기화 · 각성 유지' : '⚡ 쿨초기화 · 각성 100%', 780);
     SFX.play('buff');
   },
 
