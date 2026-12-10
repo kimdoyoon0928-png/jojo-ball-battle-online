@@ -95,6 +95,8 @@ function newBattle(mode, playerId, oppId) {
     snowSeq: 0, evSnow: 0, knifeSeq: 0, evKnife: 0, zapSeq: 0, evZap: 0,
     /* ORA 맵 (#7410) — 빨간 버튼 두 개를 이 경기에서 이미 눌렀는지 · 폭주 앰뷸런스 */
     oraMap: null, amb: null,
+    /* 😭 훌륭한 경치의 «거대 죠셉» — 판마다 30초에 한 번 50% 확률 (#7460 · #7482) */
+    viewJos: null, viewJosFired: false, viewJosRoll: null, vjT: 0,
     dummyMode: 'idle', dummyState: null
   };
   GS.S = worldScale(GS.W, GS.H);
@@ -104,6 +106,8 @@ function newBattle(mode, playerId, oppId) {
   B.lgT = (typeof LETITGO_SNOW !== 'undefined') ? LETITGO_SNOW.every : 5;
   B.dkT = (typeof DIO_KNIFE !== 'undefined') ? DIO_KNIFE.every : 4;
   B.pkT = (typeof PIKACHU_ZAP !== 'undefined') ? PIKACHU_ZAP.every : 7.5;
+  /* 😭 훌륭한 경치 — 거대 죠셉은 판 시작 30초 뒤 한 번 (#7460) */
+  B.vjT = (typeof VIEW_JOS !== 'undefined') ? VIEW_JOS.at : 30;
   /* 새 대전 — 이전 판의 컷신 흔적을 지운다 */
   try { document.body.classList.remove('zep-cine'); } catch (e) {}
   try { document.body.classList.remove('jon-cine'); } catch (e) {}
@@ -589,7 +593,7 @@ function killBall(B, b, src) {
   B.hitStop = Math.max(B.hitStop, .11);
   B.flash = Math.max(B.flash, .28); B.flashColor = b.char.color;
   SFX.play('ko');
-  if (src && src !== b) { src.kills++; }
+  if (src && src !== b) { if (!b.isViewJos) src.kills++; }
   callout(B, 'K.O.', '#ff5d5d');
   say(B, b, (b.char.lines || {}).ko, { pri: PRI.ko, dur: 1.5, cd: 0, force: true, allowDead: true });
   checkEnd(B);
@@ -616,6 +620,10 @@ function ballCollide(B, a, b) {
   const over = min - d;
   a.x -= nx * over * (ima / sum); a.y -= ny * over * (ima / sum);
   b.x += nx * over * (imb / sum); b.y += ny * over * (imb / sum);
+
+  /* 😭 거대 죠셉은 밀리지 않는다 — 자리만 벌리고 속도는 그대로 둔다.
+     몸으로 박는 피해·넉백은 viewJosControl 이 직접 낸다 (#7460) */
+  if (a.isViewJos || b.isViewJos) return;
 
   const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
   const vn = rvx * nx + rvy * ny;
@@ -2544,6 +2552,14 @@ function sunlightOverdrive(B, b) {
 function ultLatchContact(B, b, t) {
   if (!b || !t || b.dead || t.dead) return false;
   if (!B.started || B.over || B.bd) return false;
+  /* 😭 거대 죠셉은 잡아 던질 수 없다 — 큰 피해만 주고 궁극기 돌진은 지나간다 (#7460) */
+  if (t.isViewJos) {
+    if (b.dash) b.dash.hit[t.id] = 1;
+    dealDamage(B, t, 34, b, { defPierce: .2, tag: 'ult' });
+    B.hitStop = Math.max(B.hitStop, .06);
+    SFX.play('heavy');
+    return false;
+  }
   if (t.reflectT > 0) {
     const n = norm(b.x - t.x, b.y - t.y);
     foresightCounter(B, t, b, n.x, n.y);
@@ -2707,6 +2723,14 @@ function zeppeliUlt(B, b) {
 function zeppLatch(B, b, t) {
   if (!b || !t || b.dead || t.dead) return false;
   if (!B.started || B.over || B.bd) return false;
+  /* 😭 거대 죠셉은 붙잡을 수 없다 — 큰 피해만 준다 (#7460) */
+  if (t.isViewJos) {
+    if (b.dash) b.dash.hit[t.id] = 1;
+    dealDamage(B, t, 34, b, { defPierce: .2, tag: 'ult' });
+    B.hitStop = Math.max(B.hitStop, .06);
+    SFX.play('heavy');
+    return false;
+  }
   if (t.reflectT > 0) {
     const n = norm(b.x - t.x, b.y - t.y);
     foresightCounter(B, t, b, n.x, n.y);
@@ -4629,6 +4653,7 @@ function updateMapEvents(B, dt) {
   updatePikachuZaps(B, dt);
   /* 🚑 ORA — 그림 속 빨간 버튼 벽꿍 · 해양생물 떼 · 폭주 앰뷸런스 (#7410) */
   updateOraMap(B, dt);
+  updateViewJosEvent(B, dt);        /* 😭 훌륭한 경치 — 판에 한 번 «거대 죠셉» (#7460) */
 }
 
 /* 한 변에서 떨어진 한 점 — 모서리는 피해서 (말·책이 아레나를 확실히 가로지르게) */
@@ -7623,6 +7648,9 @@ function simulate(B, dt) {
     b.atkAnimT = Math.max(0, (b.atkAnimT || 0) - dt);
     b.squash = lerp(b.squash, 0, Math.min(1, dt * 9));
 
+    /* 😭 훌륭한 경치 — 거대 죠셉은 AI·기술 없이 제 돌진만 한다 (#7460) */
+    if (b.isViewJos) { viewJosControl(B, b, dt); continue; }
+
     /* ---- 각성 오라 ----
        각성 시간(b.awkT)은 여기서 줄이지 않는다 — 전장이 멈추는 연출(컷신·비트다운·
        각성 스킬)에서도 시간이 흘러야 하므로 updateBattle 의 tickAwkClock 이 맡는다 (#5584) */
@@ -8324,7 +8352,7 @@ function roundScoreText(B) {
 function checkEnd(B) {
   if (B.over || B.roundPause > 0) return;
   /* 소환수(디오의 시생인)는 승패 계산에서 뺍다 — 디오가 죽으면 소환수가 남아 있어도 판은 끝난다 */
-  const alive = B.balls.filter(b => !b.dead && !b.isSummon);
+  const alive = B.balls.filter(b => !b.dead && !b.isSummon && !b.isViewJos);
   const player = B.player;
   if (!player) return;
   if (B.mode === 'dummy') return;      // 연습 모드에는 승패가 없다 — ✕ 로 직접 나간다
@@ -8399,7 +8427,10 @@ function nextRound(B) {
 function resetRoundState(B) {
   const S = GS.S;
   /* 소환수는 거둬들이고, 날아가던 것·연출은 전부 지운다 */
-  B.balls = B.balls.filter(b => !b.isSummon);
+  B.balls = B.balls.filter(b => !b.isSummon && !b.isViewJos);
+  /* 😭 거대 죠셉 — 새 판에는 남지 않고, 30초를 처음부터 다시 잰다 (#7460) */
+  B.viewJos = null; B.viewJosFired = false; B.viewJosRoll = null;
+  B.vjT = (typeof VIEW_JOS !== 'undefined') ? VIEW_JOS.at : 30;
   B.balls.forEach(b => { b.pendCast = null; });
   B.projs.length = 0; B.fx.length = 0; B.nums.length = 0; B.calls.length = 0; B.timers.length = 0;
   B.bubbles.length = 0;
@@ -8502,7 +8533,7 @@ function resetBallForRound(b) {
 function endBattle(B, win, rank) {
   if (B.over) return;
   B.over = true; B.endDelay = 1.05;
-  const ranks = B.balls.filter(b => !b.isSummon).sort((a, b) => {
+  const ranks = B.balls.filter(b => !b.isSummon && !b.isViewJos).sort((a, b) => {
     if (a.dead !== b.dead) return a.dead ? 1 : -1;
     if (a.dead && b.dead) return b.koT - a.koT;
     return b.hp - a.hp;
@@ -8865,4 +8896,239 @@ function ambDie(B, a, byRam) {
   B.hitStop = Math.max(B.hitStop, .08);
   callout(B, byRam ? '다 처치!' : '앰뷸런스 격파!', '#ffd7c2', '사라진다');
   SFX.play('ko');
+}
+
+/* ============================================================
+   😭 «훌륭한 경치»(view) 맵 — 거대 죠셉 박치기 (#7460 · #7482)
+   · 판이 시작되고 30초가 지나면 그 판에서 «딱 한 번» 50% 확률로 등장한다.
+   · 사용자가 보낸 얼굴 그림을 원형으로 오려 플레이어 공 반지름의 2배 크기로 세우고,
+     사용자가 고른 음원(«시저어어어», 6.8초)을 그대로 틀면서
+     가장 가까운 플레이어를 향해 개빠르게(플레이어 상한의 두 배 이상) 돌진해 박아 넣는다.
+   · 체력 200 — 플레이어의 기본 공격·스킬에 맞아 체력이 0 이 되면 격파되고,
+     소리가 끝날 때까지 살아 있으면 그때 사라진다.
+   ============================================================ */
+const VIEW_JOS = {
+  at: 30,        /* 등장 판정 시각 — 판 시작 후 (초) */
+  chance: .5,    /* 50% */
+  rMul: 2,       /* 플레이어 공 반지름 × 2 */
+  hp: 200,       /* 체력 (#7482) */
+  spd: 1750,     /* 돌진 속도 (×S) — 플레이어 상한 760 의 두 배 이상 «개빠르게» */
+  dmg: 32,       /* 박치기 피해 — 1:1 피해 배율 0.8 을 거쳐 약 26 */
+  knock: 1150,   /* 넉백 — 그대로 벽까지 날아가 벽꿍으로 이어진다 */
+  hitCd: .55,    /* 같은 공을 다시 박는 간격 */
+  aimEvery: .16, /* 재조준 간격 (벽에 튕기면 바로 다시 조준) */
+  dur: 6.8       /* 음원 길이 — 소리가 끝나면 사라진다 */
+};
+
+/* 가장 가까운 «플레이어» 공 — 소환수와 자기 자신은 빼고 고른다 */
+function viewJosTarget(B, j) {
+  const px = j ? j.x : (B.bounds.x + B.bounds.w / 2);
+  const py = j ? j.y : (B.bounds.y + B.bounds.h / 2);
+  let best = null, bd = Infinity;
+  for (const o of B.balls) {
+    if (o === j || o.dead || o.isViewJos || o.isSummon) continue;
+    const d = dist2(px, py, o.x, o.y);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+/* 온라인 게스트 화면용 — 호스트가 보낸 자리·체력만 받아 그리는 빈 몸 */
+function viewJosGuestSpawn(B) {
+  if (!B) return null;
+  const j = spawnBall(B, 'joseph2', { team: 2, isPlayer: false });
+  j.isViewJos = true;
+  j.portrait = 'view_jos';
+  j.r = 30 * GS.S;
+  j.hp = j.maxHp = VIEW_JOS.hp;
+  j.atkMul = 1; j.takenMul = 1; j.mass = 9; j.spdMul = 1;
+  j.guard = false; j.guardG = 0; j.guardCd = 999;
+  j.spawnT = 0; j.vt = 0; j.ramCd = {}; j.trail = [];
+  return j;
+}
+
+/* 등장 — 무대 반대편 구석에서 튀어나와 그 자리에서 소리가 터진다 */
+function viewJosSpawn(B) {
+  if (!B || B.viewJos) return null;
+  const S = GS.S, bx = B.bounds;
+  const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+  const target = (B.player && !B.player.dead) ? B.player : viewJosTarget(B, null);
+  const r = Math.max(10, (target ? target.r : 22 * S) * VIEW_JOS.rMul);
+
+  /* 목표에서 가장 먼 구석 — 아레나를 가로질러 돌진해 온다 */
+  const pad = r + 2 * S;
+  const cand = [
+    { x: bx.x + pad, y: bx.y + pad },
+    { x: bx.x + bx.w - pad, y: bx.y + pad },
+    { x: bx.x + pad, y: bx.y + bx.h - pad },
+    { x: bx.x + bx.w - pad, y: bx.y + bx.h - pad }
+  ];
+  let spot = cand[0], far = -1;
+  for (const c of cand) {
+    const d = target ? dist2(c.x, c.y, target.x, target.y) : dist2(c.x, c.y, cx, cy);
+    if (d > far) { far = d; spot = c; }
+  }
+
+  const j = spawnBall(B, 'joseph2', { team: 2, isPlayer: false });
+  j.isViewJos = true;
+  j.portrait = 'view_jos';
+  j.r = r;
+  j.hp = j.maxHp = VIEW_JOS.hp;
+  j.atkMul = 1; j.takenMul = 1; j.mass = 9; j.spdMul = 1;
+  j.guard = false; j.guardG = 0; j.guardCd = 999; j.guardBrokenT = 0;
+  j.x = spot.x; j.y = spot.y; j.vx = 0; j.vy = 0;
+  j.dead = false; j.koT = 0; j.spawnT = 0; j.hitFlash = 0;
+  j.vt = 0; j.ramCd = {}; j.aimT = 0; j.leaving = false; j.tgt = target;
+  const n = target ? norm(target.x - j.x, target.y - j.y) : { x: 0, y: 1 };
+  j.dir = { x: n.x || 0, y: n.y || 1 };
+  j.face = Math.atan2(j.dir.y, j.dir.x);
+  B.viewJos = j;
+
+  /* 등장 연출 + «시저어어어» */
+  B.shake = Math.max(B.shake, 14 * S);
+  B.flash = Math.max(B.flash, .2); B.flashColor = '#ffd7e6';
+  addFx(B, { t: 'ring', x: j.x, y: j.y, r: j.r * .4, r2: j.r * 5.0, life: .5, dur: .5, color: '#ffb3d9', w: 4 * S });
+  addFx(B, { t: 'impact', x: j.x, y: j.y, r: j.r * 1.2, life: .34, dur: .34, color: '#ffe6f1' });
+  sparks(B, j.x, j.y, 22, '#ffd0e6', 1.9);
+  callout(B, '죠셉?!', '#ffd0e6', 'SHIZAAAAAA');
+  if (B.nums.length < 20) B.nums.push({ x: j.x, y: j.y - j.r - 10, vx: 0, vy: -50, life: 1.0, max: 1.0, text: '죠셉!!', color: '#ffd0e6', size: 22 });
+  try { if (typeof VIEWVOICE !== 'undefined') VIEWVOICE.play('shiza'); } catch (e) {}
+
+  /* 검증용 기록 — 언제·어디에·얼마 크기로 나왔는지 */
+  GS.viewJosLog = GS.viewJosLog || [];
+  GS.viewJosLog.push({ at: +(B.t || 0).toFixed(2), x: Math.round(j.x), y: Math.round(j.y), r: Math.round(j.r), hp: j.maxHp });
+  if (GS.viewJosLog.length > 20) GS.viewJosLog.shift();
+  return j;
+}
+
+/* 퇴장 — 소리가 끝났는데 살아 있으면 연기처럼 흩어진다 */
+function viewJosLeave(B, j) {
+  if (!j || j.dead) return;
+  const S = GS.S;
+  j.leaving = true; j.dead = true; j.koed = true; j.koT = 0;
+  try { if (typeof VIEWVOICE !== 'undefined') VIEWVOICE.stopAll(); } catch (e) {}
+  addFx(B, { t: 'ring', x: j.x, y: j.y, r: j.r * .5, r2: j.r * 4.2, life: .5, dur: .5, color: '#ffd0e6', w: 3 * S });
+  sparks(B, j.x, j.y, 16, '#ffd0e6', 1.4);
+  callout(B, '…훌륭한 경치다', '#ffd0e6', 'WHAT A GREAT VIEW');
+  GS.viewJosEnd = { at: +(B.t || 0).toFixed(2), hp: Math.round(j.hp), ko: false };
+}
+
+/* 매 프레임 — 재조준 → 돌진 → 벽 튕김 → 박치기 */
+function viewJosControl(B, j, dt) {
+  const S = GS.S, bx = B.bounds;
+  j.vt = (j.vt || 0) + dt;
+  for (const k in j.ramCd) if (j.ramCd[k] > 0) j.ramCd[k] = Math.max(0, j.ramCd[k] - dt);
+  /* 잔상 나이 — 맞아 쓰러진 뒤에도 깔끔이 사라지게 */
+  for (let i = (j.trail || []).length - 1; i >= 0; i--) {
+    const t = j.trail[i];
+    t.life = (t.life || .26) - dt;
+    if (t.life <= 0) j.trail.splice(i, 1);
+  }
+
+  /* 체력 0 — 이미 쓰러졌다. 거두는 일은 updateViewJosEvent 가 매 프레임 맡는다 (#7482) */
+  if (j.dead) return;
+  /* 소리가 끝날 때까지 살아 있었다 — 퇴장 */
+  if (j.vt >= VIEW_JOS.dur) { viewJosLeave(B, j); return; }
+
+  /* 가장 가까운 플레이어를 향해 다시 조준 */
+  j.aimT = (j.aimT || 0) - dt;
+  const tgt = viewJosTarget(B, j);
+  if (tgt && (j.aimT <= 0 || !j.tgt || j.tgt.dead)) {
+    j.aimT = VIEW_JOS.aimEvery;
+    const n = norm(tgt.x - j.x, tgt.y - j.y);
+    if (n.l > .001) j.dir = { x: n.x, y: n.y };
+    j.tgt = tgt;
+  }
+
+  /* 개빠르게 돌진 */
+  const sp = VIEW_JOS.spd * S;
+  j.vx = j.dir.x * sp; j.vy = j.dir.y * sp;
+  j.x += j.vx * dt; j.y += j.vy * dt;
+  j.face = Math.atan2(j.dir.y, j.dir.x);
+  /* 너무 빨라 순간이동처럼 보이지 않게 잔상을 남긴다 */
+  if (Math.random() < .85) j.trail.push({ x: j.x, y: j.y, r: j.r * .92, life: .26 });
+  if (j.trail.length > 14) j.trail.splice(0, j.trail.length - 14);
+
+  /* 벽 — 튕겨 나오며 그대로 다시 파고든다 */
+  let wall = false;
+  if (j.x - j.r < bx.x) { j.x = bx.x + j.r; j.dir.x = Math.abs(j.dir.x); wall = true; }
+  else if (j.x + j.r > bx.x + bx.w) { j.x = bx.x + bx.w - j.r; j.dir.x = -Math.abs(j.dir.x); wall = true; }
+  if (j.y - j.r < bx.y) { j.y = bx.y + j.r; j.dir.y = Math.abs(j.dir.y); wall = true; }
+  else if (j.y + j.r > bx.y + bx.h) { j.y = bx.y + bx.h - j.r; j.dir.y = -Math.abs(j.dir.y); wall = true; }
+  if (wall) {
+    sparks(B, j.x, j.y, 10, '#ffe1ef', 1.4);
+    addFx(B, { t: 'ring', x: j.x, y: j.y, r: j.r * .6, r2: j.r * 2.2, life: .3, dur: .3, color: '#ffc4de', w: 3 * S });
+    B.shake = Math.max(B.shake, 7 * S);
+    SFX.play('wall');
+    j.aimT = 0;                       /* 벽에 부딪힌 김에 다시 조준 */
+  }
+
+  /* 박치기 — 닿은 공마다 0.55초에 한 번 강한 피해 + 넉백 */
+  for (const p of B.balls) {
+    if (p === j || p.dead || p.isViewJos) continue;
+    const d = dist(j.x, j.y, p.x, p.y);
+    const min = j.r + p.r;
+    if (d > min) continue;
+    const nx = d > .001 ? (p.x - j.x) / d : 1;
+    const ny = d > .001 ? (p.y - j.y) / d : 0;
+    if (!(j.ramCd[p.id] > 0)) {
+      j.ramCd[p.id] = VIEW_JOS.hitCd;
+      dealDamage(B, p, VIEW_JOS.dmg, j, { defPierce: .15, tag: 'viewjos' });
+      pushBall(p, nx, ny, VIEW_JOS.knock * S);
+      p.stun = Math.max(p.stun || 0, .22);
+      B.hitStop = Math.max(B.hitStop, .045);
+      B.shake = Math.max(B.shake, 12 * S);
+      B.flash = Math.max(B.flash, .07); B.flashColor = '#fff';
+      sparks(B, (j.x + p.x) / 2, (j.y + p.y) / 2, 14, '#ffd9e8', 1.6);
+      addFx(B, { t: 'impact', x: p.x, y: p.y, r: p.r * 1.2, life: .3, dur: .3, color: '#ffd9e8' });
+      SFX.play('heavy');
+      if (B.nums.length < 20) B.nums.push({ x: p.x, y: p.y - p.r - 12, vx: rnd(-10, 10), vy: -70, life: .9, max: .9, text: '박치기!', color: '#ffd0e6', size: 15 });
+      callout(B, '박치기!', '#ffd0e6', 'SHIZAAAAAA');
+      GS.viewJosHits = (GS.viewJosHits || 0) + 1;
+    }
+    /* 거대한 몸이 공을 밀어낸다 — 겹쳐서 끼지 않게 */
+    const over = min - d;
+    if (over > 0) { p.x += nx * over * .85; p.y += ny * over * .85; }
+  }
+}
+
+/* 판 시작 후 30초 — 그 판에서 딱 한 번, 50% 확률 (#7460 · #7482)
+   다른 맵 이벤트와 같은 시계 모양(B.vjT 카운트다운)을 쓴다 — updateMapEvents 가 부른다. */
+function updateViewJosEvent(B, dt) {
+  if (!B) return;
+  /* 이미 나온 거대 죠셉 — 격파·퇴장 정리는 판 시계와 상관없이 매 프레임 한다 (#7482) */
+  const cur = B.viewJos;
+  if (cur) {
+    if (cur.dead) {
+      if (!cur.koed) {
+        cur.koed = true;
+        try { if (typeof VIEWVOICE !== 'undefined') VIEWVOICE.stopAll(); } catch (e) {}
+        callout(B, '거대 죠셉 격파!', '#ffe38a', 'SHIZAAAAAA');
+        if (B.nums.length < 20) B.nums.push({ x: cur.x, y: cur.y - cur.r - 14, vx: 0, vy: -60, life: 1.1, max: 1.1, text: '격파!', color: '#ffe38a', size: 24 });
+        B.shake = Math.max(B.shake, 12 * GS.S);
+        GS.viewJosEnd = { at: +(B.t || 0).toFixed(2), hp: 0, ko: true };
+      }
+      if ((cur.koT || 0) > .95) {
+        B.viewJos = null;
+        const i = B.balls.indexOf(cur);
+        if (i >= 0) B.balls.splice(i, 1);
+      }
+    } else if ((cur.vt || 0) >= VIEW_JOS.dur) {
+      viewJosLeave(B, cur);
+    }
+  }
+  if (GS.mapId !== 'view') return;
+  if (!B.started || B.over || B.viewJosFired) return;
+  /* 30초 시계 — 카운트다운이 끝난 뒤부터 잰다 */
+  B.vjT = (typeof B.vjT === 'number') ? B.vjT - dt : VIEW_JOS.at;
+  if (B.vjT > 0) return;
+  B.vjT = 0;
+  B.viewJosFired = true;
+  /* 검증 훅 — GS.viewJosRollOv 를 넣어 두면 그 값으로 판정한다 */
+  const roll = (typeof GS.viewJosRollOv === 'number') ? GS.viewJosRollOv : Math.random();
+  B.viewJosRoll = Math.round(roll * 1000) / 1000;
+  GS.viewJosRolls = GS.viewJosRolls || [];
+  GS.viewJosRolls.push(B.viewJosRoll);
+  if (GS.viewJosRolls.length > 40) GS.viewJosRolls.shift();
+  if (roll < VIEW_JOS.chance) viewJosSpawn(B);
 }

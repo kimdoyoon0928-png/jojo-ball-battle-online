@@ -1332,6 +1332,34 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   VIEWVOICE — 😭 «훌륭한 경치» 맵의 거대 죠셉 «시저어어어» (#7460)
+   사용자가 고른 myinstants 음원(caesar-death-jojo)을 앞뒤 무음만 덜고
+   모노 44.1kHz · −16 LUFS · AAC 112kbps 로 맞췄다 (6.80초).
+   build_online.py 가 VIEW_SRC.shiza 에 base64 로 심는다.
+   ============================================================ */
+const VIEWVOICE = makeVoice('view_',
+  (typeof VIEW_SRC !== 'undefined' && VIEW_SRC && VIEW_SRC.shiza) ? { shiza: VIEW_SRC.shiza } : {}, 1, { shiza: 0 });
+
+/* 소리 끄기(♪) 를 누르면 거대 죠셉의 소리도 즉시 멈춘다 */
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _viewToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _viewToggle.call(SFX);
+    if (m) VIEWVOICE.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { VIEWVOICE.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    stopAllCharVoices — 판·경기 전환에서 «캐릭터 음성»을 한 번에 멈춘다
    부르는 곳: 새 판 초기화(resetRoundState) · 결과 화면(showResult) ·
               ✕ 나가기(toSelect) · 새 대전 시작(startBattle)
@@ -1355,5 +1383,6 @@ function stopAllCharVoices() {
   try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
   try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
   try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}
+  try { if (typeof VIEWVOICE !== 'undefined' && VIEWVOICE && VIEWVOICE.stopAll) VIEWVOICE.stopAll(); } catch (e) {}
 }
 

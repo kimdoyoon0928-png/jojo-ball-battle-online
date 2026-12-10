@@ -812,6 +812,8 @@ function netSnapshot(B) {
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다.
        ORA 맵(#7410)의 해양생물은 «mar:<종류>», 폭주 앰뷸런스는 «amb» 로 알린다. */
     sm: b.isMarine ? ('mar:' + b.marineKey) : (b.isAmbulance ? 'amb' : (b.isSummon ? b.char.id : '')),
+    /* 😭 훌륭한 경치 — 거대 죠셉이면 게스트도 같은 자리에 같은 체력으로 세운다 (#7460) */
+    vj: b.isViewJos ? 1 : 0,
     /* 각성으로 바뀜 얼굴(늙은 스피드왜건) — 게스트 화면도 같은 초상을 쓴다 (#6284) */
     po: b.portrait || '',
     mh: Math.round(b.maxHp || b.char.hp || 0),
@@ -1140,6 +1142,8 @@ function netApplyState(B, s) {
         B.summons.push(b);
       }
     }
+    /* 😭 훌륭한 경치 — 호스트 화면의 거대 죠셉을 게스트도 같은 순서로 만든다 (#7460) */
+    if (!b && p.vj) b = viewJosGuestSpawn(B);
     if (!b) return;
     p = Object.assign({}, p, { x: MX(p.x), y: MY(p.y), vx: (p.vx || 0) * kx, vy: (p.vy || 0) * ky, r: (p.r || b.r) * km });
     b.tgt = p;
@@ -1186,6 +1190,12 @@ function netApplyState(B, s) {
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);
   });
+  /* 😭 거대 죠셉이 사라졌다 — 호스트 스냅샷에 없는 이벤트 공은 게스트 화면에서도 지운다 (#7460) */
+  if (B.balls.length > (s.b || []).length) {
+    for (let i = B.balls.length - 1; i >= (s.b || []).length; i--) {
+      if (B.balls[i] && B.balls[i].isViewJos) B.balls.splice(i, 1);
+    }
+  }
   if (Array.isArray(s.pr)) {
     B.projs = s.pr.map(p => ({
       x: MX(p.x), y: MY(p.y), r: p.r * km, color: p.c, kind: p.k, rot: p.a, life: p.li,

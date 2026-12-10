@@ -483,6 +483,20 @@ def main():
     bgm = os.path.join(ASSETS, 'bgm.m4a')
     bgm_js = 'const BGM_SRC = "%s";\n' % data_uri(bgm, 'audio/mp4') if os.path.exists(bgm) else 'const BGM_SRC = "";\n'
 
+    # 😭 «훌륭한 경치»(view) 맵 — 30초 뒤 «거대 죠셉» 박치기 이벤트 (#7460 · #7482)
+    #   img   — 사용자가 보낸 얼굴 그림(804×1271)에서 눈·입이 함께 들어오게 정사각형으로 자르고
+    #           원형으로 오린 512×512 WebP (얼굴을 가운데 두고, 가장자리는 살짝 부드럽게)
+    #   shiza — 사용자가 고른 myinstants «시저어어어» 음원. 앞뒤 무음만 덜고
+    #           모노 44.1kHz · −16 LUFS · AAC 112kbps 로 맞췄다 (6.80초)
+    view_src = {}
+    p_vj = os.path.join(ASSETS, 'view_joseph.webp')
+    if os.path.exists(p_vj):
+        view_src['img'] = data_uri(p_vj, 'image/webp')
+    p_vv = os.path.join(ASSETS, 'vo', 'view_shiza.m4a')
+    if os.path.exists(p_vv):
+        view_src['shiza'] = data_uri(p_vv, 'audio/mp4')
+    view_js = 'const VIEW_SRC = ' + json.dumps(view_src, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     fist = {}
     for key, fn in (('normal', 'fist_normal.png'), ('hamon', 'fist_hamon.png')):
         p = os.path.join(ASSETS, 'ref_fists', fn)
@@ -554,7 +568,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = map_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + horse_js + rbook_js + snow_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + snow_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

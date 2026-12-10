@@ -61,6 +61,9 @@ if (typeof MARINE_SRC !== 'undefined' && MARINE_SRC) {
 }
 const AMB_IMG = (typeof AMBULANCE_SRC !== 'undefined' && AMBULANCE_SRC) ? new Image() : null;
 if (AMB_IMG) AMB_IMG.src = AMBULANCE_SRC;
+/* 😭 «훌륭한 경치» 맵의 거대 죠셉 — 사용자가 보낸 얼굴 그림을 원형으로 오린 WebP (#7460) */
+const VIEW_JOS_IMG = (typeof VIEW_SRC !== 'undefined' && VIEW_SRC && VIEW_SRC.img) ? new Image() : null;
+if (VIEW_JOS_IMG) VIEW_JOS_IMG.src = VIEW_SRC.img;
 /* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건 (#6284) */
 const EXTRA_AV = ['speedwagon_old'];
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
@@ -104,7 +107,7 @@ function loadImages() {
     const standImgs = Object.values(STAND_IMG);
     const mapImgs = Object.values(MAP_IMG);
     const marineImgs = Object.values(MARINE_IMG);
-    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0) + (SWFOUND_IMG ? 1 : 0) + (SWBOX_IMG ? 1 : 0) + (AMB_IMG ? 1 : 0) + EXTRA_AV.filter(k => AVATARS[k]).length;
+    const extra = (ROLLER_IMG ? 1 : 0) + (LEAFPILE_IMG ? 1 : 0) + (SWFOUND_IMG ? 1 : 0) + (SWBOX_IMG ? 1 : 0) + (AMB_IMG ? 1 : 0) + (VIEW_JOS_IMG ? 1 : 0) + EXTRA_AV.filter(k => AVATARS[k]).length;
     let left = CHARS.length + (MANGA_IMG ? 1 : 0) + (ZEP_CUTIN_IMG ? 1 : 0) + PANEL_IMG.length + ZEPCINE_IMG.length + JONW_IMG.length + ZEP2_IMG.length + LEAFCINE_IMG.length + DIOCINE_IMG.length + DIOA1_IMG.length + DIOAWK_IMG.length + JONAWK_IMG.length + ZEPAWK_IMG.length + SWAWK_IMG.length + (DIOA2_IMG ? 1 : 0) + fistImgs.length + standImgs.length + mapImgs.length + marineImgs.length + extra;
     const done = () => { if (--left <= 0) resolve(); };
     CHARS.forEach(c => {
@@ -138,6 +141,7 @@ function loadImages() {
     if (LEAFPILE_IMG) { if (LEAFPILE_IMG.complete) done(); else LEAFPILE_IMG.onload = LEAFPILE_IMG.onerror = done; }
     if (SWFOUND_IMG) { if (SWFOUND_IMG.complete) done(); else SWFOUND_IMG.onload = SWFOUND_IMG.onerror = done; }
     if (SWBOX_IMG) { if (SWBOX_IMG.complete) done(); else SWBOX_IMG.onload = SWBOX_IMG.onerror = done; }
+    if (VIEW_JOS_IMG) { if (VIEW_JOS_IMG.complete) done(); else VIEW_JOS_IMG.onload = VIEW_JOS_IMG.onerror = done; }
     EXTRA_AV.forEach(k => {
       if (!AVATARS[k]) return;
       const im = new Image();
@@ -1032,7 +1036,9 @@ function drawBalls(c, B) {
     if (b.dead && b.koT > 1.1) continue;
     /* 스피드왜건의 건달(타투·아마토) — 쓰러지면 KO 연출 없이 그 자리에서 사라진다 */
     if (b.dead && b.isSummon && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
-    drawBall(c, B, b);
+    /* 😭 거대 죠셉 — 체력 바와 돌진 잔상을 함께 그린다 (#7460) */
+    if (b.isViewJos) drawViewJos(c, B, b);
+    else drawBall(c, B, b);
   }
   drawSummonPlates(c, B);
 }
@@ -1072,6 +1078,68 @@ function drawSummonPlates(c, B) {
     c.textBaseline = 'alphabetic';
     c.restore();
   }
+}
+
+/* 😭 «훌륭한 경치» 거대 죠셉 (#7460 · #7482)
+   · 날아가는 잔상을 깔고, 공과 같은 원형 초상(drawBall)을 그린 뒤
+     머리 위에 «😭 죠셉 200/200» 체력 바를 두었다. */
+function drawViewJos(c, B, b) {
+  const S = GS.S;
+  const alpha = b.dead ? Math.max(0, 1 - (b.koT || 0) / .95) : 1;
+  /* 돌진 잔상 — 개빠른 속도가 눈에 보이게 */
+  c.save();
+  for (const t of (b.trail || [])) {
+    const k = clamp((t.life || .26) / .26, 0, 1);
+    c.globalAlpha = k * .2 * alpha;
+    c.fillStyle = '#ffd0e6';
+    c.beginPath(); c.arc(t.x, t.y, (t.r || b.r * .9) * (.55 + .45 * k), 0, TAU); c.fill();
+  }
+  c.restore();
+  /* 붉은 기운 — 돌진하는 동안 공 둘레가 달아오른다 */
+  if (!b.dead) {
+    const pulse = .5 + .5 * Math.sin(B.now * 18);
+    const rg = c.createRadialGradient(b.x, b.y, b.r * .85, b.x, b.y, b.r * (1.55 + pulse * .12));
+    rg.addColorStop(0, 'rgba(255,120,170,.34)');
+    rg.addColorStop(.6, 'rgba(255,80,140,.16)');
+    rg.addColorStop(1, 'rgba(255,60,120,0)');
+    c.globalAlpha = alpha;
+    c.fillStyle = rg;
+    c.beginPath(); c.arc(b.x, b.y, b.r * 1.7, 0, TAU); c.fill();
+    c.globalAlpha = 1;
+  }
+  drawBall(c, B, b);
+  if (alpha > .04) drawViewJosPlate(c, B, b, alpha);
+}
+
+/* 거대 죠셉의 체력 바 — 머리 위에 «😭 죠셉 200/200» */
+function drawViewJosPlate(c, B, b, alpha) {
+  const S = GS.S;
+  const frac = clamp(b.hp / Math.max(1, b.maxHp), 0, 1);
+  const w = Math.max(92 * S, b.r * 2.6), h = 13 * S, rr = h / 2;
+  const bx = B.bounds;
+  /* 아레나 밖으로 바를 삐져나가지 않게 — 화면 가장자리에 붙었을 때도 숫자가 다 보인다 */
+  const x = clamp(b.x - w / 2, bx.x + 4 * S, bx.x + bx.w - w - 4 * S);
+  const y = b.y - b.r - 15 * S - h;
+  const px = x + w / 2;
+  c.save();
+  c.globalAlpha = alpha;
+  roundedTag(c, x, y, w, h, rr, 'rgba(22,6,14,.86)', 'rgba(255,150,196,.75)');
+  c.save();
+  roundRect(c, x, y, w, h, rr);
+  c.clip();
+  c.fillStyle = frac > .5 ? 'rgba(255,120,170,.95)' : frac > .25 ? 'rgba(255,198,80,.95)' : 'rgba(255,86,86,.96)';
+  c.fillRect(x, y, Math.max(0, w * frac), h);
+  c.restore();
+  /* 체력 바 위에 이름·숫자를 겹쳐 쓴다 */
+  c.font = `900 ${Math.max(8, Math.round(9.2 * S))}px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const tx = '😭 죠셉  ' + Math.max(0, Math.round(b.hp)) + ' / ' + Math.round(b.maxHp);
+  c.lineWidth = 2.8 * S; c.strokeStyle = 'rgba(0,0,0,.92)';
+  c.strokeText(tx, px, y + h / 2 + .5 * S);
+  c.fillStyle = '#fff';
+  c.fillText(tx, px, y + h / 2 + .5 * S);
+  c.textBaseline = 'alphabetic';
+  c.restore();
 }
 
 /* 공열안자경 차징 — 눈에 진한 빨간 빛이 모이고, 조준 방향 예고선이 뻗는다 */
@@ -1328,7 +1396,7 @@ function drawBall(c, B, b) {
   if (b.isDummy) {
     drawDummyFace(c, b, S);
   } else {
-    const im = IMG[b.portrait || b.char.id] || IMG[b.char.id];
+    const im = b.isViewJos ? VIEW_JOS_IMG : (IMG[b.portrait || b.char.id] || IMG[b.char.id]);
     if (im && im.complete && im.naturalWidth) {
       c.drawImage(im, -b.r, -b.r, b.r * 2, b.r * 2);
     } else {

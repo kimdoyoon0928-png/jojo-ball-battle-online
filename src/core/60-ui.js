@@ -555,7 +555,7 @@ const UI = {
 
     // enemy chips
     this.el.hudEnemies.innerHTML = '';
-    const foes = B.balls.filter(b => b !== p && !b.isSummon);
+    const foes = B.balls.filter(b => b !== p && !b.isSummon && !b.isViewJos);
     this.el.hudEnemies.classList.toggle('many', foes.length > 8);
     this.emyEls = foes.map(b => {
       const el = document.createElement('div');
@@ -577,8 +577,8 @@ const UI = {
 
     /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래).
        소환수가 불려나와도 진짜 상대(Dio/P1) 카드는 그대로 유지된다 */
-    const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.filter(b => !b.isSummon).length === 2;
-    this.opp = solo ? (B.balls.find(b => b !== p && !b.isSummon) || null) : null;
+    const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.filter(b => !b.isSummon && !b.isViewJos).length === 2;
+    this.opp = solo ? (B.balls.find(b => b !== p && !b.isSummon && !b.isViewJos) || null) : null;
     this.el.oppCard.classList.toggle('hidden', !solo);
     this.el.hudEnemies.classList.toggle('hidden', !!solo);
     this.el.oppCard.classList.remove('dead');
@@ -1811,7 +1811,7 @@ window.__game = {
       state: s.swState || null, hit: s.swHit || 0, age: +(s.swAge || 0).toFixed(2),
       x: Math.round(s.x), y: Math.round(s.y), spd: Math.round(Math.hypot(s.vx, s.vy))
     }));
-    const e = B.balls.find(o => !o.isSummon && o.team !== (B.player ? B.player.team : 0));
+    const e = B.balls.find(o => !o.isSummon && !o.isViewJos && o.team !== (B.player ? B.player.team : 0));
     return {
       summons: list, count: list.length, alive: list.filter(s => !s.dead).length,
       /* 소환 순서·음성 (#5991 · #6023) — 통짜 소리(sw_s3) 한 벌의 박자 위를 따라간다 */
@@ -2135,6 +2135,46 @@ window.__game = {
       dummy: B.mode === 'dummy' ? { mode: B.dummyMode, ...(B.dummyState || {}) } : null,
       bd: B.bd ? { a: B.bd.a.char.id, v: B.bd.v.char.id, phase: B.bd.phase, combo: B.bd.i, n: B.bd.n } : null
     };
+  },
+  /* ============================================================
+     😭 «훌륭한 경치» 거대 죠셉 검증 훅 (#7460 · #7482)
+     ============================================================ */
+  viewJos() {
+    const B = GS.B;
+    if (!B) return null;
+    /* 호스트는 B.viewJos, 게스트는 스냅샷으로 받은 이벤트 공(#7460) */
+    const j = B.viewJos || B.balls.find(b => b.isViewJos) || null;
+    const v = (typeof VIEWVOICE !== 'undefined') ? VIEWVOICE : null;
+    return {
+      mapId: GS.mapId, fired: !!B.viewJosFired, roll: B.viewJosRoll,
+      live: !!j, leaving: !!(j && j.leaving), koed: !!(j && j.koed),
+      x: j ? Math.round(j.x) : null, y: j ? Math.round(j.y) : null, r: j ? +j.r.toFixed(1) : null,
+      hp: j ? Math.round(j.hp) : null, maxHp: j ? Math.round(j.maxHp) : null,
+      dead: j ? !!j.dead : null, spd: j ? Math.round(Math.hypot(j.vx, j.vy)) : null,
+      vt: j ? +(j.vt || 0).toFixed(2) : null,
+      playerR: B.player ? +B.player.r.toFixed(1) : null,
+      ratio: (j && B.player) ? +(j.r / B.player.r).toFixed(2) : null,
+      voice: v ? { playing: v.isPlaying('shiza'), time: +v.time('shiza').toFixed(2), dur: +v.duration('shiza').toFixed(2) } : null,
+      hits: GS.viewJosHits || 0, log: (GS.viewJosLog || []).slice(-3), rolls: (GS.viewJosRolls || []).slice(-6),
+      end: GS.viewJosEnd || null,
+      balls: B.balls.map(b => ({ id: b.char.id, hp: Math.round(b.hp), dead: !!b.dead,
+        x: Math.round(b.x), y: Math.round(b.y), spd: Math.round(Math.hypot(b.vx, b.vy)),
+        knockT: +(b.knockT || 0).toFixed(2), stun: +(b.stun || 0).toFixed(2) })),
+      nums: B.nums.map(n => n.text).slice(-6)
+    };
+  },
+  /* 시험용 — 30초·50% 판정을 건너뛰고 바로 세운다 */
+  viewJosForce() {
+    const B = GS.B;
+    if (!B) return null;
+    if (!B.viewJos) viewJosSpawn(B);
+    return this.viewJos();
+  },
+  /* 시험용 — 다음 30초 판정에 쓸 난수(0~1)를 미리 정한다. null 이면 진짜 난수 */
+  viewJosRoll(v) {
+    if (v === null || v === undefined) delete GS.viewJosRollOv;
+    else GS.viewJosRollOv = +v;
+    return GS.viewJosRollOv;
   }
 };
 
