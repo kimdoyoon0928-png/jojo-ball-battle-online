@@ -3593,19 +3593,36 @@ function dioS3Finish(B, b, st) {
    사용자 요청(#6209) — "2번스킬은 그냥 아예 컷신 없에자".
      디오 얼굴 만화 칸·자막·HUD 가림을 모두 걷어 내고, 누르는 순간 셋이 한꺼번에 나온다.
      소리는 이름 부르는 대목을 떼고 「이 디오에게 복종해라!」(0~2.13초)만 쓴다.
+   사용자 요청(#6745) — "각성 2번스킬 두번째로 썼을때 한번에 소환하지말고
+     원래처럼 소환하는데 이 디오에게 복종해라 대사 빼줘".
+     · 한 판의 **첫 시전** — 만화 칸은 그대로 없이 아레나가 보이는 채로, 예전처럼
+       디오가 이름을 부르는 순서대로 두비(3.39초) → 왕첸(4.58초) → 잭(5.64초) «똭!».
+       소리는 dio_aw_s2(6.33초)를 처음부터 끝까지 그대로 쓴다.
+     · **두 번째부터** — 한꺼번에 세우지 않고 똑같이 두비 → 왕첸 → 잭 순서로 세우되,
+       앞의 「이 디오에게 복종해라!」(0~2.13초)와 그 뒤 0.55초 텀을 덜어 낸
+       dio_aw_s2_short(2.68~6.33초를 잘라 낸 3.65초, −16 LUFS)에 맞춰 세운다
+       → 0.71초 두비 · 1.90초 왕첸 · 2.96초 잭.
    ============================================================ */
 const DIO_AWS2 = {
-  /* #6209 — 사용자: "2번스킬은 그냥 아예 컷신 없에자".
-     만화 칸·자막·HUD 가림을 걷어 내고, 누르는 순간 셋이 한꺼번에 «똭!» 튀어나온다.
-     소리도 이름을 부르는 대목(2.13초 이후)을 빼고 「이 디오에게 복종해라!」만 남긴
-     dio_aw_s2_short(2.13초)를 쓴다. */
+  /* 첫 시전 — 이름을 부르는 대목이 그대로 들어 있는 긴 음원(dio_aw_s2)의 시각표.
+     #6209 로 만화 칸은 없어졌지만 소리·소환 순서는 예전 그대로다. */
   pops: [
-    { id: 'doobie',   at: 0.00, label: '괴인 두비' },
-    { id: 'wangchan', at: 0.04, label: '왕첸' },
-    { id: 'jack',     at: 0.08, label: '어둠의 잭' }
+    { id: 'doobie',   at: 3.39, label: '괴인 두비' },   /* 「그 친구의 이름은 괴인 두비」 */
+    { id: 'wangchan', at: 4.58, label: '왕첸' },        /* 「이봐, 왕첸」 */
+    { id: 'jack',     at: 5.64, label: '어둠의 잭' }     /* 「마음에 들었다, 어둠의 잭」 */
   ],
   cmdAt: 0,         /* 만화 칸이 없다 — 시작부터 아레나가 그대로 보인다 */
-  endAt: 2.13,      /* 짧은 음원 길이 — 「이 디오에게 복종해라!」가 끝나는 시각 */
+  endAt: 6.33,      /* 긴 음원 길이 — 마지막 대사가 끝나는 시각 */
+  /* 두 번째부터 — 「이 디오에게 복종해라!」와 0.55초 텀을 덜어 낸 짧은 음원의 시각표.
+     shortAt 은 긴 음원에서 잘라 낸 자리(2.68초)이고, 아래 시각은 그만큼 당긴 값이다
+     (3.39-2.68 · 4.58-2.68 · 5.64-2.68). 소리 내용은 잘라 내기 전과 같은 대사다. */
+  shortAt: 2.68,
+  shortPops: [
+    { id: 'doobie',   at: 0.71, label: '괴인 두비' },
+    { id: 'wangchan', at: 1.90, label: '왕첸' },
+    { id: 'jack',     at: 2.96, label: '어둠의 잭' }
+  ],
+  shortEndAt: 3.65, /* 짧은 음원 길이 (6.33 - 2.68) */
   hold: .10,
   lead: 0
 };
@@ -3620,7 +3637,8 @@ function dioSummonNow(B) {
   if (!Q) return 0;
   const el = Math.max(0, (performance.now() - Q.t0) / 1000);
   let at = -1;
-  if (DIOVOICE.isPlaying('aws2s')) at = DIOVOICE.time('aws2s');
+  const key = Q.key || 'aws2';
+  if (DIOVOICE.isPlaying(key)) at = DIOVOICE.time(key);
   if (at >= 0 && Math.abs(at - el) < 1.2) return at;
   return el;
 }
@@ -3701,15 +3719,25 @@ function dioSummonSpawn(B, b, id, idx, label) {
   return s;
 }
 
-/* 발동 — 소리부터 틀고, updateDioSummonSeq 가 첫 프레임에 셋을 한꺼번에 «똭!» 세운다 (#6209) */
+/* 발동 — 소리부터 틀고, updateDioSummonSeq 가 이름이 불리는 시각마다 하나씩 세운다.
+   #6745 — 이 판의 첫 시전은 「이 디오에게 복종해라!」부터 담긴 긴 음원(aws2),
+   두 번째부터는 그 대사만 덜어 낸 짧은 음원(aws2s)을 쓰되 소환 순서는 같다. */
 function dioSummonStart(B, b) {
   if (!b || b.dead || !B.started || B.over) return false;
   if (B.dioSummonSeq) return false;       /* 이미 부르는 중 — 쿨다운을 쓰지 않는다 */
   B.summons = B.summons || [];
   /* 몇 번째 소환인지 — 두 번째부터는 앞서 세운 시생인이 살아 있어도 한 세트 더 세운다 */
   B.dioSummonCast = (B.dioSummonCast || 0) + 1;
-  B.dioSummonSeq = { b, t0: performance.now(), at: 0, popped: {}, lastId: null, cast: B.dioSummonCast };
-  DIOVOICE.play('aws2s');                 /* 0ms — 「이 디오에게 복종해라!」만 (2.13초) */
+  /* «한 판에 한 번» 기록 — 각성 스킬 컷신과 같은 규칙(b.awkCutinSeen)을 쓴다.
+     라운드가 바뀌어도 이어지고, 새 경기에서 새 공을 만들면 처음으로 돌아간다. */
+  const first = !awkCineDone(b, 'awS2');
+  markAwkCine(b, 'awS2');
+  const key = first ? 'aws2' : 'aws2s';
+  B.dioSummonSeq = { b, t0: performance.now(), at: 0, popped: {}, lastId: null,
+    cast: B.dioSummonCast, first, key,
+    pops: first ? DIO_AWS2.pops : DIO_AWS2.shortPops,
+    endAt: first ? DIO_AWS2.endAt : DIO_AWS2.shortEndAt };
+  DIOVOICE.play(key);                     /* 0ms — 첫 시전은 「이 디오에게 복종해라!」부터 */
   /* 이전 안내 띠·말풍선이 소환 연출 위로 비치지 않게 */
   try { if (typeof UI !== 'undefined' && UI.el && UI.el.hint) UI.el.hint.classList.remove('on'); } catch (e) {}
   B.bubbles.length = 0;
@@ -3733,7 +3761,8 @@ function updateDioSummonSeq(B) {
   const at = dioSummonNow(B);
   Q.at = at;
   /* #6209 — 만화 칸이 없어졌으므로 HUD 를 가리지 않는다 (아레나는 처음부터 그대로) */
-  DIO_AWS2.pops.forEach((p, i) => {
+  const pops = Q.pops || DIO_AWS2.pops;
+  pops.forEach((p, i) => {
     if (Q.popped[p.id] == null && at >= p.at) {
       Q.popped[p.id] = at;
       Q.lastId = p.id;
@@ -3741,7 +3770,8 @@ function updateDioSummonSeq(B) {
       dioSummonSpawn(B, b, p.id, i, p.label);
     }
   });
-  if (at >= DIO_AWS2.endAt + DIO_AWS2.hold) {
+  const endAt = Q.endAt == null ? DIO_AWS2.endAt : Q.endAt;
+  if (at >= endAt + DIO_AWS2.hold) {
     B.dioSummonSeq = null;
     try { document.body.classList.remove('dio-s2-cine'); } catch (e) {}
   }

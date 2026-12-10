@@ -1560,16 +1560,21 @@ window.__game = {
     const B = GS.B;
     if (!B) return null;
     const Q = B.dioSummonSeq;
+    const vkey = Q ? (Q.key || 'aws2') : 'aws2';
+    const plan = Q && Q.pops ? Q.pops : DIO_AWS2.pops;
     return {
       active: !!Q,
       cast: Q ? (Q.cast || 1) : null,
       casts: B.dioSummonCast || 0,
+      first: Q ? !!Q.first : null,
+      voiceKey: vkey,
       at: Q ? +(Q.at || 0).toFixed(3) : null,
-      voice: DIOVOICE.isPlaying('aws2'),
-      voiceAt: +DIOVOICE.time('aws2').toFixed(3),
-      dur: +DIOVOICE.duration('aws2').toFixed(3),
+      voice: DIOVOICE.isPlaying(vkey),
+      voiceAt: +DIOVOICE.time(vkey).toFixed(3),
+      dur: +DIOVOICE.duration(vkey).toFixed(3),
+      endAt: Q && Q.endAt != null ? Q.endAt : DIO_AWS2.endAt,
       cineClass: document.body.classList.contains('dio-s2-cine'),
-      plan: (typeof DIO_AWS2 !== 'undefined') ? DIO_AWS2.pops.map(p => ({ id: p.id, at: p.at })) : [],
+      plan: plan.map(p => ({ id: p.id, at: p.at })),
       log: Q ? (Q.log || {}) : {},
       spawned: (B.summons || []).filter(s => !s.dead).map(s => ({ id: s.char.id, x: Math.round(s.x), y: Math.round(s.y), hp: Math.round(s.hp) }))
     };
