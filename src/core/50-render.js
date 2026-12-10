@@ -2637,31 +2637,25 @@ function drawSwBoxAir(c, B) {
   const w = SW_BOX.w * S, h = w * SW_BOX.aspect;
   for (const f of list) {
     if (f.delay > 0) continue;
-    let sx = 1, sy = 1, alpha = 1, k = 1, lift = 0, rot = 0;
-    if (!f.land) {
-      const pose = swBoxPose(B, f);
-      k = pose.k; lift = pose.lift;
-      alpha = Math.min(1, .45 + pose.p * 1.3);
-      rot = ((f.seed % 21) - 10) * .012 + Math.sin(B.t * 6 + (f.seed % 9)) * .05;
-      /* 떨어지는 속도선 — 상자 위로 길게 늘어난 잔상 */
-      c.save();
-      c.globalAlpha = .22 * pose.drop;
-      c.strokeStyle = 'rgba(255,236,200,.9)';
-      c.lineWidth = 2 * S;
-      const top = f.y - lift - h * k;
-      c.beginPath(); c.moveTo(f.x, top); c.lineTo(f.x, top - h * .45 * k); c.stroke();
-      c.restore();
-    } else {
-      /* 착지 — 상자는 순식간에 사라지고 그 자리를 4갈래 파편이 대신한다 (#6955) */
-      const q = clamp(f.crush / SW_BOX.crushT, 0, 1);
-      sx = 1 + .1 * q; sy = 1 + .08 * q;
-      alpha = 1 - q * q;
-    }
+    /* 착지한 상자는 그리지 않는다 — 그 자리에서 4갈래로 쪼개진 파편이 곧바로 이어받는다 (#6955) */
+    if (f.land) continue;
+    const pose = swBoxPose(B, f);
+    const k = pose.k, lift = pose.lift;
+    const alpha = Math.min(1, .45 + pose.p * 1.3);
+    const rot = ((f.seed % 21) - 10) * .012 + Math.sin(B.t * 6 + (f.seed % 9)) * .05;
+    /* 떨어지는 속도선 — 상자 위로 길게 늘어난 잔상 */
+    c.save();
+    c.globalAlpha = .22 * pose.drop;
+    c.strokeStyle = 'rgba(255,236,200,.9)';
+    c.lineWidth = 2 * S;
+    const top = f.y - lift - h * k;
+    c.beginPath(); c.moveTo(f.x, top); c.lineTo(f.x, top - h * .45 * k); c.stroke();
+    c.restore();
     c.save();
     c.globalAlpha = alpha;
     c.translate(f.x, f.y - lift);          /* 상자 바닥(아래 꼭짓점)이 이 자리에 닿는다 */
     c.rotate(rot);
-    c.scale(k * sx, k * sy);
+    c.scale(k, k);
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
   }
