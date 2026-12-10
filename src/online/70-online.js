@@ -607,7 +607,11 @@ function netSnapshot(B) {
     swf: (B.swFounds || []).map(f => ({ x: NR(f.x), y: NR(f.y), w: NR(f.w), h: NR(f.h),
       hi: f.hits | 0, ag: NR2(f.age || 0), br: NR2(f.brk), dr: f.brkDir | 0, sd: f.seed | 0, tm: f.team | 0 })),
     /* 스피드왜건 각성 2번 «재단 보급 투하» — 떨어지는 상자를 같은 자리·같은 높이로 (#6840) */
-    swb: (B.swBoxes || []).map(f => ({ x: NR(f.x), y: NR(f.y), t: NR2(f.t || 0), ln: f.land ? 1 : 0, cr: NR2(f.crush || 0), tm: f.team | 0 })),
+    /* 아직 하늘에서 출발하지 않은 상자(delay>0)는 보내지 않는다 — 게스트 화면에서
+       시작과 동시에 떨어지고, 소리·4갈래 파편도 그때 게스트가 직접 낸다 (#6978) */
+    swb: (B.swBoxes || []).filter(f => !(f.delay > 0)).map(f => ({ i: f.id | 0, x: NR(f.x), y: NR(f.y),
+      t: NR2(f.t || 0), ft: NR2(f.ft || SW_BOX.fallT), ln: f.land ? 1 : 0, cr: NR2(f.crush || 0),
+      sd: f.seed | 0, tm: f.team | 0 })),
     pr: (B.projs || []).map(p => ({
       x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
       k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1),
@@ -915,11 +919,31 @@ function netApplyState(B, s) {
       brkDir: f.dr || 1, seed: f.sd | 0, team: f.tm | 0, hitT: 0, shakeT: 0
     }));
   } else if (B.swFounds) B.swFounds.length = 0;
-  /* 스피드왜건 각성 2번 «재단 보급 투하» — 호스트가 떨어뜨린 상자를 같은 진행도로 그린다 (#6840) */
+  /* 스피드왜건 각성 2번 «재단 보급 투하» — 호스트가 떨어뜨린 상자를 같은 진행도로 그린다 (#6840)
+     상자 하나하나의 휘파람·충돌음과 4갈래 파편은 게스트가 여기서 직접 낸다 (#6965 #6978).
+     id 로 «새 상자»와 «방금 착지한 상자»를 가려내 같은 소리가 두 번 나지 않게 한다. */
   if (Array.isArray(s.swb)) {
-    B.swBoxes = s.swb.map(f => ({
-      x: MX(f.x), y: MY(f.y), t: f.t || 0, land: !!f.ln, crush: f.cr || 0, team: f.tm | 0, owner: null
-    }));
+    const prevById = {};
+    for (const p of (B.swBoxes || [])) prevById[p.id] = p;
+    const out = [];
+    for (const f of s.swb) {
+      const nf = {
+        id: f.i | 0, x: MX(f.x), y: MY(f.y), t: f.t || 0, ft: f.ft || SW_BOX.fallT,
+        land: !!f.ln, crush: f.cr || 0, team: f.tm | 0, seed: f.sd | 0,
+        owner: null, delay: 0, snd: true, voice: null
+      };
+      const old = prevById[nf.id];
+      if (!old) {
+        if (nf.land) { swBoxCueCrash(B, nf); swBoxFragAt(B, nf); }
+        else nf.voice = swBoxCueFall(B, nf, nf.t);
+      } else if (nf.land && !old.land) {
+        swBoxVoiceStop(old);
+        swBoxCueCrash(B, nf);
+        swBoxFragAt(B, nf);
+      } else if (old.voice) nf.voice = old.voice;
+      out.push(nf);
+    }
+    B.swBoxes = out;
   } else if (B.swBoxes) B.swBoxes.length = 0;
   /* ⚡ 각성 컷신 — 호스트가 시작하면 게스트 화면도 같은 만화 칸과 음성으로 맞춘다 (#4990) */
   if (s.ac) {
@@ -1206,21 +1230,10 @@ function netExitMatch() {
       return r;
     };
   } catch (e) {}
-  /* 스피드왜건 각성 2번 «재단 보급 투하» 두 소리도 호스트에서 게스트로 — 'x:' 접두사 (#6840) */
-  try {
-    const _bp = SWBOXV.play;
-    SWBOXV.play = function (k, v, o) {
-      const r = _bp.call(SWBOXV, k, v, o);
-      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('x:' + k);
-      return r;
-    };
-    const _bs = SWBOXV.stopAll;
-    SWBOXV.stopAll = function () {
-      const r = _bs.call(SWBOXV);
-      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
-      return r;
-    };
-  } catch (e) {}
+  /* 스피드왜건 각성 2번 «재단 보급 투하» 소리는 이제 «상자마다» 난다 (#6965 · #6978).
+     호스트가 상자 22개의 휘파람·충돌음을 한 줄씩 보내면 음성 큐(4칸)가 금방 차므로,
+     게스트는 동기화된 상자 상태(swb)를 보고 자기 화면에서 같은 소리를 직접 낸다.
+     (받는 쪽의 'x:' 처리는 예전 호스트와 맞출 때를 위해 SWBOXV 그대로 남겨 둔다.) */
 })();
 
 /* ------------------------------------------------------------

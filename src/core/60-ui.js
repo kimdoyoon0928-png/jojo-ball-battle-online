@@ -1442,8 +1442,13 @@ window.__game = {
     return {
       img: !!(typeof SWBOX_IMG !== 'undefined' && SWBOX_IMG && SWBOX_IMG.complete && SWBOX_IMG.naturalWidth),
       fallT: SW_BOX.fallT, r: +((SW_BOX.r * GS.S).toFixed(1)),
-      list: (B.swBoxes || []).map(f => ({ x: Math.round(f.x), y: Math.round(f.y), t: +(f.t || 0).toFixed(2),
-        p: +(clamp(f.t / SW_BOX.fallT, 0, 1)).toFixed(2), land: !!f.land, crush: +(f.crush || 0).toFixed(2), team: f.team })),
+      count: SW_BOX.count, spread: +(SW_BOX.spread * GS.S).toFixed(1), pour: SW_BOX.pour, dmg: SW_BOX.dmg,
+      size: +(SW_BOX.w * GS.S).toFixed(1),
+      frags: (B.swFrags || []).length, fragMax: SW_BOX.fragMax,
+      list: (B.swBoxes || []).map(f => ({ id: f.id, x: Math.round(f.x), y: Math.round(f.y), t: +(f.t || 0).toFixed(2),
+        p: +(clamp(f.t / (f.ft || SW_BOX.fallT), 0, 1)).toFixed(2), delay: +(f.delay || 0).toFixed(2),
+        ft: +(f.ft || SW_BOX.fallT).toFixed(2), land: !!f.land, crush: +(f.crush || 0).toFixed(2),
+        flying: !!f.voice, team: f.team })),
       aim: { on: !!SWB_AIM.on, drag: !!SWB_AIM.drag, ox: Math.round(SWB_AIM.ox || 0), oy: Math.round(SWB_AIM.oy || 0),
         at: b ? (() => { const p = swBoxAimPoint(B, b); return { x: Math.round(p.x), y: Math.round(p.y), far: !!p.far }; })() : null,
         auto: b ? (() => { const p = swBoxAutoPoint(B, b); return { x: Math.round(p.x), y: Math.round(p.y) }; })() : null },
@@ -1452,7 +1457,10 @@ window.__game = {
         fall: (() => { try { return +SWBOXV.duration('fall').toFixed(2); } catch (e) { return null; } })(),
         crash: (() => { try { return +SWBOXV.duration('crash').toFixed(2); } catch (e) { return null; } })(),
         playing: (() => { try { return SWBOXV.playing; } catch (e) { return null; } })(),
-        last: (() => { try { return SWBOXV.lastStart(); } catch (e) { return null; } })()
+        last: (() => { try { return SWBOXV.lastStart(); } catch (e) { return null; } })(),
+        /* 상자마다 겹쳐 울리는 폴리포닉 목소리 (#6965) */
+        poly: (() => { try { return SWBOXVOX.counts(); } catch (e) { return null; } })(),
+        bufs: (() => { try { return SWBOXVOX.buffers(); } catch (e) { return null; } })()
       },
       label: UI.el.s2.querySelector('.lbl').textContent,
       ico: UI.el.s2.querySelector('.ico').textContent,

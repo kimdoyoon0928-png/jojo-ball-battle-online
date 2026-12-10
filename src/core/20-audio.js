@@ -1049,6 +1049,213 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   SWBOXVOX — 보급 상자 «하나마다» 울리는 폴리포닉 플레이어 (#6965)
+   "소리는 박스하나당 재생"
+   makeVoice(SWBOXV)는 같은 키를 다시 부르면 앞 소리를 끊는다(한 번에 하나).
+   상자가 22개 쏟아지면 상자마다 자기 휘파람·자기 충돌음이 겹쳐 울려야 하므로,
+   여기서는 play 마다 BufferSource+Gain 을 새로 만들어 «같은 소리도 겹쳐서» 낸다.
+   · 음원은 SWBOXV 가 등록해 둔 같은 버퍼(swbox_fall · swbox_crash)를 그대로 쓴다
+   · 소리가 많이 겹칠수록 상자 하나의 볼륨을 1/√n 로 줄여 전체 음량이 터지지 않는다
+   · 마지막에 소프트 컴프레서를 물려 20개가 동시에 터져도 클리핑이 생기지 않는다
+   · 음원이 아직 디코딩 전이면 <audio> 여러 개를 돌려 가며 낸다(폴리포닉 유지)
+   · 🎵 소리 끄기를 누르면 같이 멈춘다.
+   ============================================================ */
+const SWBOXVOX = (() => {
+  const KEY = { fall: 'swbox_fall', crash: 'swbox_crash' };
+  const EDGE = { fall: .008, crash: .085 };   /* 음원 앞의 무음(프라이밍 · 박수 전 여백) */
+  const DEF = { fall: .5, crash: .7 };
+  const MAXV = { fall: 26, crash: 24 };       /* 동시에 울리는 최대 개수 — 상자 24개가 다 떠 있어도 다 울린다 */
+  const live = { fall: [], crash: [] };
+  const pool = { fall: [], crash: [] };
+  let bus = null, comp = null, primed = false;
+
+  /* 상자 소리 전용 출력 — 소프트 컴프레서로 20개가 겹쳐도 찢어지지 않게 */
+  function chain() {
+    const c = AUDIO_ENGINE.ctx();
+    if (!c) return null;
+    if (bus) return bus;
+    try {
+      bus = c.createGain();
+      bus.gain.value = 1;
+      comp = c.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 20;
+      comp.ratio.value = 5;
+      comp.attack.value = .004;
+      comp.release.value = .18;
+      bus.connect(comp);
+      comp.connect(AUDIO_ENGINE.bus('voice') || c.destination);
+    } catch (e) { bus = comp = null; return null; }
+    return bus;
+  }
+
+  /* 겹친 개수에 맞춰 상자 하나의 볼륨을 다시 나눈다 — 전체 음량은 거의 일정하다 */
+  function rebalance(kind, ms) {
+    const L = live[kind];
+    const k = L.length ? 1 / Math.sqrt(L.length) : 1;
+    const c = AUDIO_ENGINE.ctx();
+    for (const v of L) {
+      v.vol = Math.max(.02, v.base * k);
+      if (!c) continue;
+      try {
+        const g = v.gain.gain, now = c.currentTime, end = now + (ms || 40) / 1000;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(Math.max(g.value || .0001, .0001), now);
+        g.exponentialRampToValueAtTime(Math.max(v.vol, .0001), end);
+      } catch (e) {}
+    }
+  }
+
+  function stopVoice(kind, h, ms) {
+    const L = live[kind];
+    const i = L.indexOf(h);
+    if (i >= 0) L.splice(i, 1);
+    h.stopped = true;
+    const c = AUDIO_ENGINE.ctx();
+    try {
+      if (c && ms > 0) {
+        const g = h.gain.gain, now = c.currentTime, end = now + ms / 1000;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(Math.max(h.vol || .0001, .0001), now);
+        g.exponentialRampToValueAtTime(.0001, end);
+        h.node.stop(end + .02);
+      } else h.node.stop(0);
+    } catch (e) {}
+    rebalance(kind, 60);
+  }
+
+  /* 디코딩 전 폴백 — <audio> 를 여러 개 만들어 돌려 쓴다(한 개로는 겹쳐 울리지 않는다) */
+  function el(kind) {
+    const src = (typeof SW_BOX_SRC !== 'undefined' && SW_BOX_SRC) ? SW_BOX_SRC[kind] : null;
+    if (!src) return null;
+    const P = pool[kind];
+    if (P.length < 10) {
+      let a;
+      try { a = new Audio(); } catch (e) { return null; }
+      a.preload = 'auto';
+      a.setAttribute('playsinline', '');
+      a.src = src;
+      AUDIO_ENGINE.trackEl(a);
+      P.push(a);
+      return a;
+    }
+    P._i = ((P._i | 0) + 1) % P.length;
+    return P[P._i];
+  }
+  function playElement(kind, vol, skip, rate) {
+    const a = el(kind);
+    if (!a) return null;
+    try {
+      try { a.pause(); } catch (e) {}
+      try { a.currentTime = skip || 0; } catch (e) {}
+      try { a.playbackRate = rate || 1; } catch (e) {}
+      a._base = vol;
+      a.volume = Math.max(0, Math.min(1, vol * .8 * AUDIO_ENGINE.getVol('voice')));
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+      return { kind, el: a, stop(ms) { try { a.pause(); a.currentTime = 0; } catch (e) {} } };
+    } catch (e) { return null; }
+  }
+
+  function play(kind, vol, opt) {
+    if (typeof SFX !== 'undefined' && SFX && SFX.muted) return null;
+    const key = KEY[kind];
+    if (!key) return null;
+    opt = opt || {};
+    const base = vol == null ? DEF[kind] : vol;
+    const rate = opt.rate || 1;
+    const skip = Math.max(0, opt.offset != null ? opt.offset : EDGE[kind]);
+    const c = AUDIO_ENGINE.ctx();
+    const b = AUDIO_ENGINE.buffer(key);
+    if (c && b && c.createBufferSource) {
+      const L = live[kind];
+      while (L.length >= MAXV[kind]) { const old = L.shift(); try { old.stop(.02); } catch (e) {} }
+      let node = null, g = null, pan = null;
+      try {
+        node = c.createBufferSource();
+        node.buffer = b;
+        if (rate !== 1) node.playbackRate.value = rate;
+        g = c.createGain();
+        const h = { node, gain: g, base, vol: base, kind, stopped: false };
+        h.stop = ms => stopVoice(kind, h, ms);
+        node.connect(g);
+        let tail = g;
+        if (c.createStereoPanner && opt.pan) {
+          try {
+            pan = c.createStereoPanner();
+            pan.pan.value = Math.max(-1, Math.min(1, opt.pan));
+            g.connect(pan);
+            tail = pan;
+          } catch (e) { pan = null; tail = g; }
+        }
+        tail.connect(chain() || AUDIO_ENGINE.bus('voice') || c.destination);
+        g.gain.setValueAtTime(.0001, c.currentTime);
+        node.onended = () => {
+          const i = L.indexOf(h);
+          if (i >= 0) L.splice(i, 1);
+          try { g.disconnect(); } catch (e) {}
+          try { if (pan) pan.disconnect(); } catch (e) {}
+          rebalance(kind, 60);
+        };
+        const off = Math.min(skip, Math.max(0, b.duration - .02));
+        node.start(0, off);
+        L.push(h);
+        rebalance(kind, 40);
+        return h;
+      } catch (e) {
+        try { if (node) node.disconnect(); } catch (e2) {}
+        try { if (g) g.disconnect(); } catch (e2) {}
+      }
+    }
+    AUDIO_ENGINE.decode(key);
+    return playElement(kind, base, skip, rate);
+  }
+
+  function stopAll() {
+    for (const kind of ['fall', 'crash']) {
+      const L = live[kind];
+      while (L.length) { const v = L.pop(); try { v.node.stop(0); } catch (e) {} }
+    }
+    for (const kind of ['fall', 'crash']) {
+      for (const a of pool[kind]) { try { a.pause(); a.currentTime = 0; } catch (e) {} }
+    }
+  }
+
+  function prime() {
+    if (primed) return;
+    primed = true;
+    AUDIO_ENGINE.unlock();
+  }
+
+  return {
+    play, stopAll, prime,
+    /* 검증용 — 지금 몇 개가 겹쳐 울리고 있는지 */
+    counts() { return { fall: live.fall.length, crash: live.crash.length, max: MAXV }; },
+    buffers() {
+      return { fall: !!AUDIO_ENGINE.buffer(KEY.fall), crash: !!AUDIO_ENGINE.buffer(KEY.crash) };
+    }
+  };
+})();
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _swBoxToggle2 = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _swBoxToggle2.call(SFX);
+    if (m) SWBOXVOX.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { SWBOXVOX.prime(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    JONM1VOICE — 죠나단 기본 공격 «흣!»
    사용자가 보낸 1초짜리 클립(?6780)에서 휘두르는 순간의 짧은 숨소리만 뗐다.
    0.03 ~ 0.265초 · 150~4600Hz 만 남겨 음악 베드를 덜고, 평균 -16dB 로 맞췄다.
@@ -1128,6 +1335,7 @@ function stopAllCharVoices() {
   try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWBOXV !== 'undefined' && SWBOXV && SWBOXV.stopAll) SWBOXV.stopAll(); } catch (e) {}
+  try { if (typeof SWBOXVOX !== 'undefined' && SWBOXVOX && SWBOXVOX.stopAll) SWBOXVOX.stopAll(); } catch (e) {}
   try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
   try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
   try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}

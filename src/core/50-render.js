@@ -300,6 +300,7 @@ function render() {
   drawProjectiles(c, B);
   drawBalls(c, B);
   drawSwBoxAir(c, B);
+  drawSwBoxFrag(c, B);
   drawDioBeams(c, B);
   drawLeafS1World(c, B);
   drawZepTethers(c, B);
@@ -2464,9 +2465,9 @@ function drawIceFields(c, B) {
 }
 
 /* ============================================================
-   스피드왜건 각성 2번 «재단 보급 투하» — 조준 (#6840)
+   스피드왜건 각성 2번 «재단 보급 투하» — 조준 (#6840 → #6978)
    각성 2번 버튼을 누르고 끄는 동안 아레나 위 투하 지점에 표적 원과
-   착지 피해 범위를 그린다.
+   «상자가 쏟아질 넓은 범위»를 그린다.
    ============================================================ */
 function drawSwBoxAim(c, B) {
   if (!SWB_AIM.on) return;
@@ -2474,15 +2475,29 @@ function drawSwBoxAim(c, B) {
   if (!p || p.dead || B.bd || !B.started) return;
   if (p.char.id !== 'speedwagon' || !isAwakened(p)) return;
   const S = GS.S, bx = B.bounds;
-  const R = SW_BOX.r * S;
+  const R = SW_BOX.r * S, SPREAD = SW_BOX.spread * S;
   const pt = swBoxAimPoint(B, p);
   const col = pt.far ? '#8fd4ff' : '#ffcf8a';
   c.save();
   c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
-  /* 착지 피해 범위 */
-  c.globalAlpha = .10;
+  /* 상자가 쏟아질 넓은 범위 — 이 원 안이 난장판이 된다 */
+  c.globalAlpha = .13;
+  const sg = c.createRadialGradient(pt.x, pt.y, R * .2, pt.x, pt.y, SPREAD);
+  sg.addColorStop(0, 'rgba(255,150,70,.75)');
+  sg.addColorStop(1, 'rgba(255,150,70,0)');
+  c.fillStyle = sg;
+  c.beginPath(); c.arc(pt.x, pt.y, SPREAD, 0, TAU); c.fill();
+  c.globalAlpha = .7;
+  c.strokeStyle = col;
+  c.lineWidth = 2 * S;
+  c.setLineDash([4 * S, 10 * S]);
+  c.lineDashOffset = -B.t * 30 * S;
+  c.beginPath(); c.arc(pt.x, pt.y, SPREAD, 0, TAU); c.stroke();
+  c.setLineDash([]);
+  /* 상자 하나의 착지 피해 범위 */
+  c.globalAlpha = .16;
   const rg = c.createRadialGradient(pt.x, pt.y, R * .1, pt.x, pt.y, R);
-  rg.addColorStop(0, 'rgba(255,120,80,.6)');
+  rg.addColorStop(0, 'rgba(255,120,80,.7)');
   rg.addColorStop(1, 'rgba(255,120,80,0)');
   c.fillStyle = rg;
   c.beginPath(); c.arc(pt.x, pt.y, R, 0, TAU); c.fill();
@@ -2511,14 +2526,14 @@ function drawSwBoxAim(c, B) {
   c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(pt.x, pt.y); c.stroke();
   c.setLineDash([]);
   c.globalAlpha = 1;
-  aimTag(c, B, pt.x, pt.y - R - 12 * S, pt.far ? '아레나 끝' : '여기에 투하', col, S);
-  if (!SWB_AIM.drag) aimTag(c, B, p.x, p.y - p.r - 30 * S, '끌어서 자리 지정 · 떼면 투하', '#ffe9a8', S);
+  aimTag(c, B, pt.x, pt.y - R - 12 * S, pt.far ? '아레나 끝' : '여기에 상자 24개', col, S);
+  if (!SWB_AIM.drag) aimTag(c, B, p.x, p.y - p.r - 30 * S, '끌어서 자리 지정 · 떼면 폭격', '#ffe9a8', S);
   c.restore();
   c.globalAlpha = 1;
 }
 
 /* ============================================================
-   스피드왜건 각성 2번 «재단 보급 투하» — 바닥 (그림자 · 표적 원) (#6840)
+   스피드왜건 각성 2번 «재단 보급 투하» — 바닥 (그림자 · 착지 원) (#6840)
    공보다 먼저 그려 바닥에 깔리게 한다.
    ============================================================ */
 function drawSwBoxGround(c, B) {
@@ -2526,47 +2541,93 @@ function drawSwBoxGround(c, B) {
   if (!list || !list.length) return;
   const S = GS.S, w = SW_BOX.w * S, R = SW_BOX.r * S;
   for (const f of list) {
+    if (f.delay > 0) continue;                 /* 아직 하늘에서 출발도 안 한 상자 */
     const pose = f.land ? null : swBoxPose(B, f);
     /* 떨어지는 동안 점점 진해지고 커지는 그림자 */
     const gk = f.land ? 1 : (.3 + .7 * pose.drop);
     c.save();
-    c.globalAlpha = .55 * gk;
+    c.globalAlpha = .5 * gk;
     c.fillStyle = 'rgba(0,0,0,.8)';
-    c.beginPath(); c.ellipse(f.x, f.y, w * .5 * gk, w * .21 * gk, 0, 0, TAU); c.fill();
-    c.restore();
-    if (!f.land) {
-      /* 경고 링 — 착지 반경 */
-      c.save();
-      c.globalAlpha = .5 + .35 * Math.sin(B.t * 11);
-      c.strokeStyle = 'rgba(255,120,80,.95)';
-      c.lineWidth = 3 * S;
-      c.setLineDash([13 * S, 9 * S]);
-      c.lineDashOffset = -B.t * 60 * S;
+    c.beginPath(); c.ellipse(f.x, f.y, w * .5 * gk, w * .2 * gk, 0, 0, TAU); c.fill();
+    if (!f.land && pose.p > .45) {
+      /* 경고 링 — 상자 하나의 착지 반경, 가까워질수록 좁혀 온다
+         (떨어지기 시작한 직후에는 그림자만 — 24개 링이 한꺼번에 깔리면 바닥이 시끄럽다) */
+      c.globalAlpha = .16;
+      c.strokeStyle = 'rgba(255,130,80,.95)';
+      c.lineWidth = 1.6 * S;
       c.beginPath(); c.arc(f.x, f.y, R, 0, TAU); c.stroke();
-      c.setLineDash([]);
-      /* 상자가 가까워질수록 좁혀 오는 조준 원 */
-      c.globalAlpha = .85;
+      c.globalAlpha = .5 + .25 * Math.sin(B.t * 13 + (f.seed % 7));
       c.strokeStyle = 'rgba(255,240,200,.95)';
-      c.lineWidth = 2.2 * S;
-      c.beginPath(); c.arc(f.x, f.y, Math.max(R * (1 - pose.drop), 7 * S), 0, TAU); c.stroke();
-      c.restore();
-    } else {
+      c.lineWidth = 1.8 * S;
+      c.beginPath(); c.arc(f.x, f.y, Math.max(R * (1 - pose.drop), 5 * S), 0, TAU); c.stroke();
+    } else if (f.land) {
       /* 착지 — 바닥에서 퍼지는 먼지 테 */
       const q = clamp(f.crush / SW_BOX.crushT, 0, 1);
-      c.save();
-      c.globalAlpha = .5 * (1 - q);
+      c.globalAlpha = .45 * (1 - q);
       c.strokeStyle = 'rgba(216,199,173,.9)';
-      c.lineWidth = 4 * S * (1 - q * .5);
-      c.beginPath(); c.ellipse(f.x, f.y, w * (.5 + .8 * q), w * (.21 + .5 * q), 0, 0, TAU); c.stroke();
-      c.restore();
+      c.lineWidth = 3 * S * (1 - q * .5);
+      c.beginPath(); c.ellipse(f.x, f.y, w * (.5 + .7 * q), w * (.2 + .4 * q), 0, 0, TAU); c.stroke();
     }
+    c.restore();
+  }
+  c.globalAlpha = 1;
+}
+
+/* 4갈래 파편 그림 — sw_box.png 를 네 조각으로 미리 잘라 둔 작은 캔버스 (#6955) */
+let _SWBOX_QUADS;
+function swBoxQuads() {
+  if (_SWBOX_QUADS !== undefined) return _SWBOX_QUADS;
+  const img = (typeof SWBOX_IMG !== 'undefined') ? SWBOX_IMG : null;
+  if (!img || !img.complete || !img.naturalWidth) return null;
+  const W0 = img.naturalWidth, H0 = img.naturalHeight;
+  const qs = [];
+  for (let q = 0; q < 4; q++) {
+    const cv = document.createElement('canvas');
+    cv.width = 144;
+    cv.height = Math.max(1, Math.round(144 * (H0 / 2) / (W0 / 2)));
+    const g = cv.getContext('2d');
+    try {
+      g.drawImage(img, (q % 2) * W0 / 2, Math.floor(q / 2) * H0 / 2, W0 / 2, H0 / 2,
+        0, 0, cv.width, cv.height);
+      /* 잘린 단면 — 상자가 «쪼개졌다»는 게 읽히게 안쪽 두 변에만 어두운 선을 긋는다 */
+      g.strokeStyle = 'rgba(122,88,54,.55)';
+      g.lineWidth = 2.4;
+      g.beginPath();
+      if (q % 2) { g.moveTo(1, 0); g.lineTo(1, cv.height); }            /* 오른쪽 조각 — 왼쪽 단면 */
+      else { g.moveTo(cv.width - 1, 0); g.lineTo(cv.width - 1, cv.height); }
+      if (q > 1) { g.moveTo(0, 1); g.lineTo(cv.width, 1); }             /* 아래 조각 — 위 단면 */
+      else { g.moveTo(0, cv.height - 1); g.lineTo(cv.width, cv.height - 1); }
+      g.stroke();
+    } catch (e) { _SWBOX_QUADS = null; return null; }
+    qs.push(cv);
+  }
+  _SWBOX_QUADS = qs;
+  return qs;
+}
+
+/* 상자가 착지하며 4갈래로 쪼개져 사방으로 튕겨 나가는 조각들 */
+function drawSwBoxFrag(c, B) {
+  const arr = B.swFrags;
+  if (!arr || !arr.length) return;
+  const qs = swBoxQuads();
+  if (!qs) return;
+  for (const d of arr) {
+    const a = Math.min(1, d.life / .3);
+    const q = qs[d.q] || qs[0];
+    c.save();
+    c.globalAlpha = a;
+    c.translate(d.x, d.y);
+    c.rotate(d.rot || 0);
+    const w = d.w * (.84 + .16 * a), h = d.h * (.84 + .16 * a);
+    c.drawImage(q, 0, 0, q.width, q.height, -w / 2, -h / 2, w, h);
+    c.restore();
   }
   c.globalAlpha = 1;
 }
 
 /* ============================================================
    스피드왜건 각성 2번 «재단 보급 투하» — 상자 자체 (#6840)
-   하늘에서 급강하해 착지하고, 쿵! 하고 눌린 채 사라진다.
+   하늘에서 작은 상자들이 비처럼 급강하해 착지하고, 쿵! 하고 눌린 채 사라진다.
    ============================================================ */
 function drawSwBoxAir(c, B) {
   const list = B.swBoxes;
@@ -2575,30 +2636,31 @@ function drawSwBoxAir(c, B) {
   if (!img || !img.complete || !img.naturalWidth) return;
   const w = SW_BOX.w * S, h = w * SW_BOX.aspect;
   for (const f of list) {
-    let sx = 1, sy = 1, alpha = 1, k = 1, lift = 0;
+    if (f.delay > 0) continue;
+    let sx = 1, sy = 1, alpha = 1, k = 1, lift = 0, rot = 0;
     if (!f.land) {
       const pose = swBoxPose(B, f);
       k = pose.k; lift = pose.lift;
-      alpha = Math.min(1, .4 + pose.p * 1.4);
+      alpha = Math.min(1, .45 + pose.p * 1.3);
+      rot = ((f.seed % 21) - 10) * .012 + Math.sin(B.t * 6 + (f.seed % 9)) * .05;
       /* 떨어지는 속도선 — 상자 위로 길게 늘어난 잔상 */
       c.save();
-      c.globalAlpha = .26 * pose.drop;
+      c.globalAlpha = .22 * pose.drop;
       c.strokeStyle = 'rgba(255,236,200,.9)';
-      c.lineWidth = 2.4 * S;
-      for (let i = -1; i <= 1; i++) {
-        const lx = f.x + i * w * .22 * k;
-        const top = f.y - lift - h * k;
-        c.beginPath(); c.moveTo(lx, top); c.lineTo(lx + i * 3 * S, top - h * .45 * k); c.stroke();
-      }
+      c.lineWidth = 2 * S;
+      const top = f.y - lift - h * k;
+      c.beginPath(); c.moveTo(f.x, top); c.lineTo(f.x, top - h * .45 * k); c.stroke();
       c.restore();
     } else {
+      /* 착지 — 상자는 순식간에 사라지고 그 자리를 4갈래 파편이 대신한다 (#6955) */
       const q = clamp(f.crush / SW_BOX.crushT, 0, 1);
-      sx = 1 + .2 * q; sy = 1 - .4 * q;
+      sx = 1 + .1 * q; sy = 1 + .08 * q;
       alpha = 1 - q * q;
     }
     c.save();
     c.globalAlpha = alpha;
     c.translate(f.x, f.y - lift);          /* 상자 바닥(아래 꼭짓점)이 이 자리에 닿는다 */
+    c.rotate(rot);
     c.scale(k * sx, k * sy);
     c.drawImage(img, -w / 2, -h, w, h);
     c.restore();
