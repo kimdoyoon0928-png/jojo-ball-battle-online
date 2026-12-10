@@ -18,7 +18,7 @@ const NETUI = {
       lobCreate: $('lob-create'), lobCode: $('lob-code'), lobJoin: $('lob-join'),
       lobMsg: $('lob-msg'), lobNote: $('lob-note'), rooms: $('lob-rooms'), room: $('lob-room'),
       roomCode: $('room-code'), roomCopy: $('room-copy'), roomLeave: $('room-leave'),
-      slotMe: $('slot-me'), slotThem: $('slot-them'), pickGrid: $('pick-grid'),
+      slotMe: $('slot-me'), slotThem: $('slot-them'), pickGrid: $('pick-grid'), pickBar: $('pick-bar'), pickCount: $('pick-count'),
       readyBtn: $('ready-btn'), roomMsg: $('room-msg'),
       tag: $('online-tag'), toast: $('net-toast')
     };
@@ -233,34 +233,128 @@ const NETUI = {
   },
 
   /* ---------------- 방 ---------------- */
-  buildPicks() {
+  /* 오프라인 선택창과 똑같은 탭별 로스터 (#7243)
+     · 전체 — ALL_CHARS() : 1~6부 + 특별 전원(21인)
+     · 1부  — PART1_CHARS() : 죠나단·체페리·스피드왜건·디오·브루포드·타커스(잠김)
+     · 2~6부 — 오프라인 탭(P345.parts)이 쓰는 목록 그대로
+     · 특별  — SPECIAL_CHARS() : 아직 비어 있음
+     소환 전용 5인(잭·두비·왕첸·타투·아마토)과 1부에서 뺀 3인(스트레이초·다이어·통페티)은
+     어느 탭에도 나오지 않는다. */
+  pickIds(part) {
+    /* 목록은 캐릭터 객체(CHARS)일 수도, id 문자열(P345 탭 목록)일 수도 있다 */
+    const toIds = list => (list || []).map(x => (typeof x === 'string' ? x : (x && x.id))).filter(id => !!CHAR_BY_ID[id]);
+    const all = (typeof ALL_CHARS === 'function') ? ALL_CHARS() : CHARS;
+    if (part === 'all') {
+      /* 오프라인 «전체» 탭과 같은 순서 — 1부 → 2·3·4·5·6부 → 특별 */
+      const seq = [];
+      const push = id => { if (id && seq.indexOf(id) < 0 && CHAR_BY_ID[id]) seq.push(id); };
+      toIds((typeof PART1_CHARS === 'function') ? PART1_CHARS() : all).forEach(push);
+      ['2', '3', '4', '5', '6'].forEach(p => toIds(this.pickIds(p)).forEach(push));
+      toIds((typeof SPECIAL_CHARS === 'function') ? SPECIAL_CHARS() : []).forEach(push);
+      toIds(all).forEach(push);          // 목록에 빠진 캐릭터가 있으면 뒤에 붙인다
+      return seq;
+    }
+    if (part === '1') return toIds((typeof PART1_CHARS === 'function') ? PART1_CHARS() : all);
+    if (part === 'special') return toIds((typeof SPECIAL_CHARS === 'function') ? SPECIAL_CHARS() : []);
+    let list = [];
+    try {
+      if (typeof P345 !== 'undefined' && P345 && P345.parts && P345.parts[part]) {
+        list = (P345.parts[part].list || []).slice();
+      }
+    } catch (e) {}
+    if (!list.length) {
+      const of = (typeof PART_OF === 'function') ? PART_OF : (id => (CHAR_BY_ID[id] || {}).part || 1);
+      list = all.filter(c => String(of(c.id)) === String(part)).map(c => c.id);
+    }
+    return toIds(list);
+  },
+
+  pickName(c) {
+    const p = (typeof PART_OF === 'function') ? PART_OF(c.id) : (c.part || 1);
+    return (p === 'special' ? '특별 ' : (p !== 1 ? p + '부 ' : '')) + (c.short || c.name);
+  },
+
+  renderPicks() {
     const g = this.el.pickGrid;
-    if (!g || this.picksBuilt) return;
+    if (!g) return;
+    const part = this.pickPart || 'all';
+    const ids = this.pickIds(part);
+    if (!ids.length) {
+      g.innerHTML = '<div class="pick-empty">' +
+        (part === 'special' ? '아직 특별 캐릭터가 없어요' : '이 부에 고를 수 있는 캐릭터가 없어요') +
+        '</div>';
+    } else {
+      g.innerHTML = ids.map(id => {
+        const c = CHAR_BY_ID[id];
+        const locked = (typeof isUnlocked === 'function') && !isUnlocked(id);
+        const nm = this.pickName(c);
+        return `<button class="pick${locked ? ' locked' : ''}" data-id="${id}" style="--c:${c.color}"` +
+          ` title="${locked ? c.name + ' — 잠김' : nm}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
+          `<img alt="${c.name}" src="${AVATARS[id]}"><span>${nm}</span>` +
+          (locked ? '<i class="plock">🔒</i>' : '') +
+          `</button>`;
+      }).join('');
+      g.querySelectorAll('.pick').forEach(btn => btn.addEventListener('click', () => {
+        if (btn.disabled || ((typeof isUnlocked === 'function') && !isUnlocked(btn.dataset.id))) return;
+        SFX.play('select');
+        NET.room.myChar = btn.dataset.id;
+        GS.playerId = btn.dataset.id;
+        if (NET.ch) { netTrack(true); netPingState(); }
+        this.syncRoom();
+        netMaybeStart();
+      }));
+    }
+    this.syncPickBar();
+    this.syncPickLabel(ids);
+    this.syncRoom();
+  },
+
+  syncPickBar() {
+    const bar = this.el.pickBar;
+    if (!bar) return;
+    const part = this.pickPart || 'all';
+    bar.querySelectorAll('.pb').forEach(b => {
+      const on = b.getAttribute('data-ppart') === part;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  },
+
+  /* 라벨도 지금 탭의 실제 해금 상태를 따라간다 — 1부는 «5인 해금 · 타커스 잠김» */
+  syncPickLabel(ids) {
+    const el = this.el.pickCount;
+    if (!el) return;
+    const list = ids || [];
+    if (!list.length) {
+      el.textContent = (this.pickPart === 'special') ? '아직 특별 캐릭터 없음' : '고를 캐릭터 없음';
+      return;
+    }
+    const lock = id => (typeof isUnlocked === 'function') && !isUnlocked(id);
+    const locked = list.filter(lock);
+    const n = list.length - locked.length;
+    const names = locked.map(id => (CHAR_BY_ID[id] && (CHAR_BY_ID[id].short || CHAR_BY_ID[id].name)) || id);
+    el.textContent = n + '인 해금 · ' + (names.length ? names.join('·') + ' 잠김' : '잠김 없음');
+  },
+
+  buildPicks() {
+    if (this.picksBuilt) return;
     this.picksBuilt = true;
-    g.innerHTML = CHARS.map(c => {
-      const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
-      /* 특별 캐릭터(part:'special')도 이름 앞에 어느 탭 사람인지 붙여 준다 (#5688) */
-      const p = (typeof PART_OF === 'function') ? PART_OF(c.id) : (c.part || 1);
-      const nm = (p === 'special' ? '특별 ' : (p !== 1 ? p + '부 ' : '')) + (c.short || c.name);
-      return `<button class="pick${locked ? ' locked' : ''}" data-id="${c.id}" style="--c:${c.color}"` +
-        ` title="${locked ? c.name + ' — 잠김' : nm}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
-        `<img alt="${c.name}" src="${AVATARS[c.id]}"><span>${nm}</span>` +
-        (locked ? '<i class="plock">🔒</i>' : '') +
-        `</button>`;
-    }).join('');
-    g.querySelectorAll('.pick').forEach(btn => btn.addEventListener('click', () => {
-      if (btn.disabled || ((typeof isUnlocked === 'function') && !isUnlocked(btn.dataset.id))) return;
-      SFX.play('select');
-      NET.room.myChar = btn.dataset.id;
-      GS.playerId = btn.dataset.id;
-      if (NET.ch) { netTrack(true); netPingState(); }
-      this.syncRoom();
-      netMaybeStart();
-    }));
+    if (!this.pickPart) this.pickPart = 'all';
+    if (this.el.pickBar) this.el.pickBar.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('.pb') : null;
+      if (!b) return;
+      const p = b.getAttribute('data-ppart'), next = p === 'all' || p === 'special' ? p : String(p | 0);
+      if (!p || next === this.pickPart) return;
+      SFX.play('ui');
+      this.pickPart = next;
+      this.renderPicks();
+    });
+    this.renderPicks();
     /* 잠긴 캐릭터가 기본값으로 잡혔으면 해금된 캐릭터로 되돌린다 */
     if ((typeof isUnlocked === 'function') && !isUnlocked(NET.room.myChar || GS.playerId)) {
       NET.room.myChar = 'jonathan'; GS.playerId = 'jonathan';
       if (NET.ch) { netTrack(true); netPingState(); }
+      this.syncRoom();
     }
   },
 

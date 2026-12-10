@@ -73,7 +73,18 @@
           <button id="room-leave" class="room-leave">나가기</button>
         </div>
         <div class="slots" id="slots-box"></div>
-        <div class="pick-label">캐릭터 선택 <i>5인 해금 · 타커스 잠김</i></div>
+        <div class="pick-label">캐릭터 선택 <i id="pick-count">5인 해금 · 타커스 잠김</i></div>
+        <!-- 오프라인 선택창과 같은 탭 바 — 전체 · 1~6부 · 특별 (#7243) -->
+        <nav id="pick-bar" class="part-bar pick-bar" aria-label="캐릭터 부 선택">
+          <button class="pb pb-all on" type="button" data-ppart="all" aria-pressed="true" title="전체 — 1~6부 + 특별 캐릭터 전원">전체</button>
+          <button class="pb" type="button" data-ppart="1" aria-pressed="false">1부</button>
+          <button class="pb" type="button" data-ppart="2" aria-pressed="false" title="2부 · 전투조류">2부</button>
+          <button class="pb" type="button" data-ppart="3" aria-pressed="false" title="3부 · 스타더스트 크루세이더즈">3부</button>
+          <button class="pb" type="button" data-ppart="4" aria-pressed="false" title="4부 · 다이아몬드는 부서지지 않는다">4부</button>
+          <button class="pb" type="button" data-ppart="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
+          <button class="pb" type="button" data-ppart="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
+          <button class="pb pb-sp" type="button" data-ppart="special" aria-pressed="false" title="특별 — 죠죠가 아닌 캐릭터">특별</button>
+        </nav>
         <div id="pick-grid" class="pick-grid"></div>
         <button id="ready-btn" class="ready-btn">준비 완료</button>
         <p id="room-msg" class="lob-msg"></p>
