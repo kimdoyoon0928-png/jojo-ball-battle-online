@@ -169,6 +169,8 @@ const UI = {
            `<li class="special"><span class="kk">${specialOf(c.id).ico}</span><span class="tx"><b>${specialOf(c.id).name}<em>각성하면 함께 발동 · 각성 20초 동안</em></b><p>${specialOf(c.id).desc}</p></span></li>` : ''}
          ${c.awS1 ?
            `<li class="ult"><span class="kk">${c.awS1.ico}</span><span class="tx"><b>${c.awS1.name}<em>각성 중 1번 · ${c.awS1.cd}초</em></b><p>${c.awS1.desc}</p></span></li>` : ''}
+         ${c.awS2 ?
+           `<li class="ult"><span class="kk">${c.awS2.ico}</span><span class="tx"><b>${c.awS2.name}<em>각성 중 2번 · ${c.awS2.cd}초</em></b><p>${c.awS2.desc}</p></span></li>` : ''}
          ${c.skills.map(s =>
            `<li><span class="kk">${s.ico}</span><span class="tx"><b>${s.name}<em>${s.k} · ${s.cd}초${s.hold ? ' · 길게 눌러 충전' : ''}</em></b><p>${s.desc}</p></span></li>`).join('')}
          <li class="s3"><span class="kk">${c.s3 ? c.s3.ico : '③'}</span><span class="tx"><b>${c.s3 ? c.s3.name : '3번 스킬'}<em>S3${c.s3 ? ' · ' + c.s3.cd + '초' : ' · 준비중'}</em></b><p>${c.s3 ? c.s3.desc : '각성 전 3번 자리. 이 캐릭터의 3번 스킬은 아직 준비 중이다. ⚡ 각성하면 이 자리가 원래 궁극기로 바뀐다.'}</p>${c.s3 && c.s3.cry ? `<p class="cry">“${c.s3.cry}”</p>` : ''}</span></li>
@@ -474,6 +476,7 @@ const UI = {
       knobTo(0, 0);
       AIM.active = false; AIM.pid = null; AIM.slot = null; AIM.dir = null;
       SWF_AIM.on = false; SWF_AIM.drag = false;
+      SWB_AIM.on = false; SWB_AIM.drag = false;
     };
 
     el.addEventListener('pointerdown', ev => {
@@ -512,6 +515,13 @@ const UI = {
         SWF_AIM.on = true; SWF_AIM.ox = 0; SWF_AIM.oy = 0;
         SWF_AIM.ax = a.x; SWF_AIM.ay = a.y; SWF_AIM.drag = false;
       }
+      /* 스피드왜건 각성 2번 «재단 보급 투하» — 누르고 끄는 동안 투하 지점(표적 원)이
+         따라다니고, 떼면 그 자리에 상자가 떨어진다 (#6840) */
+      if (slot === 's2' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
+        const a = swBoxAutoPoint(GS.B, p);
+        SWB_AIM.on = true; SWB_AIM.ox = 0; SWB_AIM.oy = 0;
+        SWB_AIM.ax = a.x; SWB_AIM.ay = a.y; SWB_AIM.drag = false;
+      }
     });
 
     el.addEventListener('pointermove', ev => {
@@ -521,11 +531,13 @@ const UI = {
       if (d > DEAD) {
         dir = { x: dx / d, y: dy / d };
         AIM.dir = dir;
-        /* 재단 설치 — 손가락이 움직인 만큼 설치 지점이 스피드왜건 둘레를 따라온다 */
+        /* 재단 설치 · 보급 투하 — 손가락이 움직인 만큼 자리가 따라온다 */
         if (SWF_AIM.on) { SWF_AIM.ox = dx; SWF_AIM.oy = dy; SWF_AIM.drag = true; }
+        if (SWB_AIM.on) { SWB_AIM.ox = dx; SWB_AIM.oy = dy; SWB_AIM.drag = true; }
       } else {
         dir = null; AIM.dir = null;
         if (SWF_AIM.on) { SWF_AIM.ox = 0; SWF_AIM.oy = 0; SWF_AIM.drag = false; }
+        if (SWB_AIM.on) { SWB_AIM.ox = 0; SWB_AIM.oy = 0; SWB_AIM.drag = false; }
       }
       const k = Math.min(PULL, d);
       knobTo(d > .01 ? dx / d * k : 0, d > .01 ? dy / d * k : 0);
@@ -543,6 +555,8 @@ const UI = {
       /* 재단 설치 — 떼는 순간의 설치 지점을 먼저 붙잡아 둔다 (#6810) */
       let placeAt = null;
       if (SWF_AIM.on && GS.B && GS.B.player) placeAt = swFoundAimPoint(GS.B, GS.B.player);
+      /* 보급 투하 — 떼는 순간의 투하 지점 (#6840) */
+      if (SWB_AIM.on && GS.B && GS.B.player) placeAt = swBoxAimPoint(GS.B, GS.B.player);
       resetState();
 
       if (!GS.B || GS.screen !== 'battle') return;
@@ -1420,6 +1434,33 @@ window.__game = {
     };
   },
   awaken() { const B = GS.B; if (!B) return false; return tryAwaken(B, B.player); },
+  /* 스피드왜건 각성 2번 «재단 보급 투하» 검증 (#6840) */
+  swBox() {
+    const B = GS.B; if (!B) return null;
+    const b = B.balls.find(x => x.char.id === 'speedwagon' && !x.dead);
+    const o = B.balls.find(x => !x.dead && b && x.team !== b.team);
+    return {
+      img: !!(typeof SWBOX_IMG !== 'undefined' && SWBOX_IMG && SWBOX_IMG.complete && SWBOX_IMG.naturalWidth),
+      fallT: SW_BOX.fallT, r: +((SW_BOX.r * GS.S).toFixed(1)),
+      list: (B.swBoxes || []).map(f => ({ x: Math.round(f.x), y: Math.round(f.y), t: +(f.t || 0).toFixed(2),
+        p: +(clamp(f.t / SW_BOX.fallT, 0, 1)).toFixed(2), land: !!f.land, crush: +(f.crush || 0).toFixed(2), team: f.team })),
+      aim: { on: !!SWB_AIM.on, drag: !!SWB_AIM.drag, ox: Math.round(SWB_AIM.ox || 0), oy: Math.round(SWB_AIM.oy || 0),
+        at: b ? (() => { const p = swBoxAimPoint(B, b); return { x: Math.round(p.x), y: Math.round(p.y), far: !!p.far }; })() : null,
+        auto: b ? (() => { const p = swBoxAutoPoint(B, b); return { x: Math.round(p.x), y: Math.round(p.y) }; })() : null },
+      me: b ? { x: Math.round(b.x), y: Math.round(b.y), awk: b.awkT > 0, cd2: +(b.cd.s2 || 0).toFixed(2) } : null,
+      audio: {
+        fall: (() => { try { return +SWBOXV.duration('fall').toFixed(2); } catch (e) { return null; } })(),
+        crash: (() => { try { return +SWBOXV.duration('crash').toFixed(2); } catch (e) { return null; } })(),
+        playing: (() => { try { return SWBOXV.playing; } catch (e) { return null; } })(),
+        last: (() => { try { return SWBOXV.lastStart(); } catch (e) { return null; } })()
+      },
+      label: UI.el.s2.querySelector('.lbl').textContent,
+      ico: UI.el.s2.querySelector('.ico').textContent,
+      enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, x: Math.round(o.x), y: Math.round(o.y),
+        spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2), stun: +(o.stun || 0).toFixed(2) } : null,
+      nums: B.nums.map(n => n.text).slice(-5)
+    };
+  },
   setAwk(v) {
     const B = GS.B; const b = B && B.player; if (!b) return null;
     b.awk = clamp(+v || 0, 0, AWK.max);

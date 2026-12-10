@@ -399,6 +399,22 @@ def main():
     found = os.path.join(ASSETS, 'sw_foundation.png')
     found_js = 'const SWFOUND_SRC = "%s";\n' % data_uri(found, 'image/png') if os.path.exists(found) else 'const SWFOUND_SRC = "";\n'
 
+    # 스피드왜건 각성 2번 «재단 보급 투하» — 사용자가 보낸 상자 그림(700×700)에서
+    #   흰 배경을 가장자리부터 따 내고 남은 흰 테두리도 지운 투명 PNG (#6840).
+    #   하늘에서 떨어져 착지하는 상자로 그린다.
+    box = os.path.join(ASSETS, 'sw_box.png')
+    box_js = 'const SWBOX_SRC = "%s";\n' % data_uri(box, 'image/png') if os.path.exists(box) else 'const SWBOX_SRC = "";\n'
+
+    # 스피드왜건 각성 2번 «재단 보급 투하» 두 소리 — 사용자가 보낸 mp3 두 개 (#6840).
+    #   앞뒤 무음만 덜고(휘파람 0.12~3.00초 · 충돌 0.28~1.05초) 모노 44.1kHz · −16 LUFS
+    #   · AAC 112kbps 로 맞췄다. 휘파람은 2.88초로 낙하 시간(SW_BOX.fallT)과 같다.
+    swbox = {}
+    for key, fn in (('fall', 'sw_box_fall.m4a'), ('crash', 'sw_box_crash.m4a')):
+        p_ = os.path.join(ASSETS, 'vo', fn)
+        if os.path.exists(p_):
+            swbox[key] = data_uri(p_, 'audio/mp4')
+    swbox_js = 'const SW_BOX_SRC = ' + json.dumps(swbox, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     # 각성 1번 음성 — 죠나단·체페리 공용 (VOICE · ZEPVOICE 둘 다 'leaf' 키로 쓴다)
     lv = {}
     p_leaf = os.path.join(ASSETS, 'vo', 'leaf_aw_s1.m4a')
@@ -477,7 +493,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)

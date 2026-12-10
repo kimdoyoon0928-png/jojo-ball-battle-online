@@ -606,6 +606,8 @@ function netSnapshot(B) {
     /* 스피드왜건 재단 — 게스트 화면에도 같은 자리에 같은 상태로 세운다 (#6295) */
     swf: (B.swFounds || []).map(f => ({ x: NR(f.x), y: NR(f.y), w: NR(f.w), h: NR(f.h),
       hi: f.hits | 0, ag: NR2(f.age || 0), br: NR2(f.brk), dr: f.brkDir | 0, sd: f.seed | 0, tm: f.team | 0 })),
+    /* 스피드왜건 각성 2번 «재단 보급 투하» — 떨어지는 상자를 같은 자리·같은 높이로 (#6840) */
+    swb: (B.swBoxes || []).map(f => ({ x: NR(f.x), y: NR(f.y), t: NR2(f.t || 0), ln: f.land ? 1 : 0, cr: NR2(f.crush || 0), tm: f.team | 0 })),
     pr: (B.projs || []).map(p => ({
       x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
       k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1),
@@ -713,6 +715,14 @@ function netGuestCast(b, slot, o) {
     else netSend('a', { a: 's1', d: dir, at });
     return false;
   }
+  if (slot === 's2') {
+    /* 보급 투하 지점 — 재단과 같은 방식으로 아레나 비율을 보낸다 (#6840) */
+    const bd = GS.B && GS.B.bounds;
+    const at = (o && o.at && bd) ? { fx: NR2((o.at.x - bd.x) / bd.w), fy: NR2((o.at.y - bd.y) / bd.h) } : null;
+    netSend('a', { a: 's2', d: dir, at });
+    UI.pulse(slot);
+    return false;
+  }
   netSend('a', { a: slot, d: dir });
   if (slot === 'basic') UI.pulse('s1');
   else UI.pulse(slot);
@@ -779,7 +789,7 @@ function netOnAction(p) {
       case 'awk':
         if (typeof awaken === 'function') awaken(B, g);
         break;
-      case 's2': castSkill(B, g, 's2', dir ? { dir } : null); break;
+      case 's2': castSkill(B, g, 's2', at ? { dir, at } : (dir ? { dir } : null)); break;
       case 'ult': castSkill(B, g, 'ult', dir ? { dir } : null); break;
       case 'sp': castSpecial(B, g); break;
       case 'tap': {
@@ -905,6 +915,12 @@ function netApplyState(B, s) {
       brkDir: f.dr || 1, seed: f.sd | 0, team: f.tm | 0, hitT: 0, shakeT: 0
     }));
   } else if (B.swFounds) B.swFounds.length = 0;
+  /* 스피드왜건 각성 2번 «재단 보급 투하» — 호스트가 떨어뜨린 상자를 같은 진행도로 그린다 (#6840) */
+  if (Array.isArray(s.swb)) {
+    B.swBoxes = s.swb.map(f => ({
+      x: MX(f.x), y: MY(f.y), t: f.t || 0, land: !!f.ln, crush: f.cr || 0, team: f.tm | 0, owner: null
+    }));
+  } else if (B.swBoxes) B.swBoxes.length = 0;
   /* ⚡ 각성 컷신 — 호스트가 시작하면 게스트 화면도 같은 만화 칸과 음성으로 맞춘다 (#4990) */
   if (s.ac) {
     if (!B.awkCine || B.awkCine.id !== s.ac.ci) {
@@ -935,7 +951,7 @@ function netApplyState(B, s) {
     if (s.cu.ci) B.cutin.charId = s.cu.ci;
   } else if (B.cutin) B.cutin = null;
   if (Array.isArray(s.sf)) for (const n of s.sf) { try { SFX.play(n); } catch (e) {} }
-  if (Array.isArray(s.vo)) for (const v of s.vo) { try { v ? (v.indexOf('d:') === 0 ? DIOVOICE.play(v.slice(2)) : VOICE.play(v)) : VOICE.stopAll(); } catch (e) {} }
+  if (Array.isArray(s.vo)) for (const v of s.vo) { try { v ? (v.indexOf('d:') === 0 ? DIOVOICE.play(v.slice(2)) : v.indexOf('x:') === 0 ? SWBOXV.play(v.slice(2)) : VOICE.play(v)) : VOICE.stopAll(); } catch (e) {} }
   if (Array.isArray(s.fx)) {
     NET.fxIn = (NET.fxIn || 0) + s.fx.length;
     for (const f of s.fx) {
@@ -1186,6 +1202,21 @@ function netExitMatch() {
     const _ds = DIOVOICE.stopAll;
     DIOVOICE.stopAll = function () {
       const r = _ds.call(DIOVOICE);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
+      return r;
+    };
+  } catch (e) {}
+  /* 스피드왜건 각성 2번 «재단 보급 투하» 두 소리도 호스트에서 게스트로 — 'x:' 접두사 (#6840) */
+  try {
+    const _bp = SWBOXV.play;
+    SWBOXV.play = function (k, v, o) {
+      const r = _bp.call(SWBOXV, k, v, o);
+      if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('x:' + k);
+      return r;
+    };
+    const _bs = SWBOXV.stopAll;
+    SWBOXV.stopAll = function () {
+      const r = _bs.call(SWBOXV);
       if (NET.live && NET.role === 'host' && NET.ch && NET.voQ.length < 4) NET.voQ.push('');
       return r;
     };

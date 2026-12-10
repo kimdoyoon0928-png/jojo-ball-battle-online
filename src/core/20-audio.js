@@ -1014,6 +1014,41 @@ if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
 })();
 
 /* ============================================================
+   SWBOXV — 스피드왜건 각성 2번 «재단 보급 투하» 두 소리 (#6840)
+   "스피드 왜건 각성스킬 2번을 이 효과음으로 이 박스를 떨구는걸로 해줘"
+   · fall  : 떨어지는 휘파람 (sw_box_fall.m4a · 2.88초 · −16 LUFS). 앞 0.12초 무음과
+             뒤 1.6초 페이드 테일을 덜고, 낙하 시간(SW_BOX.fallT = 2.88초)과 길이를 맞췄다
+   · crash : 박스가 쿵! 하고 부서지는 소리 (sw_box_crash.m4a · 0.77초 · −16 LUFS)
+             착지하는 그 프레임에 휘파람을 끊고 0ms 로 터진다
+   ※ 1번 톱니 모자(SWVOICE)·2번 힐(SWHEALVOICE)·3번 소환(SPEEDWAGONVOICE)·각성 컷신(SWAWKVOICE)
+     과는 다른 벌이라 서로 끊지 않는다.
+   🎵 소리 끄기를 누르면 같이 멈춘다.
+   ============================================================ */
+const SWBOXV = makeVoice('swbox_',
+  (typeof SW_BOX_SRC !== 'undefined' && SW_BOX_SRC) ? SW_BOX_SRC : {}, 1, {
+  fall: .008,   /* 앞 8ms(인코더 프라이밍)만 덜고 휘파람부터 */
+  crash: 0
+});
+
+if (typeof SFX !== 'undefined' && SFX && SFX.toggle) {
+  const _swBoxToggle = SFX.toggle;
+  SFX.toggle = function () {
+    const m = _swBoxToggle.call(SFX);
+    if (m) SWBOXV.stopAll();
+    return m;
+  };
+}
+(function () {
+  const p = () => { try { SWBOXV.prime(); } catch (e) {} try { AUDIO_ENGINE.unlock(); } catch (e) {} };
+  try {
+    window.addEventListener('pointerdown', p, { passive: true });
+    window.addEventListener('touchstart', p, { passive: true });
+    window.addEventListener('click', p);
+    window.addEventListener('keydown', p);
+  } catch (e) {}
+})();
+
+/* ============================================================
    JONM1VOICE — 죠나단 기본 공격 «흣!»
    사용자가 보낸 1초짜리 클립(?6780)에서 휘두르는 순간의 짧은 숨소리만 뗐다.
    0.03 ~ 0.265초 · 150~4600Hz 만 남겨 음악 베드를 덜고, 평균 -16dB 로 맞췄다.
@@ -1092,6 +1127,7 @@ function stopAllCharVoices() {
   try { if (typeof SPEEDWAGONVOICE !== 'undefined' && SPEEDWAGONVOICE && SPEEDWAGONVOICE.stopAll) SPEEDWAGONVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWAWKVOICE !== 'undefined' && SWAWKVOICE && SWAWKVOICE.stopAll) SWAWKVOICE.stopAll(); } catch (e) {}
   try { if (typeof SWHEALVOICE !== 'undefined' && SWHEALVOICE && SWHEALVOICE.stopAll) SWHEALVOICE.stopAll(); } catch (e) {}
+  try { if (typeof SWBOXV !== 'undefined' && SWBOXV && SWBOXV.stopAll) SWBOXV.stopAll(); } catch (e) {}
   try { if (typeof AWK2VOICE !== 'undefined' && AWK2VOICE && AWK2VOICE.stopAll) AWK2VOICE.stopAll(); } catch (e) {}
   try { if (typeof JONAWVOICE !== 'undefined' && JONAWVOICE && JONAWVOICE.stopAll) JONAWVOICE.stopAll(); } catch (e) {}
   try { if (typeof BRUFORDVOICE !== 'undefined' && BRUFORDVOICE && BRUFORDVOICE.stopAll) BRUFORDVOICE.stopAll(); } catch (e) {}

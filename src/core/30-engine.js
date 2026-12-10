@@ -74,6 +74,7 @@ function newBattle(mode, playerId, oppId) {
     beamFields: [],       /* 공열안자경 소거 경로 */
     summons: [],          /* 디오 각성 2번 시생인 소환 — 잭 · 두비 · 왕첸 */
     swFounds: [],         /* 스피드왜건 각성 1번 «스피드왜건 재단» — 아레나 중앙에 서는 건물 (#6295) */
+    swBoxes: [],          /* 스피드왜건 각성 2번 «재단 보급 투하» — 하늘에서 떨어지는 상자 (#6840) */
     dioSummonSeq: null,   /* 디오 각성 2번 — 이름을 부를 때마다 «똭!» 하고 하나씩 세우는 중 */
     dummyMode: 'idle', dummyState: null
   };
@@ -4270,6 +4271,158 @@ function swFoundHit(B, f, b) {
   if (owner && owner.isPlayer) callout(B, '반갈죽!!', '#ffd27a', '50 + 벽꿍!');
 }
 
+/* ============================================================
+   스피드왜건 각성 2번 «재단 보급 투하» (#6840)
+   "스피드 왜건 각성스킬 2번을 이 효과음으로 이 박스를 떨구는걸로 해줘"
+   · 사용자가 보낸 상자 그림(sw_box.png)이 하늘에서 급강하한다
+   · 사용자가 보낸 «떨어지는 휘파람» 소리(2.88초)가 끝나는 그 순간 착지하고,
+     곧바로 사용자가 보낸 «박스 충돌» 소리와 함께 터진다 — 그래서 낙하 시간을
+     소리 길이(SW_BOX.fallT)와 똑같이 맞췄다. 소리를 끈 판에서도 같은 박자다.
+   · 착지 반경 안의 «적»만 맞는다 — 스피드왜건과 아군은 맞지 않는다
+   ============================================================ */
+const SW_BOX = {
+  /* 상자 그림(투명 PNG 561×540) 한 변 (× GS.S). 412 화면에서 약 119px —
+     공 지름(약 40px)의 세 배쯤 되는 «보급 상자» 크기다. */
+  w: 172,
+  aspect: 540 / 561,     /* 그림 원본 비율 */
+  fallH: 640,            /* 처음 보이는 높이 (× GS.S) — 아레나 위 화면 밖에서 들어온다 */
+  fallT: 2.88,           /* 떨어지는 시간 = 떨어지는 휘파람 소리 길이(sw_box_fall.m4a) */
+  dmg: 42,               /* 각성 피해 배율(1.25)·공격 배율(0.96)이 곱해져 실표시 약 50 */
+  r: 116,                /* 착지 피해 반경 (× GS.S) — 412 화면 80px · 상자 폭(119px)보다 살짝 넓은 충격파 */
+  knock: 680,            /* 착지 넉백 (× GS.S) */
+  stun: .4,
+  crushT: .62,           /* 착지 뒤 상자가 눌려 사라지는 시간 */
+  edge: 6                /* 착지 지점이 아레나 벽에서 떨어지는 최소 간격 (× GS.S) */
+};
+
+/* 조준 중인 투하 지점 — 버튼을 누르고 끄는 동안의 손가락 이동량(월드 px).
+   UI(60-ui)가 채우고, 그리기(50-render)가 읽어 «표적 원 + 착지 범위»를 그린다. */
+const SWB_AIM = { on: false, ox: 0, oy: 0, ax: 0, ay: 0, drag: false };
+
+/* 투하 지점을 아레나 안으로 당긴다 — 상자가 벽 밖으로 떨어지지 않게 */
+function swBoxPlace(B, x, y) {
+  const S = GS.S, bx = B.bounds;
+  const hw = SW_BOX.w * S * .42, hh = SW_BOX.w * SW_BOX.aspect * S * .42, m = SW_BOX.edge * S;
+  const cx = clamp(x, bx.x + hw + m, bx.x + bx.w - hw - m);
+  const cy = clamp(y, bx.y + hh + m, bx.y + bx.h - hh - m);
+  return { x: cx, y: cy, clamped: (Math.abs(cx - x) > .5 || Math.abs(cy - y) > .5) };
+}
+
+/* 조준 중인 투하 지점 — 누를 때 잡아 둔 자리(ax·ay) 에서 손가락이 움직인 만큼 옮긴다.
+   재단(#6810)과 달리 «아레나 어디든» 놓을 수 있다 — 하늘에서 떨어지는 상자라 거리 제한이 없다. */
+function swBoxAimPoint(B, b) {
+  const x = SWB_AIM.ax + (SWB_AIM.ox || 0);
+  const y = SWB_AIM.ay + (SWB_AIM.oy || 0);
+  const p = swBoxPlace(B, x, y);
+  p.far = p.clamped;
+  return p;
+}
+
+/* 끌지 않고 짧게 탭했을 때 — 가장 가까운 적의 자리로 떨어뜨린다.
+   2.88초나 떨어지는 동안 적이 걸어가 버리므로, 지금 속도만큼 «살짝 앞»을 잡아 준다
+   (앞잡는 거리는 착지 반경의 1.2배까지만 — 상자가 엉뚱한 데 떨어져 보이지 않게). */
+function swBoxAutoTarget(B, b) {
+  const t = nearestEnemy(B, b, 0);
+  if (t) {
+    let px = t.x, py = t.y;
+    const vx = t.vx || 0, vy = t.vy || 0, sp = Math.hypot(vx, vy);
+    if (sp > 40 * GS.S) {
+      const lead = Math.min(sp * SW_BOX.fallT * .35, SW_BOX.r * GS.S * 1.2);
+      px += vx / sp * lead; py += vy / sp * lead;
+    }
+    return { x: px, y: py };
+  }
+  const a = norm(b.aim.x || 0, b.aim.y || -1);
+  return { x: b.x + a.x * 200 * GS.S, y: b.y + a.y * 200 * GS.S };
+}
+function swBoxAutoPoint(B, b) {
+  const a = swBoxAutoTarget(B, b);
+  return swBoxPlace(B, a.x, a.y);
+}
+
+/* 각성 2번 — 하늘에서 상자를 떨군다 */
+function speedwagonAwS2(B, b, o) {
+  if (!b || b.dead || !B.started || B.over) return false;
+  const at = (o && o.at && isFinite(o.at.x) && isFinite(o.at.y))
+    ? swBoxPlace(B, o.at.x, o.at.y) : swBoxAutoPoint(B, b);
+  const list = B.swBoxes || (B.swBoxes = []);
+  if (list.length >= 4) list.shift();       /* 아무리 빨라도 하늘에 네 개까지만 */
+  list.push({ owner: b, team: b.team, x: at.x, y: at.y, t: 0, land: false, crush: 0, seed: (Math.random() * 1e9) | 0 });
+  /* 떨어지는 휘파람 — 누른 그 프레임에 0ms 로 시작해 «착지»까지 이어진다 */
+  try { SWBOXV.play('fall', .9); } catch (e) {}
+  if (b.isPlayer) callout(B, '재단 보급 투하!', '#ffcf8a', '떨어지는 자리에서 비켜!');
+  return true;
+}
+
+/* 낙하 자세 — 점점 빨라지는 낙하(p^1.6)와, 멀리서 오는 상자가 가까워지며 커지는 크기.
+   떨어지는 거리는 «기본 높이»와 «아레나 위쪽 끝까지의 거리» 중 짧은 쪽 — 목표가 아레나
+   위쪽이어도 상자가 화면 밖에서 오래 기다리지 않고 위에서 바로 보인다. */
+function swBoxPose(B, f) {
+  const p = clamp(f.t / SW_BOX.fallT, 0, 1);
+  const drop = Math.pow(p, 1.6);
+  const S = GS.S, h = SW_BOX.w * SW_BOX.aspect * S;
+  const top = (B && B.bounds) ? B.bounds.y - h * .15 : 0;
+  const lift0 = clamp(f.y - top, SW_BOX.fallH * S * .34, SW_BOX.fallH * S);
+  return { p, drop, k: .34 + .66 * Math.pow(p, 1.35), lift: lift0 * (1 - drop) };
+}
+
+/* 상자의 시계 — 낙하 → 착지(피해·소리) → 눌려 사라짐 */
+function updateSwBoxes(B, dt) {
+  /* 손가락이 이미 떨어졌는데 pointerup 을 놓친 경우 — 조준 표시가 남지 않게 */
+  if (SWB_AIM.on && !AIM.active) { SWB_AIM.on = false; SWB_AIM.drag = false; }
+  const list = B.swBoxes;
+  if (!list || !list.length) return;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const f = list[i];
+    if (!f.land) {
+      f.t += dt;
+      if (f.t >= SW_BOX.fallT) { f.t = SW_BOX.fallT; f.land = true; f.crush = 0; swBoxLand(B, f); }
+      continue;
+    }
+    f.crush += dt;
+    if (f.crush >= SW_BOX.crushT) list.splice(i, 1);
+  }
+}
+
+/* 착지 — 사용자가 보낸 박스 충돌음과 함께 반경 안의 적을 때린다 */
+function swBoxLand(B, f) {
+  /* 판이 이미 끝났으면(결과 화면) 소리·피해 없이 상자만 사라진다 */
+  if (!B.started || B.over) return;
+  const S = GS.S, R = SW_BOX.r * S;
+  const owner = (f.owner && !f.owner.dead) ? f.owner : null;
+  try { SWBOXV.play('crash', .95); } catch (e) {}
+  /* 충격파 · 파편 */
+  addFx(B, { t: 'shockwave', x: f.x, y: f.y, r: R * 1.18, life: .55, dur: .55, color: '#ffe0a8' });
+  addFx(B, { t: 'ring', x: f.x, y: f.y, r: R * .18, r2: R * 1.05, life: .46, dur: .46, color: '#ffe9c0', w: 5 * S });
+  addFx(B, { t: 'impact', x: f.x, y: f.y, r: R * .62, life: .4, dur: .4, color: '#fff0cf' });
+  sparks(B, f.x, f.y, 30, '#ffe0a8', 1.9);
+  sparks(B, f.x, f.y, 24, '#c69a63', 1.6);       /* 뜯겨 나간 골판지 조각 */
+  sparks(B, f.x, f.y, 12, '#8a6a45', 1.35);
+  for (let k = 0; k < 10; k++) {                 /* 바닥에서 솟는 먼지 */
+    const a = rnd(0, TAU), sp = rnd(70, 210) * S;
+    addFx(B, { t: 'spark', x: f.x + rnd(-R * .4, R * .4), y: f.y + rnd(-R * .16, R * .16),
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40 * S,
+      life: rnd(.3, .6), dur: .6, color: '#d8c7ad', size: rnd(2.2, 4.4) * S });
+  }
+  B.shake = Math.max(B.shake, 17 * S);
+  B.hitStop = Math.max(B.hitStop, .06);
+  /* 반경 안의 적만 — 같은 팀(스피드왜건·아군·자기 소환수)은 맞지 않는다 */
+  for (const b of B.balls) {
+    if (!b || b.dead || b.team === f.team) continue;
+    const d = dist(f.x, f.y, b.x, b.y);
+    if (d > R + b.r) continue;
+    dealDamage(B, b, SW_BOX.dmg, owner, {});
+    if (b.dead) continue;
+    let out = norm(b.x - f.x, b.y - f.y);
+    if (out.l < .01) out = { x: 0, y: b.y >= f.y ? 1 : -1, l: 1 };
+    pushBall(b, out.x, out.y, SW_BOX.knock * S);
+    b.stun = Math.max(b.stun, SW_BOX.stun);
+    addFx(B, { t: 'impact', x: b.x, y: b.y, r: b.r * 1.5, life: .26, dur: .26, color: '#ffe0a8' });
+  }
+  if (owner && owner.isPlayer) B.flash = Math.max(B.flash, .12);
+  if (B.flash > 0) B.flashColor = '#fff4d8';
+}
+
 /* 3번 소환 음성 — 실패해도 게임은 그대로 흘러간다 */
 function swVoice(key, vol) { try { SPEEDWAGONVOICE.play(key, vol == null ? 1 : vol); } catch (e) {} }
 /* 음원이 지금 어디까지 흘렀는지(초) — 소리를 껐거나 아직 디코딩 전이면 0 */
@@ -5787,6 +5940,8 @@ const SKILLS = {
     s3(B, b) { return speedwagonS3(B, b); },
     /* 각성 1번 — 스피드왜건 재단 : 스피드왜건 둘레 원하는 자리에 세운다 (#6295 · #6810) */
     awS1(B, b, o) { return speedwagonAwS1(B, b, o); },
+    /* 각성 2번 — 재단 보급 투하 : 하늘에서 상자가 떨어진다 (#6840) */
+    awS2(B, b, o) { return speedwagonAwS2(B, b, o); },
     ult(B, b) { beatdownUlt(B, b); }
   },
   /* ---------------- DIRE ---------------- */
@@ -6493,6 +6648,8 @@ function updateBattle(B, dt) {
   updateSwS3(B, dt);
   /* 스피드왜건 재단 — 솟아오르는 시간 · 맞은 자리의 흔들림 · 반갈죽이 흩어지는 시간 (#6295) */
   updateSwFound(B, dt);
+  /* 스피드왜건 각성 2번 — 떨어지는 상자의 낙하·착지·눌려 사라지는 시간 (#6840) */
+  updateSwBoxes(B, dt);
   /* 터콰이즈 블루 오버 드라이브 — 물 차오름 → 수중 컷신 → 퍼억 → 물 빠짐 */
   updateJonAwS2(B, dt);
   /* 선도 웨이브 킥(체페리 각성 2번) — 전체 클립 컷신 → 발차기 */
@@ -7541,6 +7698,9 @@ function resetRoundState(B) {
   /* 새 판 — 지난 판의 스피드왜건 재단은 거둔다 (#6295) */
   if (B.swFounds) B.swFounds.length = 0;
   SWF_AIM.on = false; SWF_AIM.ox = 0; SWF_AIM.oy = 0; SWF_AIM.drag = false;
+  /* 새 판 — 지난 판에 떨어지고 있던 상자도 거둔다 (#6840) */
+  if (B.swBoxes) B.swBoxes.length = 0;
+  SWB_AIM.on = false; SWB_AIM.ox = 0; SWB_AIM.oy = 0; SWB_AIM.drag = false;
   B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
   B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
   B.roundWinner = null;
