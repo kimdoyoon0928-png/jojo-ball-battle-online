@@ -1784,7 +1784,10 @@ const ORA_MAP = {
   marineHp: 10,          /* 한 마리마다 체력 10 */
   touchDmg: 2,           /* 플레이어에 닿으면 2 피해 */
   touchCd: .48,          /* 같은 생물이 연속으로 녹이지 않게 */
-  marineSpeed: 122,      /* ×S — 플레이어(최고 500대)보다 느리지만 떼로 몰린다 */
+  /* ×S — 예전 122 는 «떼로 몰리지만 느긋한» 속도였다. 사용자 요청(#8197)
+     "해양생물들 이동 속도를 훨씬 빠르게 해줘" 로 290 (2.38배) — 여전히 플레이어(최고 500대)보다
+     느리지만, 20마리가 사방에서 따라붙는 체감이 확 달라진다. */
+  marineSpeed: 290,
   /* 앰뷸런스 */
   ambSpeed: 1010,        /* ×S — 겁나 빠르게 사방으로 */
   ambR: 45,              /* 몸 반지름 (×S) — 30 에서 1.5배로 키웠다. 그림 폭(3r)·부딪히는 판정·벽 반동이
@@ -2077,8 +2080,8 @@ const CHARS = [
         쪼그만 얼굴 · 스탠드 스피드왜건 — 사용자가 보낸 2026-12-11 그림 그대로)
        예전 «스피드왜건 재단»(건물 3타 반갈죽)을 대신한다. */
     awS1:{k:'S1', ico:'🎩', short:'군단', name:'스피드왜건 군단', cd:4,
-      tag:'분신 5마리 소환 · 체력 100씩 · 이동·평타·방어·스킬을 그대로 따라 한다',
-      desc:'각성 중에만 1번 버튼이 이 기술로 바뀐다(각성 전 1번 톱니 모자 투척은 그대로). 누르면 스피드왜건 둘레 오각형으로 밈 얼굴의 분신 5마리가 «뽁! 뽁!» 하고 튀어나온다 — 시바 스피드왜건 · 5부 스피드왜건 · 폭소 스피드왜건 · 그늘 스피드왜건 · 스탠드 스피드왜건, 저마다 체력 100이고 머리 위에 체력 바가 붙는다. 5마리는 주인이 걷는 대로 대형을 유지하며 따라오고, 주인이 주먹을 내지르면 같은 방향으로 함께 주먹을 뻗으며(한 마리당 2 피해), 주인이 방어를 올리면 다 같이 방패를 세워 받는 피해를 크게 줄인다. 주인이 1번 톱니 모자·2번 응급키트·각성 2번 보급 투하·궁극기를 쓰면 5마리도 미니 판(작은 모자·작은 상자·작은 치유·짧은 연타)으로 따라 한다(자기 자신인 이 기술은 따라 하지 않는다 — 무한 증식 없음). 분신은 적의 공격·스킬·맵 기믹에 맞아 체력이 0이 되면 그 자리에서 사라지고, 다시 누르면 살아 있던 분신을 정리하고 5마리를 새로 세운다.'},
+      tag:'분신 5마리 소환 · 다시 쓰면 5마리씩 중첩(최대 30) · 체력 100씩 · 이동·평타·방어·스킬을 그대로 따라 한다',
+      desc:'각성 중에만 1번 버튼이 이 기술로 바뀐다(각성 전 1번 톱니 모자 투척은 그대로). 누르면 스피드왜건 둘레 오각형으로 밈 얼굴의 분신 5마리가 «뽁! 뽁!» 하고 튀어나온다 — 시바 스피드왜건 · 5부 스피드왜건 · 폭소 스피드왜건 · 그늘 스피드왜건 · 스탠드 스피드왜건, 저마다 체력 100이고 머리 위에 체력 바가 붙는다. 다시 누를 때마다 살아 있는 분신은 그대로 두고 5마리가 더 튀어나와 겹겹이 쌓인다 — 두 번째는 10마리, 세 번째는 15마리(한 겹 늘 때마다 바깥 링으로 퍼지고 각도가 비켜 서로 가리지 않는다). 20초 각성 안에 4초 쿨로 최대 30마리까지. 분신들은 주인이 걷는 대로 대형을 유지하며 따라오고, 주인이 주먹을 내지르면 같은 방향으로 함께 주먹을 뻗으며(한 마리당 2 피해), 주인이 방어를 올리면 다 같이 방패를 세워 받는 피해를 크게 줄인다. 주인이 1번 톱니 모자·2번 응급키트·궁극기를 쓰면 분신들도 미니 판으로 따라 하고, 각성 2번 «재단 보급 투하» 를 쓰면 분신들이 함께 상자를 쏟아 부어 물량이 5배로 늘어난다. 분신은 적의 공격·스킬·맵 기믹에 맞아 체력이 0이 되면 그 자리에서 사라지고, 주인이 쓰러지거나 판이 끝나면 전원 함께 사라진다.'},
     /* 각성 2번 — 「재단 보급 투하」 (#6840 → #6955 #6965 #6978). 사용자 요청:
        "스피드 왜건 각성스킬 2번을 이 효과음으로 이 박스를 떨구는걸로 해줘"
        → "박스 크기를 줄이고 박스가 떨어졌을때 4갈래로 부숴지게 해주고 떨어지는 박스가 비처럼 내리게 해줘"
@@ -2087,8 +2090,8 @@ const CHARS = [
        충돌음이 겹쳐 울리며, 착지하면 4갈래로 쪼개져 사방으로 튄다.
        각성 중에만 2번 자리가 이 기술로 바뀐다(각성 전 2번 재단 응급키트는 그대로). */
     awS2:{k:'S2', ico:'📦', short:'보급 투하', name:'재단 보급 투하', cd:4,
-      tag:'작은 상자 24개가 비처럼 · 상자마다 소리 · 4갈래 파편 · 하나당 5 피해',
-      desc:'각성 중에만 2번 버튼이 이 기술로 바뀐다(각성 전 2번 재단 응급키트는 그대로). 누르면 하늘에서 스피드왜건 재단의 작은 보급 상자 24개가 조준점 둘레 넓은 범위에 비처럼 우르르 쏟아진다 — 상자마다 바닥에 착지 원과 그림자가 생기고, 상자 하나하나가 자기 휘파람 소리를 내며 급강하해 쿵! 하고 부서진다(충돌음도 상자마다). 부서질 때 상자 그림이 좌상·우상·좌하·우하 4갈래로 쪼개져 사방으로 회전하며 튕겨 날아가고, 반경 안의 적은 상자 하나당 5 피해와 넉백·경직을 받는다. 끌어서 조준하면 아레나 어디든 원하는 자리에 쏟아붓고, 그냥 탭하면 가장 가까운 적의 자리를 노린다. 스피드왜건과 아군은 상자에 맞지 않는다.'},
+      tag:'작은 상자 24개가 비처럼 · 군단이 살아 있으면 분신들도 함께 투하(5마리면 약 5배) · 하나당 5 피해',
+      desc:'각성 중에만 2번 버튼이 이 기술로 바뀐다(각성 전 2번 재단 응급키트는 그대로). 누르면 하늘에서 스피드왜건 재단의 작은 보급 상자 24개가 조준점 둘레 넓은 범위에 비처럼 우르르 쏟아진다 — 상자마다 바닥에 착지 원과 그림자가 생기고, 상자 하나하나가 자기 휘파람 소리를 내며 급강하해 쿵! 하고 부서진다(충돌음도 상자마다). 부서질 때 상자 그림이 좌상·우상·좌하·우하 4갈래로 쪼개져 사방으로 회전하며 튕겨 날아가고, 반경 안의 적은 상자 하나당 5 피해와 넉백·경직을 받는다. 각성 1번 «스피드왜건 군단» 의 분신이 살아 있으면 분신들이 조준점 둘레에 둘러서서 «함께» 상자를 쏟아 붓는다 — 분신 한 마리당 20개, 5마리가 다 살아 있으면 24 + 100 = 124개(약 5배)가 아레나를 덮는다. 끌어서 조준하면 아레나 어디든 원하는 자리에 쏟아붓고, 그냥 탭하면 가장 가까운 적의 자리를 노린다. 스피드왜건과 아군은 상자에 맞지 않는다.'},
     /* 3번 (각성 전) — 사용자 요청 #5158.
        "스피드왜건의 3번능력은 타투와 아마토를 소환하는걸로 해줘
         타투는 돌진해서 박치기해 40데미지에 벽꿍까지 하고 박치기해서 맞췄을때 사라지게
@@ -2097,9 +2100,14 @@ const CHARS = [
     s3:{k:'S3', ico:'🤝', short:'동료 소환', name:'오거 스트리트 소환', cd:13,
       tag:'타투 · 아마토 소환 · 박치기 40 + 벽꿍 · 4연타 6·7·8·15',
       desc:'오거 스트리트의 두 건달, 타투와 아마토를 순서대로 부른다. 주먹을 내지르며 «가진 걸 몽땅 빼앗게!», 1.4초 뒤 타투가 포효와 함께 뛰어나와 가장 가까운 적에게 돌진해 박치기(피해 40)로 멀리 날려 벽꿍까지 만들고 맞힌 그 순간 연기로 사라진다. 이어서 아마토가 «이뵤오—!» 하고 나타나 적에게 붙어 6 → 7 → 8 → 15 네 방을 «이거나 먹어라!» 와 함께 때리고 사라진다. 둘 다 체력 80으로 적의 공격을 대신 맞아 주고, 스피드왜건이 쓰러지면 함께 사라진다. 다시 쓰면 둘을 새로 부른다. 각성하면 이 자리는 원래 궁극기 «오거 스트리트의 투지»로 바뀐다.'},
-    ult:{ico:'✧', name:'오거 스트리트의 투지 · 비트다운', cd:12,
-      desc:'너덜너덜한 골목의 투지로 10연타를 날리고 톱니 모자로 마무리하는 비트다운 궁극기.',
-      cry:'오거 스트리트의 투지!!', hits:10, hitDmg:6, finDmg:33, style:'punch'}
+    /* 3번 (각성 중) — 「스피드왜건 재단」 (#6295 → #8197).
+       사용자 요청(#8197): "스피드왜건 각성 3번(궁극기)에 기존 «스피드왜건 재단» 연결해줘"
+       각성 1번이 «스피드왜건 군단» 으로 바뀌며 쓰이지 않던 재단(건물 · 3타 반갈죽)을
+       궁 자리로 옮겼다. 각성 전 3번 «오거 스트리트 소환»(타투·아마토)은 그대로다.
+       쿨타임은 궁 자리 공통 12초 그대로. */
+    ult:{ico:'🏛', name:'스피드왜건 재단', cd:12,
+      tag:'각성 중 3번 · 재단 건물 설치 · 3회 충돌 20 → 30 → 반갈죽 50 + 벽꿍',
+      desc:'각성 중에만 3번 버튼이 이 기술로 바뀐다(각성 전 3번 타투·아마토 소환은 그대로). 누르면 스피드왜건 둘레 원하는 자리에 스피드왜건 재단 건물이 솟아올라 길을 막는 기둥이 된다 — 버튼을 누르고 끌면 설치 범위 원과 반투명 재단 미리보기가 손가락을 따라오고, 떼면 그 자리에 선다(그냥 탭하면 가장 가까운 적 쪽에 자동으로). 건물에 부딪힌 상대 공은 튕겨 나가며 금이 가고, 첫 번째 20 · 두 번째 30, 세 번째는 반갈죽으로 갈라져 터지며 50 피해와 벽꿍까지 들어간다(한 번 스치는 동안 0.42초는 다시 세지 않는다). 다시 누르면 새 자리로 갈아 세운다 — 여러 채가 겹쳐 쌓이지 않는다.'}
   },
   /* ---------------- 오거 스트리트의 건달 — 스피드왜건 3번 «동료 소환» (#5158) ----------------
      고를 수 있는 캐릭터가 아니라 소환 전용이다(SUMMON_IDS). 초상은 사용자가 보낸 그림에서
@@ -2974,7 +2982,11 @@ const SW_SUMMON_CFG = SW_SUMMONS.reduce((m, s) => (m[s.id] = s, m), {});
      · 체력 100 · 반지름 0.70×R · 주인을 따라오며 평타·방어·스킬을 미니 판으로 따라 한다.
    ============================================================ */
 const SW_SQUAD = {
-  n: 5,
+  n: 5,               /* 한 번에 세우는 분신 수 — 다시 쏘면 5마리씩 «중첩» 된다 (#8197) */
+  max: 30,            /* 겹겹이 쌓을 수 있는 최대 분신 수 — 브라우저가 버티는 안전 상한 (#8197).
+                         20초 각성 안에 4초 쿨로 4~5번 쌓이므로 실제로는 20~25마리까지 보인다. */
+  ringStep: .30,      /* 한 겹 늘 때마다 대형 반지름이 커지는 비율 — 바깥 링으로 퍼진다 */
+  ringTurn: .42,      /* 겹마다 각도를 이만큼 비켜 앞 겹 분신 «사이» 에 서게 한다 (겹쳐도 안 가린다) */
   hp: 100,            /* 한 마리당 체력 */
   rMul: .70,          /* 반지름 = 공의 0.70배 — 공보다 조금 작은 소환수 */
   basicDmg: 3,        /* 한 마리당 평타 피해 — 본체 평타(8)의 약 25% (표시 피해 ≈ 2) */
@@ -2986,6 +2998,8 @@ const SW_SQUAD = {
   healSelf: 8,        /* 2번 응급키트 미러 — 자기만 조금 회복 */
   ultDmg: 2,          /* 궁 미러 — 짧은 연타 한 방 */
   orbitR: 104,        /* 주인 중심 오각형 반지름 (× GS.S) — 5마리가 서로 겹치지 않는 크기 */
+  boxRain: 20,        /* 각성 2번을 «함께» 투하할 때 분신 한 마리당 상자 수 (#8197).
+                         5마리가 살아 있으면 24 + 5×20 = 124개 — 단일 시전 24개의 약 5배다. */
   leash: 26,          /* 대형 자리에 이만큼 가까우면 더 안 좁힌다 (× GS.S) */
   far: 150,           /* 이보다 멀어지면 비례해서 더 빨리 따라잡는다 (× GS.S) */
   guardTaken: .35,    /* 주인이 방어 중일 때 분신이 받는 피해 배율 */
@@ -3178,7 +3192,7 @@ const SKILL_LABELS = {
    ============================================================ */
 const ULT_SHORT = {
   jonathan:'선라이트', zeppeli:'오버드라이브',
-  speedwagon:'투지', dire:'썬더크로스', straizo:'공열연격', tonpetty:'천리파',
+  speedwagon:'재단', dire:'썬더크로스', straizo:'공열연격', tonpetty:'천리파',
   dio:'무다무다', bruford:'마카브르', tarkus:'스네이크', jack:'난도질',
   wangchan:'독조난무', doobie:'독사광란',
   jotaro:'더월드', jotaro4:'더월드', jotaro5:'더월드', jotaro6:'더월드',
@@ -8956,18 +8970,20 @@ function swFoundAutoPoint(B, b) {
 }
 
 /* ============================================================
-   스피드왜건 각성 1번 — 「스피드왜건 군단」 (#7958)
+   스피드왜건 각성 1번 — 「스피드왜건 군단」 (#7958 → #8197)
    사용자 요청: "스피드왜건 각성 1번 스킬을 이 밈 5마리 따라하기로 해줘"
-   (예전 «스피드왜건 재단» 건물 소환을 이 소환수 5마리가 대신한다)
+             → "각성 1번 중첩되게 해줘 — 5 → 10 → 15…" (#8197)
+   (예전 «스피드왜건 재단» 건물 소환은 이제 각성 3번(궁)이 맡는다)
 
    · 누르면 스피드왜건 둘레 오각형으로 밈 얼굴 분신 5마리가 «뽁!» 하고 선다 — 체력 100씩.
+   · 다시 누르면 살아 있는 분신은 그대로 두고 5마리가 «더» 생긴다 (5 → 10 → 15 … 최대 30).
+     겹이 늘 때마다 한 겹 바깥 링으로 퍼지고 각도가 비켜 앞 겹 사이에 서서, 겹쳐도 서로 가리지 않는다.
    · 5마리는 주인이 걷는 대로 대형을 지키며 따라오고(아레나 벽 안쪽으로 당김), 대형에서
      멀어지면 더 빠르게 따라잡는다.
    · 주인이 기본 공격을 하면 같은 방향으로 함께 주먹을 뻗는다 — 한 마리당 2(본체의 25%).
    · 주인이 방어를 올리면 다 같이 방패를 세운다 — 받는 피해 65% 경감(takenMul).
    · 주인이 다른 스킬을 쓰면 미니 판으로 따라 한다 — 작은 톱니 모자 · 작은 보급 상자 ·
-     작은 치유 · 짧은 연타 · «뽁!» 연기. 자기 자신(awS1)은 절대 따라 하지 않는다(무한 증식 금지).
-   · 다시 쓰면 살아 있던 5마리를 정리하고 그 자리에서 새로 세운다 — 6마리로 늘지 않는다.
+     작은 치유 · «뽁!» 연기. 자기 자신(awS1)은 절대 따라 하지 않는다(무한 증식 금지).
    · 적의 공격·스킬·맵 기믹에 맞아 체력이 0이 되면 그 자리에서 사라지고,
      주인이 쓰러지거나 판이 끝나면 함께 걷힌다.
    ============================================================ */
@@ -8979,10 +8995,20 @@ function swSquadList(B, owner) {
   return out;
 }
 
+/* 대형 자리 — 5마리씩 한 겹. 겹이 늘면 바깥 링으로 퍼지고,
+   링마다 각도를 «비켜» 앞 링 분신 사이에 서게 한다 (#8197). */
+function swSquadRing(slot) {
+  const i = Math.max(0, slot | 0);
+  const ring = Math.floor(i / SW_SQUAD.n);
+  const k = i % SW_SQUAD.n;
+  const a = -Math.PI / 2 + (k / SW_SQUAD.n) * TAU + ring * SW_SQUAD.ringTurn;
+  const R = SW_SQUAD.orbitR * (1 + ring * SW_SQUAD.ringStep) * GS.S;
+  return { ring, a, R };
+}
+
 /* 한 마리 만들기 — 이미 있던 자리(번호)는 그대로 쓰고 체력·자리만 새로 잡는다 */
 function swSquadSummon(B, b, s, i) {
   const S = GS.S, bx = B.bounds;
-  const n = SW_SQUAD.n;
   s.isSwSquad = true;
   s.summonOwner = b;
   s.team = b.team;
@@ -8996,9 +9022,9 @@ function swSquadSummon(B, b, s, i) {
   s.spdMul = SW_SQUAD.spd;
   s.guard = false; s.guardCd = 999; s.guardG = 0;
   s.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
-  /* 오각형 자리 — 주인 앞(+)에서 시작해 시계방향 */
-  const a = -Math.PI / 2 + i * TAU / n;
-  const R = SW_SQUAD.orbitR * S;
+  /* 오각형 자리 — 주인 앞(+)에서 시작해 시계방향. 겹이 쌓이면 바깥 링으로 (#8197) */
+  const ring = swSquadRing(i);
+  const a = ring.a, R = ring.R;
   s.x = clamp(b.x + Math.cos(a) * R, bx.x + s.r, bx.x + bx.w - s.r);
   s.y = clamp(b.y + Math.sin(a) * R, bx.y + s.r, bx.y + bx.h - s.r);
   s.vx = 0; s.vy = 0; s.face = Math.atan2(b.y - s.y, b.x - s.x);
@@ -9014,29 +9040,41 @@ function swSquadSummon(B, b, s, i) {
   return s;
 }
 
-/* 발동 — 5마리를 새로 세운다(있던 분신은 그 자리에서 다시 세운다) */
+/* 발동 — 5마리를 «더» 세운다(살아 있는 분신은 그대로 둔다) → 5 · 10 · 15 … 최대 30 (#8197) */
 function speedwagonAwS1(B, b, o) {
   if (!b || b.dead || !B.started || B.over) return false;
   const S = GS.S;
-  const list = swSquadList(B, b);
-  /* 쓰러져 있던 분신은 다시 살리고, 모자란 자리는 새로 만든다 — 5마리를 넘기지 않는다 */
-  for (let i = 0; i < SW_SQUAD.n; i++) {
-    let s = list[i];
+  const all = swSquadList(B, b);
+  const alive = all.filter(s => !s.dead);
+  /* 안전 상한 — 브라우저가 버티는 30마리에서 멈춘다 (더 눌러도 쿨만 돌고 늘지 않는다) */
+  if (alive.length >= SW_SQUAD.max) {
+    if (b.isPlayer) callout(B, '스피드왜건 군단 최대!', '#ffd27a', SW_SQUAD.max + '마리');
+    return true;
+  }
+  /* 자리 번호 — 살아 있는 분신이 쓰지 않는 가장 작은 자리부터 채운다.
+     쓰러진 분신의 자리는 새 분신이 이어받으므로 ball 배열이 무한정 늘지 않는다. */
+  const used = {};
+  for (const s of alive) used[s.swSlot | 0] = 1;
+  const slots = [];
+  for (let k = 0; k < SW_SQUAD.max && slots.length < SW_SQUAD.n; k++) if (!used[k]) slots.push(k);
+  const dead = all.filter(s => s.dead);
+  for (const slot of slots) {
+    let s = dead.pop();
     if (!s) {
-      s = spawnSummonBall(B, SW_SQUAD_CHARS[i].id, b.team, b,
+      s = spawnSummonBall(B, SW_SQUAD_CHARS[slot % SW_SQUAD_CHARS.length].id, b.team, b,
         { maxHp: SW_SQUAD.hp, rMul: SW_SQUAD.rMul, spd: SW_SQUAD.spd });
       B.summons = B.summons || [];
       B.summons.push(s);
-      list[i] = s;
     }
-    swSquadSummon(B, b, s, i);
+    swSquadSummon(B, b, s, slot);
   }
-  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: SW_SQUAD.orbitR * S * 1.6, life: .5, dur: .5, color: '#ffd27a', w: 4 * S });
+  const total = alive.length + slots.length;
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: SW_SQUAD.orbitR * S * (1 + Math.floor((total - 1) / SW_SQUAD.n) * SW_SQUAD.ringStep) * 1.6, life: .5, dur: .5, color: '#ffd27a', w: 4 * S });
   sparks(B, b.x, b.y, 18, '#ffe9a8', 1.6);
   B.shake = Math.max(B.shake, 7 * S);
   B.flash = Math.max(B.flash, .12); B.flashColor = '#ffe6c4';
   SFX.play('whirl');
-  if (b.isPlayer) callout(B, '스피드왜건 군단!', '#ffd27a', '밈 5마리가 따라 한다');
+  if (b.isPlayer) callout(B, '스피드왜건 군단!', '#ffd27a', '밈 ' + total + '마리가 따라 한다');
   return true;
 }
 
@@ -9064,9 +9102,9 @@ function swSquadCloneControl(B, s, dt) {
     if (g) addFx(B, { t: 'ring', x: s.x, y: s.y, r: s.r * 1.05, r2: s.r * 2.1, life: .26, dur: .26, color: '#9fe8ff', w: 2.6 * S });
   }
   s.takenMul = g ? SW_SQUAD.guardTaken : 1;
-  /* 대형 자리 — 주인 중심 오각형, 아레나 벽 안쪽으로 당긴다 */
-  const a = -Math.PI / 2 + (s.swSlot || 0) * TAU / SW_SQUAD.n;
-  const R = SW_SQUAD.orbitR * S;
+  /* 대형 자리 — 주인 중심 오각형(겹이 쌓이면 바깥 링), 아레나 벽 안쪽으로 당긴다 */
+  const slot = swSquadRing(s.swSlot || 0);
+  const a = slot.a, R = slot.R;
   const tx = clamp(o.x + Math.cos(a) * R, bx.x + s.r, bx.x + bx.w - s.r);
   const ty = clamp(o.y + Math.sin(a) * R, bx.y + s.r, bx.y + bx.h - s.r);
   const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
@@ -9134,14 +9172,9 @@ function swSquadMirrorSkill(B, owner, slot, st) {
   const list = swSquadList(B, owner).filter(s => !s.dead);
   if (!list.length) return;
   const a = aimOf(owner), base = Math.atan2(a.y, a.x);
-  /* 각성 2번 «재단 보급 투하» — 분신마다 작은 상자 하나 (소리는 내지 않는다) */
-  if (st.awS2) {
-    const t = nearestEnemy(B, owner, 0);
-    const cx = t ? t.x : owner.x + Math.cos(base) * 200 * S;
-    const cy = t ? t.y : owner.y + Math.sin(base) * 200 * S;
-    list.forEach((s, i) => swSquadDropBox(B, s, cx, cy, i));
-    return;
-  }
+  /* 각성 2번 «재단 보급 투하» — 분신들이 같이 투하하는 것은 이제 speedwagonAwS2 안에서
+     한 번에 처리한다 (#8197). 여기서 상자를 또 떨어뜨리면 두 번 세어지므로 비워 둔다. */
+  if (st.awS2) return;
   /* 1번 톱니 모자 — 작은 모자를 같은 방향으로 던진다 */
   if (slot === 's1') {
     list.forEach((s, i) => {
@@ -9165,36 +9198,16 @@ function swSquadMirrorSkill(B, owner, slot, st) {
     });
     return;
   }
-  /* 3번 자리 — 각성 전 동료 소환은 «뽁!» 연기, 궁(비트다운)은 짧은 연타 */
+  /* 3번 자리 — 각성 전 동료 소환은 «뽁!» 연기, 각성 중 궁(이제 «스피드왜건 재단»)은
+     건물을 세우지 않고 주인 곁에서 같이 땅을 치며 «재단 세우기» 를 흥내 낸다 (#8197) */
   if (slot === 'ult') {
-    if (st.aw) {
-      list.forEach((s, i) => {
-        const ang = base + rnd(-.2, .2);
-        s.face = ang; s.atkAnimT = .2;
-        const t = nearestEnemy(B, s, 0);
-        if (t) {
-          const A = Math.atan2(t.y - s.y, t.x - s.x);
-          s.face = A;
-          if (dist(s.x, s.y, t.x, t.y) < (SW_SQUAD.basicReach + 30) * S + t.r) {
-            lineHit(B, s, s.x + Math.cos(A) * s.r * .4, s.y + Math.sin(A) * s.r * .4,
-              s.x + Math.cos(A) * SW_SQUAD.basicReach * S, s.y + Math.sin(A) * SW_SQUAD.basicReach * S,
-              SW_SQUAD.basicHalfW * S, SW_SQUAD.ultDmg, { knock: 120, stun: .04 });
-            addFx(B, { t: 'cross', x: s.x + Math.cos(A) * s.r * 1.4, y: s.y + Math.sin(A) * s.r * 1.4,
-              ang: A, len: 52 * S, life: .2, dur: .2, color: '#ffe9a8' });
-          }
-        }
-        addFx(B, { t: 'cross', x: s.x + Math.cos(ang) * s.r, y: s.y + Math.sin(ang) * s.r, ang,
-          len: 44 * S, life: .2, dur: .2, color: '#ffcf8a' });
-      });
-    } else {
-      list.forEach(s => {
-        s.atkAnimT = Math.max(s.atkAnimT || 0, .24);
-        addFx(B, { t: 'poof', x: s.x + Math.cos(base) * s.r, y: s.y + Math.sin(base) * s.r,
-          r: s.r * 1.9, life: .3, dur: .3, color: '#ffe0b8' });
-        addFx(B, { t: 'ring', x: s.x + Math.cos(base) * s.r, y: s.y + Math.sin(base) * s.r,
-          r: 2, r2: s.r * 1.6, life: .26, dur: .26, color: '#ffcf8a', w: 2 * S });
-      });
-    }
+    list.forEach(s => {
+      s.atkAnimT = Math.max(s.atkAnimT || 0, .24);
+      s.squash = Math.max(s.squash || 0, .08);
+      const gx = s.x + Math.cos(base) * s.r * .8, gy = s.y + Math.sin(base) * s.r * .8;
+      addFx(B, { t: 'poof', x: gx, y: gy, r: s.r * 1.9, life: .3, dur: .3, color: '#ffe0b8' });
+      addFx(B, { t: 'ring', x: gx, y: gy, r: 2, r2: s.r * 1.6, life: .26, dur: .26, color: '#ffcf8a', w: 2 * S });
+    });
   }
 }
 
@@ -9214,9 +9227,11 @@ function swSquadDropBox(B, s, cx, cy, i) {
   });
 }
 
-/* 예전 «스피드왜건 재단» 의 판정·그리기 코드는 남겨 둔다 (맵 기믹·검증 도구가 읽는다).
-   이제 각성 1번은 위의 군단이 대신하므로 swFounds 는 새로 생기지 않는다. */
-function _speedwagonAwS1FoundationLegacy(B, b, o) {
+/* «스피드왜건 재단» — 이제 각성 3번(궁극기, ult)이 이 함수를 부른다 (#6295 → #8197).
+   사용자 요청(#8197): "스피드왜건 각성 3번(궁극기)에 기존 «스피드왜건 재단» 연결해줘"
+   각성 1번이 군단이 되며 쓰이지 않던 재단을 궁 자리로 옮겼다 — 솟아오르기·3타 반갈죽
+   판정·그리기·끌어서 조준하는 미리보기(SWF_AIM)까지 예전 코드를 그대로 쓴다. */
+function speedwagonUltFoundation(B, b, o) {
   if (!b || b.dead || !B.started || B.over) return false;
   const S = GS.S;
   const w = SW_FOUND.w * S, h = w * SW_FOUND.aspect;
@@ -9455,8 +9470,22 @@ const SW_BOX = {
   pour: 1.2,             /* 첫 상자부터 마지막 상자까지 쏟아지는 시간(초) */
   spread: 300,           /* 조준점에서 퍼지는 반경 (× GS.S) — 아레나 절반을 덮는다 */
   core: .44,             /* 짝수 상자는 조준점 가까이 — 맞히기 쉽게 */
-  keep: 48,              /* 하늘에 떠 있을 수 있는 상자 최대 수 */
-  fragMax: 140           /* 동시에 튀는 4갈래 파편 최대 수 — 프레임 드랍 방지 */
+  keep: 200,             /* 하늘에 떠 있을 수 있는 상자 최대 수 — 군단 5마리와 함께 투하하면
+                            한 번에 124개가 뜨므로 48 → 200 으로 넓혔다 (#8197) */
+  fragMax: 140,          /* 동시에 튀는 4갈래 파편 최대 수 — 프레임 드랍 방지 */
+  /* ---- 군단과 «함께» 투하 (#8197) ----
+     각성 1번 분신이 살아 있으면 분신들도 자기 몫을 쏟아 붓는다 — 분신 한 마리당 20개.
+     5마리가 다 살아 있으면 24 + 100 = 124개(단일 시전의 약 5배). */
+  squadCount: 20,        /* 분신 한 마리 몫 상자 수 */
+  squadSpread: 210,      /* 분신 몫이 퍼지는 반경 (× GS.S) — 본체보다 좁게, 조준점을 둘러싸고 덮는다 */
+  squadRing: 90,         /* 분신들이 조준점 둘레에 둘러서는 반경 (× GS.S) */
+  squadDmg: 5,           /* 분신 몫 상자 하나의 피해 — 본체와 같은 상자다 */
+  squadVol: .5,          /* 분신 몫 상자 소리 크기 배율 — 5배 물량에도 전체 음량이 터지지 않게 */
+  /* 동시에 울릴 수 있는 «부드러운» 보이스 수 — 넘으면 새 소리를 내지 않고 넘긴다 (#8197).
+     보이스 풀이 차서 앞소리를 잘라 버리면 «작작» 끊기는 소리가 나기 때문. */
+  voxSoft: { fall: 18, crash: 16 },
+  netMax: 72,            /* 온라인 스냅샷에 실어 보내는 상자 최대 수 (#8197) — 124개를 다 보내면
+                            초당 200KB 가 넘어 모바일 회선이 버티지 못한다. 최근 것부터 보낸다. */
 };
 
 /* 조준 중인 투하 지점 — 버튼을 누르고 끄는 동안의 손가락 이동량(월드 px).
@@ -9548,30 +9577,44 @@ function swBoxVoiceStop(f) {
   f.voice = null;
 }
 /* 떨어지기 시작한 상자의 휘파람 — 이 상자가 바닥에 닿는 순간 휘파람 끝도 같이 끝나게
-   음원의 뒷부분만 잘라 쓴다(offset). at = 이미 흐른 낙하 시간(게스트가 중간에 받았을 때). */
+   음원의 뒷부분만 잘라 쓴다(offset). at = 이미 흐른 낙하 시간(게스트가 중간에 받았을 때).
+   ★ 5배 물량 보호 (#8197): 이미 불고 있는 휘파람이 voxSoft.fall 보다 많으면 새로 부르지 않는다.
+     보이스 풀이 차서 앞소리를 «빡»하고 잘라 버리는 대신, 남은 상자는 조용히 떨어진다. */
 function swBoxCueFall(B, f, at) {
   if (!f || typeof SWBOXVOX === 'undefined') return null;
+  try {
+    const c = SWBOXVOX.counts();
+    if (c && c.fall >= SW_BOX.voxSoft.fall) return null;
+  } catch (e) {}
   const vp = swBoxVoiceParams(f.seed | 0);
   const dur = swBoxAudioDur();
   const left = Math.max(.12, (f.ft || SW_BOX.fallT) - (at || 0));
   const off = Math.max(0, dur - left * vp.rate - .05);
   try {
-    return SWBOXVOX.play('fall', .5, { offset: off, rate: vp.rate, pan: swBoxPan(B, f.x) });
+    return SWBOXVOX.play('fall', .5 * (f.vol == null ? 1 : f.vol), { offset: off, rate: vp.rate, pan: swBoxPan(B, f.x) });
   } catch (e) { return null; }
 }
 function swBoxCueCrash(B, f) {
   if (!f || typeof SWBOXVOX === 'undefined') return;
+  try {
+    const c = SWBOXVOX.counts();
+    if (c && c.crash >= SW_BOX.voxSoft.crash) return;
+  } catch (e) {}
   const vp = swBoxVoiceParams(((f.seed | 0) ^ 0x5f3a) >>> 0);
-  try { SWBOXVOX.play('crash', .7, { rate: vp.rate, pan: swBoxPan(B, f.x) }); } catch (e) {}
+  try { SWBOXVOX.play('crash', .7 * (f.vol == null ? 1 : f.vol), { rate: vp.rate, pan: swBoxPan(B, f.x) }); } catch (e) {}
 }
 
 /* 조준점 둘레로 상자를 비처럼 쏟는다 — 짝수는 조준점 가까이(맞히기 쉽게),
-   홀수는 아레나 절반을 덮는 넓은 살포(난장판). 상자마다 시작 시각과 낙하 시간이 다르다. */
-function swBoxRain(B, b, cx, cy) {
+   홀수는 아레나 절반을 덮는 넓은 살포(난장판). 상자마다 시작 시각과 낙하 시간이 다르다.
+   opt (#8197): { count, spread, dmg, vol, lite } — 군단 분신이 «자기 몫» 을 쏟을 때 쓴다.
+     lite = true 이면 착지 연출(링·불꽃)을 줄이고 파편도 2개만 — 124개가 터져도 프레임이 버틴다. */
+function swBoxRain(B, b, cx, cy, opt) {
   const S = GS.S, list = B.swBoxes || (B.swBoxes = []);
-  while (list.length && list.length + SW_BOX.count > SW_BOX.keep) swBoxVoiceStop(list.shift());
+  const o = opt || {};
+  const n = Math.max(1, o.count || SW_BOX.count);
+  const spread = (o.spread || SW_BOX.spread) * S;
+  while (list.length && list.length + n > SW_BOX.keep) swBoxVoiceStop(list.shift());
   B.swBoxSeq = ((B.swBoxSeq | 0) + 1) % 900;
-  const n = SW_BOX.count;
   for (let i = 0; i < n; i++) {
     const seed = (Math.imul(B.swBoxSeq * 977 + i * 7919, 2654435761) ^ Math.imul(i + 1, 2246822519)) >>> 0;
     /* 황금각으로 흩뿌린다 — 같은 자리에 겹치지 않고 고르게 퍼진다 */
@@ -9579,26 +9622,51 @@ function swBoxRain(B, b, cx, cy) {
     const near = (i % 2 === 0);
     const k = near ? SW_BOX.core * Math.sqrt(((seed >>> 8) % 97) / 97)
                    : Math.sqrt(((seed >>> 8) % 211) / 211);
-    const rad = SW_BOX.spread * S * k;
+    const rad = spread * k;
     const pt = swBoxWrap(B, cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
     const ft = SW_BOX.fallT + ((((seed >>> 11) % 100) / 100) - .5) * 2 * SW_BOX.fallJit;
     list.push({
-      id: B.swBoxSeq * 100 + i, owner: b, team: b.team,
+      id: B.swBoxSeq * 1000 + i, owner: b, team: b.team,
       x: pt.x, y: pt.y, t: 0,
       /* 쏟아지는 간격 — 마지막 상자가 pour 초에 떨어지기 시작한다 */
       delay: SW_BOX.pour * (i / Math.max(1, n - 1)) * (.82 + ((seed >>> 17) % 36) / 100),
-      ft, land: false, crush: 0, seed, snd: false, voice: null
+      ft, land: false, crush: 0, seed, snd: false, voice: null,
+      dmg: o.dmg || SW_BOX.dmg, vol: o.vol == null ? 1 : o.vol, lite: !!o.lite
     });
   }
 }
 
-/* 각성 2번 — 하늘에서 상자를 비처럼 쏟는다 */
+/* 각성 2번 — 하늘에서 상자를 비처럼 쏟는다. 군단이 살아 있으면 분신들도 «함께» 투하 (#8197) */
 function speedwagonAwS2(B, b, o) {
   if (!b || b.dead || !B.started || B.over) return false;
+  const S = GS.S;
   const at = (o && o.at && isFinite(o.at.x) && isFinite(o.at.y))
     ? swBoxPlace(B, o.at.x, o.at.y) : swBoxAutoPoint(B, b);
+  /* 본체 몫 — 늘 그대로 24개 */
   swBoxRain(B, b, at.x, at.y);
-  if (b.isPlayer) callout(B, '재단 보급 투하!', '#ffcf8a', '상자가 비처럼 쏟아진다!');
+  /* 군단이 살아 있으면 분신들이 조준점 둘레에 둘러서서 자기 몫(20개씩)을 쏟아 붓는다.
+     ※ 상자 물량은 «5배까지» — 겹이 아무리 쌓여도(최대 30마리) 상자는 분신 5마리 몫까지만
+       쏟는다. 30마리를 다 치면 624개가 되어 브라우저가 버티지 못하기 때문 (#8197).
+     첫 링(자리 0~4)이 주인 바로 곁의 분신이라 그 다섯이 먼저 쏟는다. */
+  const squad = swSquadList(B, b).filter(s => !s.dead).sort((x, y) => (x.swSlot | 0) - (y.swSlot | 0)).slice(0, SW_SQUAD.n);
+  if (squad.length) {
+    for (let i = 0; i < squad.length; i++) {
+      const s = squad[i];
+      const a = (i / squad.length) * TAU + .6;
+      const rad = SW_BOX.squadRing * S;
+      const pt = swBoxWrap(B, at.x + Math.cos(a) * rad, at.y + Math.sin(a) * rad);
+      swBoxRain(B, s, pt.x, pt.y, {
+        count: SW_BOX.squadCount, spread: SW_BOX.squadSpread,
+        dmg: SW_BOX.squadDmg, vol: SW_BOX.squadVol, lite: true
+      });
+      /* 분신이 «먹척» 하고 상자를 던지는 시늉 */
+      s.atkAnimT = Math.max(s.atkAnimT || 0, .22);
+      addFx(B, { t: 'poof', x: s.x, y: s.y - s.r * .3, r: s.r * 1.7, life: .28, dur: .28, color: '#ffe0b8' });
+    }
+    if (b.isPlayer) callout(B, '군단 보급 투하!!', '#ffcf8a', '상자 ' + (SW_BOX.count + squad.length * SW_BOX.squadCount) + '개');
+  } else if (b.isPlayer) {
+    callout(B, '재단 보급 투하!', '#ffcf8a', '상자가 비처럼 쏟아진다!');
+  }
   return true;
 }
 
@@ -9652,14 +9720,21 @@ function swBoxLand(B, f) {
   if (!B.started || B.over) return;
   const S = GS.S, R = SW_BOX.r * S;
   const owner = (f.owner && !f.owner.dead) ? f.owner : null;
+  /* 군단과 함께 쏟은 상자(lite)는 124개까지 뜨므로 착지 연출을 줄인다 — 프레임 보호 (#8197) */
+  const lite = !!f.lite;
   if (!f.quiet) swBoxCueCrash(B, f);
   swBoxShatter(B, f);
   const boxDmg = f.dmg || SW_BOX.dmg;
   /* 충격파 — 상자가 24개라 한 개당은 가볍게 */
-  addFx(B, { t: 'ring', x: f.x, y: f.y, r: R * .22, r2: R * .9, life: .3, dur: .3, color: '#ffe9c0', w: 3 * S });
-  sparks(B, f.x, f.y, 7, '#ffe0a8', 1.5);
-  sparks(B, f.x, f.y, 5, '#c69a63', 1.25);       /* 뜯겨 나간 골판지 조각 */
-  B.shake = Math.max(B.shake, 7 * S);
+  if (!lite) {
+    addFx(B, { t: 'ring', x: f.x, y: f.y, r: R * .22, r2: R * .9, life: .3, dur: .3, color: '#ffe9c0', w: 3 * S });
+    sparks(B, f.x, f.y, 7, '#ffe0a8', 1.5);
+    sparks(B, f.x, f.y, 5, '#c69a63', 1.25);       /* 뜯겨 나간 골판지 조각 */
+    B.shake = Math.max(B.shake, 7 * S);
+  } else {
+    sparks(B, f.x, f.y, 2, '#ffe0a8', 1.1);
+    if (((f.id | 0) & 3) === 0) B.shake = Math.max(B.shake, 4 * S);
+  }
   let hit = false;
   /* 반경 안의 적만 — 같은 팀(스피드왜건·아군·자기 소환수)은 맞지 않는다 */
   for (const b of B.balls) {
@@ -9685,10 +9760,11 @@ function swBoxLand(B, f) {
    착지한 상자의 그림(sw_box.png)을 좌상·우상·좌하·우하 네 조각으로 잘라
    사방 대각선으로 회전하며 튕겨 날린다. 조각은 B.swFrags 에만 쌓고(이펙트 큐에 넣지 않는다)
    최대 140개까지만 남긴다 — 24개가 터져도 프레임이 버틴다. */
-function swBoxShatter(B, f) {
+function swBoxShatter(B, f, pieces) {
   const S = GS.S, w = SW_BOX.w * S, h = w * SW_BOX.aspect;
   const seed = (f.seed | 0) >>> 0;
-  for (let q = 0; q < 4; q++) {
+  const np = pieces || 4;
+  for (let q = 0; q < np; q++) {
     const rx = (q % 2) ? 1 : -1, ry = (q > 1) ? 1 : -1;      /* 조각이 날아갈 대각선 방향 */
     const rr = (seed >>> (q * 5 + 3)) >>> 0;
     const sp = (140 + (rr % 110)) * S;
@@ -11757,7 +11833,8 @@ const SKILLS = {
     awS1(B, b, o) { return speedwagonAwS1(B, b, o); },
     /* 각성 2번 — 재단 보급 투하 : 하늘에서 상자가 떨어진다 (#6840) */
     awS2(B, b, o) { return speedwagonAwS2(B, b, o); },
-    ult(B, b) { beatdownUlt(B, b); }
+    /* 각성 3번(궁) — «스피드왜건 재단» : 둘레 원하는 자리에 건물을 세운다 (#6295 · #8197) */
+    ult(B, b, o) { return speedwagonUltFoundation(B, b, o); }
   },
   /* ---------------- DIRE ---------------- */
   dire: {
@@ -22731,6 +22808,13 @@ const UI = {
       }
       /* 스피드왜건 각성 1번 «스피드왜건 군단»(#7958) — 스피드왜건 둘레에 분신 5마리가 서는 기술이라
          따로 설치할 자리가 없다. 누르고 끌면 예전처럼 방향만 잡아 준다(재단 미리보기는 띄우지 않는다). */
+      /* 스피드왜건 각성 3번(궁) «스피드왜건 재단»(#8197) — 누르고 끄는 동안 설치 범위 원과
+         재단 미리보기가 따라오고, 떼면 그 자리에 건물이 솟아오른다 (예전 각성 1번과 같은 조작). */
+      if (slot === 'ult' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
+        const a = swFoundAutoPoint(GS.B, p);
+        SWF_AIM.on = true; SWF_AIM.ox = 0; SWF_AIM.oy = 0;
+        SWF_AIM.ax = a.x; SWF_AIM.ay = a.y; SWF_AIM.drag = false;
+      }
       /* 스피드왜건 각성 2번 «재단 보급 투하» — 누르고 끄는 동안 투하 지점(표적 원)이
          따라다니고, 떼면 그 자리에 상자가 떨어진다 (#6840) */
       if (slot === 's2' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
@@ -23662,6 +23746,9 @@ window.__game = {
       hudOld: !!(hud && typeof AVATARS.speedwagon_old === 'string' && hud.src === AVATARS.speedwagon_old),
       label: UI.el.s1.querySelector('.lbl').textContent,
       ico: UI.el.s1.querySelector('.ico').textContent,
+      ultName: CHAR_BY_ID.speedwagon.ult.name,
+      ultIco: (UI.el.ult ? UI.el.ult.querySelector('.ico').textContent : null),
+      ultLabel: (UI.el.ult ? UI.el.ult.querySelector('.lbl').textContent : null),
       enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, x: Math.round(o.x), y: Math.round(o.y),
         spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2) } : null,
       cracks: (B.wallCracks || []).length,
@@ -23680,6 +23767,8 @@ window.__game = {
       count: SW_BOX.count, spread: +(SW_BOX.spread * GS.S).toFixed(1), pour: SW_BOX.pour, dmg: SW_BOX.dmg,
       size: +(SW_BOX.w * GS.S).toFixed(1),
       frags: (B.swFrags || []).length, fragMax: SW_BOX.fragMax,
+      keep: SW_BOX.keep, squadCount: SW_BOX.squadCount, voxSoft: SW_BOX.voxSoft,
+      n: (B.swBoxes || []).length, lite: (B.swBoxes || []).filter(f => f.lite).length,
       list: (B.swBoxes || []).map(f => ({ id: f.id, x: Math.round(f.x), y: Math.round(f.y), t: +(f.t || 0).toFixed(2),
         p: +(clamp(f.t / (f.ft || SW_BOX.fallT), 0, 1)).toFixed(2), delay: +(f.delay || 0).toFixed(2),
         ft: +(f.ft || SW_BOX.fallT).toFixed(2), land: !!f.land, crush: +(f.crush || 0).toFixed(2),
@@ -23823,7 +23912,7 @@ window.__game = {
       nums: B.nums.map(n => n.text).slice(-8)
     };
   },
-  /* 🎩 스피드왜건 군단 검증 (#7958) — 5마리·체력·대형·방어·따라 치기 */
+  /* 🎩 스피드왜건 군단 검증 (#7958 · #8197) — 마리수·중첩·체력·대형·방어·따라 치기 */
   swSquad() {
     const B = GS.B; if (!B) return null;
     const b = B.balls.find(x => x.char.id === 'speedwagon' && !x.dead);
@@ -23831,6 +23920,7 @@ window.__game = {
     const e = B.balls.find(o => !o.dead && b && o.team !== b.team);
     return {
       meta: (() => { const m = CHAR_BY_ID.speedwagon.awS1; return { ico: m.ico, short: m.short, name: m.name, cd: m.cd }; })(),
+      cap: SW_SQUAD.max, slotsUsed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => (list.find(s => (s.swSlot | 0) === k && !s.dead) ? 1 : 0)),
       label: UI.el.s1.querySelector('.lbl').textContent,
       ico: UI.el.s1.querySelector('.ico').textContent,
       count: list.length, alive: list.filter(s => !s.dead).length,
@@ -23846,6 +23936,10 @@ window.__game = {
       enemy: e ? { hp: Math.round(e.hp), dead: !!e.dead, x: Math.round(e.x), y: Math.round(e.y) } : null,
       projs: (B.projs || []).filter(p => p.kind === 'minihat').length,
       boxes: (B.swBoxes || []).filter(f => f.quiet).length,
+      ring: list.filter(s => !s.dead).map(s => ({ slot: s.swSlot, ring: swSquadRing(s.swSlot || 0).ring, R: Math.round(swSquadRing(s.swSlot || 0).R), a: +swSquadRing(s.swSlot || 0).a.toFixed(2) })),
+      ult: (() => { const m = CHAR_BY_ID.speedwagon.ult; return { ico: m.ico, name: m.name, cd: m.cd, cry: m.cry || null, tag: m.tag || null }; })(),
+      ultLabel: UI.el.ult ? UI.el.ult.querySelector('.lbl').textContent : null,
+      ultIco: UI.el.ult ? UI.el.ult.querySelector('.ico').textContent : null,
       dmgLog: (GS.dmgLog || []).filter(x => /^swsq/.test(x[2])).slice(-40),
       nums: B.nums.map(n => n.text).slice(-6)
     };
@@ -26312,8 +26406,10 @@ function netSnapshot(B) {
       hi: f.hits | 0, ag: NR2(f.age || 0), br: NR2(f.brk), dr: f.brkDir | 0, sd: f.seed | 0, tm: f.team | 0 })),
     /* 스피드왜건 각성 2번 «재단 보급 투하» — 떨어지는 상자를 같은 자리·같은 높이로 (#6840) */
     /* 아직 하늘에서 출발하지 않은 상자(delay>0)는 보내지 않는다 — 게스트 화면에서
-       시작과 동시에 떨어지고, 소리·4갈래 파편도 그때 게스트가 직접 낸다 (#6978) */
-    swb: (B.swBoxes || []).filter(f => !(f.delay > 0)).map(f => ({ i: f.id | 0, x: NR(f.x), y: NR(f.y),
+       시작과 동시에 떨어지고, 소리·4갈래 파편도 그때 게스트가 직접 낸다 (#6978)
+       군단과 함께 쏟으면 한 번에 124개라 스냅샷이 무거워진다 — 최근 netMax 개까지만
+       보내고 나머지는 게스트 화면에 그리지 않는다 (20Hz × 124개 = 초당 200KB) (#8197) */
+    swb: (B.swBoxes || []).filter(f => !(f.delay > 0)).slice(-SW_BOX.netMax).map(f => ({ i: f.id | 0, x: NR(f.x), y: NR(f.y),
       t: NR2(f.t || 0), ft: NR2(f.ft || SW_BOX.fallT), ln: f.land ? 1 : 0, cr: NR2(f.crush || 0),
       sd: f.seed | 0, tm: f.team | 0 })),
     /* 🗺 맵 전용 이벤트 — 달리는 말 · 날아가는 책을 게스트 화면에도 같은 자리에 (#7298 · #7313) */

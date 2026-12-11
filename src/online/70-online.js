@@ -839,8 +839,10 @@ function netSnapshot(B) {
       hi: f.hits | 0, ag: NR2(f.age || 0), br: NR2(f.brk), dr: f.brkDir | 0, sd: f.seed | 0, tm: f.team | 0 })),
     /* 스피드왜건 각성 2번 «재단 보급 투하» — 떨어지는 상자를 같은 자리·같은 높이로 (#6840) */
     /* 아직 하늘에서 출발하지 않은 상자(delay>0)는 보내지 않는다 — 게스트 화면에서
-       시작과 동시에 떨어지고, 소리·4갈래 파편도 그때 게스트가 직접 낸다 (#6978) */
-    swb: (B.swBoxes || []).filter(f => !(f.delay > 0)).map(f => ({ i: f.id | 0, x: NR(f.x), y: NR(f.y),
+       시작과 동시에 떨어지고, 소리·4갈래 파편도 그때 게스트가 직접 낸다 (#6978)
+       군단과 함께 쏟으면 한 번에 124개라 스냅샷이 무거워진다 — 최근 netMax 개까지만
+       보내고 나머지는 게스트 화면에 그리지 않는다 (20Hz × 124개 = 초당 200KB) (#8197) */
+    swb: (B.swBoxes || []).filter(f => !(f.delay > 0)).slice(-SW_BOX.netMax).map(f => ({ i: f.id | 0, x: NR(f.x), y: NR(f.y),
       t: NR2(f.t || 0), ft: NR2(f.ft || SW_BOX.fallT), ln: f.land ? 1 : 0, cr: NR2(f.crush || 0),
       sd: f.seed | 0, tm: f.team | 0 })),
     /* 🗺 맵 전용 이벤트 — 달리는 말 · 날아가는 책을 게스트 화면에도 같은 자리에 (#7298 · #7313) */

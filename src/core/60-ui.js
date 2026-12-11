@@ -741,6 +741,13 @@ const UI = {
       }
       /* 스피드왜건 각성 1번 «스피드왜건 군단»(#7958) — 스피드왜건 둘레에 분신 5마리가 서는 기술이라
          따로 설치할 자리가 없다. 누르고 끌면 예전처럼 방향만 잡아 준다(재단 미리보기는 띄우지 않는다). */
+      /* 스피드왜건 각성 3번(궁) «스피드왜건 재단»(#8197) — 누르고 끄는 동안 설치 범위 원과
+         재단 미리보기가 따라오고, 떼면 그 자리에 건물이 솟아오른다 (예전 각성 1번과 같은 조작). */
+      if (slot === 'ult' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
+        const a = swFoundAutoPoint(GS.B, p);
+        SWF_AIM.on = true; SWF_AIM.ox = 0; SWF_AIM.oy = 0;
+        SWF_AIM.ax = a.x; SWF_AIM.ay = a.y; SWF_AIM.drag = false;
+      }
       /* 스피드왜건 각성 2번 «재단 보급 투하» — 누르고 끄는 동안 투하 지점(표적 원)이
          따라다니고, 떼면 그 자리에 상자가 떨어진다 (#6840) */
       if (slot === 's2' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
@@ -1672,6 +1679,9 @@ window.__game = {
       hudOld: !!(hud && typeof AVATARS.speedwagon_old === 'string' && hud.src === AVATARS.speedwagon_old),
       label: UI.el.s1.querySelector('.lbl').textContent,
       ico: UI.el.s1.querySelector('.ico').textContent,
+      ultName: CHAR_BY_ID.speedwagon.ult.name,
+      ultIco: (UI.el.ult ? UI.el.ult.querySelector('.ico').textContent : null),
+      ultLabel: (UI.el.ult ? UI.el.ult.querySelector('.lbl').textContent : null),
       enemy: o ? { hp: Math.round(o.hp), dead: !!o.dead, x: Math.round(o.x), y: Math.round(o.y),
         spd: Math.round(Math.hypot(o.vx, o.vy)), knockT: +(o.knockT || 0).toFixed(2) } : null,
       cracks: (B.wallCracks || []).length,
@@ -1690,6 +1700,8 @@ window.__game = {
       count: SW_BOX.count, spread: +(SW_BOX.spread * GS.S).toFixed(1), pour: SW_BOX.pour, dmg: SW_BOX.dmg,
       size: +(SW_BOX.w * GS.S).toFixed(1),
       frags: (B.swFrags || []).length, fragMax: SW_BOX.fragMax,
+      keep: SW_BOX.keep, squadCount: SW_BOX.squadCount, voxSoft: SW_BOX.voxSoft,
+      n: (B.swBoxes || []).length, lite: (B.swBoxes || []).filter(f => f.lite).length,
       list: (B.swBoxes || []).map(f => ({ id: f.id, x: Math.round(f.x), y: Math.round(f.y), t: +(f.t || 0).toFixed(2),
         p: +(clamp(f.t / (f.ft || SW_BOX.fallT), 0, 1)).toFixed(2), delay: +(f.delay || 0).toFixed(2),
         ft: +(f.ft || SW_BOX.fallT).toFixed(2), land: !!f.land, crush: +(f.crush || 0).toFixed(2),
@@ -1833,7 +1845,7 @@ window.__game = {
       nums: B.nums.map(n => n.text).slice(-8)
     };
   },
-  /* 🎩 스피드왜건 군단 검증 (#7958) — 5마리·체력·대형·방어·따라 치기 */
+  /* 🎩 스피드왜건 군단 검증 (#7958 · #8197) — 마리수·중첩·체력·대형·방어·따라 치기 */
   swSquad() {
     const B = GS.B; if (!B) return null;
     const b = B.balls.find(x => x.char.id === 'speedwagon' && !x.dead);
@@ -1841,6 +1853,7 @@ window.__game = {
     const e = B.balls.find(o => !o.dead && b && o.team !== b.team);
     return {
       meta: (() => { const m = CHAR_BY_ID.speedwagon.awS1; return { ico: m.ico, short: m.short, name: m.name, cd: m.cd }; })(),
+      cap: SW_SQUAD.max, slotsUsed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => (list.find(s => (s.swSlot | 0) === k && !s.dead) ? 1 : 0)),
       label: UI.el.s1.querySelector('.lbl').textContent,
       ico: UI.el.s1.querySelector('.ico').textContent,
       count: list.length, alive: list.filter(s => !s.dead).length,
@@ -1856,6 +1869,10 @@ window.__game = {
       enemy: e ? { hp: Math.round(e.hp), dead: !!e.dead, x: Math.round(e.x), y: Math.round(e.y) } : null,
       projs: (B.projs || []).filter(p => p.kind === 'minihat').length,
       boxes: (B.swBoxes || []).filter(f => f.quiet).length,
+      ring: list.filter(s => !s.dead).map(s => ({ slot: s.swSlot, ring: swSquadRing(s.swSlot || 0).ring, R: Math.round(swSquadRing(s.swSlot || 0).R), a: +swSquadRing(s.swSlot || 0).a.toFixed(2) })),
+      ult: (() => { const m = CHAR_BY_ID.speedwagon.ult; return { ico: m.ico, name: m.name, cd: m.cd, cry: m.cry || null, tag: m.tag || null }; })(),
+      ultLabel: UI.el.ult ? UI.el.ult.querySelector('.lbl').textContent : null,
+      ultIco: UI.el.ult ? UI.el.ult.querySelector('.ico').textContent : null,
       dmgLog: (GS.dmgLog || []).filter(x => /^swsq/.test(x[2])).slice(-40),
       nums: B.nums.map(n => n.text).slice(-6)
     };
