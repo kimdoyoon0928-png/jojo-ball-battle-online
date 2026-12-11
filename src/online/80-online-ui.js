@@ -585,9 +585,14 @@ const NETUI = {
         }
         if (this.el.teamNote) {
           const sides = (typeof netTeamSides === 'function') ? netTeamSides() : { blue: [], red: [] };
+          const sideMsg = 'BLUE ' + sides.blue.length + '명 · RED ' + sides.red.length + '명';
+          const emptySide = (sides.blue.length + sides.red.length) >= 2 &&
+            (!sides.blue.length || !sides.red.length);
           this.el.teamNote.textContent = isHost && !chk.ok
             ? (chk.msg || '전원 준비 완료하면 시작할 수 있습니다.')
-            : 'BLUE ' + sides.blue.length + '명 · RED ' + sides.red.length + '명 — 빈 자리는 AI가 채운다';
+            : sideMsg + (emptySide
+              ? ' — 한쪽이 비어 시작할 때 한 명을 반대 팀으로 옮긴다 (나머지 빈 자리는 AI)'
+              : ' — 빈 자리는 AI가 채운다');
         }
         /* 방장 — 전원 준비 완료로 바뀌면 시작 버튼이 화면에 보이게 */
         const readyGo = isHost && chk.ok;

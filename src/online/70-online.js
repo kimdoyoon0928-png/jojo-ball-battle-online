@@ -755,8 +755,9 @@ function netTeamComp() {
   const sides = netTeamSides();
   const blue = sides.blue.slice(), red = sides.red.slice();
   /* 시작할 때 한쪽 팀이 비어 있으면 인원이 둘 이상인 쪽에서 한 명을 옮겨 2:2 로 맞춘다 */
-  if (!red.length && blue.length >= 2) red.push(blue.pop());
-  if (!blue.length && red.length >= 2) blue.push(red.pop());
+  const moved = [];
+  if (!red.length && blue.length >= 2) { const m = blue.pop(); red.push(m); moved.push({ name: m.name, to: 'red' }); }
+  if (!blue.length && red.length >= 2) { const m = red.pop(); blue.push(m); moved.push({ name: m.name, to: 'blue' }); }
   const pool = ((typeof UNLOCKED_CHARS === 'function') ? UNLOCKED_CHARS() : CHARS).map(c => c.id);
   const used = [];
   const take = m => {
@@ -780,7 +781,7 @@ function netTeamComp() {
   const seats = {};
   [blue[0], blue[1]].forEach((m, i) => { if (m) seats[m.key] = i; });
   [red[0], red[1]].forEach((m, i) => { if (m) seats[m.key] = 2 + i; });
-  return { comps: [b[0], b[1], r[0], r[1]], seats, blue, red };
+  return { comps: [b[0], b[1], r[0], r[1]], seats, blue, red, moved };
 }
 
 /* 방장 — 전원 준비 완료 + 양 팀에 최소 1명일 때만 시작한다 */
@@ -814,6 +815,9 @@ function netStartTeamMatch() {
   send();
   NET.startTimer = setInterval(() => { if (NET.guestAck || !NET.startPack || !NET.ch) { clearInterval(NET.startTimer); NET.startTimer = 0; return; } send(); }, 900);
   netStartTeamHost(pack);
+  if (c.moved.length && typeof NETUI !== 'undefined') {
+    NETUI.toast('⚔️ 2:2 로 맞추기 위해 ' + c.moved.map(m => m.name + '→' + (m.to === 'red' ? 'RED' : 'BLUE')).join(', '));
+  }
   return { ok: true };
 }
 
