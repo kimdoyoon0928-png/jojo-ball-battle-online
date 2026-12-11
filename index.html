@@ -1256,6 +1256,8 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .vs-coop .lob-big{background:linear-gradient(160deg,rgba(255,106,134,.28),rgba(60,14,44,.85));
   border-color:rgba(255,106,134,.6)}
 .vs-coop .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}
+/* 뱀서류 — 조작 안내 띠는 전투를 가리므로 띄우지 않는다 (버튼에 잠금 표시가 있다) */
+.hud.vs .hint{display:none}
 
 /* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
@@ -26980,102 +26982,123 @@ const VSURV = (function () {
     }
   }
 
+  /* 적 그림 — 종류별로 한 번만 오프스크린에 그려 두고 찍어 낸다 (수십~백 마리 성능) */
+  const FOE_SPR = {};
+  function foeSprite(kind) {
+    const k = FOES[kind] || FOES.zombie;
+    const key = kind + (k.av && foeImg(k.av) && foeImg(k.av).complete ? '#' : '-');
+    if (FOE_SPR[key]) return FOE_SPR[key];
+    const R = 64;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = R * 2;
+    const g = cv.getContext('2d');
+    const cx = R, cy = R;
+    if (k.bat) {
+      g.translate(cx, cy);
+      g.fillStyle = '#2c1636';
+      g.strokeStyle = k.col; g.lineWidth = 3;
+      for (const sgn of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(sgn * R * .95, -R * .3, sgn * R * 1.2, R * .28);
+        g.quadraticCurveTo(sgn * R * .6, R * .1, 0, R * .28);
+        g.closePath(); g.fill(); g.stroke();
+      }
+      g.fillStyle = '#1a0d22';
+      g.beginPath(); g.arc(0, 0, R * .34, 0, TAU); g.fill();
+      g.fillStyle = '#ff5d7a';
+      g.beginPath(); g.arc(-R * .12, -R * .06, R * .085, 0, TAU); g.fill();
+      g.beginPath(); g.arc(R * .12, -R * .06, R * .085, 0, TAU); g.fill();
+    } else {
+      const bg = g.createRadialGradient(cx - R * .18, cy - R * .22, R * .12, cx, cy, R * .68);
+      bg.addColorStop(0, k.col);
+      bg.addColorStop(.72, 'rgba(30,14,40,.95)');
+      bg.addColorStop(1, 'rgba(10,5,16,.95)');
+      g.fillStyle = bg;
+      g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.fill();
+      const im = k.av ? foeImg(k.av) : null;
+      if (im && im.complete && im.naturalWidth) {
+        g.save();
+        g.beginPath(); g.arc(cx, cy, R * .52, 0, TAU); g.clip();
+        g.drawImage(im, cx - R * .52, cy - R * .52, R * 1.04, R * 1.04);
+        g.restore();
+      } else {
+        g.fillStyle = 'rgba(255,255,255,.55)';
+        g.beginPath(); g.arc(cx - R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
+        g.beginPath(); g.arc(cx + R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
+      }
+      g.strokeStyle = k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.4)';
+      g.lineWidth = k.boss ? 6 : k.elite ? 5 : 3;
+      g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.stroke();
+    }
+    FOE_SPR[key] = cv;
+    return cv;
+  }
+
   function drawFoe(c, B, f) {
-    const S = GS.S, col = f.char.color;
+    const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
     const spawnK = f.spawnT > 0 ? 1 - f.spawnT / .4 : 1;
     const r = f.r * (.55 + .45 * clamp(spawnK, 0, 1));
+    const spr = foeSprite(f.kind);
 
-    c.save();
     c.globalAlpha = alpha;
-
-    /* 그림자 */
-    c.fillStyle = 'rgba(0,0,0,.34)';
-    c.beginPath(); c.ellipse(f.x + 2 * S, f.y + r * .66, r * .86, r * .42, 0, 0, TAU); c.fill();
-
-    /* 엘리트 · 보스 오라 */
     if (f.boss || f.elite) {
       const pulse = .5 + .5 * Math.sin(B.t * 4.2 + f.seed);
       const rg = c.createRadialGradient(f.x, f.y, r * .6, f.x, f.y, r * (2.1 + pulse * .3));
-      rg.addColorStop(0, f.boss ? 'rgba(255,90,120,.35)' : 'rgba(143,216,255,.3)');
+      rg.addColorStop(0, f.boss ? 'rgba(255,90,120,.32)' : 'rgba(143,216,255,.26)');
       rg.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = rg;
       c.beginPath(); c.arc(f.x, f.y, r * (2.2 + pulse * .3), 0, TAU); c.fill();
     }
+    c.fillStyle = 'rgba(0,0,0,.3)';
+    c.beginPath(); c.ellipse(f.x + 2 * S, f.y + r * .66, r * .82, r * .4, 0, 0, TAU); c.fill();
 
+    const scale = r / 39.68;          /* 스프라이트의 몸통 반지름(R*.62) 이 r 이 되게 */
+    const w = 128 * scale;
     if (f.bat) {
-      /* 박쥐 — 날개를 파닥이며 날아온다 */
-      const flap = Math.sin(B.t * 16 + f.seed) * .5;
+      c.save();
       c.translate(f.x, f.y);
       c.rotate(Math.atan2(f.vy, f.vx) + Math.PI / 2);
-      c.fillStyle = f.hitFlash > 0 ? '#fff' : '#2c1636';
-      c.strokeStyle = col; c.lineWidth = 1.4 * S;
-      for (const s of [-1, 1]) {
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.quadraticCurveTo(s * r * 1.9, -r * (.6 + flap), s * r * 2.4, r * .55);
-        c.quadraticCurveTo(s * r * 1.2, r * .2, 0, r * .55);
-        c.closePath(); c.fill(); c.stroke();
-      }
-      c.fillStyle = f.hitFlash > 0 ? '#fff' : '#1a0d22';
-      c.beginPath(); c.arc(0, 0, r * .68, 0, TAU); c.fill();
-      c.fillStyle = '#ff5d7a';
-      c.beginPath(); c.arc(-r * .24, -r * .12, r * .17, 0, TAU); c.fill();
-      c.beginPath(); c.arc(r * .24, -r * .12, r * .17, 0, TAU); c.fill();
+      c.globalAlpha = alpha * .95;
+      c.drawImage(spr, -w * .5, -w * .5, w, w);
       c.restore();
+      if (f.hitFlash > 0) {
+        c.globalAlpha = Math.min(.8, f.hitFlash * 3);
+        c.fillStyle = '#fff';
+        c.beginPath(); c.arc(f.x, f.y, r * .8, 0, TAU); c.fill();
+      }
+      c.globalAlpha = 1;
       return;
     }
-
-    /* 몸통 */
-    const body = c.createRadialGradient(f.x - r * .3, f.y - r * .35, r * .2, f.x, f.y, r * 1.1);
-    body.addColorStop(0, f.hitFlash > 0 ? '#ffffff' : col);
-    body.addColorStop(.72, f.hitFlash > 0 ? '#ffe9e9' : 'rgba(30,14,40,.95)');
-    body.addColorStop(1, 'rgba(10,5,16,.95)');
-    c.fillStyle = body;
-    c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
-
-    /* 초상 */
-    const im = foeImg(f.av);
-    if (im && im.complete && im.naturalWidth) {
-      c.save();
-      c.beginPath(); c.arc(f.x, f.y, r * .84, 0, TAU); c.clip();
-      c.globalAlpha = alpha * .95;
-      c.drawImage(im, f.x - r * .84, f.y - r * .84, r * 1.68, r * 1.68);
-      c.restore();
-    } else {
-      c.fillStyle = 'rgba(255,255,255,.55)';
-      c.beginPath(); c.arc(f.x - r * .26, f.y - r * .12, r * .12, 0, TAU); c.fill();
-      c.beginPath(); c.arc(f.x + r * .26, f.y - r * .12, r * .12, 0, TAU); c.fill();
+    c.globalAlpha = alpha;
+    c.drawImage(spr, f.x - w * .5, f.y - w * .5, w, w);
+    if (f.hitFlash > 0) {
+      c.globalAlpha = Math.min(.75, f.hitFlash * 3);
+      c.fillStyle = '#fff';
+      c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
+      c.globalAlpha = alpha;
     }
-
-    /* 테두리 */
-    c.strokeStyle = f.hitFlash > 0 ? '#fff' : (f.boss ? '#ff6a86' : f.elite ? '#8fd8ff' : 'rgba(255,255,255,.35)');
-    c.lineWidth = (f.boss ? 2.8 : f.elite ? 2.2 : 1.2) * S;
-    c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
-
-    /* Elite / Boss 왕관 */
     if (f.boss || f.elite) {
       c.fillStyle = f.boss ? '#ffcf5a' : '#bfeaff';
-      const cw = r * .95, cy = f.y - r - 4 * S;
+      const cw = r * .95, cy2 = f.y - r - 2 * S;
       c.beginPath();
-      c.moveTo(f.x - cw / 2, cy);
-      c.lineTo(f.x - cw * .3, cy - 7 * S);
-      c.lineTo(f.x, cy - 2 * S);
-      c.lineTo(f.x + cw * .3, cy - 7 * S);
-      c.lineTo(f.x + cw / 2, cy);
+      c.moveTo(f.x - cw / 2, cy2);
+      c.lineTo(f.x - cw * .3, cy2 - 7 * S);
+      c.lineTo(f.x, cy2 - 2 * S);
+      c.lineTo(f.x + cw * .3, cy2 - 7 * S);
+      c.lineTo(f.x + cw / 2, cy2);
       c.closePath(); c.fill();
     }
-
-    /* 체력 바 — 다친 적만, 엘리트·보스는 항상 */
     if (!f.dead && (f.elite || f.boss || f.hp < f.maxHp - .5)) {
-      const bw = Math.max(18 * S, r * 2), bh = 3.4 * S;
-      const bx2 = f.x - bw / 2, by2 = f.y + r + 4 * S;
-      c.fillStyle = 'rgba(6,3,10,.62)';
+      const bw = Math.max(18 * S, r * 2), bh = 3.2 * S;
+      const bx2 = f.x - bw / 2, by2 = f.y + r + 3 * S;
+      c.fillStyle = 'rgba(6,3,10,.6)';
       c.fillRect(bx2, by2, bw, bh);
       c.fillStyle = f.boss ? '#ff6a86' : f.elite ? '#8fd8ff' : '#7bf5a0';
       c.fillRect(bx2, by2, bw * clamp(f.hp / f.maxHp, 0, 1), bh);
     }
-    c.restore();
+    c.globalAlpha = 1;
   }
 
   /* ============================================================

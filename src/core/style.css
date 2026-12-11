@@ -1246,3 +1246,5 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .vs-coop .lob-big{background:linear-gradient(160deg,rgba(255,106,134,.28),rgba(60,14,44,.85));
   border-color:rgba(255,106,134,.6)}
 .vs-coop .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}
+/* 뱀서류 — 조작 안내 띠는 전투를 가리므로 띄우지 않는다 (버튼에 잠금 표시가 있다) */
+.hud.vs .hint{display:none}
