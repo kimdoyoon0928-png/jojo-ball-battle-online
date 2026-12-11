@@ -364,6 +364,8 @@ function render() {
   else { c.fillStyle = '#12081c'; c.fillRect(0, 0, GS.W, GS.H); }
   drawDomains(c, B);
   drawIceFields(c, B);
+  /* 🦇 뱀서류 — 경험치 보석 · 회복 아이템 · 보스 체력 바 (바닥과 공 사이) */
+  if (typeof VSURV !== 'undefined' && VSURV.isOn()) VSURV.drawWorld(c, B);
   drawSwFound(c, B);
   drawSwFoundAim(c, B);
   /* 스피드왜건 각성 2번 — 떨어지는 상자의 그림자·표적 원은 바닥에, 상자 자체는 공 위에 */
@@ -380,7 +382,8 @@ function render() {
   drawAimGuide(c, B);
   drawStands(c, B);
   drawProjectiles(c, B);
-  drawBalls(c, B);
+  if (typeof VSURV !== 'undefined' && VSURV.isOn() && B.mode === 'survive') VSURV.drawEntities(c, B);
+  else drawBalls(c, B);
   /* 🗺 맵 전용 이벤트 — 달리는 말 · 날아가는 책은 공 위에 그린다 (#7298 · #7313) */
   drawJohnnyHorseRun(c, B);
   drawRohanBookAir(c, B);

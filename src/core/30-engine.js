@@ -582,6 +582,7 @@ function dealDamage(B, target, amount, src, opt) {
 }
 
 function killBall(B, b, src) {
+  if (B.mode === 'survive' && typeof VSURV !== 'undefined' && VSURV.onKill(B, b, src)) return;
   if (b.isDummy) { b.hp = 1; b.dummyRegenDelay = .6; return; }   // 더미는 절대 죽지 않는다
   if (b.dead) return;
   /* 스피드왜건 군단의 분신(#7958) — K.O. 콜아웃·화면 플래시 없이 그 자리에서 연기로 사라진다 */
@@ -626,6 +627,17 @@ function ballCollide(B, a, b) {
   const min = a.r + b.r;
   if (d >= min) return;
   const nx = dx / d, ny = dy / d;
+  /* 🦇 뱀서류 — 시생인은 상대를 «밀지» 않고 자기만 밀려난다.
+     플레이어·동료는 무리에 밀려 굴러다니지 않고, 적끼리는 반씩 자리를 다툰다. */
+  if (a.vsFoe || b.vsFoe) {
+    const over = min - d, fa = !!a.vsFoe, fb = !!b.vsFoe;
+    if (fa && fb) {
+      a.x -= nx * over * .5; a.y -= ny * over * .5;
+      b.x += nx * over * .5; b.y += ny * over * .5;
+    } else if (fa) { a.x -= nx * over; a.y -= ny * over; }
+    else { b.x += nx * over; b.y += ny * over; }
+    return;
+  }
   const ima = 1 / a.mass, imb = 1 / b.mass, sum = ima + imb;
   const over = min - d;
   a.x -= nx * over * (ima / sum); a.y -= ny * over * (ima / sum);
@@ -872,12 +884,14 @@ function castBasic(B, b, o) {
   if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;   // 비트다운 연출 중에는 다른 기술을 못 쓴다
   const cfg = basicOf(b.char.id);
   if (b.cd.basic > 0) return false;
+  /* 🦇 뱀서류 — 기본 공격 속도 업그레이드 */
+  const vsCd = (B.mode === 'survive' && b.vs && b.vs.cdMul) ? b.vs.cdMul.basic : 1;
   const S = GS.S;
   if (o && o.dir) { b.aim = { x: o.dir.x, y: o.dir.y }; b.forcedAimT = .3; }
   else tapAutoAim(B, b);          /* 끌지 않고 탭했으면 가장 가까운 적을 향해 (모든 캐릭터) */
   const a = aimOf(b);
   const ang = Math.atan2(a.y, a.x);
-  b.cd.basic = cfg.cd;
+  b.cd.basic = cfg.cd * vsCd;
   b.face = ang;
   b.castFlash = Math.max(b.castFlash, .16);
   b.atkAnimT = .2;
@@ -903,8 +917,8 @@ function castBasic(B, b, o) {
     b.m1Step = step;
     b.m1T = step >= 4 ? .5 : M1.window;      // 막타 뒤에는 핍 표시만 잠깐 유지
     const stepCd = M1_STEP_CD[b.char.id];
-    b.cd.basic = stepCd ? (step >= 4 ? stepCd.finCd : stepCd.cd)
-                        : (step >= 4 ? M1.finCd : M1.cd);
+    b.cd.basic = (stepCd ? (step >= 4 ? stepCd.finCd : stepCd.cd)
+                        : (step >= 4 ? M1.finCd : M1.cd)) * vsCd;
     b.vx += a.x * P.lunge * S; b.vy += a.y * P.lunge * S;
     b.squash = Math.max(b.squash, .06 + step * .02);
     const L = P.reach * S;
@@ -998,6 +1012,12 @@ function flushPendCasts(B) {
 
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
+  /* 🦇 뱀서류 — 아직 해금하지 않은 스킬은 발동하지 않고 «잠김» 을 알린다 */
+  if (B.mode === 'survive' && b && b.isPlayer && slot !== 'basic' &&
+      typeof VSURV !== 'undefined' && VSURV.blockCast(B, b, slot)) return;
+  /* 🦇 뱀서류 온라인 협동 — 게스트의 스킬은 방장이 판정한다 */
+  if (B.mode === 'survive' && b && b.isPlayer && slot !== 'basic' &&
+      typeof VSURV !== 'undefined' && VSURV.remoteCast && VSURV.remoteCast(b, slot, opts)) return;
   if (slot === 'basic') return castBasic(B, b, opts);
   if (b.dead || !B.started || B.over) return;
   if (b.stun > 0) return;
@@ -1042,6 +1062,8 @@ function castSkill(B, b, slot, opts) {
     return;
   }
   b.cd[slot] = meta.cd;
+  /* 🦇 뱀서류 — 업그레이드로 줄어든 쿨타임 */
+  if (B.mode === 'survive' && b.isPlayer && b.vs && typeof VSURV !== 'undefined') b.cd[slot] = VSURV.tuneCd(b, slot, b.cd[slot]);
   b.castFlash = .28;
   if (b.guard) lowerGuard(b);   // 공격 모션을 잡으면 가드가 풀린다
   // 드래그로 정해진 방향 — 이번 스킬은 그 방향을 따른다
@@ -8046,6 +8068,12 @@ function simulate(B, dt) {
       if (b.dead) continue;
     }
 
+    /* 🦇 뱀서류 — 적 시생인은 전용 이동·접촉 피해만 한다 (AI·가드·스킬·벽꿍 계산을 타지 않는다) */
+    if (b.vsFoe) {
+      if (typeof VSURV !== 'undefined') VSURV.foeStep(B, b, dt);
+      continue;
+    }
+
     // ---- 연습 더미 ----
     if (b.isDummy) {
       updateDummy(B, b, dt);
@@ -8081,6 +8109,9 @@ function simulate(B, dt) {
     } else if (b.isSummon) {
       /* 디오의 시생인 — 일반 AI 대신 전용 동작(접근 · 360° 나이프 · 독사 · 힐) */
       summonControl(B, b, dt);
+    } else if (b.vsAlly && typeof VSURV !== 'undefined') {
+      /* 🦇 뱀서류 — AI 동료의 이동 (물리·벽·연출은 엔진 그대로) */
+      VSURV.allyThink(B, b, dt);
     } else {
       aiControl(B, b, dt);
     }
@@ -8694,6 +8725,7 @@ function roundScoreText(B) {
 /* ---------- end of battle ---------- */
 function checkEnd(B) {
   if (B.over || B.roundPause > 0) return;
+  if (B.mode === 'survive') return;      /* 🦇 뱀서류 — 승패는 VSURV 가 따로 판단한다 */
   /* 소환수(디오의 시생인)는 승패 계산에서 뺍다 — 디오가 죽으면 소환수가 남아 있어도 판은 끝난다 */
   const alive = B.balls.filter(b => !b.dead && !b.isSummon && !b.isViewJos);
   const player = B.player;

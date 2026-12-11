@@ -555,7 +555,7 @@ const UI = {
 
     // enemy chips
     this.el.hudEnemies.innerHTML = '';
-    const foes = B.balls.filter(b => b !== p && !b.isSummon && !b.isViewJos);
+    const foes = B.balls.filter(b => b !== p && !b.isSummon && !b.isViewJos && !b.vsFoe);
     this.el.hudEnemies.classList.toggle('many', foes.length > 8);
     this.emyEls = foes.map(b => {
       const el = document.createElement('div');

@@ -252,7 +252,7 @@ var P345 = (function () {
     });
   }
 
-  /* 탭 화면에서는 1:1 대전 · 연습 더미만 — 6인·12인 난투 버튼은 숨긴다.
+  /* 탭 화면에서는 1:1 대전 · 연습 더미 · 🦇 뱀서류 — 6인·12인 난투 버튼은 숨긴다.
      특별 탭이 비어 있으면 대전 방식 줄까지 숨긴다. */
   function syncModeUI() {
     if (!active) return;
@@ -264,7 +264,7 @@ var P345 = (function () {
       mrow.classList.toggle('p345', !empty);
       if (!empty) mrow.querySelectorAll('.mode-btn').forEach(function (b) {
         var m = b.getAttribute('data-mode');
-        b.classList.toggle('hidden', m !== '1v1' && m !== 'dummy');
+        b.classList.toggle('hidden', m !== '1v1' && m !== 'dummy' && m !== 'survive');
       });
     }
     if (sec) sec.classList.toggle('hidden', empty);
@@ -272,7 +272,10 @@ var P345 = (function () {
       opp.classList.toggle('hidden', empty || mode !== '1v1');
       opp.classList.toggle('on', !empty && mode === '1v1');
     }
-    setLabel('sec-mode', '대전 방식', mode === 'dummy' ? '1 : 1 · 연습 더미' : '1 : 1 대전');
+    var setup = $('vs-setup');
+    if (setup && typeof VSURV !== 'undefined') { try { VSURV.syncSetup(); } catch (e) {} }
+    setLabel('sec-mode', '대전 방식', mode === 'dummy' ? '1 : 1 · 연습 더미'
+      : mode === 'survive' ? '🦇 뱀서류 서바이벌 (1~4인)' : '1 : 1 대전');
   }
 
   /* ---------------- 보이기 / 숨기기 ---------------- */
@@ -302,10 +305,10 @@ var P345 = (function () {
       : (P.special ? (ids.length ? ('죠죠가 아닌 캐릭터 ' + ids.length + '인') : '죠죠가 아닌 캐릭터 — 아직 없음') : P.sub));
     if (tip) tip.innerHTML = P.tip;
 
-    /* 이 화면의 대전 방식은 1:1 / 연습 더미 뿐 — 난투 중이었으면 1:1 로 돌린다 */
+    /* 이 화면의 대전 방식은 1:1 / 연습 더미 / 뱀서류 — 난투 중이었으면 1:1 로 돌린다 */
     if (typeof GS !== 'undefined') {
       if (savedMode === null) savedMode = GS.mode || '1v1';
-      if (GS.mode !== '1v1' && GS.mode !== 'dummy') {
+      if (GS.mode !== '1v1' && GS.mode !== 'dummy' && GS.mode !== 'survive') {
         if (typeof UI !== 'undefined' && UI.setMode) UI.setMode('1v1'); else GS.mode = '1v1';
       }
     }
@@ -383,14 +386,15 @@ var P345 = (function () {
 
   function current() { return active; }
 
-  /* 배틀 시작 — 같은 화면의 전투 무대로 바로 들어간다 (1:1 또는 연습 더미) */
+  /* 배틀 시작 — 같은 화면의 전투 무대로 바로 들어간다 (1:1 · 연습 더미 · 뱀서류) */
   function start() {
     var part = active;
     if (!part) return false;
     var P = PARTS[part], ids = listOf(part);
     /* 특별 탭이 아직 비어 있으면 시작하지 않고 알려 준다 */
     if (!ids.length) { toast('아직 특별 캐릭터가 없어요 — 곧 추가할 수 있어요'); return true; }
-    var mode = (typeof GS !== 'undefined' && GS.mode === 'dummy') ? 'dummy' : '1v1';
+    var gm = (typeof GS !== 'undefined' && GS.mode) || '1v1';
+    var mode = gm === 'dummy' ? 'dummy' : gm === 'survive' ? 'survive' : '1v1';
     var l = pick[part].l;
     if (!l || !charOf(l) || lockedOf(l)) {
       l = ids.filter(function (id) { return !lockedOf(id); })[0] || ids[0];
@@ -399,6 +403,8 @@ var P345 = (function () {
     var r = pick[part].r;
     if (mode === 'dummy') {
       r = 'dummy';
+    } else if (mode === 'survive') {
+      r = l;                       /* 뱀서류는 상대가 없다 — 고른 캐릭터로 혼자/동료와 싸운다 */
     } else if (!r || r === 'random' || r === l || ids.indexOf(r) < 0 || lockedOf(r)) {
       var cand = ids.filter(function (id) { return id !== l && !lockedOf(id); });
       if (!cand.length) cand = ids.filter(function (id) { return id !== l; });

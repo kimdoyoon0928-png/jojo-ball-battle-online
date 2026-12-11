@@ -1089,3 +1089,160 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .ms-flash.on{animation:ms-flash .52s ease-out both}
 @keyframes ms-flash{0%{opacity:.92}100%{opacity:0}}
 @media (max-height:540px){.ms-cab{--ms-h:96px}.ms-lever .rod{height:44px}.ms-foot{display:none}}
+
+/* ============================================================
+   🦇 뱀서류 서바이벌 (VSURV)
+   ============================================================ */
+.mode-row .mode-btn.vs{grid-column:1/-1;
+  background:linear-gradient(160deg,#3a1030 0%,#1a0a1c 72%);
+  border-color:rgba(214,52,58,.45)}
+.mode-row .mode-btn.vs b{color:#ffd6e2}
+.mode-row .mode-btn.vs b::after{content:' NEW';font-size:8px;color:#ff6a86;letter-spacing:.1em}
+.mode-row .mode-btn.vs.active{border-color:#ff6a86;box-shadow:0 0 0 1px #ff6a86,0 6px 20px -8px #ff6a86;
+  background:linear-gradient(160deg,rgba(255,106,134,.25),rgba(90,20,50,.55))}
+@media (min-width:560px){
+  .mode-row{grid-template-columns:repeat(5,1fr)}
+  .mode-row .mode-btn.vs{grid-column:auto}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .mode-row{grid-template-columns:repeat(5,1fr)}
+  .mode-row .mode-btn.vs{grid-column:auto}
+}
+
+/* 인원 · 동료 선택 */
+.vs-setup{margin-top:10px;padding:11px 12px 12px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(58,16,48,.75),rgba(20,8,26,.9));
+  border:1.5px solid rgba(255,106,134,.28)}
+.vss-top{display:flex;flex-direction:column;gap:3px;margin-bottom:9px}
+.vss-top b{font-size:12.5px;color:#ffd6e2;letter-spacing:-.02em}
+.vss-top span{font-size:10px;color:#a08cb4;line-height:1.45}
+.vss-top span b{color:#ffe38a;font-size:10px}
+.vss-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.vss-row button{font-family:inherit;font-size:11.5px;font-weight:800;color:#cbb8de;cursor:pointer;
+  padding:8px 4px;border-radius:11px;background:rgba(255,255,255,.05);
+  border:1.5px solid rgba(255,255,255,.12)}
+.vss-row button.on{background:linear-gradient(160deg,rgba(255,106,134,.3),rgba(120,20,60,.5));
+  border-color:#ff6a86;color:#fff}
+.vss-allies{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+.vsa-none{font-size:10px;color:#8d7aa3;line-height:1.4;padding:3px 0}
+.vsa{position:relative;display:flex;align-items:center;gap:7px;padding:5px 9px 5px 5px;cursor:pointer;
+  font-family:inherit;color:#e8dcf5;border-radius:14px;background:rgba(255,255,255,.05);
+  border:1.5px solid rgba(255,255,255,.12)}
+.vsa:active{transform:scale(.97)}
+.vsa-av{width:30px;height:30px;border-radius:50%;overflow:hidden;display:block;
+  box-shadow:0 0 0 2px var(--c,#f2c230)}
+.vsa-av img{width:100%;height:100%;display:block;object-fit:cover}
+.vsa-nm{font-size:10.5px;font-weight:800;white-space:nowrap;letter-spacing:-.02em}
+.vsa i{font-style:normal;font-size:8px;font-weight:900;color:#0b0610;background:#8fd8ff;
+  border-radius:5px;padding:1px 4px}
+
+/* 전투 HUD */
+.vs-hud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 52px);transform:translateX(-50%);
+  z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;
+  width:min(94%,420px)}
+.vh-row{display:flex;align-items:center;gap:5px;justify-content:center;flex-wrap:nowrap}
+.vh-chip{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:9px;
+  background:rgba(6,3,10,.62);border:1px solid rgba(255,255,255,.12);
+  font-size:11px;font-weight:900;color:#f6ecd8;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px #000}
+.vh-chip i{font-style:normal;font-size:9px;opacity:.9}
+.vh-time b{color:#ffe38a}
+.vh-wave b{color:#8fe9ff}
+.vh-kill b{color:#ffb0c0}
+.vh-lv b{color:#c9a6ff}
+.vh-xp{position:relative;width:100%;height:7px;border-radius:5px;overflow:hidden;
+  background:rgba(6,3,10,.7);border:1px solid rgba(255,255,255,.14)}
+.vh-xp i{display:block;height:100%;width:0%;border-radius:4px;
+  background:linear-gradient(90deg,#59e08a,#d8f06a 60%,#f2c230);transition:width .12s linear}
+.vh-xp span{position:absolute;inset:0;font-size:7px;font-weight:900;color:#fff;text-align:center;
+  line-height:7px;text-shadow:0 1px 2px #000;letter-spacing:.04em}
+
+/* 파티 HUD (2~4인) */
+.vs-party{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 86px);z-index:5;
+  display:flex;gap:5px;justify-content:center;padding:0 8px;pointer-events:none;flex-wrap:nowrap}
+.vp-chip{display:flex;align-items:center;gap:5px;padding:3px 7px 3px 3px;border-radius:11px;
+  background:rgba(6,3,10,.6);border:1.5px solid rgba(255,255,255,.12);max-width:32%}
+.vp-chip.me{border-color:rgba(242,194,48,.55)}
+.vp-chip.dead{opacity:.4;filter:grayscale(1)}
+.vp-av{width:21px;height:21px;border-radius:50%;overflow:hidden;display:block;flex:0 0 auto;
+  box-shadow:0 0 0 1.5px var(--c,#f2c230)}
+.vp-av img{width:100%;height:100%;display:block;object-fit:cover}
+.vp-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vp-meta b{display:flex;align-items:center;gap:3px;font-size:8.5px;font-weight:900;color:#eee2ff;
+  white-space:nowrap;letter-spacing:-.02em;overflow:hidden}
+.vp-lv{font-style:normal;font-size:7.5px;color:#ffe38a;font-weight:900}
+.vp-hp{display:block;width:38px;height:3.5px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}
+.vp-hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#59e08a,#d8f06a);
+  transition:width .12s linear}
+
+/* 잠긴 스킬 버튼 */
+.actions .act.locked{opacity:.5;filter:grayscale(.8)}
+.actions .act.locked .ico{opacity:.35}
+.actions .act.locked .lbl{color:#8d7aa3}
+.actions .act.locked::after{content:'🔒';position:absolute;right:2px;top:0;font-size:11px;
+  filter:drop-shadow(0 1px 2px #000)}
+.actions .act.nope{animation:vsNope .22s ease}
+@keyframes vsNope{0%,100%{transform:translateX(0)}30%{transform:translateX(-3px)}70%{transform:translateX(3px)}}
+
+/* 레벨업 3택 카드 */
+.vs-cards{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+  padding:14px;background:rgba(6,3,10,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.vs-cards.hidden{display:none}
+.vc-wrap{width:min(430px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.vc-head{display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:11px}
+.vc-head b{font-size:clamp(22px,7vw,30px);font-weight:900;color:#fff;letter-spacing:-.03em;
+  text-shadow:0 3px 0 #8c1f41,0 0 24px rgba(242,194,48,.7);transform:skewX(-7deg)}
+.vc-head span{font-size:11px;color:#e8dcf5;font-weight:700}
+.vc-list{display:flex;flex-direction:column;gap:8px}
+.vc-card{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;cursor:pointer;
+  font-family:inherit;text-align:left;border-radius:16px;color:var(--cream);
+  background:linear-gradient(160deg,#2b1440 0%,#180b24 72%);
+  border:1.5px solid rgba(255,255,255,.14);
+  transition:transform .12s,border-color .12s,box-shadow .12s}
+.vc-card:active{transform:scale(.98)}
+.vc-card.unlock{border-color:rgba(242,194,48,.65);
+  background:linear-gradient(160deg,rgba(242,194,48,.18),rgba(60,14,44,.9));
+  box-shadow:0 0 22px -10px rgba(242,194,48,.9)}
+.vc-ico{flex:0 0 auto;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+  font-size:21px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.vc-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.vc-tx b{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:900;letter-spacing:-.02em}
+.vc-tx b em{font-style:normal;font-size:8.5px;font-weight:900;color:#0b0610;background:#ffe38a;
+  border-radius:5px;padding:1px 5px;letter-spacing:.02em}
+.vc-tx span{font-size:10px;color:#a793bd;line-height:1.4}
+.vc-pips{display:flex;gap:3px;margin-top:2px}
+.vc-pips i{display:block;width:9px;height:3px;border-radius:2px;background:rgba(255,255,255,.18)}
+.vc-pips i.on{background:#8fe9ff;box-shadow:0 0 5px #8fe9ff}
+.vc-lv{flex:0 0 auto;font-size:10px;font-weight:900;color:#ffe38a;letter-spacing:.02em}
+.vc-foot{margin:11px 0 0;text-align:center;font-size:9.5px;color:#8d7aa3;line-height:1.45}
+
+/* 뱀서류 결과 화면 */
+.vs-result{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;
+  padding:14px;overflow-y:auto;background:rgba(6,3,10,.82);
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.vs-result.hidden{display:none}
+.vr-card{position:relative;width:min(430px,100%);margin:auto;padding:24px 18px 18px;border-radius:22px;
+  text-align:center;background:linear-gradient(170deg,#2b1242 0%,#150a1e 60%,#0b0511 100%);
+  border:2px solid rgba(255,106,134,.45);box-shadow:0 24px 60px -20px rgba(255,60,100,.5)}
+.vr-kana{position:absolute;left:12px;top:8px;font-size:20px;font-weight:900;color:rgba(242,194,48,.22);
+  letter-spacing:-2px;transform:rotate(-6deg);pointer-events:none}
+.vr-card h2{margin:0 0 4px;font-size:clamp(24px,8vw,32px);font-weight:900;color:#fff;letter-spacing:-.03em;
+  text-shadow:0 3px 0 #8c1f41,0 0 26px rgba(255,106,134,.6);transform:skewX(-7deg)}
+.vr-card p{margin:0;font-size:11px;color:#c9b6dd;line-height:1.45}
+.vr-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 10px}
+.vr-stats div{display:flex;flex-direction:column;align-items:center;gap:1px;padding:9px 4px;
+  border-radius:13px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.vr-stats i{font-style:normal;font-size:13px}
+.vr-stats b{font-size:clamp(16px,5.5vw,22px);font-weight:900;color:#ffe38a;font-variant-numeric:tabular-nums}
+.vr-stats span{font-size:8.5px;color:#a793bd;letter-spacing:.06em}
+.vr-best{font-size:10px;color:#cbb8de;margin:2px 0 14px;line-height:1.5}
+.vr-best b{color:#ffe38a}
+.vr-btns{display:flex;gap:8px}
+.vr-btns button{flex:1}
+/* 뱀서류 — 상단 타이머는 HUD 칩이 대신한다 (중복 제거) */
+.hud.vs .timer{display:none}
+/* 🦇 뱀서류 협동 — 온라인 방 안의 시작 버튼 */
+.vs-coop{margin-top:12px;padding-top:12px;border-top:1px dashed rgba(255,106,134,.35)}
+.vs-coop .lob-big{background:linear-gradient(160deg,rgba(255,106,134,.28),rgba(60,14,44,.85));
+  border-color:rgba(255,106,134,.6)}
+.vs-coop .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}

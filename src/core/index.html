@@ -81,6 +81,17 @@
       </div>
       <div id="opp-wrap" class="opp-wrap"></div>
       <div id="p345-opp" class="opp-wrap hidden"></div>
+      <!-- 🦇 뱀서류 — 인원(1~4인) · AI 동료 선택 -->
+      <div id="vs-setup" class="vs-setup hidden">
+        <div class="vss-top"><b>🦇 뱀서류 서바이벌</b><span>인원 <b id="vss-n">1인</b> · Lv.1 은 일반공격만, 레벨업으로 스킬 해금</span></div>
+        <div class="vss-row" id="vss-count">
+          <button type="button" data-n="1" class="on">1인</button>
+          <button type="button" data-n="2">2인</button>
+          <button type="button" data-n="3">3인</button>
+          <button type="button" data-n="4">4인</button>
+        </div>
+        <div class="vss-allies" id="vss-allies"></div>
+      </div>
       <div class="sel-pad"></div>
     </div>
     <div class="start-bar">
@@ -132,6 +143,17 @@
       <div class="pav" id="opp-av"></div>
     </div>
     <div id="hud-enemies" class="enemies"></div>
+    <!-- 🦇 뱀서류 HUD — 시간 · 웨이브 · 처치 · 레벨/경험치 -->
+    <div id="vs-hud" class="vs-hud hidden">
+      <div class="vh-row">
+        <span class="vh-chip vh-time"><i>⏱</i><b id="vs-time">0:00</b></span>
+        <span class="vh-chip vh-wave"><i>🌊</i><b id="vs-wave">1</b></span>
+        <span class="vh-chip vh-kill"><i>💀</i><b id="vs-kill">0</b></span>
+        <span class="vh-chip vh-lv"><i>⭐</i><b id="vs-lv">1</b></span>
+      </div>
+      <div class="vh-xp"><i id="vs-xp"></i><span id="vs-xp-txt">0 / 6</span></div>
+    </div>
+    <div id="vs-party" class="vs-party hidden"></div>
     <!-- 연습 더미 모드 전용 패널 -->
     <div id="dummy-panel" class="dummy-panel hidden">
       <div class="dp-head"><span class="dp-ico">🎯</span><b>연습 더미</b><i id="dp-mode">고정</i></div>
@@ -274,6 +296,34 @@
       <div class="ms-foot">☆ 뽑힌 맵에서 싸운다 ☆</div>
     </div>
     <div class="ms-flash" id="ms-flash"></div>
+  </div>
+
+  <!-- ===== 🦇 뱀서류 — 레벨업 3택 카드 ===== -->
+  <div id="vs-cards" class="vs-cards hidden" role="dialog" aria-modal="true" aria-label="레벨업 강화 선택">
+    <div class="vc-wrap">
+      <div class="vc-head"><b id="vs-card-title">LEVEL UP!</b><span id="vs-card-sub">강화를 하나 골라라</span></div>
+      <div id="vs-card-list" class="vc-list"></div>
+      <p class="vc-foot">잠긴 고유 스킬은 여기서 해금된다 · 카드를 고르면 바로 이어진다</p>
+    </div>
+  </div>
+
+  <!-- ===== 🦇 뱀서류 — 결과 화면 ===== -->
+  <div id="vs-result" class="vs-result hidden">
+    <div class="vr-card">
+      <div class="vr-kana">ゴゴゴゴ</div>
+      <h2 id="vr-title">생존 종료</h2>
+      <p id="vr-sub"></p>
+      <div class="vr-stats">
+        <div><i>⏱</i><b id="vr-time">0:00</b><span>생존 시간</span></div>
+        <div><i>💀</i><b id="vr-kill">0</b><span>처치</span></div>
+        <div><i>⭐</i><b id="vr-lv">1</b><span>레벨</span></div>
+      </div>
+      <p id="vr-best" class="vr-best"></p>
+      <div class="vr-btns">
+        <button id="vr-again" class="btn-start small" type="button">다시 하기</button>
+        <button id="vr-exit" class="btn-ghost" type="button">캐릭터 선택</button>
+      </div>
+    </div>
   </div>
 
   <!-- ===== RESULT ===== -->
