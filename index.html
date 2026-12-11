@@ -1381,6 +1381,14 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   letter-spacing:.04em;padding:1px 5px;border-radius:999px}
 .rr .rn .rt.b{color:#0b1a2c;background:#8fd0ff}
 .rr .rn .rt.r{color:#2c0b0b;background:#ffa0a0}
+/* 결과 화면 — 좁은 세로 화면(360×640)에서 이름이 잘리지 않게 */
+@media (max-width:379px){
+  .rr{gap:7px;padding:6px 7px;font-size:11px}
+  .rr .rk{width:12px;font-size:10px}
+  .rr img{width:22px;height:22px}
+  .rr .rd{font-size:9px}
+  .rr .rn .rt{font-size:7px;padding:1px 4px}
+}
 
 /* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
