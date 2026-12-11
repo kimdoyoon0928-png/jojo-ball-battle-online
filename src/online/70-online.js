@@ -1398,6 +1398,11 @@ function netApplyState(B, s) {
   const km = (kx + ky) / 2;
   const MX = x => gb.x + (x - hb.x) * kx;
   const MY = y => gb.y + (y - hb.y) * ky;
+  /* 🗺 판이 넘어가며 호스트가 맵을 바꿨다 — 게스트도 같은 맵으로 배경을 다시 깐다 (#8799) */
+  if (s.mp && s.mp !== GS.mapId) {
+    GS.mapId = s.mp;
+    try { if (typeof buildArenaBg === 'function') buildArenaBg(); } catch (e) {}
+  }
   if (typeof s.t === 'number') B.t = s.t;
   if (typeof s.cd === 'number') B.countdown = s.cd;
   if (typeof s.st === 'number') {

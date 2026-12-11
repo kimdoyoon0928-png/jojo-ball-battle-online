@@ -14122,13 +14122,33 @@ function roundScoreTextMatch(B) {
   return (w[0] | 0) + ' : ' + (w[1] | 0);
 }
 
+/* 다음 판 맵 — 직전 판과 겹치지 않는 다른 맵 (#8799) */
+function pickNextMapId(cur) {
+  const ids = (typeof MAPS !== 'undefined' && MAPS.length) ? MAPS.map(m => m.id) : ['normal'];
+  const pool = ids.filter(id => id !== cur);
+  if (!pool.length) return cur || 'normal';
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 /* 다음 판 시작 — 체력·자리·쿨다운·연출을 모두 되돌리고 각성 게이지만 이어 간다 */
 function nextRound(B) {
   B.roundPause = 0;
   B.round = (B.round | 0) + 1;
+  /* 🗺 판이 넘어갈 때마다 맵이 바뀐다 (#8799) — 직전과 다른 맵을 뽑아 배경·기믹을 새로 깐다.
+     각성 게이지·각성 지속·스피드왜건 노년 같은 «판을 넘기는 규칙» 은 resetRoundState 그대로다. */
+  const prevMap = GS.mapId || 'normal';
+  const nextMap = pickNextMapId(prevMap);
+  GS.mapId = nextMap;
+  B.roundMap = { from: prevMap, to: nextMap, changed: nextMap !== prevMap };
   resetRoundState(B);
-  B.roundBanner = { text: 'ROUND ' + B.round, sub: roundScoreText(B) + ' · 2선승',
-                    t: ROUND.banner, dur: ROUND.banner, color: '#ffe38a' };
+  /* 배경 그림을 새 맵으로 다시 깐다 (그림이 아직 안 읽혔다면 일반 아레나로 그려진다) */
+  try { if (typeof buildArenaBg === 'function') buildArenaBg(); } catch (e) {}
+  const m = (typeof mapById === 'function') ? mapById(nextMap) : null;
+  const mapName = m ? m.name : nextMap;
+  /* 판 배너에 새 맵 이름을 함께 띄운다 («즉시 전환 + 배너») — 맵이 바뀐 판은 조금 더 오래 보인다 */
+  const bDur = B.roundMap.changed ? 2.3 : ROUND.banner;
+  B.roundBanner = { text: 'ROUND ' + B.round, sub: roundScoreText(B) + ' · 2선승 · 🗺 ' + mapName,
+                    t: bDur, dur: bDur, color: '#ffe38a' };
 }
 
 function resetRoundState(B) {
@@ -14161,6 +14181,8 @@ function resetRoundState(B) {
   if (B.zaps) B.zaps.length = 0; B.pkT = PIKACHU_ZAP.every;
   /* 새 판 — 지난 판의 폭주 앰뷸런스는 거둔다 (해양생물은 isSummon 이라 위에서 함께 걷힌다) (#7410) */
   B.amb = null;
+  /* 🗺 맵이 판마다 바뀌므로 ORA 버튼 «사용 완료» 도 새 판마다 처음으로 (#8799) */
+  B.oraMap = null;
   SWB_AIM.on = false; SWB_AIM.ox = 0; SWB_AIM.oy = 0; SWB_AIM.drag = false;
   B.hitStop = 0; B.shake = 0; B.flash = 0; B.ts = null;  B.t = 0; B.over = false; B.shown = false; B.result = null; B.endDelay = 0;
   B.started = false; B.countdown = ROUND.countdown; B.lastCount = 9;
@@ -29996,6 +30018,11 @@ function netApplyState(B, s) {
   const km = (kx + ky) / 2;
   const MX = x => gb.x + (x - hb.x) * kx;
   const MY = y => gb.y + (y - hb.y) * ky;
+  /* 🗺 판이 넘어가며 호스트가 맵을 바꿨다 — 게스트도 같은 맵으로 배경을 다시 깐다 (#8799) */
+  if (s.mp && s.mp !== GS.mapId) {
+    GS.mapId = s.mp;
+    try { if (typeof buildArenaBg === 'function') buildArenaBg(); } catch (e) {}
+  }
   if (typeof s.t === 'number') B.t = s.t;
   if (typeof s.cd === 'number') B.countdown = s.cd;
   if (typeof s.st === 'number') {
