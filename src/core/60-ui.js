@@ -30,8 +30,13 @@ const PTR = { down: new Set() };
   window.addEventListener('pointerup', del, true);
   window.addEventListener('pointercancel', del, true);
   /* 앱 전환·화면 잠금 등으로 이벤트가 끊기면 눌림 상태를 비운다 (버튼이 죽지 않게) */
-  window.addEventListener('blur', () => PTR.down.clear(), true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) PTR.down.clear(); }, true);
+  window.addEventListener('blur', () => { PTR.down.clear(); clearMove(); }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { PTR.down.clear(); clearMove(); } }, true);
+  /* 이동 입력도 함께 푼다 — 키를 누른 채 창을 벗어나면 keyup 이 오지 않아
+     캐릭터가 영원히 걸어간다 (#8786) */
+  function clearMove() {
+    try { INPUT.x = 0; INPUT.y = 0; INPUT.active = false; } catch (e) {}
+  }
 })();
 
 /* ============================================================
@@ -1140,6 +1145,7 @@ const UI = {
       if (GS.screen !== 'battle') return;
       SFX.unlock();
       pid = e.pointerId;
+      this._stickPid = pid;
       cx = e.clientX; cy = e.clientY;
       /* 설정에서 «이동 패드»를 저장했다면, 그 패드 안에서 시작한 손가락은
          패드 중심을 축으로 삼는다 (패드 밖에서 시작하면 예전처럼 누른 지점이 축). */
@@ -1173,6 +1179,7 @@ const UI = {
       const quick = performance.now() - tStart < 280;
       const wasMoved = moved;
       pid = null;
+      this._stickPid = null;
       INPUT.x = 0; INPUT.y = 0; INPUT.active = false;
       st.classList.remove('active');
       // quick tap on the arena = flick dash toward that point
@@ -1195,7 +1202,7 @@ const UI = {
       if (keys['s'] || keys['arrowdown']) y += 1;
       const l = Math.hypot(x, y);
       INPUT.x = l ? x / l : 0; INPUT.y = l ? y / l : 0;
-      INPUT.active = !!(l || INPUT.active);
+      INPUT.active = !!(l || this._stickPid != null);
     };
     window.addEventListener('keydown', e => {
       if (e.repeat) return;
@@ -1254,6 +1261,9 @@ const UI = {
 
   tapDash(sx, sy) {
     const B = GS.B, p = B.player;
+    /* 🦇 뱀서류(#8786) — 화면을 톡 치면 그쪽으로 «휙» 날아가던 1:1 용 동작은 끈다.
+       뱀서류는 패드로만 움직인다 — 화면을 잘못 눌렀을 때 제멋대로 날아가지 않게. */
+    if (GS.mode === 'survive') return;
     if (p && p.netGuest && typeof netGuestTap === 'function') { netGuestTap(p, sx, sy); return; }
     if (!p || p.dead || p.stun > 0) return;
     if (p.guard) return;
@@ -1651,6 +1661,14 @@ const UI = {
       /* 방어 버튼 — 손가락이 사라졌는데 pointerup 을 못 받았으면 가드를 풀어 준다 */
       if (INPUT.guard && this._guardPid !== null && !PTR.down.has(this._guardPid)) {
         INPUT.guard = false; this._guardPid = null; this.el.guard.classList.remove('on');
+      }
+      /* 이동 패드 — 손가락이 사라졌는데 pointerup 을 못 받았으면(앱 전환·화면 잠금·
+         브라우저가 이벤트를 삼킨 경우) 이동 입력을 0 으로 푼다.
+         안 그러면 손을 뗏는데도 캐릭터가 그 방향으로 계속 걸어간다 (#8786) */
+      if ((INPUT.x || INPUT.y) && this._stickPid != null && !PTR.down.has(this._stickPid)) {
+        INPUT.x = 0; INPUT.y = 0; INPUT.active = false;
+        this._stickPid = null;
+        try { this.el.stick.classList.remove('active'); } catch (e) {}
       }
       let rem = dt;
       let guard = 0;

@@ -1774,7 +1774,17 @@ function tickStoppedCasterCds(B, dt) {
 /* ---- 각성 스킬 컷신은 «한 판» 에 한 번씩 (#5648 → #5722) ----
    같은 매치(3판 2선승)에서 같은 기술을 두 번째로 쓰면 컷신은 건너뛰고
    곧바로 그 기술의 공격만 나간다. 라운드가 바뀌어도 기록은 이어진다. */
+/* 🦇 뱀서류(#8764) — 이 공은 컷신 없이 싸운다.
+   뱀서류 판(VSURV 가 만든 공)은 만화 칸·집중선·화면 정지 연출을 모두 건너뛰고
+   효과·피해·소리만 즉시 낸다. 1:1 · 난투 · 2:2 · 연습 모드의 공은 그대로다. */
+function vsNoCine(b) {
+  if (!b) return false;
+  if (b.noCine) return true;
+  return !!(b.vs && typeof GS !== 'undefined' && GS && GS.mode === 'survive');
+}
+
 function awkCineDone(b, key) {
+  if (vsNoCine(b)) return true;      /* 뱀서류 — 모든 스킬 컷신을 "이미 본" 것으로 친다 */
   return !!(b && b.awkCutinSeen && b.awkCutinSeen[key]);
 }
 function markAwkCine(b, key) {
@@ -1924,6 +1934,7 @@ function awkCineVoice(id) {
 function startAwkCine(B, b) {
   const cfg = b && AWK_CINE[b.char.id];
   if (!cfg || !B || b.dead) return false;
+  if (vsNoCine(b)) return false;   /* 🦇 뱀서류 — 각성 컷신도 없다 (#8764) */
   if (b.awkCineSeen) return false; /* 이번 판에서 이미 각성 컷신을 봤다 */
   if (B.bd) return false;          /* 비트다운 연출 중이면 컷신을 끼워 넣지 않는다 */
   b.awkCineSeen = true;
@@ -8087,12 +8098,17 @@ function simulate(B, dt) {
     if (b.dot) {
       b.dot.t -= dt; b.dot.tick -= dt;
       if (b.dot.tick <= 0) {
+        const burnFx = !!b.dot.burn;
+        const dotDmg = b.dot.dmg, dotSrc = b.dot.src;
         b.dot.tick += .6;
-        dealDamage(B, b, b.dot.dmg, b.dot.src, { raw: true, silent: true, ignoreGuard: true, noHamon: true });
-        if (b.dot.burn) sparks(B, b.x, b.y, 2, '#ff8a3a', .7);
+        /* 이 피해로 적이 죽으면 killBall 이 b.dot 을 null 로 지운다 —
+           그 뒤에 b.dot.burn 을 읽어 TypeError 가 나고, 그 프레임의 simulate 가
+           통째로 중단됐다(그래서 판이 순간순간 멈추고 적이 쌓였다 · #8764). */
+        dealDamage(B, b, dotDmg, dotSrc, { raw: true, silent: true, ignoreGuard: true, noHamon: true });
+        if (burnFx) sparks(B, b.x, b.y, 2, '#ff8a3a', .7);
         if (b.dead) continue;
       }
-      if (b.dot.t <= 0) b.dot = null;
+      if (b.dot && b.dot.t <= 0) b.dot = null;
     }
 
     /* ---- 체페리 토네이도 오버 드라이브 ---- */

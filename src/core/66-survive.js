@@ -106,10 +106,34 @@ const VSURV = (function () {
       xpMul: 1, skillPow: 1, reviveT: 0, dmgTaken: 0
     };
     if (human) ball.isPlayer = true;
+    /* 🦇 뱀서류 — 컷신 없이 (#8764). 만화 칸·집중선·화면 정지 없이 효과·피해·소리만 */
+    ball.noCine = true;
     return ball.vs;
   }
 
-  function xpNeed(lv) { return Math.round(5 + (lv - 1) * 3.4 + Math.pow(lv, 1.35)); }
+  /* 레벨업 필요 경험치 (#8764)
+     ① 레벨이 오를수록 가파르게 — 초반 Lv.1~3 은 스킬 해금이 빨리 오고,
+        중후반으로 갈수록 필요한 경험치가 눈에 띄게 커진다.
+     ② 인원이 많을수록 더 크게 — 2~4인은 같은 경험치를 나눠 받아
+        레벨업이 너무 잦았다. 인원당 30%씩 더 든다. */
+  function partySize() {
+    return Math.max(1, (V && V.party && V.party.length) || SETUP.n || 1);
+  }
+  /* 진짜 사람이 조종하는 공인가 — 방장 화면에서 «방장 본인(isPlayer)» 과
+     «게스트(vs.remote)» 가 여기 해당한다. 이 공들은 자동 시전이 몸을 끌고 가지 않는다 (#8786). */
+  function vsHumanBall(b) {
+    if (!b || !b.vs) return false;
+    return !!(b.isPlayer || b.vs.remote);
+  }
+
+  function xpNeed(lv, n) {
+    const L = Math.max(1, lv | 0);
+    const k = L - 1;
+    const base = 6 + k * 5.2 + Math.pow(k, 2.05) * .95;
+    const cnt = (n && n > 1) ? n : partySize();
+    const pm = cnt > 1 ? 1 + (cnt - 1) * .30 : 1;
+    return Math.max(3, Math.round(base * pm));
+  }
 
   function buildBattle(list) {
     const ids = list || partyIds();
@@ -150,6 +174,8 @@ const VSURV = (function () {
       V.party.push(a);
     }
     placeParty(B);
+    /* 인원이 정해진 뒤 필요 경험치를 다시 계산한다 (다인일수록 더 든다 · #8764) */
+    V.party.forEach(function (b) { b.vs.need = xpNeed(b.vs.lv); });
     return B;
   }
 
@@ -413,18 +439,19 @@ const VSURV = (function () {
     const t = nearestFoeTo(b.x, b.y);
     if (!t) return;
     /* 이 캐릭터의 진짜 일반공격 — 방향만 가장 가까운 적으로 준다 */
+    const px0 = b.x, py0 = b.y, vx0 = b.vx, vy0 = b.vy;
     const ang = Math.atan2(t.y - b.y, t.x - b.x);
     b.aim = { x: Math.cos(ang), y: Math.sin(ang) };
     b.face = ang;
     b.forcedAimT = .18;
-    const px0 = b.x, py0 = b.y;
     const ok = castSkill(B, b, 'basic', { dir: { x: Math.cos(ang), y: Math.sin(ang) } });
     if (ok === false) return;
     /* 기본 공격의 돌진(lunge)은 연출일 뿐 — 자동으로 계속 치면 그 돌진이
-       쌓여 플레이어가 벽으로 밀려난다. 사람은 제자리에 서서 사방을 친다. */
-    if (b.isPlayer) {
+       쌓여 플레이어가 벽으로 밀려난다. 사람은 제자리에 서서 사방을 친다.
+       (돌진이 더한 속도까지 지워야 한다 — 곱하기만 하면 속도가 쌓여 계속 흘러간다 · #8786) */
+    if (vsHumanBall(b)) {
       b.x = px0; b.y = py0;
-      b.vx *= .3; b.vy *= .3;
+      b.vx = vx0 * .3; b.vy = vy0 * .3;
     }
     /* 파문 파장 — «긴 팔» 업그레이드만큼 기본 공격의 닿는 범위가 넓어진다 */
     if (b.vs.up.barng > 0) basicWave(B, b, ang);
@@ -482,8 +509,17 @@ const VSURV = (function () {
       if (slot === 'ult' && b.awkT <= 0 && !b.vs.unlock.s3) continue;
       b.aim = { x: dir.x, y: dir.y };
       b.face = ang;
+      const px0 = b.x, py0 = b.y, vx0 = b.vx, vy0 = b.vy, dash0 = b.dash;
       const ok = castSkill(B, b, slot, { dir: dir });
       if (ok === false) continue;
+      /* 🦇 자동으로 나간 스킬이 사람 플레이어를 끌고 가면 안 된다 (#8786).
+         돌진형 기술(체페리 회오리·디어 대각 등)을 자동으로 쓸 때는 몸이
+         제자리에 머물고, 직접 버튼을 누를 때만 그대로 돌진한다. */
+      if (vsHumanBall(b)) {
+        if (b.dash && b.dash !== dash0) b.dash = null;
+        b.x = px0; b.y = py0;
+        b.vx = vx0; b.vy = vy0;
+      }
       if (b.cd[slot] > 0) b.cd[slot] *= b.vs.cdMul[slot];
       break;                                   /* 한 프레임에 하나만 */
     }
@@ -1509,7 +1545,17 @@ const VSURV = (function () {
     if (matchNo) VN.matchNo = matchNo | 0;
     VN.keys = party.map(function (p) { return p.key; });
     let idx = VN.keys.indexOf(myKey);
-    if (idx < 0) idx = 0;
+    if (idx < 0) {
+      /* 편성에 내가 없다 — 놓친 방송이거나, 방장이 아직 내 접속을 못 봤다.
+         이때 0번(방장 캐릭터)으로 들어가면 두 사람이 한 캐릭터를 조종하게 되므로
+         들어가지 않고, 방장이 다시 보내는 «vsstart» 를 기다린다 (#8764) */
+      VN.on = false; VN.host = false;
+      try {
+        const m = document.getElementById('vs-coop-msg');
+        if (m) m.textContent = '편성에 내가 없습니다 — 방장이 다시 시작하면 들어갑니다';
+      } catch (e) {}
+      return null;
+    }
     VN.myIdx = idx;
     GS.playerId = party[idx].char;
     GS.mode = 'survive';
