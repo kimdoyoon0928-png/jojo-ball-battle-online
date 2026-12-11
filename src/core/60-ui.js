@@ -878,8 +878,20 @@ const UI = {
       if (knob) knob.style.transform = `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px)`;
     };
 
+    /* 🦇 뱀서류 — 👊 평타는 «누르고 있으면 쿨마다 계속» 나간다 (#8929).
+       다른 모드(1:1·연습·난투)의 평타는 예전 그대로 «떼면 한 번» 이다. */
+    const vsHold = () => (slot === 'basic' && GS.mode === 'survive' &&
+      typeof VSURV !== 'undefined' && VSURV && typeof VSURV.holdStart === 'function');
+    const vsHoldStart = (d, id) => { if (vsHold()) { try { VSURV.holdStart(d || null, id); } catch (e) {} } };
+    const vsHoldAim = (d) => { if (vsHold()) { try { VSURV.holdAim(d || null); } catch (e) {} } };
+    const vsHoldEnd = () => {
+      if (slot !== 'basic' || typeof VSURV === 'undefined' || !VSURV || typeof VSURV.holdEnd !== 'function') return;
+      try { VSURV.holdEnd(); } catch (e) {}
+    };
+
     /* 이 버튼의 눌림 상태를 발동 없이 처음으로 되돌린다 */
     const resetState = () => {
+      if (slot === 'basic') vsHoldEnd();
       pid = null; charging = false; dir = null;
       el.classList.remove('aiming', 'charging');
       knobTo(0, 0);
@@ -913,6 +925,8 @@ const UI = {
       knobTo(0, 0);
       AIM.active = true; AIM.pid = pid; AIM.slot = slot; AIM.dir = null;
       AIM.ox = ox; AIM.oy = oy;
+      /* 🦇 뱀서류 — 누른 그 순간부터 평타가 나가고, 누르고 있는 동안 계속 나간다 */
+      if (slot === 'basic') vsHoldStart(null, ev.pointerId);
       // 죠나단 S1 — 누르는 순간부터 파문을 모으고, 놓을 때 조준 방향으로 돌진
       if (slot === 's1' && p.char.id === 'jonathan' && !GS.auto && p.awkT <= 0) {
         if (beginHamonCharge(GS.B, p)) { charging = true; el.classList.add('charging'); }
@@ -942,11 +956,13 @@ const UI = {
       if (d > DEAD) {
         dir = { x: dx / d, y: dy / d };
         AIM.dir = dir;
+        if (slot === 'basic') vsHoldAim(dir);
         /* 재단 설치 · 보급 투하 — 손가락이 움직인 만큼 자리가 따라온다 */
         if (SWF_AIM.on) { SWF_AIM.ox = dx; SWF_AIM.oy = dy; SWF_AIM.drag = true; }
         if (SWB_AIM.on) { SWB_AIM.ox = dx; SWB_AIM.oy = dy; SWB_AIM.drag = true; }
       } else {
         dir = null; AIM.dir = null;
+        if (slot === 'basic') vsHoldAim(null);
         if (SWF_AIM.on) { SWF_AIM.ox = 0; SWF_AIM.oy = 0; SWF_AIM.drag = false; }
         if (SWB_AIM.on) { SWB_AIM.ox = 0; SWB_AIM.oy = 0; SWB_AIM.drag = false; }
       }

@@ -4,8 +4,9 @@
    1:1 대전 · 연습 · 난투 · 온라인 대전은 그대로 두고, 같은 엔진 위에
    뱀서류(Vampire Survivors) 방식의 생존 모드를 얹는다.
 
-   · 웨이브가 사방에서 몰려오고, 이동만 해도 «그 캐릭터의 진짜 일반공격» 이
-     가장 가까운 적을 향해 자동으로 나간다 (castBasic 그대로 재사용).
+   · 웨이브가 사방에서 몰려오고, «그 캐릭터의 진짜 일반공격» 을 내가 👊 버튼으로
+     직접 친다 (castBasic 그대로 재사용 · #8929). 누르고 있으면 쿨마다 계속 나가고,
+     끌면 그 방향, 그냥 누르면 가장 가까운 적을 향한다. AI 동료만 자동으로 친다.
    · Lv.1 에는 일반공격만 열려 있고, 레벨업 3택 카드로 그 캐릭터의 고유
      S1 · S2 · S3 · 각성을 «해금» 한 뒤 쿨마다 자동 시전한다.
    · 적은 B.balls 안의 «공» 이라 투사체·근접 판정·화상·각성 피해가 전부
@@ -46,6 +47,9 @@ const VSURV = (function () {
 
   /* ---------------- 상태 ---------------- */
   let V = null;              /* 지금 도는 판 */
+  /* 내 평타 버튼 상태 (#8929) — 누르고 있는 동안 쿨마다 계속 나간다.
+     dir 은 끌어서 조준한 방향(없으면 가장 가까운 적). */
+  const MB = { on: false, dir: null, pid: null, tip: false };
   const SETUP = { n: 1, allies: [], auto: true };
   const FOE_IMG = {};        /* 적 초상 이미지 캐시 */
 
@@ -211,6 +215,13 @@ const VSURV = (function () {
     try { if (typeof AIM !== 'undefined') { AIM.active = false; AIM.dir = null; } } catch (e) {}
     UI.banner('🦇 뱀서류 서바이벌!', 1300);
     SFX.play('go');
+    /* 처음 한 번 — 평타가 «내 손» 으로 바뀐 것을 알린다 (#8929) */
+    if (!MB.tip) {
+      MB.tip = true;
+      setTimeout(function () {
+        try { if (V && !V.over && GS.mode === 'survive') UI.banner('👊 평타는 직접 — 공격 버튼을 눌러라', 1600); } catch (e) {}
+      }, 1400);
+    }
     spawnBatch(3);
     syncSetup();
     syncButtons();
@@ -391,9 +402,17 @@ const VSURV = (function () {
     /* 우리 몫 — 자동 공격 · 자동 스킬 · 경험치 보석 · 동료 부활 */
     for (const b of V.party) {
       if (b.dead) { if (!b.isPlayer) reviveTick(b, dt); continue; }
-      autoBasic(B, b, dt);
+      /* 🦇 사람 몫의 평타는 자동으로 나가지 않는다 — 👊 버튼으로 직접 친다 (#8929).
+         AI 동료는 예전처럼 알아서 친다. AUTO 를 켰을 때는 엔진 쪽 AI 가
+         내 공을 조종하므로(aiControl) 그때는 자동으로 나간다. */
+      if (!vsHumanBall(b)) autoBasic(B, b, dt);
       autoSkills(B, b, dt);
       autoAwaken(B, b);
+    }
+    /* 👊 공격 버튼을 누르고 있는 동안 — 쿨마다 계속 친다 (#8929) */
+    if (MB.on && !holdWatch()) {
+      const me = V.me || V.party[0];
+      if (me && !me.dead) manualBasic(B, me, MB.dir);
     }
     updateGems(dt);
     updateItems(dt);
@@ -438,31 +457,105 @@ const VSURV = (function () {
     return best;
   }
 
+  /* AI 동료의 자동 평타 — 이제 사람 공은 여기로 오지 않는다 (#8929) */
   function autoBasic(B, b, dt) {
     if (b.stun > 0 || b.bdLock || B.cutin || B.awkCine || b.dioS3Root) return;
     if (b.cd.basic > 0) return;
     const t = nearestFoeTo(b.x, b.y);
     if (!t) return;
     /* 이 캐릭터의 진짜 일반공격 — 방향만 가장 가까운 적으로 준다 */
-    const px0 = b.x, py0 = b.y, vx0 = b.vx, vy0 = b.vy;
     const ang = Math.atan2(t.y - b.y, t.x - b.x);
     b.aim = { x: Math.cos(ang), y: Math.sin(ang) };
     b.face = ang;
     b.forcedAimT = .18;
     const ok = castSkill(B, b, 'basic', { dir: { x: Math.cos(ang), y: Math.sin(ang) } });
     if (ok === false) return;
-    /* 기본 공격의 돌진(lunge)은 연출일 뿐 — 자동으로 계속 치면 그 돌진이
-       쌓여 플레이어가 벽으로 밀려난다. 사람은 제자리에 서서 사방을 친다.
-       (돌진이 더한 속도까지 지워야 한다 — 곱하기만 하면 속도가 쌓여 계속 흘러간다 · #8786) */
-    if (vsHumanBall(b)) {
-      b.x = px0; b.y = py0;
-      b.vx = vx0 * .3; b.vy = vy0 * .3;
-    }
     /* 파문 파장 — «긴 팔» 업그레이드만큼 기본 공격의 닿는 범위가 넓어진다 */
     if (b.vs.up.barng > 0) basicWave(B, b, ang);
     /* 추가 타격 — 근처의 다른 적을 한 번 더 */
     const extra = b.vs.multi | 0;
     if (extra > 0) extraHits(B, b, extra, ang);
+  }
+
+  /* ============================================================
+     👊 내 평타 (#8929)
+     ------------------------------------------------------------
+     전에는 사람 몫의 평타도 autoBasic 이 쿨마다 알아서 날렸다. 이제는
+     👊 버튼을 내가 눌렀을 때만 나간다.
+       · 끌어서 놓지 않고 그냥 누르면 → 가장 가까운 적 방향
+       · 끌어서 조준하면 → 손가락 방향
+       · 누르고 있으면 → 쿨이 차는 데로 계속 (단타·연타·꾹 누르기 다 된다)
+     연출·판정·콤보(4연타)·쿨은 castBasic 그대로 쓰고, 공격에 붙은 돌진(lunge)
+     속도만 되돌려서 내가 서 있는 자리에서 친다 (엉뚱하게 밀려가지 않게).
+     ============================================================ */
+  function basicDir() {
+    const d = MB.dir;
+    if (!d) return null;
+    if (Math.abs(d.x) + Math.abs(d.y) < .01) return null;
+    const n = norm(d.x, d.y);
+    return n.x || n.y ? n : null;
+  }
+
+  /* 사람이 직접 치는 평타 — 나갔으면 true */
+  function manualBasic(B, b, dir) {
+    if (!B || !b || !b.vs || b.dead) return false;
+    if (b.stun > 0 || b.bdLock || b.dioS3Root || b.charge) return false;
+    if (B.cutin || B.awkCine || !B.started || B.over) return false;
+    if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;
+    if (b.cd.basic > 0) return false;
+    const want = (dir && Math.abs(dir.x) + Math.abs(dir.y) > .01) ? norm(dir.x, dir.y) : basicDir();
+    let ang;
+    if (want && (want.x || want.y)) ang = Math.atan2(want.y, want.x);
+    else {
+      const t = nearestFoeTo(b.x, b.y);
+      ang = t ? Math.atan2(t.y - b.y, t.x - b.x) : (b.face || 0);
+    }
+    const a = { x: Math.cos(ang), y: Math.sin(ang) };
+    b.aim = { x: a.x, y: a.y };
+    b.face = ang;
+    b.forcedAimT = .18;
+    const vx0 = b.vx, vy0 = b.vy;
+    /* castSkill 을 거친다 — 온라인 협동 게스트는 이길로 판정을 방장에게 넘긴다 */
+    const ok = castSkill(B, b, 'basic', { dir: a });
+    if (ok === false) return false;
+    /* 평타의 돌진은 연출일 뿐 — 내 몸은 내가 조종하는 자리에 그대로 둔다 */
+    b.vx = vx0; b.vy = vy0;
+    /* «긴 팔» · «추가 타격» 업그레이드는 내 평타에도 그대로 붙는다 */
+    if (b.vs.up.barng > 0) basicWave(B, b, ang);
+    const extra = b.vs.multi | 0;
+    if (extra > 0) extraHits(B, b, extra, ang);
+    return true;
+  }
+
+  /* 👊 버튼 — 누르기 시작 / 조준 / 떼기 (60-ui 의 bindAimButton 이 부른다) */
+  function holdStart(dir, pid) {
+    if (!V || V.over || !GS.B) return;
+    MB.on = true;
+    MB.pid = (typeof pid === 'number') ? pid : null;
+    MB.dir = (dir && (dir.x || dir.y)) ? { x: dir.x, y: dir.y } : null;
+    const me = V.me || V.party[0];
+    if (V.paused || !me || me.dead) return;
+    /* 누른 그 순간 한 번 — 반응이 늦으면 안 눌린 것처럼 느껴진다 */
+    manualBasic(V.B, me, MB.dir);
+    const el = UI && UI.el && UI.el.basic;
+    if (el) el.animate([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 150, easing: 'ease-out' });
+  }
+  function holdAim(dir) {
+    MB.dir = (dir && (dir.x || dir.y)) ? { x: dir.x, y: dir.y } : null;
+  }
+  function holdEnd() {
+    MB.on = false;
+    MB.pid = null;
+    MB.dir = null;
+  }
+  /* iOS 가 pointerup 을 놓쳐도 평타가 영원히 나가지 않게 — 손가락이 화면에 없으면 끝낸다 */
+  function holdWatch() {
+    if (!MB.on) return false;
+    if (MB.pid != null && typeof PTR !== 'undefined' && PTR && PTR.down && !PTR.down.has(MB.pid)) {
+      holdEnd();
+      return true;
+    }
+    return false;
   }
 
   function basicWave(B, b, ang) {
@@ -1676,6 +1769,16 @@ const VSURV = (function () {
     B.now += dt;
     B.t = B.t;
     updateVisuals(B, dt);
+    /* 👊 내 평타 (#8929) — 게스트도 누르고 있으면 쿨마다 계속 친다.
+       판정은 방장이 하고(remoteCast → vsi), 여기서는 내 화면 연출만 돈다.
+       이 화면에는 전투 시뮬(updateBattle)이 없으므로 내 쿨은 여기서 흘려보낸다. */
+    if (V.me && V.me.cd) {
+      let k;
+      for (k in V.me.cd) if (V.me.cd[k] > 0) V.me.cd[k] = Math.max(0, V.me.cd[k] - dt);
+    }
+    if (MB.on && !holdWatch() && !V.paused && !V.over && V.me && !V.me.dead) manualBasic(B, V.me, MB.dir);
+    /* 이 화면에는 투사체 시뮬이 없다 — 방금 만든 투사체가 얼어붙어 남지 않게 지운다 */
+    if (B.projs && B.projs.length) B.projs.length = 0;
     for (const b of V.party) {
       if (typeof b.tx === 'number') {
         const k = Math.min(1, dt * 16);
@@ -1902,8 +2005,10 @@ const VSURV = (function () {
     if (!V || !V.remote || !b || !b.isPlayer) return false;
     if (!slotUnlocked(b, slot)) return false;
     const d = (opts && opts.dir) ? { x: +opts.dir.x.toFixed(2), y: +opts.dir.y.toFixed(2) } : null;
+    /* 👊 평타도 방장이 판정한다 (#8929) — 내 화면에서도 한 번 치고, 판정은 방장 몫 */
+    if (slot === 'basic' && d) { b.aim = { x: d.x, y: d.y }; b.forcedAimT = .2; }
     vsNetSend('vsi', { k: vsMyKey(), c: slot, d: d, ax: d ? d.x : undefined, ay: d ? d.y : undefined });
-    return true;
+    return slot !== 'basic';      /* 평타는 내 화면에서도 그린다 (연출·소리) */
   }
 
   /* ---- 게스트 카드 UI ---- */
@@ -1977,6 +2082,11 @@ const VSURV = (function () {
     vsOnInput: vsOnInput,
     vsOnPick: vsOnPick,
     remoteCast: remoteCast,
+    /* 👊 내 평타 버튼 (#8929) — 60-ui 의 bindAimButton 이 부른다 */
+    holdStart: holdStart,
+    holdAim: holdAim,
+    holdEnd: holdEnd,
+    holdOn: function () { return MB.on; },
     guestCards: guestCards,
     coopDbg: function () { return { got: VN.got || 0, lastK: VN.lastK || null, keys: VN.keys.slice(), on: VN.on, host: VN.host }; },
     coopOn: function () { return VN.on; },

@@ -1048,8 +1048,8 @@ function castSkill(B, b, slot, opts) {
   /* 🦇 뱀서류 — 아직 해금하지 않은 스킬은 발동하지 않고 «잠김» 을 알린다 */
   if (B.mode === 'survive' && b && b.isPlayer && slot !== 'basic' &&
       typeof VSURV !== 'undefined' && VSURV.blockCast(B, b, slot)) return;
-  /* 🦇 뱀서류 온라인 협동 — 게스트의 스킬은 방장이 판정한다 */
-  if (B.mode === 'survive' && b && b.isPlayer && slot !== 'basic' &&
+  /* 🦇 뱀서류 온라인 협동 — 게스트의 스킬·평타는 방장이 판정한다 */
+  if (B.mode === 'survive' && b && b.isPlayer &&
       typeof VSURV !== 'undefined' && VSURV.remoteCast && VSURV.remoteCast(b, slot, opts)) return;
   if (slot === 'basic') return castBasic(B, b, opts);
   if (b.dead || !B.started || B.over) return;
