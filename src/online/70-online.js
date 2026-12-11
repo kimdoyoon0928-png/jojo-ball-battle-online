@@ -1689,13 +1689,20 @@ function netOnBye(p) {
   const nm = (p && p.name) || '상대';
   /* 🦇 협동 중에는 한 명이 나가도 판은 계속된다 — 그 사람만 목록에서 빼고 전원 정지도 풀린다 (#8550) */
   if (typeof VSURV !== 'undefined' && VSURV.coopOn && VSURV.coopOn()) {
-    if (p && p.from && NET.room.peers) delete NET.room.peers[p.from];
-    try { VSURV.coopPeerLeft(p && p.from); } catch (e) {}
-    netSyncOpp();
-    if (typeof NETUI !== 'undefined') { NETUI.syncRoom(); NETUI.toast(nm + '님이 나갔습니다'); }
-    return;
+    const wasHost = !!(p && p.from && NET.room.peers && NET.room.peers[p.from] && NET.room.peers[p.from].host);
+    /* 방장이 나갔으면 게스트는 판을 이어 갈 수 없다 — 로비로 돌린다 */
+    if (!wasHost) {
+      if (p && p.from && NET.room.peers) delete NET.room.peers[p.from];
+      try { VSURV.coopPeerLeft(p && p.from); } catch (e) {}
+      netSyncOpp();
+      if (typeof NETUI !== 'undefined') { NETUI.syncRoom(); NETUI.toast(nm + '님이 나갔습니다'); }
+      return;
+    }
+    NET.hostLeft = true;
   }
   if (NET.ch) netLeaveRoom(true);
+  try { if (typeof VSURV !== 'undefined' && VSURV.stop) VSURV.stop(); } catch (e) {}
+  try { if (typeof VSURV !== 'undefined' && VSURV.coopLeave) VSURV.coopLeave(); } catch (e) {}
   netClearMatchUi();
   if (typeof NETUI !== 'undefined') {
     NETUI.endBattleUI();
