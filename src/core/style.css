@@ -1184,22 +1184,26 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .actions .act.nope{animation:vsNope .22s ease}
 @keyframes vsNope{0%,100%{transform:translateX(0)}30%{transform:translateX(-3px)}70%{transform:translateX(3px)}}
 
-/* 레벨업 3택 카드 */
+/* 레벨업 3택 카드 — 모바일 터치가 확실히 먹도록 (#8521) */
 .vs-cards{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
-  padding:14px;background:rgba(6,3,10,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  padding:14px;background:rgba(6,3,10,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .vs-cards.hidden{display:none}
-.vc-wrap{width:min(430px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+.vc-wrap{width:min(430px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y}
 .vc-head{display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:11px}
 .vc-head b{font-size:clamp(22px,7vw,30px);font-weight:900;color:#fff;letter-spacing:-.03em;
   text-shadow:0 3px 0 #8c1f41,0 0 24px rgba(242,194,48,.7);transform:skewX(-7deg)}
 .vc-head span{font-size:11px;color:#e8dcf5;font-weight:700}
-.vc-list{display:flex;flex-direction:column;gap:8px}
-.vc-card{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;cursor:pointer;
+.vc-list{display:flex;flex-direction:column;gap:10px}
+.vc-card{display:flex;align-items:center;gap:11px;width:100%;min-height:64px;padding:13px 14px;cursor:pointer;
   font-family:inherit;text-align:left;border-radius:16px;color:var(--cream);
   background:linear-gradient(160deg,#2b1440 0%,#180b24 72%);
   border:1.5px solid rgba(255,255,255,.14);
+  touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
   transition:transform .12s,border-color .12s,box-shadow .12s}
-.vc-card:active{transform:scale(.98)}
+.vc-card:active,.vc-card.press{transform:scale(.975);border-color:rgba(242,194,48,.8);
+  box-shadow:0 0 22px -8px rgba(242,194,48,.9)}
 .vc-card.unlock{border-color:rgba(242,194,48,.65);
   background:linear-gradient(160deg,rgba(242,194,48,.18),rgba(60,14,44,.9));
   box-shadow:0 0 22px -10px rgba(242,194,48,.9)}
@@ -1215,6 +1219,13 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .vc-pips i.on{background:#8fe9ff;box-shadow:0 0 5px #8fe9ff}
 .vc-lv{flex:0 0 auto;font-size:10px;font-weight:900;color:#ffe38a;letter-spacing:.02em}
 .vc-foot{margin:11px 0 0;text-align:center;font-size:9.5px;color:#8d7aa3;line-height:1.45}
+/* «선택 완료 — 다른 플레이어 대기 중» (#8550) */
+.vc-wait{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 16px;border-radius:16px;
+  text-align:center;background:rgba(255,255,255,.05);border:1.5px dashed rgba(242,194,48,.45)}
+.vc-wait i{font-style:normal;font-size:26px;animation:vcw 1.1s ease-in-out infinite}
+.vc-wait b{font-size:13px;font-weight:900;color:#ffe38a;letter-spacing:-.01em;word-break:keep-all}
+.vc-wait span{font-size:10px;color:#c9b6dd;line-height:1.45}
+@keyframes vcw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 
 /* 뱀서류 결과 화면 */
 .vs-result{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;

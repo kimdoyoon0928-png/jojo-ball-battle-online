@@ -19,8 +19,11 @@ const NET = {
   role: null, ch: null, code: '', myKey: '',
   live: false, guestReady: false, hostSeen: false,
   room: {
+    mode: 'coop',            /* 'coop' = 🦇 뱀서류 협동(최대 4인) · 'duel' = 1:1 대전(2인) */
     myChar: null, myReady: false, oppChar: null, oppReady: false, oppName: '',
-    oppKey: null, joined: false, members: 0
+    oppKey: null, joined: false, members: 0,
+    /* 방 멤버 — Presence + «pick» 방송을 합친 목록 (#8500) */
+    peers: {}
   },
   fxQ: [], sparkQ: [], sfxQ: [], voQ: [], bannerQ: [],
   snapT: 0, inT: 0, tick: 0, joinTimer: 0, rematchTimer: 0,
@@ -204,7 +207,8 @@ function netTrack(force) {
       host: NET.role === 'host',
       name: NET.name || '플레이어',
       char: r.myChar || null,
-      ready: !!r.myReady
+      ready: !!r.myReady,
+      mode: r.mode || 'coop'
     });
     if (p && p.catch) p.catch(() => {});
   } catch (e) {}
@@ -215,18 +219,27 @@ function netPingState() {
   if (!NET.ch || !NET.room.joined) return;
   netSend('pick', {
     char: NET.room.myChar || null, name: NET.name || '플레이어',
-    ready: !!NET.room.myReady, from: netMyKey(), host: NET.role === 'host'
+    ready: !!NET.room.myReady, from: netMyKey(), host: NET.role === 'host',
+    mode: NET.room.mode || 'coop'
   });
 }
 
-async function netOpenRoom(code, isHost) {
+async function netOpenRoom(code, isHost, mode) {
   if (!netBoot()) return false;
   netCloseChannel();
   NET.code = code; NET.role = isHost ? 'host' : 'guest';
   NET.live = false; NET.hostSeen = false; NET.guestReady = false;
+  const keepMode = (mode === 'duel' || mode === 'coop') ? mode
+    : ((NET.room.mode === 'duel' || NET.room.mode === 'coop') ? NET.room.mode : 'coop');
   NET.room = {
+    mode: keepMode,
     myChar: NET.room.myChar || GS.playerId || 'jonathan',
-    myReady: false, oppChar: null, oppReady: false, oppName: '', oppKey: null, joined: false, members: 0
+    myReady: false, oppChar: null, oppReady: false, oppName: '', oppKey: null, joined: false, members: 0,
+    peers: {}
+  };
+  NET.room.peers[netMyKey()] = {
+    key: netMyKey(), name: NET.name || '나', char: NET.room.myChar, ready: false,
+    host: !!isHost, mode: keepMode, at: Date.now(), seenAt: Date.now()
   };
   NET.peerSeen = 0; NET.peerWelcomeKey = null; NET.startPack = null; NET.guestAck = false;
   NET.trackSig = ''; NET.trackAt = 0;
@@ -254,6 +267,7 @@ async function netBindChannel(code) {
   ch.on('broadcast', { event: 'hello' }, ({ payload }) => netOnHello(payload));
   ch.on('broadcast', { event: 'welcome' }, ({ payload }) => netOnWelcome(payload));
   ch.on('broadcast', { event: 'pick' }, ({ payload }) => netOnPick(payload));
+  ch.on('broadcast', { event: 'full' }, ({ payload }) => netOnFull(payload));
   ch.on('broadcast', { event: 'start' }, ({ payload }) => netOnStart(payload));
   ch.on('broadcast', { event: 'go' }, () => { NET.guestAck = true; });
   ch.on('broadcast', { event: 'i' }, ({ payload }) => netOnInput(payload));
@@ -325,7 +339,7 @@ async function netReopenChannel() {
   if (!ok) return false;
   netTrack(true);
   if (NET.room.joined) netPingState();
-  if (NET.role === 'guest' && NET.room.joined) netSend('hello', { name: NET.name });
+  if (NET.role === 'guest' && NET.room.joined) netSend('hello', { name: NET.name, from: netMyKey() });
   /* 방장이 이미 대전 중인데 게스트가 못 들어왔다면 시작 패킷을 다시 보낸다 */
   if (NET.live && NET.role === 'host' && NET.startPack && !NET.guestAck) netSend('start', NET.startPack);
   /* 방으로 돌아가는 중에 채널이 끊겼던 경우 — 그 «캐릭터 선택» 방송을 다시 알린다 (#7280) */
@@ -340,6 +354,7 @@ function netCloseChannel() {
   clearInterval(NET.lobbyTimer); NET.lobbyTimer = 0; NET.lobbyPack = null;
   clearTimeout(NET.trackTimer); clearInterval(NET.hbTimer); clearInterval(NET.watchTimer);
   clearInterval(NET.startTimer); NET.startTimer = 0; NET.startPack = null; NET.guestAck = false;
+  clearTimeout(NET.pruneT); NET.pruneT = 0;
   NET.hbTimer = 0; NET.watchTimer = 0; NET.trackSig = ''; NET.trackAt = 0;
   NET.peerSeen = 0; NET.peerWelcomeKey = null; NET.reopening = false;
   const ch = NET.ch;
@@ -360,13 +375,13 @@ function netCreateRoom() {
   return { ok: true, code };
 }
 
-async function netHostRoom() {
+async function netHostRoom(mode) {
   const r = netCreateRoom();
   if (!r.ok) return r;
-  const ok = await netOpenRoom(r.code, true);
+  const ok = await netOpenRoom(r.code, true, mode);
   if (!ok) return { ok: false, msg: '방을 열지 못했습니다. 네트워크를 확인해 주세요.' };
   NET.room.joined = true;
-  return { ok: true, code: r.code };
+  return { ok: true, code: r.code, mode: NET.room.mode };
 }
 
 async function netJoinRoom(code) {
@@ -375,7 +390,7 @@ async function netJoinRoom(code) {
   if (!NET.user) return { ok: false, msg: '먼저 로그인해 주세요.' };
   const ok = await netOpenRoom(code, false);
   if (!ok) return { ok: false, msg: '방에 접속하지 못했습니다. 네트워크를 확인해 주세요.' };
-  netSend('hello', { name: NET.name });
+  netSend('hello', { name: NET.name, from: netMyKey() });
   return new Promise(res => {
     NET.joinTimer = setTimeout(() => {
       if (NET.room.joined) return;
@@ -387,14 +402,89 @@ async function netJoinRoom(code) {
 }
 
 function netLeaveRoom(silent) {
-  if (NET.ch && !silent) netSend('bye', { name: NET.name });
+  if (NET.ch && !silent) netSend('bye', { name: NET.name, from: netMyKey() });
   netCloseChannel();
+  const keepMode = NET.room.mode;
+  NET.room.peers = {};
   NET.room.joined = false; NET.room.myReady = false; NET.room.oppReady = false;
   NET.room.oppChar = null; NET.room.oppName = ''; NET.room.oppKey = null; NET.room.members = 0;
+  NET.room.mode = keepMode;
   NET.live = false; NET.guestReady = false; NET.hostSeen = false;
   NET.code = '';
   if (GS.B && GS.B.online) { GS.B = null; }
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
+}
+
+/* ------------------------------------------------------------
+   방 멤버 (최대 4인) — Presence + «pick» 방송을 한 목록으로
+   ------------------------------------------------------------ */
+function netRoomCap() { return NET.room.mode === 'duel' ? 2 : 4; }
+
+/* 지금 방에 있는 사람들 — 방장이 1P, 나머지는 들어온 순서. 내 값은 내 것으로 덮어쓴다. */
+function netMembers() {
+  const myKey = netMyKey();
+  const peers = NET.room.peers || (NET.room.peers = {});
+  const out = [];
+  for (const k in peers) {
+    const p = peers[k];
+    if (!p) continue;
+    out.push({
+      key: k, name: p.name || '플레이어', char: p.char || null, ready: !!p.ready,
+      host: !!p.host, mode: p.mode || '', at: p.at || 0, me: k === myKey
+    });
+  }
+  if (!out.some(m => m.me)) out.push({
+    key: myKey, name: NET.name || '나', char: NET.room.myChar, ready: !!NET.room.myReady,
+    host: NET.role === 'host', mode: NET.room.mode, at: 0, me: true
+  });
+  out.forEach(m => {
+    if (!m.me) return;
+    m.name = NET.name || m.name;
+    m.char = NET.room.myChar || m.char;
+    m.ready = !!NET.room.myReady;
+    m.host = NET.role === 'host';
+    m.mode = NET.room.mode;
+  });
+  out.sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0) || (a.at - b.at) || (a.key < b.key ? -1 : 1));
+  return out;
+}
+
+/* 1:1 코드가 쓰는 «상대» 값을 멤버 목록에서 다시 채운다 (기존 로직 그대로 동작) */
+function netSyncOpp() {
+  const list = netMembers();
+  const other = list.find(m => !m.me && m.host) || list.find(m => !m.me);
+  const r = NET.room;
+  if (other) {
+    r.oppKey = other.key; r.oppName = other.name; r.oppChar = other.char;
+    r.oppReady = !!other.ready;
+  } else if (!NET.live) {
+    r.oppKey = null; r.oppName = ''; r.oppChar = null; r.oppReady = false;
+  }
+}
+
+/* 방송으로 받은 멤버 정보를 합친다 */
+function netMemberPatch(key, patch) {
+  if (!key) return;
+  const peers = NET.room.peers || (NET.room.peers = {});
+  const cur = peers[key] || (peers[key] = { key: key, at: Date.now(), name: '플레이어' });
+  if (patch && patch.name) cur.name = patch.name;
+  if (patch && 'char' in patch) cur.char = patch.char || cur.char;
+  if (patch && typeof patch.ready === 'boolean') cur.ready = patch.ready;
+  if (patch && patch.mode) cur.mode = patch.mode;
+  if (patch && typeof patch.host === 'boolean') cur.host = patch.host;
+  cur.seenAt = Date.now();
+}
+
+/* 정원이 찬 방 — 늦게 온 사람에게 알린다 */
+function netOnFull(p) {
+  if (!p || p.to !== netMyKey()) return;
+  const cap = netRoomCap();
+  netLeaveRoom(true);
+  if (typeof NETUI !== 'undefined') {
+    NETUI.showRooms();
+    NETUI.msg('방이 가득 찼습니다 (최대 ' + cap + '인)', 'err');
+  }
+  GS.screen = 'lobby';
 }
 
 /* ---- 채널 이벤트 ---- */
@@ -403,35 +493,62 @@ function netPresence() {
   if (!ch || !ch.presenceState) return;
   let state = {};
   try { state = ch.presenceState() || {}; } catch (e) { state = {}; }
-  const all = [];
-  Object.keys(state).forEach(k => {
-    (state[k] || []).forEach(p => all.push({ key: k, meta: p }));
-  });
-  NET.room.members = all.length;
   const myKey = netMyKey();
-  const host = all.find(p => p.key !== myKey && (p.meta.host || p.meta.role === 'host'));
-  const guest = all.find(p => p.key !== myKey && (p.meta.role === 'guest'));
-  const other = host || guest;
-  if (other) {
-    NET.room.oppKey = other.key;
-    NET.room.oppName = other.meta.name || '상대';
-    NET.room.oppChar = other.meta.char || NET.room.oppChar;
-    /* 상대가 이미 준비 완료였는데 presence 가 늦게 도착해도 준비 상태를 되돌리지 않는다 */
-    if (typeof other.meta.ready === 'boolean') NET.room.oppReady = !!other.meta.ready;
-    NET.room.members = all.length;
-    NET.peerSeen = Date.now();
-    /* 새로 들어온 상대에게만 welcome — 매 sync 마다 보내면 rate limit 에 걸린다 */
-    if (NET.role === 'host' && !NET.live && NET.peerWelcomeKey !== other.key) {
-      NET.peerWelcomeKey = other.key;
-      netSend('welcome', { name: NET.name, char: NET.room.myChar });
-      netPingState();
-    }
-  } else if (!NET.live) {
-    /* 잠깐 사라진 것(presence 지연)과 진짜 나간 것을 구분 — 6초 유예 */
-    if (!NET.peerSeen || Date.now() - NET.peerSeen > 6000) {
-      NET.room.oppKey = null; NET.room.oppName = ''; NET.room.oppChar = null; NET.room.oppReady = false;
-    }
+  const now = Date.now();
+  const peers = NET.room.peers || (NET.room.peers = {});
+  const seen = {};
+  const fresh = [];
+  Object.keys(state).forEach(k => {
+    (state[k] || []).forEach(p => {
+      seen[k] = 1;
+      const cur = peers[k] || (peers[k] = { key: k, at: now });
+      const isNew = !cur.seenAt;
+      if (p.name) cur.name = p.name;
+      if ('char' in p) cur.char = p.char || null;
+      if (typeof p.ready === 'boolean') cur.ready = !!p.ready;
+      if (p.mode) cur.mode = p.mode;
+      cur.host = !!(p.host || p.role === 'host');
+      cur.at = cur.at || now;
+      cur.seenAt = now;
+      if (k === myKey && NET.role === 'host') cur.host = true;
+      if (isNew) fresh.push(k);
+    });
+  });
+  /* 잠깐 사라진 것(presence 지연)과 진짜 나간 것을 구분 — 6초 유예.
+     leave 이벤트가 한 번만 오고 그 뒤로 아무 이벤트가 없을 수 있으므로,
+     유예가 끝나는 시점에 한 번 더 확인한다 (나간 사람이 슬롯에 남지 않게) */
+  let pendingLeft = 0;
+  Object.keys(peers).forEach(k => {
+    if (seen[k] || k === myKey) return;
+    if (!peers[k].seenAt || now - peers[k].seenAt > 6000) { delete peers[k]; return; }
+    pendingLeft++;
+  });
+  if (pendingLeft && !NET.pruneT) {
+    NET.pruneT = setTimeout(() => {
+      NET.pruneT = 0;
+      if (NET.ch) netPresence();
+    }, 6400);
   }
+  const list = netMembers();
+  NET.room.members = list.length;
+  /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동)를 따른다 */
+  const hostM = list.find(m => m.host && !m.me);
+  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel')) NET.room.mode = hostM.mode;
+  /* 방장 — 새로 들어온 사람에게만 welcome (매 sync 마다 보내면 rate limit) */
+  if (NET.role === 'host' && !NET.live) {
+    fresh.forEach(k => {
+      if (k === myKey) return;
+      netSend('welcome', { name: NET.name, char: NET.room.myChar, mode: NET.room.mode, from: netMyKey() });
+    });
+    if (fresh.some(k => k !== myKey)) netPingState();
+  }
+  /* 정원 초과 — 늦게 들어온 사람에게 «가득 찼다» 고 알린다 */
+  if (NET.role === 'host' && list.length > netRoomCap()) {
+    const extra = list.slice().sort((a, b) => (b.at - a.at))[0];
+    if (extra && !extra.me && !extra.host) netSend('full', { to: extra.key });
+  }
+  netSyncOpp();
+  NET.peerSeen = now;
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
   netMaybeStart();
 }
@@ -439,16 +556,25 @@ function netPresence() {
 function netOnHello(p) {
   if (NET.role !== 'host') return;
   if (!NET.room.joined) NET.room.joined = true;
-  NET.room.oppName = (p && p.name) || NET.room.oppName || '상대';
+  const key = (p && p.from) || null;
+  if (key) netMemberPatch(key, { name: (p && p.name) || '친구' });
+  if (!NET.room.oppName) NET.room.oppName = (p && p.name) || '상대';
   NET.peerSeen = Date.now();
-  netSend('welcome', { name: NET.name, char: NET.room.myChar });
+  netSend('welcome', { name: NET.name, char: NET.room.myChar, mode: NET.room.mode, from: netMyKey() });
   netPingState();
   netTrack();
-  if (typeof NETUI !== 'undefined') NETUI.toast(NET.room.oppName + '님이 입장했습니다');
+  netSyncOpp();
+  if (typeof NETUI !== 'undefined') {
+    NETUI.syncRoom();
+    NETUI.toast(((p && p.name) || '친구') + '님이 입장했습니다');
+  }
 }
 
 function netOnWelcome(p) {
   if (NET.role !== 'guest') return;
+  if (p && (p.mode === 'coop' || p.mode === 'duel')) NET.room.mode = p.mode;
+  const key = (p && p.from) || null;
+  if (key) netMemberPatch(key, { name: (p && p.name) || '방장', char: (p && p.char) || null, host: true, mode: (p && p.mode) || NET.room.mode });
   if (NET.room.joined) { netPingState(); return; }
   NET.room.joined = true;
   NET.room.oppName = (p && p.name) || '방장';
@@ -457,7 +583,8 @@ function netOnWelcome(p) {
   NET.peerWelcomeKey = 'host';
   clearTimeout(NET.joinTimer);
   netTrack();
-  netSend('pick', { char: NET.room.myChar, name: NET.name, from: netMyKey() });
+  netSend('pick', { char: NET.room.myChar, name: NET.name, from: netMyKey(), mode: NET.room.mode });
+  netSyncOpp();
   if (NET._joinResolve) { const r = NET._joinResolve; NET._joinResolve = null; r({ ok: true, code: NET.code }); }
   if (typeof NETUI !== 'undefined') { NETUI.showRoom(); NETUI.toast('방에 입장했습니다 · 코드 ' + NET.code); }
 }
@@ -465,10 +592,8 @@ function netOnWelcome(p) {
 function netOnPick(p) {
   if (!p) return;
   if (p.from && p.from === netMyKey()) return;    // 내가 보낸 것(self 브로드캐스트)은 무시
-  NET.room.oppChar = p.char || NET.room.oppChar;
-  if (p.name) NET.room.oppName = p.name;
-  /* 준비 상태도 방송으로 받는다 — presence 가 끊겨도 "대기"로 남지 않게 */
-  if (typeof p.ready === 'boolean') NET.room.oppReady = p.ready;
+  netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode });
+  netSyncOpp();
   NET.peerSeen = Date.now();
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
   if (NET.live && NET.role === 'host' && NET.startPack && !NET.guestAck) {
@@ -480,6 +605,8 @@ function netOnPick(p) {
 
 function netMaybeStart() {
   if (NET.role !== 'host' || NET.live) return;
+  /* 🦇 협동 방은 «전원 준비 완료 → 방장이 게임 시작» 으로만 시작한다 (#8500) */
+  if (NET.room.mode !== 'duel') return;
   const r = NET.room;
   if (!r.joined && !r.oppKey) return;
   if (!r.myReady || !r.oppReady) return;
@@ -1560,6 +1687,14 @@ function netOnStart(p) {
 
 function netOnBye(p) {
   const nm = (p && p.name) || '상대';
+  /* 🦇 협동 중에는 한 명이 나가도 판은 계속된다 — 그 사람만 목록에서 빼고 전원 정지도 풀린다 (#8550) */
+  if (typeof VSURV !== 'undefined' && VSURV.coopOn && VSURV.coopOn()) {
+    if (p && p.from && NET.room.peers) delete NET.room.peers[p.from];
+    try { VSURV.coopPeerLeft(p && p.from); } catch (e) {}
+    netSyncOpp();
+    if (typeof NETUI !== 'undefined') { NETUI.syncRoom(); NETUI.toast(nm + '님이 나갔습니다'); }
+    return;
+  }
   if (NET.ch) netLeaveRoom(true);
   netClearMatchUi();
   if (typeof NETUI !== 'undefined') {
@@ -1727,6 +1862,9 @@ function netPlayVoiceToken(v) {
    ------------------------------------------------------------ */
 window.__net = {
   NET,
+  members: netMembers,
+  cap: netRoomCap,
+  openRoom: (code, host, mode) => netOpenRoom(code, host, mode),
   configured: netConfigured,
   snapshot: () => (GS.B ? netSnapshot(GS.B) : null),
   applyState: s => (GS.B ? netApplyState(GS.B, s) : null),

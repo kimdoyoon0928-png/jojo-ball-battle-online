@@ -85,6 +85,19 @@
 .lob-acct{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:10.5px;color:#cbb8de;min-width:0}
 .lob-acct b{color:#ffe38a;font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
 .lob-acct span{font-size:9.5px;color:#a793bd;white-space:nowrap}
+/* ---- 방 종류 선택 (#8500) ---- */
+.lob-modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px}
+.rmode{display:flex;flex-direction:column;gap:2px;padding:10px 9px;border-radius:14px;cursor:pointer;
+  font-family:inherit;text-align:left;color:#cbb8de;background:rgba(255,255,255,.04);
+  border:1.5px solid rgba(255,255,255,.12);transition:.14s}
+.rmode b{font-size:12px;font-weight:900;letter-spacing:-.02em;color:#e8dcf5}
+.rmode span{font-size:9px;color:#9b87b1;line-height:1.35;word-break:keep-all}
+.rmode.on{border-color:rgba(255,106,134,.7);background:linear-gradient(160deg,rgba(255,106,134,.2),rgba(60,14,44,.72));
+  box-shadow:0 0 18px -10px #ff6a86}
+.rmode.on b{color:#ffd6e2}
+.rmode.on span{color:#e2c8d8}
+.rmode:active{transform:scale(.985)}
+
 .lob-card{border-radius:18px;padding:14px;background:linear-gradient(160deg,rgba(45,20,68,.85),rgba(14,7,22,.94));
   border:1.5px solid rgba(255,255,255,.10)}
 .lob-big{width:100%;padding:15px 14px;border-radius:15px;text-align:left;font-family:inherit;cursor:pointer;
@@ -116,6 +129,11 @@
 .room-head{display:flex;align-items:center;gap:8px;padding:11px 12px;border-radius:15px;margin-bottom:10px;
   background:rgba(0,0,0,.36);border:1.5px solid rgba(242,194,48,.3)}
 .room-label{font-size:9px;font-weight:800;letter-spacing:.14em;color:#9b87b1}
+.room-mode{margin:-2px 2px 9px;font-size:10px;font-weight:800;color:#ffd6e2;letter-spacing:-.01em}
+.room-mode.duel{color:#ffe38a}
+.room-wait{margin:0 2px 9px;font-size:10.5px;font-weight:800;color:#e8dcf5;line-height:1.5;word-break:keep-all}
+.room-wait.wait{color:#ffd6a8}
+.room-wait.ok{color:#8ff0b6}
 .room-code{font-family:ui-monospace,monospace;font-size:22px;font-weight:900;letter-spacing:.18em;color:var(--gold2);
   text-shadow:0 0 16px rgba(242,194,48,.6);min-width:0}
 .room-copy{margin-left:auto;padding:7px 10px;border-radius:10px;font-family:inherit;font-size:10.5px;font-weight:800;
@@ -123,7 +141,25 @@
 .room-leave{padding:7px 10px;border-radius:10px;font-family:inherit;font-size:10.5px;font-weight:800;cursor:pointer;
   color:#ffc0c0;background:rgba(255,120,120,.10);border:1.5px solid rgba(255,120,120,.35);white-space:nowrap}
 
-.slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:11px}
+.slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.slots.duel{grid-template-columns:1fr 1fr}
+.slot.p{position:relative;padding:9px 9px 10px;border-radius:14px;min-width:0;
+  background:linear-gradient(165deg,rgba(45,20,68,.9),rgba(16,8,24,.95));border:1.5px solid rgba(255,255,255,.10)}
+.slot.p.me{border-color:rgba(242,194,48,.55);box-shadow:inset 0 0 20px rgba(242,194,48,.08)}
+.slot.p.ready{border-color:rgba(120,255,170,.45)}
+.slot.p.hosty .st-tag{color:#160b20;background:var(--gold);border-color:var(--gold)}
+.slot.p .st-tag{position:absolute;top:7px;right:8px;font-size:8px;font-weight:900;letter-spacing:.06em;padding:2px 6px;
+  border-radius:6px;background:rgba(0,0,0,.5);color:#a793bd;border:1px solid rgba(255,255,255,.12);white-space:nowrap}
+.slot.p .st-av{width:48px;height:48px;border-radius:50%;margin:2px 0 6px;display:grid;place-items:center;
+  font-size:17px;color:#6d5c82;box-shadow:0 0 0 2.5px var(--c,#555),0 0 16px -4px var(--c,#555);
+  object-fit:cover;background:#221230;overflow:hidden}
+.slot.p .st-av img{width:100%;height:100%;border-radius:50%;display:block;object-fit:cover}
+.slot.p.empty .st-av{border:2px dashed rgba(255,255,255,.18);box-shadow:none;background:rgba(255,255,255,.04)}
+.slot.p .st-nm{display:block;font-size:12px;font-weight:900;letter-spacing:-.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot.p .st-sub{display:block;font-size:9.5px;color:#a793bd;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot.p .st-ready{display:inline-block;margin-top:6px;font-size:9px;font-weight:900;letter-spacing:.06em;padding:3px 8px;border-radius:7px;
+  color:#8a7a9e;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.slot.p .st-ready.on{color:#8ff0b6;background:rgba(120,255,170,.12);border-color:rgba(120,255,170,.45)}
 .slot{position:relative;padding:9px 9px 10px;border-radius:14px;min-width:0;
   background:linear-gradient(165deg,rgba(45,20,68,.9),rgba(16,8,24,.95));border:1.5px solid rgba(255,255,255,.10)}
 .slot.me{border-color:rgba(242,194,48,.55);box-shadow:inset 0 0 20px rgba(242,194,48,.08)}

@@ -20,6 +20,9 @@ const NETUI = {
       roomCode: $('room-code'), roomCopy: $('room-copy'), roomLeave: $('room-leave'),
       slotMe: $('slot-me'), slotThem: $('slot-them'), pickGrid: $('pick-grid'), pickBar: $('pick-bar'), pickCount: $('pick-count'),
       readyBtn: $('ready-btn'), roomMsg: $('room-msg'),
+      slotsBox: $('slots-box'), roomMode: $('room-mode'), roomWait: $('room-wait'),
+      lobModes: $('lob-modes'),
+      coopBox: $('vs-coop'), coopGo: $('vs-coop-go'), coopNote: $('vs-coop-note'), coopMsg: $('vs-coop-msg'),
       tag: $('online-tag'), toast: $('net-toast')
     };
     this.bind();
@@ -72,7 +75,7 @@ const NETUI = {
       SFX.play('ui');
       e.lobCreate.disabled = true;
       this.msg('방을 만드는 중…', '');
-      const r = await netHostRoom();
+      const r = await netHostRoom(this.roomMode || 'coop');
       e.lobCreate.disabled = false;
       if (!r.ok) { this.msg(r.msg, 'err'); return; }
       this.msg('', '');
@@ -93,6 +96,21 @@ const NETUI = {
       this.showRooms();
       this.msg('방에서 나왔습니다.', '');
     });
+    if (e.lobModes) e.lobModes.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('.rmode') : null;
+      if (!b) return;
+      const m = b.getAttribute('data-rmode');
+      if (m !== 'coop' && m !== 'duel') return;
+      SFX.play('ui');
+      this.roomMode = m;
+      e.lobModes.querySelectorAll('.rmode').forEach(x => {
+        const on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (e.lobCreate) e.lobCreate.querySelector('span').textContent =
+        m === 'duel' ? '1:1 대전 · 2인이 들어올 수 있습니다' : '최대 4인 · 각자 캐릭터를 고르고 전원 준비하면 시작';
+    });
     if (e.readyBtn) e.readyBtn.addEventListener('click', () => {
       SFX.play('ui');
       if (!NET.room.myChar) { this.roomMsg('캐릭터를 먼저 골라 주세요.', 'err'); return; }
@@ -101,7 +119,7 @@ const NETUI = {
       netPingState();
       this.syncRoom();
       netMaybeStart();
-      if (NET.room.myReady) this.roomMsg('준비 완료! 상대도 준비하면 바로 시작합니다.', 'ok');
+      if (NET.room.myReady) this.roomMsg(this.allReady() ? '준비 완료! 전원 준비 완료 — 시작할 수 있습니다.' : '준비 완료! 다른 사람도 준비하면 시작합니다.', 'ok');
       else this.roomMsg('준비를 취소했습니다.', '');
     });
   },
@@ -358,62 +376,150 @@ const NETUI = {
     }
   },
 
-  buildSlots() {
-    const mk = (cls, tag) =>
-      `<div class="slot ${cls}" id="slot-${cls}">
-         <span class="st-tag">${tag}</span>
-         <span class="st-av"></span>
-         <span class="st-nm">—</span>
-         <span class="st-sub"></span>
-         <span class="st-ready">대기</span>
-       </div>`;
-    if (this.el.pickGrid && this.el.pickGrid.parentElement) {
-      const box = document.getElementById('slots-box');
-      if (box) box.innerHTML = mk('me', '나') + mk('them', '상대');
+  /* 이 방의 멤버 목록 — 70-online.js 의 netMembers() (방장 1P, 나머지 입장 순) */
+  roomList() {
+    try { if (typeof netMembers === 'function') return netMembers(); } catch (e) {}
+    return [];
+  },
+
+  roomCap() {
+    try { if (typeof netRoomCap === 'function') return netRoomCap(); } catch (e) {}
+    return NET.room.mode === 'duel' ? 2 : 4;
+  },
+
+  /* 지금 접속 중인 인원 전원이 캐릭터를 골랐고 준비 완료인가 (1인이면 1인 준비로 성립) #8537 */
+  allReady() {
+    const list = this.roomList();
+    if (!list.length) return false;
+    return list.every(m => !!m.char && !!m.ready);
+  },
+
+  waitingNames() {
+    return this.roomList().filter(m => !m.char || !m.ready).map(m => m.name || '친구');
+  },
+
+  /* 1P~4P 슬롯 — 방 종류(협동 4인 · 1:1 2인)에 맞춰 만든다 (#8500) */
+  buildSlots(n) {
+    const box = this.el.slotsBox || document.getElementById('slots-box');
+    if (!box) return;
+    const cap = n || this.roomCap();
+    if (this.slotCap === cap && box.children.length === cap) return;
+    this.slotCap = cap;
+    let html = '';
+    for (let i = 0; i < cap; i++) {
+      html += '<div class="slot p empty" id="slot-p' + (i + 1) + '">' +
+        '<span class="st-tag">' + (i + 1) + 'P</span>' +
+        '<span class="st-av">?</span>' +
+        '<span class="st-nm">비어 있음</span>' +
+        '<span class="st-sub"></span>' +
+        '<span class="st-ready">대기</span>' +
+        '</div>';
     }
+    box.innerHTML = html;
+    box.classList.toggle('duel', cap === 2);
   },
 
   syncRoom() {
     const r = NET.room;
-    const meC = CHAR_BY_ID[r.myChar || GS.playerId || 'jonathan'];
-    const oppC = r.oppChar ? CHAR_BY_ID[r.oppChar] : null;
-    const setSlot = (id, char, name, ready, emptyTxt) => {
-      const el = document.getElementById(id);
-      if (!el) return;
+    const mode = r.mode === 'duel' ? 'duel' : 'coop';
+    const cap = this.roomCap();
+    this.buildSlots(cap);
+    const list = this.roomList().slice(0, cap);
+    /* 슬롯 — 닉네임 · 고른 캐릭터 · 준비 상태 */
+    for (let i = 0; i < cap; i++) {
+      const el = document.getElementById('slot-p' + (i + 1));
+      if (!el) continue;
+      const m = list[i];
       const av = el.querySelector('.st-av'), nm = el.querySelector('.st-nm'),
-        sub = el.querySelector('.st-sub'), rd = el.querySelector('.st-ready');
-      if (char) {
+        sub = el.querySelector('.st-sub'), rd = el.querySelector('.st-ready'),
+        tag = el.querySelector('.st-tag');
+      el.classList.toggle('me', !!m && !!m.me);
+      el.classList.toggle('hosty', !!m && !!m.host);
+      if (m) {
+        const c = m.char ? CHAR_BY_ID[m.char] : null;
         el.classList.remove('empty');
-        el.style.setProperty('--c', char.color);
-        av.innerHTML = `<img alt="" src="${AVATARS[char.id]}" style="width:100%;height:100%;border-radius:50%;display:block">`;
-        av.style.background = 'transparent';
-        nm.textContent = name || char.name;
-        sub.textContent = char.name;
+        el.classList.toggle('ready', !!m.ready);
+        el.style.setProperty('--c', c ? c.color : '#555');
+        av.innerHTML = c ? ('<img alt="" src="' + AVATARS[c.id] + '">') : '?';
+        nm.textContent = m.name + (m.me ? ' (나)' : '');
+        sub.textContent = c ? c.name : '캐릭터 선택 중';
+        if (rd) { rd.classList.toggle('on', !!m.ready); rd.textContent = m.ready ? '준비 완료' : '준비 중'; }
+        if (tag) tag.textContent = (i + 1) + 'P' + (m.host ? ' · 방장' : '');
       } else {
-        el.classList.add('empty');
+        el.classList.add('empty'); el.classList.remove('ready');
         el.style.setProperty('--c', '#555');
         av.innerHTML = '?';
-        av.style.background = 'rgba(255,255,255,.05)';
-        nm.textContent = emptyTxt || '기다리는 중';
+        nm.textContent = '친구를 기다리는 중';
         sub.textContent = '';
+        if (rd) { rd.classList.remove('on'); rd.textContent = '대기'; }
+        if (tag) tag.textContent = (i + 1) + 'P';
       }
-      if (rd) {
-        rd.classList.toggle('on', !!ready);
-        rd.textContent = ready ? '준비 완료' : '대기';
-      }
-    };
-    setSlot('slot-me', meC, NET.name || '나', r.myReady);
-    setSlot('slot-them', oppC, r.oppName, r.oppReady, r.oppKey ? '상대 정보 없음' : '친구를 기다리는 중');
+    }
+    /* 방 종류 */
+    if (this.el.roomMode) {
+      this.el.roomMode.textContent = mode === 'duel' ? '⚔ 1:1 대전 · 2인' : '🦇 뱀서류 협동 · 최대 4인';
+      this.el.roomMode.classList.toggle('duel', mode === 'duel');
+    }
     if (this.el.roomCode) this.el.roomCode.textContent = NET.code || '----';
+    /* 준비 상태 요약 — 누구를 기다리는지 보여 준다 */
+    const waiting = this.waitingNames();
+    const all = this.allReady();
+    const waitEl = this.el.roomWait;
+    if (waitEl) {
+      const meIn = list.some(m => m.me);
+      if (!meIn) { waitEl.className = 'room-wait'; waitEl.textContent = ''; }
+      else if (all) {
+        waitEl.className = 'room-wait ok';
+        waitEl.textContent = list.length === 1 ? '혼자 준비 완료 — 바로 시작할 수 있습니다'
+          : list.length + '인 전원 준비 완료 — 시작할 수 있습니다';
+      } else {
+        waitEl.className = 'room-wait wait';
+        waitEl.textContent = '전원 준비 완료해야 시작합니다 · 대기: ' + waiting.join(', ');
+      }
+    }
+    /* 내 준비 버튼 */
     if (this.el.readyBtn) {
       this.el.readyBtn.classList.toggle('on', !!r.myReady);
       this.el.readyBtn.textContent = r.myReady ? '준비 완료 ✓ (누르면 취소)' : '준비 완료';
     }
+    /* 뱀서류 협동 — 방장의 «게임 시작» 은 전원 준비 완료일 때만 (#8500) */
+    const box = this.el.coopBox;
+    if (box) {
+      const on = mode === 'coop';
+      box.classList.toggle('hidden', !on);
+      if (on) {
+        const isHost = NET.role === 'host';
+        const go = this.el.coopGo;
+        if (go) {
+          go.disabled = !(isHost && all);
+          go.textContent = isHost ? '🦇 게임 시작' : '🦇 방장이 시작하기를 기다리는 중';
+        }
+        if (this.el.coopNote) {
+          this.el.coopNote.textContent = all
+            ? (list.length === 1 ? '혼자서도 바로 시작할 수 있습니다 · 방장이 누르면 시작'
+              : list.length + '인 전원 준비 완료 · 방장이 누르면 시작')
+            : '방에 있는 인원 전원이 캐릭터를 고르고 «준비 완료» 를 눌러야 방장이 시작할 수 있습니다.';
+        }
+        /* 방장 — 전원 준비 완료로 바뀌는 순간 «게임 시작» 이 화면에 보이게 (아래에 깔려 찾기 어려웠다) */
+        if (go) {
+          const readyToGo = isHost && all;
+          if (readyToGo && !this._startShown) {
+            this._startShown = true;
+            setTimeout(() => { try { go.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 80);
+          } else if (!readyToGo) {
+            this._startShown = false;
+          }
+        }
+      }
+    }
+    /* 캐릭터 그리드 — 내가 고른 것 / 남이 고른 것 */
     const g = this.el.pickGrid;
     if (g) {
+      const others = {};
+      list.forEach(m => { if (!m.me && m.char) others[m.char] = (others[m.char] || 0) + 1; });
       g.querySelectorAll('.pick').forEach(b => {
         b.classList.toggle('sel', b.dataset.id === r.myChar);
-        b.classList.toggle('opp', !!r.oppChar && b.dataset.id === r.oppChar && b.dataset.id !== r.myChar);
+        b.classList.toggle('opp', !!others[b.dataset.id] && b.dataset.id !== r.myChar);
       });
     }
   },

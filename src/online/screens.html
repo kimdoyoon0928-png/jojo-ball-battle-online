@@ -49,6 +49,15 @@
       <div id="lob-rooms">
         <p id="lob-note" class="lob-note hidden"></p>
         <div id="lob-main" class="lob-card">
+          <!-- 방 종류 선택 (#8500) — 1:1 대전은 2인, 뱀서류 협동은 최대 4인 -->
+          <div id="lob-modes" class="lob-modes" role="group" aria-label="방 종류">
+            <button class="rmode on" type="button" data-rmode="coop" aria-pressed="true">
+              <b>🦇 뱀서류 협동</b><span>1~4인 · 각자 캐릭터 고르고 전원 준비</span>
+            </button>
+            <button class="rmode" type="button" data-rmode="duel" aria-pressed="false">
+              <b>⚔ 1:1 대전</b><span>2인 · 둘 다 준비하면 바로 시작</span>
+            </button>
+          </div>
           <button id="lob-create" class="lob-big">
             <b>방 만들기</b><span>4자리 코드가 만들어지고 친구를 기다립니다</span>
           </button>
@@ -72,7 +81,10 @@
           <button id="room-copy" class="room-copy">복사</button>
           <button id="room-leave" class="room-leave">나가기</button>
         </div>
+        <p id="room-mode" class="room-mode">🦇 뱀서류 협동 · 최대 4인</p>
+        <!-- 1P~4P 슬롯 — 닉네임 · 고른 캐릭터 · 준비 상태 (#8500) -->
         <div class="slots" id="slots-box"></div>
+        <p id="room-wait" class="room-wait"></p>
         <div class="pick-label">캐릭터 선택 <i id="pick-count">5인 해금 · 타커스 잠김</i></div>
         <!-- 오프라인 선택창과 같은 탭 바 — 전체 · 1~6부 · 특별 (#7243) -->
         <nav id="pick-bar" class="part-bar pick-bar" aria-label="캐릭터 부 선택">
@@ -89,8 +101,8 @@
         <button id="ready-btn" class="ready-btn">준비 완료</button>
         <!-- 🦇 뱀서류 협동 — 같은 방 코드로 2~4인이 함께 생존한다 -->
         <div id="vs-coop" class="vs-coop hidden">
-          <button id="vs-coop-go" class="lob-big" type="button">🦇 뱀서류 협동 시작</button>
-          <p class="vc-note">방장이 시작하면 방에 있는 인원(최대 4인)이 같은 전장에서 함께 싸운다. 1:1 대전은 그대로.</p>
+          <button id="vs-coop-go" class="lob-big" type="button">🦇 게임 시작</button>
+          <p id="vs-coop-note" class="vc-note">방에 있는 인원(1~4인) 전원이 준비 완료하면 방장이 시작한다.</p>
           <p id="vs-coop-msg" class="lob-msg"></p>
         </div>
         <p id="room-msg" class="lob-msg"></p>

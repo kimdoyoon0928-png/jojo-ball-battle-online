@@ -132,7 +132,9 @@ const VSURV = (function () {
       B, party: [p], foes: [], gems: [], items: [],
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       waveT: CFG.waveSec, paused: false, over: false, deadT: 0, best: loadBest(),
-      hitT: 0, boss: null, bannerT: 0, seeds: 0
+      hitT: 0, boss: null, bannerT: 0, seeds: 0,
+      /* 레벨업 라운드 (#8550) — 전원이 고를 때까지 전장을 멈춘다 */
+      lp: null, lpCheckT: 0, cardOpenAt: 0
     };
     vsInit(p, true);
     V.me = p;
@@ -307,6 +309,17 @@ const VSURV = (function () {
       remoteTick(dt);
       return;
     }
+    /* 방장 — 레벨업 라운드 (#8550): 누구든 레벨업하면 전원 정지,
+       지금 접속한 인원 전원이 고르면 그때 함께 재개한다 */
+    if (VN.on && VN.host) {
+      vsLevelRound(dt);
+      if (V.paused) {
+        /* 멈춰 있는 동안에도 «멈춤» 을 알리는 스냅샷은 계속 보낸다 */
+        VN.sendT -= dt;
+        if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
+        return;
+      }
+    }
     if (V.paused) {
       if (VN.on && VN.host) tickCardWait(dt);
       return;
@@ -315,9 +328,6 @@ const VSURV = (function () {
     V.t += dt;
     /* 방장 — 게스트에게 전장을 방송한다 */
     if (VN.on && VN.host) {
-      for (const b of V.party) {
-        if (b.vs && b.vs.remote && b.vs.queue > 0 && !b.vs.cards) { vsAskCards(b); break; }
-      }
       VN.sendT -= dt;
       if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
     }
@@ -675,9 +685,9 @@ const VSURV = (function () {
     if (!any) return;
     addFx(B, { t: 'ring', x: g.x, y: g.y, r: 3, r2: 16 * GS.S, life: .22, dur: .22, color: gemColor(g), w: 2 * GS.S });
     if (B.now - (V.gemSfxT || 0) > .13) { V.gemSfxT = B.now; SFX.play('select'); }
-    /* 사람 플레이어 카드 */
+    /* 사람 플레이어 카드 — 온라인 협동은 아래 «전원 선택» 라운드가 연다 (#8550) */
     const human = V.party[0];
-    if (human && human.vs && human.vs.queue > 0 && !V.paused && !V.over) openCards();
+    if (human && human.vs && human.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
   }
   function gemColor(g) { return g.kind === 'big' ? '#ffe38a' : g.kind === 'mid' ? '#8fe9ff' : '#7bf5a0'; }
 
@@ -849,7 +859,47 @@ const VSURV = (function () {
     renderCards(b);
     const box = $('vs-cards');
     if (box) box.classList.remove('hidden');
+    V.cardOpenAt = performance.now();
     SFX.play('buff');
+  }
+
+  /* 카드 탭 — 모바일에서 «잘 안 눌리는» 문제 (#8521)
+     · pointerdown 이 카드 안에서 시작된 탭만 인정 (레벨업 순간 이미 누르고 있던 손가락 제외)
+     · 손가락이 18px 넘게 움직였으면 스크롤로 보고 무시
+     · click 은 pointer 이벤트가 없는 경우(키보드·구형)의 보조로만 */
+  function bindCardTap(el, onPick) {
+    let pid = null, sx = 0, sy = 0, moved = false, downAt = 0, last = 0;
+    const fire = function () {
+      const t = performance.now();
+      if (t - last < 320) return;
+      last = t;
+      el.classList.remove('press');
+      onPick();
+    };
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      pid = ev.pointerId; sx = ev.clientX; sy = ev.clientY; moved = false; downAt = performance.now();
+      el.classList.add('press');
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    const settle = function (ev, ok) {
+      if (pid === null || ev.pointerId !== pid) return;
+      pid = null;
+      el.classList.remove('press');
+      if (!ok || moved) return;
+      if (performance.now() - downAt > 1600) return;
+      fire();
+    };
+    el.addEventListener('pointermove', function (ev) {
+      if (pid === null || ev.pointerId !== pid) return;
+      if (Math.abs(ev.clientX - sx) > 18 || Math.abs(ev.clientY - sy) > 18) moved = true;
+    });
+    el.addEventListener('pointerup', function (ev) { settle(ev, true); });
+    el.addEventListener('pointercancel', function (ev) { settle(ev, false); });
+    el.addEventListener('click', function () {
+      if (performance.now() - last < 320) return;   /* pointerup 으로 이미 처리 */
+      fire();
+    });
   }
 
   function renderCards(b) {
@@ -858,7 +908,6 @@ const VSURV = (function () {
     const vs = b.vs;
     list.innerHTML = b.vs.cards.map(function (c, i) {
       const lv = vs.up[c.k] | 0;
-      const maxed = lv >= c.max;
       const pips = c.max > 8 ? '' : '<span class="vc-pips">' + Array.from({ length: c.max }, function (_, k) {
         return '<i class="' + (k < lv ? 'on' : '') + '"></i>';
       }).join('') + '</span>';
@@ -870,7 +919,7 @@ const VSURV = (function () {
         '</button>';
     }).join('');
     list.querySelectorAll('.vc-card').forEach(function (el) {
-      el.addEventListener('click', function () {
+      bindCardTap(el, function () {
         if (!V || !V.paused) return;
         const i = +el.getAttribute('data-i');
         chooseCard(i);
@@ -885,7 +934,14 @@ const VSURV = (function () {
   function chooseCard(i) {
     const b = V.me || V.party[0];
     if (!b || !b.vs || !b.vs.cards) return;
-    if (V.remote) { vsNetSend('vspick', { k: vsMyKey(), i: i }); b.vs.cards = null; closeCards(); return; }
+    if (V.remote) {
+      vsNetSend('vspick', { k: vsMyKey(), i: i });
+      b.vs.cards = null;
+      /* 고르고 나서도 전원이 고를 때까지 기다린다 (#8550) */
+      renderWait('선택 완료 — 다른 플레이어 선택 대기 중…');
+      return;
+    }
+    if (VN.on && VN.host) { hostPickCard(b, i); return; }
     const card = b.vs.cards[i];
     if (!card) return;
     b.vs.cards = null;
@@ -1159,102 +1215,123 @@ const VSURV = (function () {
     }
   }
 
+  /* 적 그림 — 종류별로 한 번만 오프스크린에 그려 두고 찍어 낸다 (수십~백 마리 성능) */
+  const FOE_SPR = {};
+  function foeSprite(kind) {
+    const k = FOES[kind] || FOES.zombie;
+    const key = kind + (k.av && foeImg(k.av) && foeImg(k.av).complete ? '#' : '-');
+    if (FOE_SPR[key]) return FOE_SPR[key];
+    const R = 64;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = R * 2;
+    const g = cv.getContext('2d');
+    const cx = R, cy = R;
+    if (k.bat) {
+      g.translate(cx, cy);
+      g.fillStyle = '#2c1636';
+      g.strokeStyle = k.col; g.lineWidth = 3;
+      for (const sgn of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(sgn * R * .95, -R * .3, sgn * R * 1.2, R * .28);
+        g.quadraticCurveTo(sgn * R * .6, R * .1, 0, R * .28);
+        g.closePath(); g.fill(); g.stroke();
+      }
+      g.fillStyle = '#1a0d22';
+      g.beginPath(); g.arc(0, 0, R * .34, 0, TAU); g.fill();
+      g.fillStyle = '#ff5d7a';
+      g.beginPath(); g.arc(-R * .12, -R * .06, R * .085, 0, TAU); g.fill();
+      g.beginPath(); g.arc(R * .12, -R * .06, R * .085, 0, TAU); g.fill();
+    } else {
+      const bg = g.createRadialGradient(cx - R * .18, cy - R * .22, R * .12, cx, cy, R * .68);
+      bg.addColorStop(0, k.col);
+      bg.addColorStop(.72, 'rgba(30,14,40,.95)');
+      bg.addColorStop(1, 'rgba(10,5,16,.95)');
+      g.fillStyle = bg;
+      g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.fill();
+      const im = k.av ? foeImg(k.av) : null;
+      if (im && im.complete && im.naturalWidth) {
+        g.save();
+        g.beginPath(); g.arc(cx, cy, R * .52, 0, TAU); g.clip();
+        g.drawImage(im, cx - R * .52, cy - R * .52, R * 1.04, R * 1.04);
+        g.restore();
+      } else {
+        g.fillStyle = 'rgba(255,255,255,.55)';
+        g.beginPath(); g.arc(cx - R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
+        g.beginPath(); g.arc(cx + R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
+      }
+      g.strokeStyle = k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.4)';
+      g.lineWidth = k.boss ? 6 : k.elite ? 5 : 3;
+      g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.stroke();
+    }
+    FOE_SPR[key] = cv;
+    return cv;
+  }
+
   function drawFoe(c, B, f) {
-    const S = GS.S, col = f.char.color;
+    const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
     const spawnK = f.spawnT > 0 ? 1 - f.spawnT / .4 : 1;
     const r = f.r * (.55 + .45 * clamp(spawnK, 0, 1));
+    const spr = foeSprite(f.kind);
 
-    c.save();
     c.globalAlpha = alpha;
-
-    /* 그림자 */
-    c.fillStyle = 'rgba(0,0,0,.34)';
-    c.beginPath(); c.ellipse(f.x + 2 * S, f.y + r * .66, r * .86, r * .42, 0, 0, TAU); c.fill();
-
-    /* 엘리트 · 보스 오라 */
     if (f.boss || f.elite) {
       const pulse = .5 + .5 * Math.sin(B.t * 4.2 + f.seed);
       const rg = c.createRadialGradient(f.x, f.y, r * .6, f.x, f.y, r * (2.1 + pulse * .3));
-      rg.addColorStop(0, f.boss ? 'rgba(255,90,120,.35)' : 'rgba(143,216,255,.3)');
+      rg.addColorStop(0, f.boss ? 'rgba(255,90,120,.32)' : 'rgba(143,216,255,.26)');
       rg.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = rg;
       c.beginPath(); c.arc(f.x, f.y, r * (2.2 + pulse * .3), 0, TAU); c.fill();
     }
+    c.fillStyle = 'rgba(0,0,0,.3)';
+    c.beginPath(); c.ellipse(f.x + 2 * S, f.y + r * .66, r * .82, r * .4, 0, 0, TAU); c.fill();
 
+    const scale = r / 39.68;          /* 스프라이트의 몸통 반지름(R*.62) 이 r 이 되게 */
+    const w = 128 * scale;
     if (f.bat) {
-      /* 박쥐 — 날개를 파닥이며 날아온다 */
-      const flap = Math.sin(B.t * 16 + f.seed) * .5;
+      c.save();
       c.translate(f.x, f.y);
       c.rotate(Math.atan2(f.vy, f.vx) + Math.PI / 2);
-      c.fillStyle = f.hitFlash > 0 ? '#fff' : '#2c1636';
-      c.strokeStyle = col; c.lineWidth = 1.4 * S;
-      for (const s of [-1, 1]) {
-        c.beginPath();
-        c.moveTo(0, 0);
-        c.quadraticCurveTo(s * r * 1.9, -r * (.6 + flap), s * r * 2.4, r * .55);
-        c.quadraticCurveTo(s * r * 1.2, r * .2, 0, r * .55);
-        c.closePath(); c.fill(); c.stroke();
-      }
-      c.fillStyle = f.hitFlash > 0 ? '#fff' : '#1a0d22';
-      c.beginPath(); c.arc(0, 0, r * .68, 0, TAU); c.fill();
-      c.fillStyle = '#ff5d7a';
-      c.beginPath(); c.arc(-r * .24, -r * .12, r * .17, 0, TAU); c.fill();
-      c.beginPath(); c.arc(r * .24, -r * .12, r * .17, 0, TAU); c.fill();
+      c.globalAlpha = alpha * .95;
+      c.drawImage(spr, -w * .5, -w * .5, w, w);
       c.restore();
+      if (f.hitFlash > 0) {
+        c.globalAlpha = Math.min(.8, f.hitFlash * 3);
+        c.fillStyle = '#fff';
+        c.beginPath(); c.arc(f.x, f.y, r * .8, 0, TAU); c.fill();
+      }
+      c.globalAlpha = 1;
       return;
     }
-
-    /* 몸통 */
-    const body = c.createRadialGradient(f.x - r * .3, f.y - r * .35, r * .2, f.x, f.y, r * 1.1);
-    body.addColorStop(0, f.hitFlash > 0 ? '#ffffff' : col);
-    body.addColorStop(.72, f.hitFlash > 0 ? '#ffe9e9' : 'rgba(30,14,40,.95)');
-    body.addColorStop(1, 'rgba(10,5,16,.95)');
-    c.fillStyle = body;
-    c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
-
-    /* 초상 */
-    const im = foeImg(f.av);
-    if (im && im.complete && im.naturalWidth) {
-      c.save();
-      c.beginPath(); c.arc(f.x, f.y, r * .84, 0, TAU); c.clip();
-      c.globalAlpha = alpha * .95;
-      c.drawImage(im, f.x - r * .84, f.y - r * .84, r * 1.68, r * 1.68);
-      c.restore();
-    } else {
-      c.fillStyle = 'rgba(255,255,255,.55)';
-      c.beginPath(); c.arc(f.x - r * .26, f.y - r * .12, r * .12, 0, TAU); c.fill();
-      c.beginPath(); c.arc(f.x + r * .26, f.y - r * .12, r * .12, 0, TAU); c.fill();
+    c.globalAlpha = alpha;
+    c.drawImage(spr, f.x - w * .5, f.y - w * .5, w, w);
+    if (f.hitFlash > 0) {
+      c.globalAlpha = Math.min(.75, f.hitFlash * 3);
+      c.fillStyle = '#fff';
+      c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
+      c.globalAlpha = alpha;
     }
-
-    /* 테두리 */
-    c.strokeStyle = f.hitFlash > 0 ? '#fff' : (f.boss ? '#ff6a86' : f.elite ? '#8fd8ff' : 'rgba(255,255,255,.35)');
-    c.lineWidth = (f.boss ? 2.8 : f.elite ? 2.2 : 1.2) * S;
-    c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
-
-    /* Elite / Boss 왕관 */
     if (f.boss || f.elite) {
       c.fillStyle = f.boss ? '#ffcf5a' : '#bfeaff';
-      const cw = r * .95, cy = f.y - r - 4 * S;
+      const cw = r * .95, cy2 = f.y - r - 2 * S;
       c.beginPath();
-      c.moveTo(f.x - cw / 2, cy);
-      c.lineTo(f.x - cw * .3, cy - 7 * S);
-      c.lineTo(f.x, cy - 2 * S);
-      c.lineTo(f.x + cw * .3, cy - 7 * S);
-      c.lineTo(f.x + cw / 2, cy);
+      c.moveTo(f.x - cw / 2, cy2);
+      c.lineTo(f.x - cw * .3, cy2 - 7 * S);
+      c.lineTo(f.x, cy2 - 2 * S);
+      c.lineTo(f.x + cw * .3, cy2 - 7 * S);
+      c.lineTo(f.x + cw / 2, cy2);
       c.closePath(); c.fill();
     }
-
-    /* 체력 바 — 다친 적만, 엘리트·보스는 항상 */
     if (!f.dead && (f.elite || f.boss || f.hp < f.maxHp - .5)) {
-      const bw = Math.max(18 * S, r * 2), bh = 3.4 * S;
-      const bx2 = f.x - bw / 2, by2 = f.y + r + 4 * S;
-      c.fillStyle = 'rgba(6,3,10,.62)';
+      const bw = Math.max(18 * S, r * 2), bh = 3.2 * S;
+      const bx2 = f.x - bw / 2, by2 = f.y + r + 3 * S;
+      c.fillStyle = 'rgba(6,3,10,.6)';
       c.fillRect(bx2, by2, bw, bh);
       c.fillStyle = f.boss ? '#ff6a86' : f.elite ? '#8fd8ff' : '#7bf5a0';
       c.fillRect(bx2, by2, bw * clamp(f.hp / f.maxHp, 0, 1), bh);
     }
-    c.restore();
+    c.globalAlpha = 1;
   }
 
   /* ============================================================
@@ -1387,7 +1464,7 @@ const VSURV = (function () {
      · 1:1 대전 코드(70-online.js)는 건드리지 않는다 — 같은 채널에 «vs*» 메시지만 더한다
      ============================================================ */
   const VN = {
-    on: false, host: false, keys: [], myIdx: 0, sendT: 0, inT: 0, lastEv: 0
+    on: false, host: false, keys: [], myIdx: 0, sendT: 0, inT: 0, lastEv: 0, matchNo: 0
   };
 
   function vsNetSend(ev, payload) {
@@ -1400,10 +1477,11 @@ const VSURV = (function () {
   }
 
   /* ---- 방장: 협동 시작 ---- */
-  function startCoopHost(party) {
+  function startCoopHost(party, matchNo) {
     /* party: [{key, char, name}] — 첫 번째가 방장 */
     if (!party || !party.length) return null;
     VN.on = true; VN.host = true;
+    if (matchNo) VN.matchNo = matchNo | 0;
     VN.keys = party.map(function (p) { return p.key; });
     VN.myIdx = 0;
     GS.playerId = party[0].char;
@@ -1426,8 +1504,9 @@ const VSURV = (function () {
   }
 
   /* ---- 게스트: 방장이 보낸 편성으로 들어간다 ---- */
-  function startCoopGuest(party, myKey) {
+  function startCoopGuest(party, myKey, matchNo) {
     VN.on = true; VN.host = false;
+    if (matchNo) VN.matchNo = matchNo | 0;
     VN.keys = party.map(function (p) { return p.key; });
     let idx = VN.keys.indexOf(myKey);
     if (idx < 0) idx = 0;
@@ -1458,6 +1537,7 @@ const VSURV = (function () {
     const B = V.B;
     const s = {
       t: +B.t.toFixed(2), w: V.wave, k: V.kills, ov: V.over ? 1 : 0, pz: V.paused ? 1 : 0,
+      lq: V.lp ? Object.keys(V.lp.wait).length : 0,
       p: [], f: [], g: [], it: []
     };
     V.party.forEach(function (b) {
@@ -1520,7 +1600,17 @@ const VSURV = (function () {
     V.gems = (s.g || []).map(function (g, i) { return { x: g[0], y: g[1], vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
     V.items = (s.it || []).map(function (it) { return { x: it[0], y: it[1], kind: 'heart', life: 20, t: 0 }; });
     if (s.ov) { if (!V.over) coopGuestEnd(); }
-    if (s.pz && !V.paused) { /* 방장이 카드 고르는 중 */ }
+    /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
+    if (s.pz) {
+      if (!V.paused) {
+        V.paused = true;
+        releaseStick();
+        if (!(V.me && V.me.vs && V.me.vs.cards)) renderWait('다른 플레이어가 강화를 고르는 중…');
+      }
+    } else if (V.paused && !(V.me && V.me.vs && V.me.vs.cards)) {
+      V.paused = false;
+      closeCards();
+    }
   }
 
   function coopGuestEnd() {
@@ -1584,28 +1674,164 @@ const VSURV = (function () {
     const cards = pickCards(b);
     b.vs.cards = cards;
     b.vs.cardWait = 4.5;
-    if (b.isPlayer) V.paused = true;          /* 내 카드만 전장을 멈춘다 */
     vsNetSend('vscards', {
       k: b.vs.key, lv: b.vs.lv,
       c: cards.map(function (c) { return { k: c.k, ico: c.ico, name: c.name, desc: c.desc, tag: c.tag || '', max: c.max, lv: b.vs.up[c.k] | 0 }; })
     });
   }
 
+  function partyByKey(k) {
+    if (!V) return null;
+    for (const b of V.party) if (b.vs && b.vs.key === k) return b;
+    return null;
+  }
+
+  /* 지금 방에 접속해 있는 사람들의 key — 끊긴 사람은 기다리지 않는다 (#8550) */
+  function coopMemberKeys() {
+    try {
+      if (typeof netMembers === 'function') return netMembers().map(function (m) { return m.key; });
+    } catch (e) {}
+    return null;
+  }
+
+  /* 카드를 고르는 동안 손가락으로 밀던 이동을 풀어 둔다 */
+  function releaseStick() {
+    try { INPUT.x = 0; INPUT.y = 0; INPUT.guard = false; } catch (e) {}
+    try { if (typeof AIM !== 'undefined') { AIM.active = false; AIM.dir = null; } } catch (e) {}
+  }
+
+  /* «다른 플레이어 선택 대기 중…» — 카드 자리를 대기 안내로 바꿔 둔다 */
+  function renderWait(txt) {
+    const list = $('vs-card-list');
+    if (list) list.innerHTML = '<div class="vc-wait"><i>⏳</i><b>' + txt + '</b>' +
+      '<span>모두 고르면 전장이 다시 움직인다</span></div>';
+    const ttl = $('vs-card-title'); if (ttl) ttl.textContent = 'LEVEL UP!';
+    const sub = $('vs-card-sub'); if (sub) sub.textContent = '잠시만 기다려라';
+    const box = $('vs-cards'); if (box) box.classList.remove('hidden');
+  }
+
+  /* ---- 레벨업 라운드 (#8550) : 전원 정지 → 전원 선택 → 동시 재개 ---- */
+  function vsLevelRound(dt) {
+    if (!V) return;
+    const lp = V.lp;
+    if (!lp) {
+      const need = V.party.filter(function (b) { return b.vs && b.vs.queue > 0 && !b.dead && !b.vs.left; });
+      if (!need.length) return;
+      V.lp = { t: 0, wait: {} };
+      V.paused = true;
+      V.lpCheckT = 0;
+      releaseStick();
+      need.forEach(function (b) {
+        V.lp.wait[b.vs.key] = b.vs.lv | 0;
+        if (b.isPlayer) {                       /* 방장 본인 몫 */
+          if (!b.vs.cards) b.vs.cards = pickCards(b);
+          renderCards(b);
+          V.cardOpenAt = performance.now();
+          const box = $('vs-cards'); if (box) box.classList.remove('hidden');
+          SFX.play('buff');
+        } else {
+          vsAskCards(b);
+        }
+      });
+      return;
+    }
+    lp.t += dt;
+    V.lpCheckT = (V.lpCheckT || 0) + dt;
+    /* 끊긴 사람은 기다리지 않는다 — 1초마다 «지금 접속자» 로 확인한다 */
+    if (V.lpCheckT > 1) {
+      V.lpCheckT = 0;
+      const live = coopMemberKeys();
+      if (live) {
+        Object.keys(lp.wait).forEach(function (k) {
+          if (live.indexOf(k) >= 0) return;
+          const b = partyByKey(k);
+          delete lp.wait[k];
+          if (b && b.vs.cards) { applyCard(b, b.vs.cards[0]); b.vs.queue = Math.max(0, b.vs.queue - 1); b.vs.cards = null; }
+          if (b && b.vs.queue > 0) vsAskCards(b);
+        });
+      }
+    }
+    /* 안전장치 — 30초가 넘으면 남은 사람은 첫 카드로 대신 고른다 (멈춘 채 갇히지 않게) */
+    if (lp.t > 30) {
+      Object.keys(lp.wait).forEach(function (k) {
+        const b = partyByKey(k);
+        delete lp.wait[k];
+        if (b && b.vs.cards) { applyCard(b, b.vs.cards[0]); b.vs.queue = Math.max(0, b.vs.queue - 1); b.vs.cards = null; }
+      });
+    }
+    if (!Object.keys(lp.wait).length) vsLevelResume();
+  }
+
+  function vsLevelResume() {
+    if (!V || !V.lp) return;
+    V.lp = null;
+    V.paused = false;
+    closeCards();
+    if (VN.on && VN.host) {
+      vsNetSend('vsresume', { t: Math.round(V.B.t * 100) / 100 });
+      VN.sendT = 0;
+      try { vsNetSend('vss', vsPack()); } catch (e) {}
+    }
+  }
+
+  /* 방장 본인이 카드를 골랐다 */
+  function hostPickCard(b, i) {
+    if (!b || !b.vs || !b.vs.cards) return;
+    const card = b.vs.cards[i];
+    if (!card) return;
+    b.vs.cards = null;
+    b.vs.queue = Math.max(0, b.vs.queue - 1);
+    applyCard(b, card);
+    if (V.lp) {
+      if (b.vs.queue > 0) {                    /* 같은 레벨업에서 한 장 더 */
+        b.vs.cards = pickCards(b);
+        renderCards(b);
+        V.cardOpenAt = performance.now();
+        return;
+      }
+      delete V.lp.wait[b.vs.key];
+      if (!Object.keys(V.lp.wait).length) vsLevelResume();
+      else renderWait('선택 완료 — 다른 플레이어 선택 대기 중…');
+      return;
+    }
+    if (b.vs.queue > 0 && !b.dead) { openCards(); return; }
+    closeCards();
+  }
+
+  /* 게스트가 방을 나갔다 — 그 사람 카드는 접고, 대기 목록에서도 빼서 남은 사람이 갇히지 않게 (#8550) */
+  function coopPeerLeft(key) {
+    if (!V || !key) return;
+    const b = partyByKey(key);
+    if (b && b.vs) {
+      b.vs.left = true;
+      b.vs.queue = 0;
+      b.vs.cards = null;
+      b.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: 0 };
+    }
+    if (V.lp) {
+      delete V.lp.wait[key];
+      if (!Object.keys(V.lp.wait).length) vsLevelResume();
+    }
+  }
+
   function vsOnPick(p) {
     if (!V || !VN.host || !p) return;
-    const i = VN.keys.indexOf(p.k);
-    if (i <= 0) return;
-    const b = V.party[i];
+    const b = partyByKey(p.k);
     if (!b || !b.vs.cards) return;
     const card = b.vs.cards[clamp(p.i | 0, 0, b.vs.cards.length - 1)];
     b.vs.cards = null; b.vs.cardWait = 0;
     if (card) applyCard(b, card);
     b.vs.queue = Math.max(0, b.vs.queue - 1);
-    if (b.isPlayer) V.paused = false;
-    if (b.vs.queue > 0) { b.vs.cardWait = 4; vsAskCards(b); }
+    if (V.lp) {
+      if (b.vs.queue > 0) vsAskCards(b);
+      else delete V.lp.wait[p.k];
+      if (!Object.keys(V.lp.wait).length) vsLevelResume();
+    } else if (b.isPlayer) {
+      V.paused = false;
+    }
   }
 
-  /* 카드 대기 시계 — 응답이 없으면 AI 가 고른다 */
+  /* 카드 대기 시계 — 레벨업 라운드 밖에서만 (온라인 협동은 전원 선택을 기다린다) */
   function tickCardWait(dt) {
     if (!VN.on) return;
     for (const b of V.party) {
@@ -1633,11 +1859,13 @@ const VSURV = (function () {
   function guestCards(p) {
     if (!V) return;
     V.paused = true;
+    releaseStick();
     V.me.vs.cards = (p.c || []).map(function (c) { return c; });
     V.me.vs.guestLv = p.lv || 1;
     renderGuestCards(p.c || []);
     const box = $('vs-cards');
     if (box) box.classList.remove('hidden');
+    V.cardOpenAt = performance.now();
     SFX.play('buff');
   }
 
@@ -1653,15 +1881,22 @@ const VSURV = (function () {
         '</button>';
     }).join('');
     list.querySelectorAll('.vc-card').forEach(function (el) {
-      el.addEventListener('click', function () {
+      bindCardTap(el, function () {
+        if (!V || !V.me || !V.me.vs.cards) return;
         const i = +el.getAttribute('data-i');
-        vsNetSend('vspick', { k: vsMyKey(), i: i });
-        closeCards();
-        if (V && V.me && V.me.vs) V.me.vs.cards = null;
+        chooseCard(i);
       });
     });
     const sub = $('vs-card-sub');
-    if (sub) sub.textContent = 'Lv.' + (V.me.vs.guestLv || 1) + ' — 강화를 하나 골라라 (방장과 동기화)';
+    if (sub) sub.textContent = 'Lv.' + (V.me.vs.guestLv || 1) + ' — 강화를 하나 골라라 (전원이 고르면 다시 시작)';
+  }
+
+  /* 게스트 — 방장이 «다 같이 재개» 를 알렸다 (#8550) */
+  function coopResume() {
+    if (!V) return;
+    if (V.me && V.me.vs && V.me.vs.cards) return;   /* 내 카드가 아직 열려 있으면 그대로 */
+    V.paused = false;
+    closeCards();
   }
 
   /* ============================================================
@@ -1683,6 +1918,9 @@ const VSURV = (function () {
     playableIds: playableIds,
     startCoopHost: startCoopHost,
     startCoopGuest: startCoopGuest,
+    coopResume: coopResume,
+    coopPeerLeft: coopPeerLeft,
+    levelRound: function () { return V && V.lp ? { on: true, wait: Object.keys(V.lp.wait) } : null; },
     vsPack: vsPack,
     vsApply: vsApply,
     vsOnInput: vsOnInput,
@@ -1692,6 +1930,8 @@ const VSURV = (function () {
     coopDbg: function () { return { got: VN.got || 0, lastK: VN.lastK || null, keys: VN.keys.slice(), on: VN.on, host: VN.host }; },
     coopOn: function () { return VN.on; },
     coopHost: function () { return VN.host; },
+    coopMatch: function () { return VN.matchNo | 0; },
+    coopNextMatch: function () { VN.matchNo = (VN.matchNo | 0) + 1; return VN.matchNo; },
     coopLeave: function () { VN.on = false; VN.host = false; VN.keys = []; },
     isOn: function () { return !!V; },
     hudClass: function (on) {
@@ -1726,11 +1966,11 @@ const VSURV = (function () {
         p.vs.xp += n;
         while (p.vs.xp >= p.vs.need) {
           p.vs.xp -= p.vs.need; p.vs.lv++; p.vs.need = xpNeed(p.vs.lv); p.vs.queue++;
-          if (!p.vs.human) autoCard(p);
+          if (!p.vs.human && !p.vs.remote) autoCard(p);
         }
       }
       const h = V.party[0];
-      if (h && h.vs.queue > 0 && !V.paused && !V.over) openCards();
+      if (h && h.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
     },
     _hurtPlayer: function (n) {
       if (!V || !V.party[0]) return;
@@ -1966,13 +2206,16 @@ const VSURV = (function () {
         const p = m && m.payload;
         if (!p || !p.party || !p.party.length) return;
         if (NET.role === 'host') return;               /* 방장은 이미 시작했다 */
+        /* 같은 매치의 재전송은 무시 (놓친 게스트를 위한 재방송) */
+        if (VSURV.coopOn() && (p.n | 0) === VSURV.coopMatch()) return;
         GS.mode = 'survive';
-        const B = VSURV.startCoopGuest(p.party, netMyKey());
+        const B = VSURV.startCoopGuest(p.party, netMyKey(), p.n);
         if (!B) return;
         GS.B = B;
         mountBattle();
         VSURV.updateHud();
       });
+      ch.on('broadcast', { event: 'vsresume' }, function () { VSURV.coopResume(); });
       ch.on('broadcast', { event: 'vss' }, function (m) { if (m && m.payload) VSURV.vsApply(m.payload); });
       ch.on('broadcast', { event: 'vsi' }, function (m) { if (m && m.payload) VSURV.vsOnInput(m.payload); });
       ch.on('broadcast', { event: 'vspick' }, function (m) { if (m && m.payload) VSURV.vsOnPick(m.payload); });
@@ -1987,12 +2230,23 @@ const VSURV = (function () {
       if (typeof NET === 'undefined' || !NET.ch) return alertCoop('먼저 방을 만들어 주세요');
       ensureVsChannel();
       if (NET.role !== 'host') return alertCoop('방장만 시작할 수 있습니다');
-      const party = coopPartyList();
-      if (party.length < 2) return alertCoop('친구가 방에 들어오면 시작할 수 있습니다');
-      netSend('vsstart', { party: party, n: 1 });
+      /* 지금 방에 있는 사람 전원(1~4인)이 캐릭터를 고르고 준비 완료해야 시작 (#8500 · #8537) */
+      const list = (typeof netMembers === 'function') ? netMembers() : [];
+      const party = list.slice(0, 4).map(function (m) { return { key: m.key, char: m.char, name: m.name }; });
+      if (!party.length) return alertCoop('캐릭터를 골라 주세요');
+      const noChar = party.filter(function (p) { return !p.char; });
+      if (noChar.length) return alertCoop('모두 캐릭터를 골라야 합니다 — ' + noChar.map(function (p) { return p.name; }).join(', '));
+      const notReady = list.slice(0, 4).filter(function (m) { return !m.ready; });
+      if (notReady.length) return alertCoop('전원 «준비 완료» 해야 시작합니다 — 대기: ' + notReady.map(function (m) { return m.name; }).join(', '));
+      const n = VSURV.coopNextMatch();
+      const pack = { party: party, n: n, mode: 'coop' };
+      netSend('vsstart', pack);
+      /* 방송이 유실돼도 마지막 한 명이 갱신되지 않게 — 같은 매치 번호로 두 번 더 */
+      setTimeout(function () { if (VSURV.coopMatch() === n) netSend('vsstart', pack); }, 700);
+      setTimeout(function () { if (VSURV.coopMatch() === n) netSend('vsstart', pack); }, 1500);
       GS.mode = 'survive';
       GS.playerId = party[0].char;
-      const B = VSURV.startCoopHost(party);
+      const B = VSURV.startCoopHost(party, n);
       if (!B) return;
       GS.B = B;
       mountBattle();
@@ -2011,18 +2265,10 @@ const VSURV = (function () {
     if (coopBtn) {
       coopBtn.addEventListener('click', function (e) { e.preventDefault(); startCoop(); });
     }
-    /* 방에 들어오면 협동 버튼을 보이고, 채널 이벤트를 붙인다 */
+    /* 방에 들어오면 협동 채널 이벤트를 붙인다 (버튼 상태·모드는 NETUI 가 그린다) */
     setInterval(function () {
-      const box = document.getElementById('vs-coop');
-      if (box) {
-        const inRoom = !!(typeof NET !== 'undefined' && NET && NET.ch && NET.room && NET.room.joined);
-        box.classList.toggle('hidden', !inRoom);
-        if (inRoom) {
-          ensureVsChannel();
-          const btn = document.getElementById('vs-coop-go');
-          if (btn) btn.textContent = NET.role === 'host' ? '🦇 뱀서류 협동 시작' : '🦇 방장이 협동을 시작하기를 기다리는 중';
-        }
-      }
+      if (typeof NET === 'undefined' || !NET || !NET.ch || !NET.room || !NET.room.joined) return;
+      ensureVsChannel();
     }, 900);
 
     /* 검증 훅 */
