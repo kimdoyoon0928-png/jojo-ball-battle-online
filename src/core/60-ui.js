@@ -739,13 +739,8 @@ const UI = {
       if (slot === 's1' && p.char.id === 'jonathan' && !GS.auto && p.awkT <= 0) {
         if (beginHamonCharge(GS.B, p)) { charging = true; el.classList.add('charging'); }
       }
-      /* 스피드왜건 각성 1번 «스피드왜건 재단» — 누르고 끄는 동안 설치 범위 원과
-         재단 미리보기가 따라다니고, 떼면 그 자리에 세운다 (#6810) */
-      if (slot === 's1' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
-        const a = swFoundAutoPoint(GS.B, p);
-        SWF_AIM.on = true; SWF_AIM.ox = 0; SWF_AIM.oy = 0;
-        SWF_AIM.ax = a.x; SWF_AIM.ay = a.y; SWF_AIM.drag = false;
-      }
+      /* 스피드왜건 각성 1번 «스피드왜건 군단»(#7958) — 스피드왜건 둘레에 분신 5마리가 서는 기술이라
+         따로 설치할 자리가 없다. 누르고 끌면 예전처럼 방향만 잡아 준다(재단 미리보기는 띄우지 않는다). */
       /* 스피드왜건 각성 2번 «재단 보급 투하» — 누르고 끄는 동안 투하 지점(표적 원)이
          따라다니고, 떼면 그 자리에 상자가 떨어진다 (#6840) */
       if (slot === 's2' && p.char.id === 'speedwagon' && p.awkT > 0 && !GS.auto) {
@@ -1836,6 +1831,33 @@ window.__game = {
       /* 3번 음성이 언제 울렸는지 (#6023) — 검증용 (이제 «s3» 한 벌뿐) */
       log: (GS.swLog || []).filter(x => x.key === 's3').slice(-12),
       nums: B.nums.map(n => n.text).slice(-8)
+    };
+  },
+  /* 🎩 스피드왜건 군단 검증 (#7958) — 5마리·체력·대형·방어·따라 치기 */
+  swSquad() {
+    const B = GS.B; if (!B) return null;
+    const b = B.balls.find(x => x.char.id === 'speedwagon' && !x.dead);
+    const list = (B.balls || []).filter(s => s.isSwSquad && s.summonOwner === b);
+    const e = B.balls.find(o => !o.dead && b && o.team !== b.team);
+    return {
+      meta: (() => { const m = CHAR_BY_ID.speedwagon.awS1; return { ico: m.ico, short: m.short, name: m.name, cd: m.cd }; })(),
+      label: UI.el.s1.querySelector('.lbl').textContent,
+      ico: UI.el.s1.querySelector('.ico').textContent,
+      count: list.length, alive: list.filter(s => !s.dead).length,
+      list: list.map(s => ({
+        id: s.char.id, short: s.char.short, hp: Math.round(s.hp), maxHp: s.maxHp, dead: !!s.dead,
+        r: +s.r.toFixed(1), x: Math.round(s.x), y: Math.round(s.y), slot: s.swSlot,
+        guard: !!s.swGuard, taken: s.takenMul, face: +(s.face || 0).toFixed(2),
+        img: !!(IMG[s.char.id] && IMG[s.char.id].complete && IMG[s.char.id].naturalWidth),
+        dist: b ? Math.round(dist(s.x, s.y, b.x, b.y)) : null
+      })),
+      me: b ? { x: Math.round(b.x), y: Math.round(b.y), awk: b.awkT > 0, guard: !!b.guard,
+        hp: Math.round(b.hp), cd1: +(b.cd.s1 || 0).toFixed(2) } : null,
+      enemy: e ? { hp: Math.round(e.hp), dead: !!e.dead, x: Math.round(e.x), y: Math.round(e.y) } : null,
+      projs: (B.projs || []).filter(p => p.kind === 'minihat').length,
+      boxes: (B.swBoxes || []).filter(f => f.quiet).length,
+      dmgLog: (GS.dmgLog || []).filter(x => /^swsq/.test(x[2])).slice(-40),
+      nums: B.nums.map(n => n.text).slice(-6)
     };
   },
   /* 스피드왜건 1번 «톱니 모자» 검증 — 붙어서 도는 중인지, 몇 타 남았는지 (#5170 · #5184) */

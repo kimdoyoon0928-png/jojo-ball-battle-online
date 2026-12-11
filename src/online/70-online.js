@@ -812,6 +812,8 @@ function netSnapshot(B) {
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다.
        ORA 맵(#7410)의 해양생물은 «mar:<종류>», 폭주 앰뷸런스는 «amb» 로 알린다. */
     sm: b.isMarine ? ('mar:' + b.marineKey) : (b.isAmbulance ? 'amb' : (b.isSummon ? b.char.id : '')),
+    /* 스피드왜건 군단 분신이 주인과 함께 방패를 세웠는가 — 게스트도 같은 방패 테를 그린다 (#7958) */
+    sg: b.isSwSquad ? (b.swGuard ? 1 : 0) : 0,
     /* 😭 훌륭한 경치 — 거대 죠셉이면 게스트도 같은 자리에 같은 체력으로 세운다 (#7460) */
     vj: b.isViewJos ? 1 : 0,
     /* 각성으로 바뀜 얼굴(늙은 스피드왜건) — 게스트 화면도 같은 초상을 쓴다 (#6284) */
@@ -1187,6 +1189,8 @@ function netApplyState(B, s) {
     b.shockT = p.sk || 0;
     /* 각성으로 늙은 스피드왜건 — 게스트 화면의 공·HUD 도 같은 초상 (#6284) */
     b.portrait = (typeof p.po === 'string' && p.po) ? p.po : null;
+    /* 군단 분신의 방패 상태 (#7958) — 게스트 화면도 같은 방패 테를 그린다 */
+    if (b.isSwSquad) { b.swGuard = !!p.sg; b.takenMul = b.swGuard ? SW_SQUAD.guardTaken : 1; }
     if (!b.aim) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     b.aim.x = Math.cos(b.face || 0); b.aim.y = Math.sin(b.face || 0);
   });

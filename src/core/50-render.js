@@ -64,8 +64,8 @@ if (AMB_IMG) AMB_IMG.src = AMBULANCE_SRC;
 /* 😭 «훌륭한 경치» 맵의 거대 죠셉 — 사용자가 보낸 얼굴 그림을 원형으로 오린 WebP (#7460) */
 const VIEW_JOS_IMG = (typeof VIEW_SRC !== 'undefined' && VIEW_SRC && VIEW_SRC.img) ? new Image() : null;
 if (VIEW_JOS_IMG) VIEW_JOS_IMG.src = VIEW_SRC.img;
-/* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건 (#6284) */
-const EXTRA_AV = ['speedwagon_old'];
+/* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건(#6284) · 스피드왜건 군단 분신 5마리(#7958) */
+const EXTRA_AV = ['speedwagon_old', 'swsq1', 'swsq2', 'swsq3', 'swsq4', 'swsq5'];
 /* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
 const FIST_IMG = {};
 if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
@@ -1036,7 +1036,7 @@ function drawBalls(c, B) {
     if (b.isMarine || b.isAmbulance) continue;      /* 전용 그림으로 따로 그렸다 */
     if (b.dead && b.koT > 1.1) continue;
     /* 스피드왜건의 건달(타투·아마토) — 쓰러지면 KO 연출 없이 그 자리에서 사라진다 */
-    if (b.dead && b.isSummon && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
+    if (b.dead && b.isSummon && (b.char.id === 'tattoo' || b.char.id === 'amato' || b.isSwSquad)) continue;
     /* 😭 거대 죠셉 — 체력 바와 돌진 잔상을 함께 그린다 (#7460) */
     if (b.isViewJos) drawViewJos(c, B, b);
     else drawBall(c, B, b);
@@ -1050,10 +1050,51 @@ function drawSummonPlates(c, B) {
   for (const b of B.balls) {
     if (!b.isSummon || b.isMarine || b.isAmbulance) continue;
     if (b.dead && b.koT > 1.1) continue;
-    if (b.dead && (b.char.id === 'tattoo' || b.char.id === 'amato')) continue;
+    if (b.dead && (b.char.id === 'tattoo' || b.char.id === 'amato' || b.isSwSquad)) continue;
     if (b.nameT > 0 && !b.dead) continue;   /* «똭!» 로 나오는 순간에는 큰 이름 띠가 대신한다 */
     const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
     const frac = clamp(b.hp / b.maxHp, 0, 1);
+    /* 🎩 군단 분신(#7958) — 다섯이 나란히 서므로 이름표 없이 «짧은 체력 바»만 머리 위에.
+       다쳤을 때만 남은 숫자를 바 위에 작게 붙인다 (판이 넘치지 않게). */
+    if (b.isSwSquad) {
+      const w2 = 40 * S, h2 = 6.4 * S, r2 = h2 / 2;
+      const x2 = b.x - w2 / 2, y2 = b.y - b.r - 9 * S - h2;
+      c.save();
+      c.globalAlpha = alpha;
+      roundedTag(c, x2 - 1 * S, y2 - 1 * S, w2 + 2 * S, h2 + 2 * S, r2 + 1 * S, 'rgba(8,4,14,.78)', 'rgba(255,207,138,.55)');
+      c.save();
+      roundRect(c, x2, y2, w2, h2, r2);
+      c.clip();
+      c.fillStyle = frac > .55 ? 'rgba(120,240,120,.9)' : frac > .28 ? 'rgba(255,210,63,.92)' : 'rgba(255,93,93,.94)';
+      c.fillRect(x2, y2, Math.max(0, w2 * frac), h2);
+      c.restore();
+      if (b.hp < b.maxHp - .5) {
+        c.font = `900 ${Math.max(6, Math.round(7.4 * S))}px system-ui,-apple-system,sans-serif`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        const t2 = String(Math.max(0, Math.round(b.hp)));
+        c.lineWidth = 2.2 * S; c.strokeStyle = 'rgba(0,0,0,.85)';
+        c.strokeText(t2, b.x, y2 - 5 * S);
+        c.fillStyle = '#fff';
+        c.fillText(t2, b.x, y2 - 5 * S);
+        c.textBaseline = 'alphabetic';
+      }
+      c.restore();
+      /* 방패를 세운 동안 — 옅은 방패 테 */
+      if (b.swGuard && !b.dead) {
+        c.save();
+        c.globalAlpha = .78 + .18 * Math.sin(B.t * 7.4);
+        c.strokeStyle = '#d8f4ff'; c.lineWidth = 2.8 * S;
+        c.shadowColor = '#8fd8ff'; c.shadowBlur = 12 * S;
+        c.beginPath(); c.arc(b.x, b.y, b.r * 1.34, 0, TAU); c.stroke();
+        c.shadowBlur = 0;
+        c.globalAlpha = .2 + .08 * Math.sin(B.t * 7.4);
+        c.fillStyle = '#bfeaff';
+        c.beginPath(); c.arc(b.x, b.y, b.r * 1.34, 0, TAU); c.fill();
+        c.restore();
+        c.globalAlpha = 1;
+      }
+      continue;
+    }
     const w = 62 * S, h = 12 * S, r = h / 2;
     const x = b.x - w / 2, y = b.y - b.r - 14 * S - h;
     c.save();
@@ -3668,6 +3709,24 @@ function drawProjectiles(c, B) {
       }
       c.fillStyle = '#ffcf8a';
       c.beginPath(); c.arc(0, 0, p.r * .45, 0, TAU); c.fill();
+    } else if (p.kind === 'minihat') {
+      /* 스피드왜건 군단 분신이 따라 던지는 작은 톱니 모자 (#7958) */
+      c.rotate(p.spin);
+      c.shadowColor = '#ffcf8a';
+      c.fillStyle = '#2a1626';
+      c.beginPath(); c.arc(0, 0, p.r, 0, TAU); c.fill();
+      c.strokeStyle = '#ffcf8a'; c.lineWidth = 1.6 * S; c.stroke();
+      c.fillStyle = '#e8e2d0';
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * p.r * .99, Math.sin(a) * p.r * .99);
+        c.lineTo(Math.cos(a + .2) * (p.r + 3.2 * S), Math.sin(a + .2) * (p.r + 3.2 * S));
+        c.lineTo(Math.cos(a + .4) * p.r * .99, Math.sin(a + .4) * p.r * .99);
+        c.closePath(); c.fill();
+      }
+      c.fillStyle = '#ffcf8a';
+      c.beginPath(); c.arc(0, 0, p.r * .42, 0, TAU); c.fill();
     } else if (p.kind === 'rose') {
       c.shadowColor = '#ff5d7a';
       for (let i = 0; i < 5; i++) {
