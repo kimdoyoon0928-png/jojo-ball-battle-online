@@ -204,6 +204,11 @@ const VSURV = (function () {
   function begin() {
     GS.mode = 'survive';
     GS.screen = 'battle';
+    /* 뱀서류는 언제나 내가 조종한다 — 1:1 에서 켰던 AUTO 나 남은 입력이
+       새 판으로 넘어와 캐릭터가 혼자 움직이지 않게 한다 (#8786) */
+    GS.auto = false;
+    try { INPUT.x = 0; INPUT.y = 0; INPUT.active = false; INPUT.guard = false; } catch (e) {}
+    try { if (typeof AIM !== 'undefined') { AIM.active = false; AIM.dir = null; } } catch (e) {}
     UI.banner('🦇 뱀서류 서바이벌!', 1300);
     SFX.play('go');
     spawnBatch(3);
