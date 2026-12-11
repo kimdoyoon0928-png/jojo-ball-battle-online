@@ -24,9 +24,10 @@ const VSURV = (function () {
     eliteSec: 30,         /* 엘리트 등장 주기 */
     bossSec: 78,          /* 보스(DIO) 등장 주기 */
     spawnMin: .22,
-    maxFoesBase: 70,
-    maxFoesPerWave: 11,
-    maxFoesCap: 150,
+    /* 적이 1.5배 커진 만큼 화면이 «몸» 으로 꽉 차지 않게 동시 마릿수를 조금 줄였다 (#9026) */
+    maxFoesBase: 58,
+    maxFoesPerWave: 9,
+    maxFoesCap: 118,
     magnetBase: 96,
     gemMagnetSpeed: 560,
     gemLife: 26,
@@ -35,14 +36,17 @@ const VSURV = (function () {
     allyRevive: 11        /* 동료가 쓰러진 뒤 다시 일어서는 시간(초) */
   };
 
-  /* ---------------- 적 ---------------- */
+  /* ---------------- 적 ----------------
+     #9026 — «적이 너무 작아서 안 보인다» 는 말에 반지름을 1.5배로 키웠다.
+     r 은 히트박스이고 그림(foeSprite)도 r 에 맞춰 같이 커지므로
+     초상·테두리·체력 바가 한꺼번에 보이는 크기가 된다 (플레이어 공 r≈21px ↔ 시생인 r≈15px). */
   const FOES = {
-    zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 15, xp: 1,  col: '#9be7a6', av: 'jack',     mass: .55 },
-    ghoul:   { nm: '왕첸의 시생인', hp: 30,  spd: 70,  dmg: 9,  r: 17, xp: 2,  col: '#c7b1ff', av: 'wangchan', mass: .7  },
-    brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 18, xp: 3,  col: '#ffc48a', av: 'doobie',   mass: .85 },
-    bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 10, xp: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
-    elite:   { nm: '기사 시생인',   hp: 340, spd: 62,  dmg: 16, r: 27, xp: 16, col: '#8fd8ff', av: 'bruford',  mass: 2.4, elite: true },
-    boss:    { nm: 'DIO',           hp: 2400, spd: 54, dmg: 24, r: 37, xp: 80, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true }
+    zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  col: '#9be7a6', av: 'jack',     mass: .55 },
+    ghoul:   { nm: '왕첸의 시생인', hp: 30,  spd: 70,  dmg: 9,  r: 25, xp: 2,  col: '#c7b1ff', av: 'wangchan', mass: .7  },
+    brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  col: '#ffc48a', av: 'doobie',   mass: .85 },
+    bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
+    elite:   { nm: '기사 시생인',   hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, col: '#8fd8ff', av: 'bruford',  mass: 2.4, elite: true },
+    boss:    { nm: 'DIO',           hp: 2400, spd: 54, dmg: 24, r: 55, xp: 80, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true }
   };
 
   /* ---------------- 상태 ---------------- */
@@ -287,14 +291,26 @@ const VSURV = (function () {
     for (const b of V.B.balls) if (b.vsFoe && !b.dead) n++;
     return n;
   }
+  /* 적이 나오는 자리 (#9026)
+     무대가 넓어져 «아레나 가장자리» 에서 나오면 화면까지 걸어오는 데 수십 초가 걸려
+     화면이 휑해진다. 탕탕특공대처럼 «내 화면 테두리 바로 바깥» 에서 나오게 한다.
+     · 보이는 사각형을 36px 부풀린 네 변 중 한 곳, 그 변을 따라 임의의 자리
+     · 아레나 밖이면 아레나 안쪽으로 접는다 */
   function spawnPos() {
-    const bx = V.B.bounds;
+    const bx = V.B.bounds, W = GS.W, H = GS.H;
+    const cam = (V.B && V.B.cam) ? V.B.cam : { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    const hw = W * .5 + 36, hh = H * .5 + 36;
+    const m = 18 * GS.S;
     const side = (Math.random() * 4) | 0;
-    const pad = 16;
-    if (side === 0) return { x: bx.x + rnd(.06, .94) * bx.w, y: bx.y + pad };
-    if (side === 1) return { x: bx.x + bx.w - pad, y: bx.y + rnd(.06, .94) * bx.h };
-    if (side === 2) return { x: bx.x + rnd(.06, .94) * bx.w, y: bx.y + bx.h - pad };
-    return { x: bx.x + pad, y: bx.y + rnd(.06, .94) * bx.h };
+    let x, y;
+    if (side === 0) { x = cam.x + rnd(-hw, hw); y = cam.y - hh; }
+    else if (side === 1) { x = cam.x + hw; y = cam.y + rnd(-hh, hh); }
+    else if (side === 2) { x = cam.x + rnd(-hw, hw); y = cam.y + hh; }
+    else { x = cam.x - hw; y = cam.y + rnd(-hh, hh); }
+    return {
+      x: clamp(x, bx.x + m, bx.x + bx.w - m),
+      y: clamp(y, bx.y + m, bx.y + bx.h - m)
+    };
   }
   function pickKind() {
     const w = V.wave;
@@ -1403,17 +1419,34 @@ const VSURV = (function () {
   function drawEntities(c, B) {
     if (!V) return;
     const S = GS.S;
+    /* ORA 맵의 해양생물 · 앰뷸런스는 공보다 먼저(아래) — drawBalls 와 같은 순서 (#9026) */
+    drawMarines(c, B);
+    drawAmbulance(c, B);
     const list = [];
     for (const f of V.foes) {
       if (f.dead && f.koT > .9) continue;
       list.push(f);
     }
     for (const b of V.party) list.push(b);
+    /* 🔮 소환수 · 소환물 (#9026) — 디오의 시생인 · 스피드왜건 군단 · 해양생물처럼
+       B.balls 에는 있지만 V.foes·V.party 밖에 있는 것은 여기서 같이 그려야 한다.
+       예전에는 drawBalls 를 통째로 건너뛰어 뱀서류에서 소환수가 «투명» 이었다. */
+    for (const b of B.balls) {
+      if (!b || b.vsFoe) continue;
+      if (V.party.indexOf(b) >= 0) continue;
+      if (b.dead && b.koT > 1.1) continue;
+      if (b.dead && (b.char.id === 'tattoo' || b.char.id === 'amato' || b.isSwSquad)) continue;
+      list.push(b);
+    }
     list.sort(function (a, b) { return a.y - b.y; });
     for (const b of list) {
       if (b.vsFoe) drawFoe(c, B, b);
+      else if (b.isMarine || b.isAmbulance) continue;   /* 위에서 전용 그림으로 그렸다 */
+      else if (b.isViewJos) drawViewJos(c, B, b);
       else drawBall(c, B, b);
     }
+    /* 소환수 머리 위 이름 · 체력 바 (디오 시생인 · 스피드왜건 군단 …) */
+    drawSummonPlates(c, B);
     /* 동료 이름표 */
     for (let i = 1; i < V.party.length; i++) {
       const a = V.party[i];
@@ -1475,8 +1508,9 @@ const VSURV = (function () {
         g.beginPath(); g.arc(cx - R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
         g.beginPath(); g.arc(cx + R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
       }
-      g.strokeStyle = k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.4)';
-      g.lineWidth = k.boss ? 6 : k.elite ? 5 : 3;
+      /* 테두리를 조금 두껍게 — 커진 적이 어두운 필드 위에서도 또렷하게 (#9026) */
+      g.strokeStyle = k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.5)';
+      g.lineWidth = k.boss ? 7 : k.elite ? 5.5 : 4.5;
       g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.stroke();
     }
     FOE_SPR[key] = cv;
@@ -1504,6 +1538,8 @@ const VSURV = (function () {
 
     const scale = r / 39.68;          /* 스프라이트의 몸통 반지름(R*.62) 이 r 이 되게 */
     const w = 128 * scale;
+    /* 스프라이트 128px 중 몸통은 가운데 92px — 그 부분만 찍어 투명 여백의 알파 비용을 덜어 낸다 */
+    const CS = 46;
     if (f.bat) {
       c.save();
       c.translate(f.x, f.y);
@@ -1520,7 +1556,8 @@ const VSURV = (function () {
       return;
     }
     c.globalAlpha = alpha;
-    c.drawImage(spr, f.x - w * .5, f.y - w * .5, w, w);
+    c.drawImage(spr, 64 - CS, 64 - CS, CS * 2, CS * 2,
+      f.x - CS * scale, f.y - CS * scale, CS * 2 * scale, CS * 2 * scale);
     if (f.hitFlash > 0) {
       c.globalAlpha = Math.min(.75, f.hitFlash * 3);
       c.fillStyle = '#fff';
@@ -1798,6 +1835,16 @@ const VSURV = (function () {
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
     if (s.g.length > 60) s.g = s.g.slice(-60);
     for (const it of V.items) s.it.push([Math.round(it.x), Math.round(it.y)]);
+    /* 🔮 소환수 · 소환물 (#9026) — 방장 화면에만 있으면 손님 화면에서는 «투명» 이다.
+       [id, 종류, x, y, hp, 최대hp, 주인(파티 번호), 크기배율(×100), 방패] */
+    s.mn = [];
+    for (const b of B.balls) {
+      if (!b.isSummon || b.isMarine || b.isAmbulance || b.dead) continue;
+      s.mn.push([b.id, b.char.id, Math.round(b.x), Math.round(b.y),
+        Math.round(b.hp), Math.round(b.maxHp), V.party.indexOf(b.summonOwner || b.owner),
+        Math.round((b.rMul || 1) * 100), b.swGuard ? 1 : 0]);
+      if (s.mn.length >= 40) break;
+    }
     return s;
   }
 
@@ -1850,6 +1897,35 @@ const VSURV = (function () {
     /* 보석·아이템 */
     V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
     V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
+    /* 🔮 소환수 — 방장이 보낸 목록으로 손님 화면에도 같은 자리에 세운다 (#9026) */
+    if (Array.isArray(s.mn)) {
+      if (!V.sumById) V.sumById = {};
+      const sseen = {};
+      for (const m of s.mn) {
+        sseen[m[0]] = 1;
+        let b = V.sumById[m[0]];
+        if (!b) {
+          const owner = (m[6] >= 0 && V.party[m[6]]) ? V.party[m[6]] : null;
+          b = spawnSummonBall(B, m[1], owner ? owner.team : 0, owner, { rMul: (m[7] || 100) / 100 });
+          b.id = m[0];
+          b.vsAlly = true;
+          b.tx = MX(m[2]); b.ty = MY(m[3]);
+          b.x = b.tx; b.y = b.ty;
+          V.sumById[m[0]] = b;
+        }
+        b.tx = MX(m[2]); b.ty = MY(m[3]);
+        b.hp = m[4]; b.maxHp = m[5] || b.maxHp;
+        b.swGuard = !!m[8];
+        b.dead = false;
+      }
+      for (const id in V.sumById) {
+        if (sseen[id]) continue;
+        const b = V.sumById[id];
+        delete V.sumById[id];
+        b.dead = true; b.koT = 0;
+        const k3 = B.balls.indexOf(b); if (k3 >= 0) B.balls.splice(k3, 1);
+      }
+    }
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -1897,6 +1973,12 @@ const VSURV = (function () {
       if (typeof f.tx !== 'number') continue;
       const k = Math.min(1, dt * 13);
       f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k;
+    }
+    /* 🔮 소환수도 부드럽게 따라온다 (#9026) */
+    for (const b of B.balls) {
+      if (!b.isSummon || typeof b.tx !== 'number') continue;
+      const k = Math.min(1, dt * 14);
+      b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k;
     }
     VN.inT -= dt;
     if (VN.inT <= 0) {

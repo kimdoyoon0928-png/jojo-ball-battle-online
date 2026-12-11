@@ -157,142 +157,224 @@ function loadImages() {
   });
 }
 
-function buildArenaBg() {
-  const B = GS.B;
-  const bx0 = B ? B.bounds : { x: 8, y: 60, w: GS.W - 16, h: GS.H - 164 };
-  /* 인원이 많을수록 세계가 화면보다 크다 — 배경도 세계 크기로 깐다 (#9001) */
-  const W = Math.max(1, Math.round(bx0.ww || GS.W)), H = Math.max(1, Math.round(bx0.wh || GS.H));
-  let ds = Math.min(2, Math.max(1, GS.dpr || 1));
-  if (W * H * ds * ds > 5.2e6) ds = 1;          /* 너무 큰 캔버스는 폰에서 부담 — 배율을 낮춘다 */
-  const cv = document.createElement('canvas');
-  cv.width = Math.round(W * ds); cv.height = Math.round(H * ds);
-  const c = cv.getContext('2d');
-  if (ds !== 1) c.scale(ds, ds);
-  const bx = bx0;
+/* ---------- 아레나 배경 (#9026) ----------
+   세계가 아무리 넓어도 «세계 크기의 배경 캔버스» 를 만들지 않는다.
+   예전에는 세계 크기만 한 오프스크린 캔버스 한 장을 만들어 두고 찍어 냈는데,
+   뱀서류 4인(3.4배)이면 1,400×3,100 ≈ 435만 px 라 폰에서 5.2M px 제한에 걸려
+   해상도가 뭉개지고 메모리도 크게 먹었다.
+   이제는 «화면보다 조금 큰» 한 장(화면 + 여백 140px)만 기기 해상도로 그려 두고
+   1:1 로 찍어 낸다. 카메라가 절반 넘게 움직일 때만 다시 그리고, 그 사이에는
+   복사 한 번이라 넓은 필드에서도 60fps 가 유지된다. */
+let bgV = null;                                  /* 스크롤 배경 캐시 */
+const BG_M = 140;                                /* 화면 둘레 여백(px) */
 
-  const g = c.createLinearGradient(0, 0, W * .3, H);
-  g.addColorStop(0, '#241033');
-  g.addColorStop(.45, '#160a22');
-  g.addColorStop(1, '#09050f');
-  c.fillStyle = g; c.fillRect(0, 0, W, H);
+function buildArenaBg() { bgV = null; }           /* 호출부 호환 — 다시 그리라고 알린다 */
 
-  // center glow
-  const rg = c.createRadialGradient(W / 2, bx.y + bx.h * .45, 10, W / 2, bx.y + bx.h * .45, Math.max(W, bx.h) * .7);
-  rg.addColorStop(0, 'rgba(120,60,180,.35)');
-  rg.addColorStop(.5, 'rgba(80,30,120,.12)');
-  rg.addColorStop(1, 'rgba(0,0,0,0)');
-  c.fillStyle = rg; c.fillRect(0, 0, W, H);
+/* 원(반지름 r)이 사각형과 만나는가 — 안 보이는 것의 비싼 그리기를 건너뛴다 */
+function circleHitsRect(x, y, r, rx, ry, rw, rh) {
+  const nx = Math.max(rx, Math.min(x, rx + rw));
+  const ny = Math.max(ry, Math.min(y, ry + rh));
+  return (x - nx) * (x - nx) + (y - ny) * (y - ny) <= r * r + 1;
+}
 
-  // arena field
-  const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+/* 배경 한 장을 (vx,vy,vw,vh) 세계 사각형 안에 그린다 */
+function paintArenaBg(c, B, vx, vy, vw, vh) {
+  const bx = B.bounds || { x: 8, y: 60, w: GS.W - 16, h: GS.H - 164 };
+  const W = Math.max(1, bx.ww || GS.W), H = Math.max(1, bx.wh || GS.H);
+  const S = GS.S;
+  const ax0 = bx.x, ay0 = bx.y, ax1 = bx.x + bx.w, ay1 = bx.y + bx.h;
+  const bcx = ax0 + bx.w / 2, bcy = ay0 + bx.h / 2;
   const R = Math.min(bx.w, bx.h) * .42;
-  /* 🎰 뽑힌 맵 (#7147) — 그림 맵이면 그 그림을, 일반 맵이면 지금까지의 ゴゴ 아레나를 그린다 */
+
+  /* 1) 바깥 배경 — 세계 전체에 깔던 그라디언트 */
+  const g = c.createLinearGradient(0, 0, W * .3, H);
+  g.addColorStop(0, '#241033'); g.addColorStop(.45, '#160a22'); g.addColorStop(1, '#09050f');
+  c.fillStyle = g; c.fillRect(vx, vy, vw, vh);
+
+  /* 2) 가운데 빛무리 */
+  const gcx = W / 2, gcy = ay0 + bx.h * .45, gr = Math.max(W, bx.h) * .7;
+  if (circleHitsRect(gcx, gcy, gr, vx, vy, vw, vh)) {
+    const rg = c.createRadialGradient(gcx, gcy, 10, gcx, gcy, gr);
+    rg.addColorStop(0, 'rgba(120,60,180,.35)');
+    rg.addColorStop(.5, 'rgba(80,30,120,.12)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = rg; c.fillRect(vx, vy, vw, vh);
+  }
+
+  /* 3) 아레나 — 뽑힌 맵 그림이 있으면 그림을, 없으면 ゴゴ 아레나를 그린다 */
   const _map = (typeof mapById === 'function') ? mapById(GS.mapId) : null;
   const _mimg = (_map && _map.img) ? MAP_IMG[_map.id] : null;
   const _useImg = !!(_mimg && _mimg.complete && _mimg.naturalWidth > 0);
+  const inside = vx >= ax0 && vy >= ay0 && vx + vw <= ax1 && vy + vh <= ay1;
+
   c.save();
-  roundRect(c, bx.x, bx.y, bx.w, bx.h, 18);
-  c.clip();
+  if (!inside) { roundRect(c, ax0, ay0, bx.w, bx.h, 18); c.clip(); }
 
   if (_useImg) {
-    /* 그림 맵 — 비율을 지키며 아레나를 꽉 채우고(cover · 넘치는 쪽은 잘라 낸다),
-       그 위로 공·이펙트·피해 숫자가 묻히지 않도록 어두운 막과 비네트만 살짝 얹는다 (#7159 #7171) */
+    /* 그림 맵 — 비율을 지키며 아레나를 꽉 채우고(cover), 그린 부분만 잘라 그린다 */
     const iw = _mimg.naturalWidth, ih = _mimg.naturalHeight;
     const k = Math.max(bx.w / iw, bx.h / ih);
     const dw = iw * k, dh = ih * k;
+    const dx = ax0 + (bx.w - dw) / 2, dy = ay0 + (bx.h - dh) / 2;
     c.imageSmoothingEnabled = true;
     c.imageSmoothingQuality = 'high';
-    c.drawImage(_mimg, bx.x + (bx.w - dw) / 2, bx.y + (bx.h - dh) / 2, dw, dh);
+    let sx0 = (vx - dx) / k, sy0 = (vy - dy) / k, sw = vw / k, sh = vh / k;
+    if (sx0 < 0) { sw += sx0; sx0 = 0; }
+    if (sy0 < 0) { sh += sy0; sy0 = 0; }
+    if (sx0 + sw > iw) sw = iw - sx0;
+    if (sy0 + sh > ih) sh = ih - sy0;
+    if (sw > 0 && sh > 0) {
+      c.drawImage(_mimg, sx0, sy0, sw, sh, dx + sx0 * k, dy + sy0 * k, sw * k, sh * k);
+    }
     c.fillStyle = 'rgba(9,4,16,.34)';
-    c.fillRect(bx.x, bx.y, bx.w, bx.h);
-    const tg = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
+    c.fillRect(vx, vy, vw, vh);
+    const tg = c.createLinearGradient(ax0, ay0, ax0, ay1);
     tg.addColorStop(0, 'rgba(6,2,12,.46)');
     tg.addColorStop(.30, 'rgba(6,2,12,.05)');
     tg.addColorStop(.72, 'rgba(6,2,12,.10)');
     tg.addColorStop(1, 'rgba(6,2,12,.52)');
-    c.fillStyle = tg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
+    c.fillStyle = tg; c.fillRect(vx, vy, vw, vh);
+    if (ay1 - 40 < vy + vh && ay1 - 8 > vy) {
+      c.save();
+      c.globalAlpha = .62;
+      c.font = `900 ${Math.round(10.5 * S)}px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif`;
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      const label = 'MAP · ' + _map.name;
+      const lw = c.measureText(label).width;
+      const lx = ax0 + 12, ly = ay0 + bx.h - 12;
+      c.fillStyle = 'rgba(6,2,12,.55)';
+      roundRect(c, lx, ly - 14, lw + 14, 20, 9); c.fill();
+      c.fillStyle = _map.accent || '#f2c230';
+      c.fillText(label, lx + 7, ly + 0.5);
+      c.restore();
+    }
   } else {
-    const fg = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
+    const fg = c.createLinearGradient(ax0, ay0, ax0, ay1);
     fg.addColorStop(0, '#2f1445');
     fg.addColorStop(.5, '#1d0e2c');
     fg.addColorStop(1, '#120820');
-    c.fillStyle = fg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
+    c.fillStyle = fg; c.fillRect(vx, vy, vw, vh);
 
-    // diagonal manga stripes
-    c.strokeStyle = 'rgba(255,255,255,.028)';
-    c.lineWidth = 14;
-    for (let x = -bx.h; x < bx.w + bx.h; x += 46) {
-      c.beginPath(); c.moveTo(bx.x + x, bx.y); c.lineTo(bx.x + x + bx.h, bx.y + bx.h); c.stroke();
+    /* 대각 만화 줄무늬 — 화면에 걸리는 줄만 */
+    const ly0 = Math.max(vy, ay0), ly1 = Math.min(vy + vh, ay1);
+    if (ly1 > ly0) {
+      c.strokeStyle = 'rgba(255,255,255,.028)';
+      c.lineWidth = 14;
+      const sMin = vx - 14 - ax0 - (ly1 - ay0);
+      const sMax = vx + vw + 14 - ax0 - (ly0 - ay0);
+      for (let s = Math.floor(sMin / 46) * 46; s <= sMax; s += 46) {
+        c.beginPath();
+        c.moveTo(ax0 + s, ay0);
+        c.lineTo(ax0 + s + bx.h, ay0 + bx.h);
+        c.stroke();
+      }
     }
-    // centre ring
-    c.strokeStyle = 'rgba(242,194,48,.10)'; c.lineWidth = 2;
-    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
-    c.beginPath(); c.arc(cx, cy, R * .58, 0, TAU); c.stroke();
-    c.setLineDash([6, 10]);
-    c.strokeStyle = 'rgba(242,194,48,.14)';
-    c.beginPath(); c.arc(cx, cy, R * .2, 0, TAU); c.stroke();
-    c.setLineDash([]);
-    // faint cross lines
+    /* 가운데 링 */
+    if (circleHitsRect(bcx, bcy, R + 8, vx, vy, vw, vh)) {
+      c.strokeStyle = 'rgba(242,194,48,.10)'; c.lineWidth = 2;
+      c.beginPath(); c.arc(bcx, bcy, R, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(bcx, bcy, R * .58, 0, TAU); c.stroke();
+      c.setLineDash([6, 10]);
+      c.strokeStyle = 'rgba(242,194,48,.14)';
+      c.beginPath(); c.arc(bcx, bcy, R * .2, 0, TAU); c.stroke();
+      c.setLineDash([]);
+    }
+    /* 십자선 */
     c.strokeStyle = 'rgba(255,255,255,.04)';
-    c.beginPath(); c.moveTo(cx, bx.y); c.lineTo(cx, bx.y + bx.h); c.stroke();
-    c.beginPath(); c.moveTo(bx.x, cy); c.lineTo(bx.x + bx.w, cy); c.stroke();
+    if (bcx > vx && bcx < vx + vw) {
+      c.beginPath(); c.moveTo(bcx, ay0); c.lineTo(bcx, ay1); c.stroke();
+    }
+    if (bcy > vy && bcy < vy + vh) {
+      c.beginPath(); c.moveTo(ax0, bcy); c.lineTo(ax1, bcy); c.stroke();
+    }
 
-    // halftone dot field near the edges
+    /* 가장자리 망점 — 네 변 띠 중 그리는 부분만 */
+    const step = 16, band = 110;
+    const gx0 = ax0 + 10, gy0 = ay0 + 10;
+    const bands = [
+      [ax0, ay0, bx.w, band],
+      [ax0, ay1 - band, bx.w, band],
+      [ax0, ay0, band, bx.h],
+      [ax1 - band, ay0, band, bx.h]
+    ];
     c.fillStyle = 'rgba(255,255,255,.045)';
-    const step = 16;
-    for (let x = bx.x + 10; x < bx.x + bx.w; x += step) {
-      for (let y = bx.y + 10; y < bx.y + bx.h; y += step) {
-        const edge = Math.min(x - bx.x, bx.x + bx.w - x, y - bx.y, bx.y + bx.h - y);
-        if (edge > 110) continue;
-        const k2 = 1 - edge / 110;
-        c.globalAlpha = .05 * k2;
-        c.beginPath(); c.arc(x, y, 1.5 * GS.S, 0, TAU); c.fill();
+    for (const bd of bands) {
+      const ix0 = Math.max(bd[0], vx), iy0 = Math.max(bd[1], vy);
+      const ix1 = Math.min(bd[0] + bd[2], vx + vw), iy1 = Math.min(bd[1] + bd[3], vy + vh);
+      if (ix1 <= ix0 || iy1 <= iy0) continue;
+      for (let x = gx0 + Math.ceil((ix0 - gx0) / step) * step; x <= ix1; x += step) {
+        for (let y = gy0 + Math.ceil((iy0 - gy0) / step) * step; y <= iy1; y += step) {
+          const edge = Math.min(x - ax0, ax1 - x, y - ay0, ay1 - y);
+          if (edge > band) continue;
+          c.globalAlpha = .05 * (1 - edge / band);
+          c.beginPath(); c.arc(x, y, 1.5 * S, 0, TAU); c.fill();
+        }
       }
     }
     c.globalAlpha = 1;
+
+    /* ゴゴゴ — 아레나 구석이 화면에 들어왔을 때만 */
+    c.font = `900 ${Math.round(26 * S)}px system-ui,sans-serif`;
+    c.fillStyle = 'rgba(242,194,48,.09)';
+    if (ay0 + 74 > vy && ax1 - 60 < vx + vw) {
+      c.save(); c.translate(ax1 - 14, ay0 + 44); c.textAlign = 'right';
+      c.fillText('ゴ', 0, 0); c.fillText('ゴ', -2, 30); c.restore();
+    }
+    if (ay1 - 26 < vy + vh && ax0 + 60 > vx) {
+      c.save(); c.translate(ax0 + 16, ay1 - 16); c.textAlign = 'left';
+      c.fillText('ゴ', 0, 0); c.restore();
+    }
   }
 
-  // inner vignette
-  const vg = c.createRadialGradient(cx, cy, Math.min(bx.w, bx.h) * .25, cx, cy, Math.max(bx.w, bx.h) * .62);
+  /* 4) 안쪽 비네트 */
+  const vg = c.createRadialGradient(bcx, bcy, Math.min(bx.w, bx.h) * .25, bcx, bcy, Math.max(bx.w, bx.h) * .62);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
   vg.addColorStop(1, 'rgba(0,0,0,.45)');
-  c.fillStyle = vg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
-
-  // corner ゴゴゴ (일반 맵) — 그림 맵에서는 그 자리에 맵 이름을 작게 적는다
-  if (_useImg) {
-    c.save();
-    c.globalAlpha = .62;
-    c.font = `900 ${Math.round(10.5 * GS.S)}px 'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif`;
-    c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-    const label = 'MAP · ' + _map.name;
-    const lw = c.measureText(label).width;
-    const lx = bx.x + 12, ly = bx.y + bx.h - 12;
-    c.fillStyle = 'rgba(6,2,12,.55)';
-    roundRect(c, lx, ly - 14, lw + 14, 20, 9); c.fill();
-    c.fillStyle = _map.accent || '#f2c230';
-    c.fillText(label, lx + 7, ly + 0.5);
-    c.restore();
-  } else {
-    c.font = `900 ${Math.round(26 * GS.S)}px system-ui,sans-serif`;
-    c.fillStyle = 'rgba(242,194,48,.09)';
-    c.save(); c.translate(bx.x + bx.w - 14, bx.y + 44); c.textAlign = 'right';
-    c.fillText('ゴ', 0, 0); c.fillText('ゴ', -2, 30); c.restore();
-    c.save(); c.translate(bx.x + 16, bx.y + bx.h - 16); c.textAlign = 'left';
-    c.fillText('ゴ', 0, 0); c.restore();
-  }
+  c.fillStyle = vg; c.fillRect(vx, vy, vw, vh);
   c.restore();
 
-  // border
-  c.save();
-  c.shadowColor = 'rgba(242,194,48,.35)'; c.shadowBlur = 16;
-  roundRect(c, bx.x, bx.y, bx.w, bx.h, 18);
+  /* 5) 테두리 */
+  roundRect(c, ax0, ay0, bx.w, bx.h, 18);
   c.strokeStyle = 'rgba(242,194,48,.55)'; c.lineWidth = 2.5; c.stroke();
-  c.restore();
-  roundRect(c, bx.x + 4, bx.y + 4, bx.w - 8, bx.h - 8, 15);
+  roundRect(c, ax0 + 4, ay0 + 4, bx.w - 8, bx.h - 8, 15);
   c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1; c.stroke();
+}
 
-  bgCache = cv;
-  bgCache.__w = W; bgCache.__h = H;
+/* 매 프레임 — 캐시 한 장을 1:1 로 찍는다. 카메라가 크게 움직였을 때만 다시 그린다 */
+function drawArenaBg(c, B, cam) {
+  const W = GS.W, H = GS.H;
+  const px0 = cam ? (cam.px || 0) : 0, py0 = cam ? (cam.py || 0) : 0;
+  let ccx = (B.cam && typeof B.cam.x === 'number') ? B.cam.x : (W / 2 - px0);
+  let ccy = (B.cam && typeof B.cam.y === 'number') ? B.cam.y : (H / 2 - py0);
+  /* 비트다운 줌 — 두 공 사이도 덮이게 중심을 조금 당긴다 */
+  if (B.bd && B.bd.a && B.bd.v) {
+    ccx = (ccx + (B.bd.a.x + B.bd.v.x) / 2) / 2;
+    ccy = (ccy + (B.bd.a.y + B.bd.v.y) / 2) / 2;
+  }
+  const bx = B.bounds || {};
+  const key = [W, H, GS.dpr | 0, B.mode, GS.mapId, bx.x | 0, bx.y | 0, bx.w | 0, bx.h | 0, bx.ww | 0, bx.wh | 0].join(',');
+  const cw = W + BG_M * 2, ch = H + BG_M * 2;
+  const ds = Math.min(2, Math.max(1, GS.dpr || 1));
+  /* 캐시는 «보이는 화면 + 둘레 여백» — 화면 중심이 아니라 화면 네 변 기준 */
+  const ox = ccx - W / 2 - BG_M, oy = ccy - H / 2 - BG_M;
+  const moved = !bgV || bgV.key !== key ||
+    Math.abs(ccx - bgV.cx) > BG_M * .8 || Math.abs(ccy - bgV.cy) > BG_M * .8;
+  if (moved) {
+    let cv = bgV && bgV.cv;
+    const nw = Math.round(cw * ds), nh = Math.round(ch * ds);
+    if (!cv || cv.width !== nw || cv.height !== nh) {
+      cv = document.createElement('canvas');
+      cv.width = nw; cv.height = nh;
+    }
+    const g2 = cv.getContext('2d');
+    g2.setTransform(1, 0, 0, 1, 0, 0);
+    g2.clearRect(0, 0, nw, nh);
+    g2.scale(ds, ds);
+    g2.translate(-ox, -oy);
+    paintArenaBg(g2, B, ox, oy, cw, ch);
+    bgV = { cv: cv, key: key, cx: ccx, cy: ccy, x: ox, y: oy, w: cw, h: ch, ds: ds };
+  }
+  c.drawImage(bgV.cv, bgV.x, bgV.y, bgV.w, bgV.h);
 }
 
 function roundRect(c, x, y, w, h, r) {
@@ -371,8 +453,8 @@ function render() {
   const ww = bbx.ww || GS.W, wh = bbx.wh || GS.H;
   if (!GS.cam) GS.cam = { px: 0, py: 0, x: 0, y: 0, z: 1 };
   GS.cam.px = cam.px || 0; GS.cam.py = cam.py || 0; GS.cam.x = cam.x; GS.cam.y = cam.y; GS.cam.z = cam.z;
-  if (bgCache) c.drawImage(bgCache, 0, 0, ww, wh);
-  else { c.fillStyle = '#12081c'; c.fillRect(0, 0, ww, wh); }
+  /* #9026 — 세계가 넓어도 카메라에 보이는 부분만 그린다 (캐시 없음 · 해상도 그대로) */
+  drawArenaBg(c, B, cam);
   drawDomains(c, B);
   drawIceFields(c, B);
   /* 🦇 뱀서류 — 경험치 보석 · 회복 아이템 · 보스 체력 바 (바닥과 공 사이) */
@@ -432,6 +514,8 @@ function render() {
 
   /* 🧭 무대가 화면보다 넓은 판 — 화면 밖 아군·보스·상대를 가장자리 표시로 알린다 (#9001) */
   drawOffscreenMarks(c, B);
+  /* 🗺 오른쪽 위 미니맵 — 전체 맵 · 카메라 시야 · 나/동료/적/소환수 (#9026) */
+  drawMinimap(c, B);
 
   if (B.flash > 0) {
     c.globalAlpha = Math.min(.55, B.flash);
@@ -479,6 +563,194 @@ function offscreenBounds() {
   GS._ob = { top: top, bot: bot };
   GS._obT = now;
   return GS._ob;
+}
+
+/* ============================================================
+   🗺 미니맵 (#9026) — 탕탕특공대처럼 «전체 맵» 을 오른쪽 위에
+   ------------------------------------------------------------
+   무대가 화면보다 넓은 판(뱀서류 1~4인 · 2:2 · 난투)에서만 나온다.
+   1:1 · 연습(1.0배)은 화면이 곧 무대라 숨긴다.
+   보여 주는 것: 아레나 경계 · 지금 카메라 시야 사각형 · 나(금) · 동료(하늘)
+   · 적 플레이어·시생인(빨강 점) · 소환수(보라) · 엘리트(하늘 다이아) · 보스(별)
+   상단 HUD(탑바 · 팀/적 칩 · 뱀서류 칩 줄 · 보스 HP 바)를 재서 그 아래에 놓는다.
+   ============================================================ */
+function miniHudTop() {
+  const now = (GS.B && GS.B.now) || 0;
+  if (GS._mtT !== undefined && now - GS._mtT < .4 && GS._mt !== undefined) return GS._mt;
+  let top = 56;
+  try {
+    const ids = ['.topbar', '#hud-teams', '#hud-enemies', '.oppcard', '#vs-hud', '#vs-party'];
+    for (const id of ids) {
+      const el = document.querySelector(id);
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > top) top = Math.max(top, r.bottom);
+      /* 칩이 컨테이너보다 삐져나오는 경우(팀 HUD) — 두 단계 아래까지 재서 챙긴다 */
+      for (const kid of el.children) {
+        for (const g of kid.children) {
+          const gr = g.getBoundingClientRect();
+          if (gr.height > 0 && gr.width > 0 && gr.bottom > top) top = Math.max(top, gr.bottom);
+        }
+      }
+    }
+  } catch (e) {}
+  /* 🦇 뱀서류 — 화면 가운데 위 «보스 HP 바» 자리도 늘 비켜 둔다 (보스가 뜰 때 자리가 튀지 않게) */
+  try {
+    const vs = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) ? VSURV._V() : null;
+    if (vs) {
+      const sy0 = (vs.party.length > 1 ? 140 : 108);
+      top = Math.max(top, sy0 + 20 * GS.S + 10);
+    }
+  } catch (e) {}
+  GS._mt = Math.round(top + 8);
+  GS._mtT = now;
+  return GS._mt;
+}
+
+/* 미니맵 상자 — 넓은 무대가 아니면 null */
+function miniMapBox(B) {
+  const bx = (B && B.bounds) || {};
+  const W = GS.W, H = GS.H;
+  const ww = bx.ww || W, wh = bx.wh || H;
+  if (!(ww > W + .5 || wh > H + .5)) return null;
+  /* 컷신·비트다운·멈춤 화면에서는 HUD 를 가리지 않는다 */
+  if (B.bd || B.cutin || B.awkCine || B.ts || B.ultPage) return null;
+  const bw = Math.round(clamp(W * .21, 60, 92));
+  const bh = Math.round(clamp(bw * (wh / ww), 76, 182));
+  const x = W - bw - (W >= 380 ? 9 : 6);
+  const y = miniHudTop();
+  if (y + bh > H * .62) return null;      /* 너무 낮게 내려가면 그리지 않는다 */
+  return { x: x, y: y, w: bw, h: bh };
+}
+
+function drawMinimap(c, B) {
+  GS._mini = null;
+  if (!B || !B.bounds || GS.screen !== 'battle') return;
+  const box = miniMapBox(B);
+  if (!box) return;
+  const W = GS.W, H = GS.H, S = GS.S;
+  const bx = B.bounds;
+  const ww = Math.max(1, bx.ww || W), wh = Math.max(1, bx.wh || H);
+  const pad = 4;
+  const sc = Math.min((box.w - pad * 2) / ww, (box.h - pad * 2) / wh);
+  const mw = ww * sc, mh = wh * sc;
+  const ox = box.x + (box.w - mw) / 2, oy = box.y + (box.h - mh) / 2;
+  const MX = function (x) { return ox + x * sc; };
+  const MY = function (y) { return oy + y * sc; };
+  GS._mini = { x: box.x, y: box.y, w: box.w, h: box.h, bottom: box.y + box.h, right: box.x + box.w };
+
+  c.save();
+  /* 판 — 반투명 + 금색 테 */
+  roundRect(c, box.x, box.y, box.w, box.h, 10);
+  c.fillStyle = 'rgba(6,3,10,.80)'; c.fill();
+  roundRect(c, box.x + .7, box.y + .7, box.w - 1.4, box.h - 1.4, 9.4);
+  c.strokeStyle = 'rgba(242,194,48,.42)'; c.lineWidth = 1.4; c.stroke();
+  roundRect(c, box.x + 1.6, box.y + 1.6, box.w - 3.2, box.h - 3.2, 8.6);
+  c.clip();
+
+  /* 무대(아레나) 경계 */
+  const ax = MX(bx.x), ay = MY(bx.y), aw = bx.w * sc, ah = bx.h * sc;
+  c.fillStyle = 'rgba(126,64,190,.26)';
+  c.fillRect(ax, ay, aw, ah);
+  /* 가운데 십자 — 지도 느낌 */
+  c.strokeStyle = 'rgba(255,255,255,.07)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(ax + aw / 2, ay); c.lineTo(ax + aw / 2, ay + ah); c.stroke();
+  c.beginPath(); c.moveTo(ax, ay + ah / 2); c.lineTo(ax + aw, ay + ah / 2); c.stroke();
+  c.strokeStyle = 'rgba(242,194,48,.48)'; c.lineWidth = 1;
+  c.strokeRect(ax + .5, ay + .5, aw - 1, ah - 1);
+
+  /* 지금 카메라 시야 사각형 */
+  const cam = B.cam || { x: ww / 2, y: wh / 2 };
+  /* 시야 사각형 — 아레나 안쪽으로 잘라 그린다 */
+  const rx0 = clamp(cam.x - W / 2, Math.min(bx.x, bx.x + bx.w), Math.max(bx.x, bx.x + bx.w));
+  const rx1 = clamp(cam.x + W / 2, Math.min(bx.x, bx.x + bx.w), Math.max(bx.x, bx.x + bx.w));
+  const ry0 = clamp(cam.y - H / 2, Math.min(bx.y, bx.y + bx.h), Math.max(bx.y, bx.y + bx.h));
+  const ry1 = clamp(cam.y + H / 2, Math.min(bx.y, bx.y + bx.h), Math.max(bx.y, bx.y + bx.h));
+  c.save();
+  c.setLineDash([3 * 1, 2.4 * 1]);
+  c.strokeStyle = 'rgba(255,255,255,.60)'; c.lineWidth = 1.1;
+  c.strokeRect(MX(rx0), MY(ry0), (rx1 - rx0) * sc, (ry1 - ry0) * sc);
+  c.restore();
+  c.fillStyle = 'rgba(255,255,255,.055)';
+  c.fillRect(MX(rx0), MY(ry0), (rx1 - rx0) * sc, (ry1 - ry0) * sc);
+
+  /* 점 찍기 */
+  const dot = function (x, y, r, fill, ring, ringW) {
+    c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = fill; c.fill();
+    if (ring) { c.lineWidth = ringW || 1; c.strokeStyle = ring; c.stroke(); }
+  };
+  const me = (typeof camFocusBall === 'function') ? camFocusBall(B) : B.player;
+  const myTeam = me ? (me.team | 0) : 0;
+  const vs = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) ? VSURV._V() : null;
+  const miniR = Math.max(1.15, Math.min(box.w, box.h) * .017);
+
+  /* 적 — 작은 점 (시생인 무리 · 적 플레이어) */
+  let boss = null, elites = [];
+  for (const b of B.balls) {
+    if (!b || b === me) continue;
+    if (b.dead && !b.isPlayer) {
+      if (!(b.boss || b.elite)) continue;
+    }
+    if (b.isPlayer && b.dead) continue;
+    const isFoe = !!b.vsFoe || (b.team | 0) !== myTeam;
+    if (b.boss) { boss = b; continue; }
+    if (b.elite) { elites.push(b); continue; }
+    if (b.isSummon || b.isMarine || b.isAmbulance) {
+      /* 소환수 — 우리 편은 보라, 적 편은 붉은 보라 */
+      const ally = (b.team | 0) === myTeam;
+      dot(MX(b.x), MY(b.y), miniR * 1.28, ally ? 'rgba(198,150,255,.95)' : 'rgba(255,140,190,.95)', 'rgba(0,0,0,.55)', .8);
+      continue;
+    }
+    if (isFoe) dot(MX(b.x), MY(b.y), miniR, 'rgba(255,110,140,.92)');
+    else dot(MX(b.x), MY(b.y), miniR * 1.15, 'rgba(120,215,255,.95)');
+  }
+  /* 엘리트 — 하늘 다이아 */
+  for (const b of elites) {
+    const x = MX(b.x), y = MY(b.y), r = miniR * 2.1;
+    c.save(); c.translate(x, y); c.rotate(Math.PI / 4);
+    c.fillStyle = 'rgba(143,216,255,.98)'; c.fillRect(-r * .62, -r * .62, r * 1.24, r * 1.24);
+    c.lineWidth = 1; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeRect(-r * .62, -r * .62, r * 1.24, r * 1.24);
+    c.restore();
+  }
+  /* 보스 — 별 (금) */
+  if (boss) {
+    const x = MX(boss.x), y = MY(boss.y), r = miniR * 3.3;
+    c.save();
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const rr = i % 2 ? r * .46 : r;
+      i ? c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr)
+        : c.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    c.closePath();
+    c.fillStyle = '#ffd75e'; c.fill();
+    c.lineWidth = 1; c.strokeStyle = 'rgba(90,10,26,.9)'; c.stroke();
+    c.restore();
+  }
+  /* 나 — 금색 + 흰 테 (맨 위) */
+  if (me) {
+    dot(MX(me.x), MY(me.y), miniR * 2.5, '#ffe38a', 'rgba(255,255,255,.95)', 1.3);
+    dot(MX(me.x), MY(me.y), miniR * .85, '#7a2a00');
+  }
+  c.restore();
+
+  /* 이름표 — 지도 위에 «🗺 MAP» */
+  try {
+    c.save();
+    c.font = `900 ${Math.max(7, Math.round(7.6))}px system-ui,-apple-system,sans-serif`;
+    c.textAlign = 'left'; c.textBaseline = 'top';
+    c.fillStyle = 'rgba(255,227,138,.75)';
+    c.fillText('🗺 MAP', box.x + 6, box.y + 4);
+    let n = 0;
+    if (vs && vs.foes) { for (const f of vs.foes) if (!f.dead) n++; }
+    c.textAlign = 'right';
+    c.fillStyle = 'rgba(255,255,255,.55)';
+    c.fillText(vs ? String(n) : '', box.x + box.w - 6, box.y + 4);
+    c.restore();
+  } catch (e) {}
 }
 
 function drawOffscreenMarks(c, B) {
@@ -5633,13 +5905,18 @@ function drawComboDamage(c, B) {
   if (!C || C.t <= 0 || C.total <= 0) return;
   if (B.ultPage) return;                       // 만화 페이지가 화면을 덮는 동안은 숨긴다
   const S = GS.S, W = GS.W;
-  const bx = B.bounds;
   const fade = Math.min(1, C.t / .16);
   const w = Math.min(134 * S, W * .38);
   const h = 50 * S;
-  const x = bx.x + bx.w - w - 2 * S;
-  /* 비트다운 중에는 컷인 배너를 피해 조금 아래에 둔다 */
-  const y = bx.y + (B.bd ? 58 : 3) * S;
+  /* 🗺 화면 좌표에 붙인다 — 무대가 넓어 카메라가 움직여도 늘 오른쪽 위에 (#9001 · #9026)
+     미니맵이 있으면 그 왼쪽에 나란히, 없으면 탑바 바로 아래 오른쪽에 */
+  const mi = GS._mini;
+  let x = W - w - 10;
+  let y = ((B.bounds && B.bounds.y) || 68) + (B.bd ? 58 : 3) * S;
+  if (mi) {
+    if (mi.x - w - 6 > 8) { x = mi.x - w - 6; y = mi.y + (B.bd ? 58 : 0); }
+    else { x = mi.right - w; y = mi.bottom + 6; }
+  }
 
   c.save();
   c.globalAlpha = fade;

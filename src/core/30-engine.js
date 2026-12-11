@@ -40,22 +40,23 @@ function norm(x, y) { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y /
 const ARENA_ZOOM = 1.38;
 const worldScale = (W, H) => clamp(Math.min(W, H) / 430 / ARENA_ZOOM, .52, 1.2);
 
-/* ---------- 무대 크기 — 사람이 많을수록 넓어진다 (#9001) ----------
+/* ---------- 무대 크기 — 사람이 많을수록 넓어진다 (#9001 → #9026) ----------
    화면(뷰포트)은 그대로 두고 «세계» 만 키운다. 세계가 화면보다 커지면
-   cameraFor · tickCamera 가 내 공을 따라가며 보여 준다.
-     · 1:1(2공) = 1.0배 — 지금까지와 똑같다
-     · 2:2(4공) ≈ 1.41배 · 5~6인 난투 ≈ 1.6~1.73배 · 대난투 = 2.2배(상한)
-     · 🦇 뱀서류는 인원 표대로 1 · 1.30 · 1.55 · 1.80배
+   cameraFor · tickCamera 가 내 공을 따라가며 보여 준다 (#9001).
+     · 1:1(2공) · 연습 더미 = 1.0배 — 지금까지와 똑같다
+     · 2:2(4공) = 1.9배 · 5인 난투 = 2.05배 · 6인 ≈ 2.2배 · 대난투(12인) = 3.0배(상한)
+     · 🦇 뱀서류는 인원 표대로 2.4 · 2.8 · 3.1 · 3.4배 — 탕탕특공대처럼 넓은 필드 (#9026)
    벽·스폰·보석 자석·벽꿍 판정은 모두 B.bounds 를 쓰므로 세계가 커지면
    그대로 같이 커진다. */
-const WORLD_MAX_K = 2.2;
-const VS_WORLD_K = { 1: 1, 2: 1.30, 3: 1.55, 4: 1.80 };
+const WORLD_MAX_K = 3.0;
+const WORLD_GROW = { 2: 1, 3: 1.15, 4: 1.9, 5: 2.05, 6: 2.2, 7: 2.35, 8: 2.5, 9: 2.65, 10: 2.8, 11: 2.9, 12: 3.0 };
+const VS_WORLD_K = { 1: 2.4, 2: 2.8, 3: 3.1, 4: 3.4 };
 function worldGrowFor(n) {
   const c = Math.max(1, n | 0);
   if (c <= 2) return 1;
-  return clamp(Math.sqrt(c / 2), 1, WORLD_MAX_K);
+  return clamp(WORLD_GROW[c] || (1.15 + .19 * c), 1, WORLD_MAX_K);
 }
-function surviveWorldK(n) { return VS_WORLD_K[clamp(n | 0, 1, 4)] || 1; }
+function surviveWorldK(n) { return VS_WORLD_K[clamp(n | 0, 1, 4)] || 2.4; }
 
 /* HUD 가 덮는 위쪽 높이 — 무대는 이 아래에서 시작한다 */
 function hudSafeTop(partyN) {

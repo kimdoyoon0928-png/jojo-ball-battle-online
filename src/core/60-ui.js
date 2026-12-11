@@ -707,7 +707,10 @@ const UI = {
     const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.filter(b => !b.isSummon && !b.isViewJos).length === 2;
     this.opp = solo ? (B.balls.find(b => b !== p && !b.isSummon && !b.isViewJos) || null) : null;
     this.el.oppCard.classList.toggle('hidden', !solo);
-    this.el.hudEnemies.classList.toggle('hidden', !!solo);
+    /* 🦇 뱀서류 — 동료는 «파티 칩 줄» 에 이미 있으니 적 칩 줄은 감춘다 (#9026)
+       (미니맵이 들어가는 오른쪽 위가 칩으로 가려지지 않게) */
+    const vsOn = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn());
+    this.el.hudEnemies.classList.toggle('hidden', !!solo || vsOn || B.mode === '2v2');
     this.el.oppCard.classList.remove('dead');
     if (this.opp) {
       const oc = this.opp.char;
@@ -1637,7 +1640,10 @@ const UI = {
       const oldS = GS.S;
       GS.S = worldScale(W, H);
       const ratio = GS.S / (oldS || GS.S);
-      const nb = computeBounds();
+      /* 🦇 뱀서류는 인원 표대로 — 창을 돌렸다고 적 숫자(소환수 포함)로 배율을 다시 잡지 않는다 (#9026) */
+      const vopt = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn())
+        ? { survive: true, partyN: (VSURV.partyN ? VSURV.partyN() : 1) } : null;
+      const nb = computeBounds(GS.B.balls.filter(b => !b.isSummon && !b.isViewJos).length, vopt);
       if (old && old.w > 10 && old.h > 10) {
         for (const b of GS.B.balls) {
           b.x = nb.x + (b.x - old.x) / old.w * nb.w;
