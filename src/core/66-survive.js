@@ -403,9 +403,9 @@ const VSURV = (function () {
     for (const b of V.party) {
       if (b.dead) { if (!b.isPlayer) reviveTick(b, dt); continue; }
       /* 🦇 사람 몫의 평타는 자동으로 나가지 않는다 — 👊 버튼으로 직접 친다 (#8929).
-         AI 동료는 예전처럼 알아서 친다. AUTO 를 켰을 때는 엔진 쪽 AI 가
-         내 공을 조종하므로(aiControl) 그때는 자동으로 나간다. */
-      if (!vsHumanBall(b)) autoBasic(B, b, dt);
+         AI 동료는 예전처럼 알아서 치고, AUTO 를 켜서 내 공을 맡겼을 때만
+         (GS.auto) 내 평타도 알아서 나간다. */
+      if (!manualBasicOnly(b)) autoBasic(B, b, dt);
       autoSkills(B, b, dt);
       autoAwaken(B, b);
     }
@@ -457,7 +457,17 @@ const VSURV = (function () {
     return best;
   }
 
-  /* AI 동료의 자동 평타 — 이제 사람 공은 여기로 오지 않는다 (#8929) */
+  /* 내 공의 평타를 «내가 직접» 쳐야 하는가 (#8929)
+     · AI 동료 → 아니다 (알아서 친다)
+     · 온라인 협동 게스트의 공 = 다른 사람 공 → 내 화면에서 자동으로 쏘지 않는다
+     · 내 공 → AUTO 를 켜면 알아서, 끄면 내가 친다 */
+  function manualBasicOnly(b) {
+    if (!vsHumanBall(b)) return false;
+    if (b.vs && b.vs.remote) return true;
+    return !GS.auto;
+  }
+
+  /* 자동 평타 — AI 동료, 그리고 AUTO 로 내 공을 맡겼을 때 */
   function autoBasic(B, b, dt) {
     if (b.stun > 0 || b.bdLock || B.cutin || B.awkCine || b.dioS3Root) return;
     if (b.cd.basic > 0) return;
@@ -468,8 +478,11 @@ const VSURV = (function () {
     b.aim = { x: Math.cos(ang), y: Math.sin(ang) };
     b.face = ang;
     b.forcedAimT = .18;
+    const vx0 = b.vx, vy0 = b.vy;
     const ok = castSkill(B, b, 'basic', { dir: { x: Math.cos(ang), y: Math.sin(ang) } });
     if (ok === false) return;
+    /* 돌진(lunge) 속도까지 지워야 자동으로 계속 칠 때 몸이 벽으로 밀려나지 않는다 (#8786) */
+    if (vsHumanBall(b)) { b.vx = vx0; b.vy = vy0; }
     /* 파문 파장 — «긴 팔» 업그레이드만큼 기본 공격의 닿는 범위가 넓어진다 */
     if (b.vs.up.barng > 0) basicWave(B, b, ang);
     /* 추가 타격 — 근처의 다른 적을 한 번 더 */
