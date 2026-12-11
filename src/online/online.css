@@ -216,3 +216,41 @@
   background:rgba(24,10,34,.94);border:1.5px solid rgba(242,194,48,.5);box-shadow:0 12px 30px -14px #000;
   opacity:0;transition:opacity .18s,transform .18s;max-width:88vw;word-break:keep-all;pointer-events:none}
 .net-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ============================================================
+   ⚔️ 2:2 팀전 — 방 종류 · 슬롯 팀 태그 · 시작 상자
+   ============================================================ */
+.lob-modes{grid-template-columns:1fr 1fr}
+.lob-modes .rmode[data-rmode="team"]{grid-column:1/-1}
+.lob-modes .rmode[data-rmode="team"].on{border-color:rgba(91,168,255,.75);
+  background:linear-gradient(160deg,rgba(91,168,255,.22),rgba(14,32,56,.72))}
+.lob-modes .rmode[data-rmode="team"].on b{color:#d6ecff}
+.lob-modes .rmode[data-rmode="team"].on span{color:#a8c8e6}
+
+/* 방 안 슬롯 — 내 자리는 팀 버튼, 남의 자리는 팀 라벨 */
+.slot .st-team{position:absolute;top:6px;left:8px;font-family:inherit;
+  font-size:8px;font-weight:900;letter-spacing:.06em;padding:2px 6px;border-radius:6px;
+  color:#9fd0ff;background:rgba(91,168,255,.16);border:1px solid rgba(91,168,255,.45);
+  white-space:nowrap}
+.slot .st-team.red{color:#ffb0b0;background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.45)}
+.slot .st-team.mine{cursor:pointer}
+.slot .st-team.mine:active{transform:scale(.96)}
+.slot.blue{border-color:rgba(91,168,255,.5);box-shadow:inset 0 0 18px rgba(91,168,255,.10)}
+.slot.red{border-color:rgba(255,107,107,.5);box-shadow:inset 0 0 18px rgba(255,107,107,.10)}
+.slot.blue.me{border-color:#ffe38a}
+.slot.red.me{border-color:#ffe38a}
+
+/* 내 팀 고르기 · 시작 */
+.vs-team{margin-top:12px;padding-top:12px;border-top:1px dashed rgba(91,168,255,.35)}
+.vt-row{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.vt-lab{font-size:10px;font-weight:900;letter-spacing:.08em;color:#cfe3f7}
+.vt-btn{flex:1;font-family:inherit;font-size:11.5px;font-weight:900;padding:9px 6px;border-radius:11px;
+  cursor:pointer;color:#bcd8f2;background:rgba(255,255,255,.05);
+  border:1.5px solid rgba(255,255,255,.14)}
+.vt-btn.b.on{color:#0b1a2c;background:linear-gradient(160deg,#9fd0ff,#5ba8ff);border-color:#5ba8ff}
+.vt-btn.r.on{color:#2c0b0b;background:linear-gradient(160deg,#ffb0b0,#ff6b6b);border-color:#ff6b6b}
+.vs-team .lob-big{margin-top:2px;
+  background:linear-gradient(160deg,rgba(91,168,255,.28),rgba(14,32,56,.85));
+  border-color:rgba(91,168,255,.6)}
+.vs-team .lob-big[disabled]{opacity:.45}
+.vs-team .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}

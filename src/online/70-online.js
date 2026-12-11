@@ -19,9 +19,11 @@ const NET = {
   role: null, ch: null, code: '', myKey: '',
   live: false, guestReady: false, hostSeen: false,
   room: {
-    mode: 'coop',            /* 'coop' = 🦇 뱀서류 협동(최대 4인) · 'duel' = 1:1 대전(2인) */
+    mode: 'coop',            /* 'coop' = 🦇 뱀서류 협동(최대 4인) · 'duel' = 1:1 대전(2인) · 'team' = ⚔️ 2:2 팀전(4인) */
     myChar: null, myReady: false, oppChar: null, oppReady: false, oppName: '',
     oppKey: null, joined: false, members: 0,
+    /* ⚔️ 2:2 팀전 — 내가 고른 팀('blue'/'red') · null 이면 자리 순서대로 자동(1·2P BLUE, 3·4P RED) */
+    myTeam: null,
     /* 방 멤버 — Presence + «pick» 방송을 합친 목록 (#8500) */
     peers: {}
   },
@@ -190,7 +192,7 @@ function netSend(event, payload) {
 function netTrack(force) {
   if (!NET.ch || !NET.ch.track) return;
   const r = NET.room;
-  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0].join('|');
+  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0, r.myTeam || ''].join('|');
   const now = Date.now();
   if (!force) {
     if (sig === NET.trackSig && now - (NET.trackAt || 0) < 8000) return;
@@ -208,7 +210,8 @@ function netTrack(force) {
       name: NET.name || '플레이어',
       char: r.myChar || null,
       ready: !!r.myReady,
-      mode: r.mode || 'coop'
+      mode: r.mode || 'coop',
+      team: r.myTeam || ''
     });
     if (p && p.catch) p.catch(() => {});
   } catch (e) {}
@@ -220,7 +223,7 @@ function netPingState() {
   netSend('pick', {
     char: NET.room.myChar || null, name: NET.name || '플레이어',
     ready: !!NET.room.myReady, from: netMyKey(), host: NET.role === 'host',
-    mode: NET.room.mode || 'coop'
+    mode: NET.room.mode || 'coop', team: NET.room.myTeam || ''
   });
 }
 
@@ -229,17 +232,19 @@ async function netOpenRoom(code, isHost, mode) {
   netCloseChannel();
   NET.code = code; NET.role = isHost ? 'host' : 'guest';
   NET.live = false; NET.hostSeen = false; NET.guestReady = false;
-  const keepMode = (mode === 'duel' || mode === 'coop') ? mode
-    : ((NET.room.mode === 'duel' || NET.room.mode === 'coop') ? NET.room.mode : 'coop');
+  const keepMode = (mode === 'duel' || mode === 'coop' || mode === 'team') ? mode
+    : ((NET.room.mode === 'duel' || NET.room.mode === 'coop' || NET.room.mode === 'team') ? NET.room.mode : 'coop');
+  const keepTeam = NET.room.myTeam;
   NET.room = {
     mode: keepMode,
+    myTeam: keepTeam || null,
     myChar: NET.room.myChar || GS.playerId || 'jonathan',
     myReady: false, oppChar: null, oppReady: false, oppName: '', oppKey: null, joined: false, members: 0,
     peers: {}
   };
   NET.room.peers[netMyKey()] = {
     key: netMyKey(), name: NET.name || '나', char: NET.room.myChar, ready: false,
-    host: !!isHost, mode: keepMode, at: Date.now(), seenAt: Date.now()
+    host: !!isHost, mode: keepMode, team: NET.room.myTeam || '', at: Date.now(), seenAt: Date.now()
   };
   NET.peerSeen = 0; NET.peerWelcomeKey = null; NET.startPack = null; NET.guestAck = false;
   NET.trackSig = ''; NET.trackAt = 0;
@@ -409,6 +414,7 @@ function netLeaveRoom(silent) {
   NET.room.joined = false; NET.room.myReady = false; NET.room.oppReady = false;
   NET.room.oppChar = null; NET.room.oppName = ''; NET.room.oppKey = null; NET.room.members = 0;
   NET.room.mode = keepMode;
+  NET.room.myTeam = null;
   NET.live = false; NET.guestReady = false; NET.hostSeen = false;
   NET.code = '';
   if (GS.B && GS.B.online) { GS.B = null; }
@@ -430,12 +436,13 @@ function netMembers() {
     if (!p) continue;
     out.push({
       key: k, name: p.name || '플레이어', char: p.char || null, ready: !!p.ready,
-      host: !!p.host, mode: p.mode || '', at: p.at || 0, me: k === myKey
+      host: !!p.host, mode: p.mode || '', team: (p.team === 'blue' || p.team === 'red') ? p.team : '',
+      at: p.at || 0, me: k === myKey
     });
   }
   if (!out.some(m => m.me)) out.push({
     key: myKey, name: NET.name || '나', char: NET.room.myChar, ready: !!NET.room.myReady,
-    host: NET.role === 'host', mode: NET.room.mode, at: 0, me: true
+    host: NET.role === 'host', mode: NET.room.mode, team: NET.room.myTeam || '', at: 0, me: true
   });
   out.forEach(m => {
     if (!m.me) return;
@@ -446,6 +453,11 @@ function netMembers() {
     m.mode = NET.room.mode;
   });
   out.sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0) || (a.at - b.at) || (a.key < b.key ? -1 : 1));
+  /* ⚔️ 팀 — 따로 고르지 않은 사람은 자리 순서대로 1·2P BLUE / 3·4P RED */
+  out.forEach((m, i) => {
+    if (m.me) m.team = NET.room.myTeam || (i < 2 ? 'blue' : 'red');
+    else if (m.team !== 'blue' && m.team !== 'red') m.team = i < 2 ? 'blue' : 'red';
+  });
   return out;
 }
 
@@ -472,6 +484,7 @@ function netMemberPatch(key, patch) {
   if (patch && typeof patch.ready === 'boolean') cur.ready = patch.ready;
   if (patch && patch.mode) cur.mode = patch.mode;
   if (patch && typeof patch.host === 'boolean') cur.host = patch.host;
+  if (patch && (patch.team === 'blue' || patch.team === 'red')) cur.team = patch.team;
   cur.seenAt = Date.now();
 }
 
@@ -507,6 +520,7 @@ function netPresence() {
       if ('char' in p) cur.char = p.char || null;
       if (typeof p.ready === 'boolean') cur.ready = !!p.ready;
       if (p.mode) cur.mode = p.mode;
+      if (p.team === 'blue' || p.team === 'red') cur.team = p.team;
       cur.host = !!(p.host || p.role === 'host');
       cur.at = cur.at || now;
       cur.seenAt = now;
@@ -533,7 +547,7 @@ function netPresence() {
   NET.room.members = list.length;
   /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동)를 따른다 */
   const hostM = list.find(m => m.host && !m.me);
-  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel')) NET.room.mode = hostM.mode;
+  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel' || hostM.mode === 'team')) NET.room.mode = hostM.mode;
   /* 방장 — 새로 들어온 사람에게만 welcome (매 sync 마다 보내면 rate limit) */
   if (NET.role === 'host' && !NET.live) {
     fresh.forEach(k => {
@@ -572,9 +586,10 @@ function netOnHello(p) {
 
 function netOnWelcome(p) {
   if (NET.role !== 'guest') return;
-  if (p && (p.mode === 'coop' || p.mode === 'duel')) NET.room.mode = p.mode;
+  if (p && (p.mode === 'coop' || p.mode === 'duel' || p.mode === 'team')) NET.room.mode = p.mode;
   const key = (p && p.from) || null;
-  if (key) netMemberPatch(key, { name: (p && p.name) || '방장', char: (p && p.char) || null, host: true, mode: (p && p.mode) || NET.room.mode });
+  if (key) netMemberPatch(key, { name: (p && p.name) || '방장', char: (p && p.char) || null, host: true, mode: (p && p.mode) || NET.room.mode,
+    team: (p && p.team) || '' });
   if (NET.room.joined) { netPingState(); return; }
   NET.room.joined = true;
   NET.room.oppName = (p && p.name) || '방장';
@@ -592,7 +607,7 @@ function netOnWelcome(p) {
 function netOnPick(p) {
   if (!p) return;
   if (p.from && p.from === netMyKey()) return;    // 내가 보낸 것(self 브로드캐스트)은 무시
-  netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode });
+  netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode, team: p.team });
   netSyncOpp();
   NET.peerSeen = Date.now();
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
@@ -617,6 +632,8 @@ function netMaybeStart() {
 
 function netStartMatch(rematch) {
   if (NET.role !== 'host') return;
+  /* ⚔️ 2:2 팀전 방 — 같은 방이라도 팀 편성으로 다시 시작한다 */
+  if (NET.room.mode === 'team') { netStartTeamMatch(); return; }
   const h = NET.room.myChar, g = NET.room.oppChar;
   if (!h || !g) return;
   if (NET.live && !rematch) return;
@@ -711,6 +728,176 @@ function netStartGuest(p) {
   }});
   /* 호스트에게 "들어왔다"고 알려 start 재전송을 멈추게 한다 */
   netSend('go', { name: NET.name });
+}
+
+/* ------------------------------------------------------------
+   ⚔️ 온라인 2:2 팀전 — 방장이 4인 시뮬레이션을 돌리고 스냅샷을 보낸다
+   · 자리 순서는 언제나 [BLUE0, BLUE1, RED0, RED1].
+   · 빈 자리는 AI 가 채워 2:2 로 맞춘다. 게스트는 자기 자리 공만 조종한다.
+   ------------------------------------------------------------ */
+function netTeamOf(m, i) {
+  if (m && (m.team === 'blue' || m.team === 'red')) return m.team;
+  return (typeof i === 'number' ? i : 0) < 2 ? 'blue' : 'red';
+}
+
+/* 방 멤버를 BLUE/RED 로 나누고, 한쪽에 둘 이상 몰리면 반대편으로 옮겨 2:2 로 맞춘다 */
+function netTeamSides() {
+  const list = netMembers().slice(0, 4);
+  const blue = [], red = [];
+  list.forEach((m, i) => { (netTeamOf(m, i) === 'red' ? red : blue).push(m); });
+  while (blue.length > 2 && red.length < 2) red.push(blue.pop());
+  while (red.length > 2 && blue.length < 2) blue.push(red.pop());
+  return { blue, red };
+}
+
+/* 지금 방 인원으로 팀 편성 — 빈 자리는 해금 로스터에서 AI 로 채운다 */
+function netTeamComp() {
+  const sides = netTeamSides();
+  const blue = sides.blue.slice(), red = sides.red.slice();
+  /* 시작할 때 한쪽 팀이 비어 있으면 인원이 둘 이상인 쪽에서 한 명을 옮겨 2:2 로 맞춘다 */
+  if (!red.length && blue.length >= 2) red.push(blue.pop());
+  if (!blue.length && red.length >= 2) blue.push(red.pop());
+  const pool = ((typeof UNLOCKED_CHARS === 'function') ? UNLOCKED_CHARS() : CHARS).map(c => c.id);
+  const used = [];
+  const take = m => {
+    if (!m) { used.push(null); return null; }
+    const id = m.char && (typeof isUnlocked === 'function' ? isUnlocked(m.char) : true) ? m.char : null;
+    if (id && used.indexOf(id) < 0) { used.push(id); return id; }
+    used.push(id || null);
+    return null;
+  };
+  const fill = arr => {
+    const out = arr.map(take);
+    for (let i = 0; i < 2; i++) {
+      if (out[i]) continue;
+      const pickId = pool.find(id => used.indexOf(id) < 0) || pool[0] || 'jonathan';
+      used.push(pickId); out[i] = pickId;
+    }
+    return out;
+  };
+  const b = fill([blue[0], blue[1]]);
+  const r = fill([red[0], red[1]]);
+  const seats = {};
+  [blue[0], blue[1]].forEach((m, i) => { if (m) seats[m.key] = i; });
+  [red[0], red[1]].forEach((m, i) => { if (m) seats[m.key] = 2 + i; });
+  return { comps: [b[0], b[1], r[0], r[1]], seats, blue, red };
+}
+
+/* 방장 — 전원 준비 완료 + 양 팀에 최소 1명일 때만 시작한다 */
+function netTeamCanStart() {
+  if (NET.role !== 'host') return { ok: false, msg: '방장만 시작할 수 있습니다' };
+  const list = netMembers().slice(0, 4);
+  if (!list.length) return { ok: false, msg: '캐릭터를 골라 주세요' };
+  const noChar = list.filter(m => !m.char);
+  if (noChar.length) return { ok: false, msg: '모두 캐릭터를 골라야 합니다 — ' + noChar.map(m => m.name).join(', ') };
+  const notReady = list.filter(m => !m.ready);
+  if (notReady.length) return { ok: false, msg: '전원 «준비 완료» 해야 시작합니다 — 대기: ' + notReady.map(m => m.name).join(', ') };
+  return { ok: true };
+}
+
+function netStartTeamMatch() {
+  if (NET.role !== 'host' || !NET.ch) return { ok: false, msg: '방장만 시작할 수 있습니다' };
+  /* 결과 화면에서 «다시 대전» 은 이미 끝난 판이므로 허용한다 */
+  if (NET.live && !(GS.B && GS.B.over)) return { ok: false, msg: '이미 대전 중입니다' };
+  const chk = netTeamCanStart();
+  if (!chk.ok) { if (typeof NETUI !== 'undefined') NETUI.teamMsg(chk.msg); return chk; }
+  const c = netTeamComp();
+  NET.matchNo = (NET.matchNo | 0) + 1;
+  const mapId = (typeof pickMapId === 'function') ? pickMapId() : 'normal';
+  const pack = {
+    mode: 'team', comps: c.comps, seats: c.seats, n: NET.matchNo, map: mapId,
+    names: { blue: c.blue.map(m => m.name), red: c.red.map(m => m.name) }
+  };
+  NET.startPack = pack; NET.guestAck = false;
+  clearInterval(NET.startTimer);
+  const send = () => { if (NET.startPack && NET.ch) netSend('start', NET.startPack); };
+  send();
+  NET.startTimer = setInterval(() => { if (NET.guestAck || !NET.startPack || !NET.ch) { clearInterval(NET.startTimer); NET.startTimer = 0; return; } send(); }, 900);
+  netStartTeamHost(pack);
+  return { ok: true };
+}
+
+/* 방장 — 내 자리 공을 직접 조종하고, 나머지 자리는 입력·AI 로 움직인다 */
+function netStartTeamHost(p) {
+  const myKey = netMyKey();
+  const seat = (p.seats && p.seats[myKey] != null) ? (p.seats[myKey] | 0) : 0;
+  GS.mode = '2v2';
+  GS.playerId = p.comps[seat] || GS.playerId || 'jonathan';
+  GS.oppId = null; GS.auto = false;
+  try { UI.el.autoCheck.checked = false; } catch (e) {}
+  UI.startBattle({ mapId: p.map, teams: p.comps, seat: seat, onStart: () => {
+    const B = GS.B;
+    if (!B) return;
+    B.online = true; B.host = true; B.teamOnline = true;
+    B.netKeyAt = {};
+    for (const k in (p.seats || {})) B.netKeyAt[k] = p.seats[k] | 0;
+    B.netSeat = seat;
+    NET.role = 'host';
+    NET.live = true; NET.resultSent = false; NET.statsDone = false;
+    NET.startedAnnounced = false;
+    NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = []; NET.sentNums = new Set();
+    if (typeof NETUI !== 'undefined') { NETUI.hideScreens(); NETUI.onlineTag(true); }
+    clearInterval(NET.tick);
+    NET.tick = setInterval(netHostTick, 1000 / NET_CFG.snapHz);
+  }});
+}
+
+/* 게스트 — 방장이 보낸 편성으로 같은 4공을 세우고, 자기 자리만 조종한다 */
+function netStartTeamGuest(p) {
+  if (!p || !p.comps) return;
+  /* 같은 매치의 start 재전송은 무시 (룰렛이 도는 동안 다시 받은 것도 버린다) */
+  const pn = p.n | 0;
+  if (pn && pn === (NET.matchNo | 0) && netInLiveMatch()) { netSend('go', {}); return; }
+  if (pn && pn < (NET.matchNo | 0)) return;
+  if (pn) NET.matchNo = pn;
+  const myKey = netMyKey();
+  const seat = (p.seats && p.seats[myKey] != null) ? (p.seats[myKey] | 0) : -1;
+  if (seat < 0) {
+    if (typeof NETUI !== 'undefined') NETUI.toast('이번 팀전 자리에 들어가지 못했습니다');
+    return;
+  }
+  NET.room.myTeam = seat < 2 ? 'blue' : 'red';
+  GS.mode = '2v2';
+  GS.playerId = p.comps[seat] || GS.playerId || 'jonathan';
+  GS.oppId = null; GS.auto = false;
+  try { UI.el.autoCheck.checked = false; } catch (e) {}
+  NET.room.oppReady = true;
+  UI.startBattle({ mapId: p.map, teams: p.comps, seat: seat, onStart: () => {
+    NET.starting = 0;
+    const B = GS.B;
+    if (!B) return;
+    B.online = true; B.netGuest = true; B.teamOnline = true; B.netSeat = seat;
+    if (B.player) B.player.netGuest = true;
+    NET.role = 'guest';
+    NET.live = true; NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
+    if (typeof NETUI !== 'undefined') {
+      NETUI.hideScreens();
+      UI.setupHud();
+      NETUI.onlineTag(true);
+    }
+    clearInterval(NET.tick);
+    NET.tick = setInterval(netGuestInputTick, 1000 / NET_CFG.inputHz);
+  }});
+  netSend('go', { name: NET.name });
+}
+
+/* 내 팀 바꾸기 — 방 전체에 알린다 (기본 1·2P BLUE / 3·4P RED) */
+function netSetMyTeam(team) {
+  if (team !== 'blue' && team !== 'red') return false;
+  NET.room.myTeam = team;
+  const me = NET.room.peers && NET.room.peers[netMyKey()];
+  if (me) me.team = team;
+  if (NET.ch) { netTrack(true); netPingState(); }
+  if (typeof NETUI !== 'undefined') NETUI.syncRoom();
+  return true;
+}
+
+/* 입력·기술이 어느 공의 것인가 — 보낸 사람의 자리로 찾는다 (1:1 은 예전처럼 1번 공) */
+function netBallForKey(key) {
+  const B = GS.B;
+  if (!B) return null;
+  if (key && B.netKeyAt && B.netKeyAt[key] != null) return B.balls[B.netKeyAt[key]] || null;
+  return B.balls[1] || null;
 }
 
 /* ------------------------------------------------------------
@@ -939,6 +1126,8 @@ function netSnapshot(B) {
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다.
        ORA 맵(#7410)의 해양생물은 «mar:<종류>», 폭주 앰뷸런스는 «amb» 로 알린다. */
     sm: b.isMarine ? ('mar:' + b.marineKey) : (b.isAmbulance ? 'amb' : (b.isSummon ? b.char.id : '')),
+    /* 소환수의 주인 자리 — ⚔️ 팀전에서 게스트도 같은 팀(색·편)으로 세운다 */
+    so: b.isSummon && b.owner ? B.balls.indexOf(b.owner) : -1,
     /* 스피드왜건 군단 분신이 주인과 함께 방패를 세웠는가 — 게스트도 같은 방패 테를 그린다 (#7958) */
     sg: b.isSwSquad ? (b.swGuard ? 1 : 0) : 0,
     /* 😭 훌륭한 경치 — 거대 죠셉이면 게스트도 같은 자리에 같은 체력으로 세운다 (#7460) */
@@ -1038,9 +1227,11 @@ function netHostTick() {
     NET.resultSent = true;
     const ranks = B.result.ranks.map(r => ({
       id: r.char.id, dmg: r.dmg, kills: r.kills, hp: r.hp,
-      idx: B.balls.findIndex(b => b.char === r.char)
+      idx: (typeof r.idx === 'number') ? r.idx : B.balls.findIndex(b => b.char === r.char)
     }));
-    netSend('end', { ranks, win: !!B.result.win });
+    /* ⚔️ 팀전 — 이긴 팀(wt)을 알려 게스트들이 자기 팀 기준으로 승패를 판정한다 */
+    const wt = B.player ? (B.result.win ? B.player.team : 1 - B.player.team) : 0;
+    netSend('end', { ranks, win: !!B.result.win, wt });
     if (!NET.statsDone) { NET.statsDone = true; netRecordResult(!!B.result.win); }
   }
 }
@@ -1082,7 +1273,7 @@ function netGuestInputTick() {
   if (GS.screen === 'result') return;
   const a = netGuestAim(B, p);
   netSend('i', {
-    x: NR2(INPUT.x), y: NR2(INPUT.y), g: INPUT.guard ? 1 : 0, ax: a.ax, ay: a.ay
+    x: NR2(INPUT.x), y: NR2(INPUT.y), g: INPUT.guard ? 1 : 0, ax: a.ax, ay: a.ay, k: netMyKey()
   });
   NET.lastGuard = !!INPUT.guard;
 }
@@ -1091,24 +1282,25 @@ function netGuestInputTick() {
 function netGuestCast(b, slot, o) {
   if (!NET.live) return false;
   const dir = (o && o.dir) ? { x: NR2(o.dir.x), y: NR2(o.dir.y) } : null;
-  if (slot === 'special') { netSend('a', { a: 'sp' }); return false; }
+  const K = netMyKey();
+  if (slot === 'special') { netSend('a', { a: 'sp', k: K }); return false; }
   if (slot === 's1') {
     /* 재단 설치 지점 — 화면 크기가 달라도 같은 자리에 서도록 아레나 비율로 보낸다 (#6810) */
     const bd = GS.B && GS.B.bounds;
     const at = (o && o.at && bd) ? { fx: NR2((o.at.x - bd.x) / bd.w), fy: NR2((o.at.y - bd.y) / bd.h) } : null;
-    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT), at });
-    else netSend('a', { a: 's1', d: dir, at });
+    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT), at, k: K });
+    else netSend('a', { a: 's1', d: dir, at, k: K });
     return false;
   }
   if (slot === 's2') {
     /* 보급 투하 지점 — 재단과 같은 방식으로 아레나 비율을 보낸다 (#6840) */
     const bd = GS.B && GS.B.bounds;
     const at = (o && o.at && bd) ? { fx: NR2((o.at.x - bd.x) / bd.w), fy: NR2((o.at.y - bd.y) / bd.h) } : null;
-    netSend('a', { a: 's2', d: dir, at });
+    netSend('a', { a: 's2', d: dir, at, k: K });
     UI.pulse(slot);
     return false;
   }
-  netSend('a', { a: slot, d: dir });
+  netSend('a', { a: slot, d: dir, k: K });
   if (slot === 'basic') UI.pulse('s1');
   else UI.pulse(slot);
   return false;
@@ -1116,21 +1308,21 @@ function netGuestCast(b, slot, o) {
 
 function netGuestAwaken(b) {
   if (!NET.live) return false;
-  netSend('a', { a: 'awk' });
+  netSend('a', { a: 'awk', k: netMyKey() });
   return true;
 }
 
 function netGuestCharge(b, on, dir) {
   if (!NET.live) return false;
-  if (on) { netSend('a', { a: 'chg' }); return true; }
-  netSend('a', { a: 's1rel', d: dir ? { x: NR2(dir.x), y: NR2(dir.y) } : null });
+  if (on) { netSend('a', { a: 'chg', k: netMyKey() }); return true; }
+  netSend('a', { a: 's1rel', d: dir ? { x: NR2(dir.x), y: NR2(dir.y) } : null, k: netMyKey() });
   return true;
 }
 
 function netGuestTap(p, sx, sy) {
   if (!NET.live) return;
   const d = norm(sx - p.x, sy - p.y);
-  netSend('a', { a: 'tap', d: { x: NR2(d.x), y: NR2(d.y) } });
+  netSend('a', { a: 'tap', d: { x: NR2(d.x), y: NR2(d.y) }, k: netMyKey() });
 }
 
 /* ------------------------------------------------------------
@@ -1139,8 +1331,8 @@ function netGuestTap(p, sx, sy) {
 function netOnInput(p) {
   const B = GS.B;
   if (!B || !B.online || NET.role !== 'host' || !p) return;
-  const g = B.balls[1];
-  if (!g) return;
+  const g = netBallForKey(p.k);
+  if (!g || g.dead) return;
   if (!g.netCtl) g.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
   g.netCtl.x = clamp(+p.x || 0, -1, 1);
   g.netCtl.y = clamp(+p.y || 0, -1, 1);
@@ -1154,7 +1346,7 @@ function netOnInput(p) {
 function netOnAction(p) {
   const B = GS.B;
   if (!B || !B.online || NET.role !== 'host' || !p) return;
-  const g = B.balls[1];
+  const g = netBallForKey(p.k);
   if (!g || g.dead) return;
   const dir = (p.d && typeof p.d.x === 'number') ? { x: p.d.x, y: p.d.y } : null;
   /* 게스트가 보낸 재단 설치 지점(아레나 비율) — 호스트 좌표로 되돌린다 (#6810) */
@@ -1268,7 +1460,8 @@ function netApplyState(B, s) {
         b = B.amb;
         if (b) { b.x = MX(p.x); b.y = MY(p.y); }
       } else {
-        b = spawnSummonBall(B, p.sm, 0, null, { maxHp: p.mh || undefined });
+        const owner = (typeof p.so === 'number' && p.so >= 0) ? B.balls[p.so] : null;
+        b = spawnSummonBall(B, p.sm, owner ? owner.team : 0, null, { maxHp: p.mh || undefined });
         B.summons = B.summons || [];
         B.summons.push(b);
       }
@@ -1481,6 +1674,8 @@ function netOnState(payload) {
   /* 게스트가 start 방송을 놓쳤는데 대전은 이미 돌고 있다 → 스냅샷을 보고 바로 입장.
      단, 지금 내 슬롯머신 룰렛이 도는 중(NET.starting)이면 그 연출을 그대로 마친다 (#7147) */
   if (NET.role === 'guest' && !NET.live && !NET.starting) {
+    /* ⚔️ 팀전 — 1:1 로 잘못 세우지 않는다. 방장이 start 를 다시 보낼 때까지 기다린다 */
+    if (NET.room.mode === 'team') return;
     const s = payload && payload.s ? payload.s : payload;
     if (s && (s.st === 1 || (typeof s.cd === 'number' && s.cd > .15))) {
       const h = NET.room.oppChar, g = NET.room.myChar;
@@ -1586,16 +1781,20 @@ function netOnEnd(p) {
   if (NET.role !== 'guest' || !NET.live || !p) return;
   const B = GS.B;
   if (!B) return;
+  const mySeat = (typeof B.netSeat === 'number') ? B.netSeat : 1;
   const ranks = (p.ranks || []).map(r => ({
     char: CHAR_BY_ID[r.id], dmg: r.dmg, kills: r.kills, hp: r.hp,
-    isPlayer: r.idx === 1
+    team: (r.idx === 0 || r.idx === 1) ? 0 : (r.idx === 2 || r.idx === 3) ? 1 : undefined,
+    isPlayer: r.idx === mySeat
   })).filter(r => r.char);
-  const guestWon = !p.win;
+  const myTeam = B.player ? (B.player.team | 0) : 0;
+  /* ⚔️ 팀전 — 호스트가 알려 준 이긴 팀으로 내 승패를 정한다 */
+  const guestWon = (typeof p.wt === 'number') ? (myTeam === p.wt) : !p.win;
   B.over = true;
   /* 3판 2선승 — 게스트 화면에도 마지막 판 스코어를 남긴다 */
   const w = B.roundWins || { 0: 0, 1: 0 };
   B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks,
-    score: (w[1] | 0) + ' : ' + (w[0] | 0) };
+    score: (w[myTeam] | 0) + ' : ' + (w[1 - myTeam] | 0) };
   B.shown = true;
   UI.showResult(B);
   if (!NET.statsDone) { NET.statsDone = true; netRecordResult(guestWon); }
@@ -1603,6 +1802,7 @@ function netOnEnd(p) {
 
 function netOnRematch() {
   if (NET.role !== 'host') return;
+  if (NET.room.mode === 'team') { netStartTeamMatch(); return; }   // ⚔️ 팀전 재대전
   if (NET.room.myChar && NET.room.oppChar) netStartMatch(true);   // 재대전은 즉시 다시 시작
 }
 
@@ -1682,6 +1882,7 @@ function netOnStart(p) {
   /* 같은 매치의 start 재전송이면 «들어왔다» 만 알리고, 새 매치(재대전)면 다시 시작한다 */
   if (netInLiveMatch() && n <= (NET.matchNo | 0)) { netSend('go', {}); return; }
   if (typeof NETUI !== 'undefined') NETUI.hideScreens();
+  if (p.mode === 'team') { netStartTeamGuest(p); return; }
   netStartGuest(p);
 }
 
@@ -1716,12 +1917,13 @@ function netOnBye(p) {
    · 게스트 : 방장에게 재대전을 요청한다 — 요청도 유실될 수 있어 새 판이 올 때까지 몇 번 보낸다 (#7280) */
 function netRematchClick() {
   if (!NET.live) return false;
-  if (!NET.room.oppChar) {
+  if (!NET.room.oppChar && NET.room.mode !== 'team') {
     if (typeof NETUI !== 'undefined') NETUI.toast('상대가 없습니다 · 캐릭터 선택에서 새 상대를 기다려 주세요');
     return true;
   }
   if (NET.role === 'host') {
-    netStartMatch(true);
+    if (NET.room.mode === 'team') netStartTeamMatch();
+    else netStartMatch(true);
   } else {
     clearInterval(NET.rematchTimer);
     const from = NET.matchNo | 0;
@@ -1876,6 +2078,14 @@ window.__net = {
   snapshot: () => (GS.B ? netSnapshot(GS.B) : null),
   applyState: s => (GS.B ? netApplyState(GS.B, s) : null),
   startHost: (a, b) => { netStartHost(a || 'jonathan', b || 'dio'); return true; },
+  /* ⚔️ 2:2 팀전 검증용 */
+  teamSides: () => netTeamSides(),
+  teamComp: () => netTeamComp(),
+  teamCanStart: () => netTeamCanStart(),
+  setTeam: t => netSetMyTeam(t),
+  startTeam: () => netStartTeamMatch(),
+  startTeamGuest: p => { netStartTeamGuest(p); return true; },
+  ballFor: k => netBallForKey(k),
   startGuest: p => { netStartGuest(p || { host: 'jonathan', guest: 'dio' }); return true; },
   action: p => netOnAction(p),
   input: p => netOnInput(p),

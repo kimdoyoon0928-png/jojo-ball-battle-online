@@ -64,10 +64,13 @@
       <div id="detail" class="detail"></div>
       <div id="p345-detail" class="detail hidden"></div>
 
-      <div class="sec-label" id="sec-mode"><span>대전 방식</span><i>1:1 · 난투 · 연습 더미</i></div>
+      <div class="sec-label" id="sec-mode"><span>대전 방식</span><i>1:1 · 2:2 팀전 · 난투 · 연습 더미</i></div>
       <div id="mode-row" class="mode-row">
         <button class="mode-btn active" data-mode="1v1">
           <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
+        </button>
+        <button class="mode-btn team" data-mode="2v2">
+          <b>⚔️ 2 : 2 팀전</b><span>BLUE 나 + AI 동료 vs RED 적 2</span>
         </button>
         <button class="mode-btn" data-mode="ffa">
           <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
@@ -80,6 +83,22 @@
         </button>
       </div>
       <div id="opp-wrap" class="opp-wrap"></div>
+      <!-- ⚔️ 2:2 팀전 — BLUE(나 + AI 동료) vs RED(적 AI 2) 자리별 캐릭터 선택 -->
+      <div id="team-setup" class="team-setup hidden">
+        <div class="ts-head"><b>⚔️ 2 : 2 팀전</b><span>자리를 눌러 캐릭터를 바꾼다 · 우리 팀은 서로 때리지 않는다</span></div>
+        <div class="ts-teams">
+          <div class="ts-team blue">
+            <span class="ts-tag b">BLUE</span>
+            <div class="ts-slots" id="ts-blue"></div>
+          </div>
+          <span class="ts-vs">VS</span>
+          <div class="ts-team red">
+            <div class="ts-slots" id="ts-red"></div>
+            <span class="ts-tag r">RED</span>
+          </div>
+        </div>
+        <div id="ts-pick" class="ts-pick"></div>
+      </div>
       <div id="p345-opp" class="opp-wrap hidden"></div>
       <!-- 🦇 뱀서류 — 인원(1~4인) · AI 동료 선택 -->
       <div id="vs-setup" class="vs-setup hidden">
@@ -143,6 +162,12 @@
       <div class="pav" id="opp-av"></div>
     </div>
     <div id="hud-enemies" class="enemies"></div>
+    <!-- ⚔️ 2:2 팀전 — BLUE 2명 · RED 2명 체력/각성 요약 + 팀 라운드 스코어 -->
+    <div id="hud-teams" class="hud-teams hidden" aria-label="팀 상태">
+      <div class="ht-side blue"><span class="ht-lab">BLUE</span><div class="ht-list" id="ht-blue"></div></div>
+      <div class="ht-mid"><b id="ht-b">0</b><u>:</u><b id="ht-r">0</b></div>
+      <div class="ht-side red"><div class="ht-list" id="ht-red"></div><span class="ht-lab">RED</span></div>
+    </div>
     <!-- 🦇 뱀서류 HUD — 시간 · 웨이브 · 처치 · 레벨/경험치 -->
     <div id="vs-hud" class="vs-hud hidden">
       <div class="vh-row">

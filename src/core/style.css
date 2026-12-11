@@ -1259,3 +1259,115 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .vs-coop .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}
 /* 뱀서류 — 조작 안내 띠는 전투를 가리므로 띄우지 않는다 (버튼에 잠금 표시가 있다) */
 .hud.vs .hint{display:none}
+
+/* ============================================================
+   ⚔️ 2:2 팀전 — 대전 방식 버튼 · 우리 팀/상대 팀 편성 · 상단 팀 HUD
+   ============================================================ */
+.mode-row .mode-btn.team{
+  background:linear-gradient(160deg,#0d2340 0%,#160b20 72%);
+  border-color:rgba(91,168,255,.42)}
+.mode-row .mode-btn.team b{color:#d6ecff}
+.mode-row .mode-btn.team span{color:#8fb4d8}
+.mode-row .mode-btn.team.active{border-color:#5ba8ff;
+  background:linear-gradient(160deg,rgba(91,168,255,.26),rgba(90,30,60,.5));
+  box-shadow:0 0 0 1px #5ba8ff,0 6px 20px -8px #5ba8ff}
+
+/* 편성 패널 — 캐릭터 선택 화면(세로 스크롤) 안에 들어간다 */
+.team-setup{margin-top:10px;padding:10px 10px 11px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(14,32,56,.82),rgba(16,8,24,.92));
+  border:1.5px solid rgba(91,168,255,.30)}
+.team-setup.hidden{display:none}
+.ts-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.ts-head b{font-size:12.5px;color:#dcecff;letter-spacing:-.02em}
+.ts-head span{font-size:9.5px;color:#8fb0cc;line-height:1.4}
+.ts-teams{display:flex;align-items:stretch;gap:5px}
+.ts-team{display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0}
+.ts-team.red{justify-content:flex-end}
+.ts-tag{font-size:8px;font-weight:900;letter-spacing:.06em;color:#9fd0ff;
+  writing-mode:vertical-rl;text-orientation:mixed;padding:1px 0;flex:0 0 auto;
+  text-shadow:0 1px 3px #000}
+.ts-team.red .ts-tag{color:#ffb0b0}
+.ts-vs{display:grid;place-items:center;font-size:9px;font-weight:900;color:#ffe38a;
+  padding:0 1px;letter-spacing:.02em;flex:0 0 auto;opacity:.9}
+.ts-slots{display:flex;gap:4px;flex:1 1 auto;min-width:0}
+.ts-slot{position:relative;flex:1 1 0;min-width:0;padding:4px 3px 3px;border-radius:12px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-family:inherit;
+  background:rgba(0,0,0,.34);border:1.5px solid rgba(91,168,255,.30);color:#dbe9f7;
+  transition:.12s}
+.ts-slot img{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px var(--c,#5ba8ff)}
+.ts-slot .ts-nm{font-size:8.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ts-slot .ts-me{position:absolute;top:-6px;left:50%;transform:translateX(-50%);
+  font-style:normal;font-size:7px;font-weight:900;color:#1a0c0c;background:#ffd23f;
+  padding:1px 5px;border-radius:999px;letter-spacing:.02em}
+.ts-slot.sel{border-color:#ffe38a;box-shadow:0 0 0 1px #ffe38a,0 6px 18px -10px #ffe38a}
+.ts-team.red .ts-slot{border-color:rgba(255,107,107,.34)}
+.ts-team.red .ts-slot.sel{border-color:#ffe38a}
+.ts-pick{margin-top:9px;padding-top:8px;border-top:1px dashed rgba(91,168,255,.28)}
+.ts-pick:empty{display:none;border:0;padding:0;margin:0}
+.ts-pick-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.ts-pick-top b{font-size:9.5px;font-weight:800;color:#cfe3f7}
+.ts-pick-top button{font-family:inherit;font-size:9px;font-weight:800;color:#cbb8de;cursor:pointer;
+  padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.16)}
+.ts-pick-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+@media (max-width:379px){.ts-pick-grid{grid-template-columns:repeat(6,1fr);gap:4px}}
+.ts-p{position:relative;padding:4px 2px 3px;border-radius:10px;cursor:pointer;font-family:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:2px;color:#cbb8de;
+  background:rgba(255,255,255,.045);border:1.5px solid rgba(255,255,255,.10)}
+.ts-p img{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1.5px var(--c,#fff)}
+.ts-p span{font-size:7.5px;font-weight:700;white-space:nowrap;letter-spacing:-.02em}
+.ts-p.on{border-color:#ffe38a;background:rgba(242,194,48,.18)}
+
+/* ---- 상단 팀 HUD — BLUE 2명 · RED 2명 + 판 스코어 ---- */
+.hud-teams{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 51px);
+  z-index:4;display:flex;align-items:center;gap:4px;pointer-events:none}
+.hud-teams.hidden{display:none}
+.ht-side{display:flex;align-items:center;gap:3px;flex:1 1 0;min-width:0}
+.ht-side.red{justify-content:flex-end}
+.ht-lab{font-size:7px;font-weight:900;letter-spacing:.04em;color:#9fd0ff;flex:0 0 auto;
+  text-shadow:0 1px 3px #000}
+.ht-side.red .ht-lab{color:#ffb0b0}
+.ht-list{display:flex;align-items:center;gap:3px;min-width:0;flex:1 1 auto}
+.ht-side.red .ht-list{justify-content:flex-end}
+.ht-chip{display:flex;align-items:center;gap:3px;padding:2px 4px 2px 2px;border-radius:9px;
+  min-width:0;flex:1 1 0;max-width:74px;
+  background:rgba(6,10,20,.62);border:1.5px solid rgba(91,168,255,.45)}
+.ht-side.red .ht-chip{border-color:rgba(255,107,107,.45)}
+.ht-chip.me{border-color:#ffe38a;box-shadow:0 0 8px -3px #ffe38a}
+.ht-chip.dead{opacity:.38;filter:grayscale(1)}
+.ht-av{width:16px;height:16px;border-radius:50%;overflow:hidden;flex:0 0 auto;
+  box-shadow:0 0 0 1.2px var(--c,#fff)}
+.ht-av img{width:100%;height:100%;display:block;object-fit:cover}
+.ht-meta{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.ht-nm{font-size:7px;line-height:8px;font-weight:900;color:#e8f2ff;letter-spacing:-.03em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ht-hp,.ht-ak{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.ht-ak{height:2px}
+.ht-hp i,.ht-ak i{display:block;height:100%;width:100%;border-radius:2px;transition:width .12s linear}
+.ht-hp i{background:linear-gradient(90deg,#59e08a,#d8f06a)}
+.ht-ak i{background:linear-gradient(90deg,#6f3fc9,#b478ff 58%,#e9c6ff)}
+.ht-chip.full .ht-ak i{background:linear-gradient(90deg,#ffb03a,#ffe38a 45%,#fff)}
+.ht-mid{display:flex;align-items:baseline;gap:1px;flex:0 0 auto;padding:0 2px;
+  font-size:11px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1;
+  text-shadow:0 1px 3px #000}
+.ht-mid b{font-weight:900}
+.ht-mid #ht-b{color:#9fd0ff}
+.ht-mid #ht-r{color:#ff9a9a}
+.ht-mid u{text-decoration:none;color:rgba(255,255,255,.45);font-weight:700;font-size:9px}
+@media (max-width:379px){
+  .hud-teams{left:6px;right:6px;gap:3px}
+  .ht-chip{max-width:64px;padding:2px 3px 2px 2px}
+  .ht-av{width:14px;height:14px}
+  .ht-nm{font-size:6.5px}
+}
+/* 2:2 팀전 — 상대 카드·적 칩은 팀 HUD 가 대신한다 */
+.hud.team .enemies,.hud.team .oppcard{display:none}
+.hud.team .rsc{display:none}
+/* 결과 화면 — 2:2 팀전 팀 배지 */
+.rr .rn{display:flex;align-items:center;gap:4px;min-width:0}
+.rr .rn .rnm{font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rr .rn .rt{flex:0 0 auto;font-style:normal;font-size:7.5px;font-weight:900;
+  letter-spacing:.04em;padding:1px 5px;border-radius:999px}
+.rr .rn .rt.b{color:#0b1a2c;background:#8fd0ff}
+.rr .rn .rt.r{color:#2c0b0b;background:#ffa0a0}

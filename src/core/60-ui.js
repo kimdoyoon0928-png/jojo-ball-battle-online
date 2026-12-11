@@ -237,6 +237,9 @@ const MAPSLOT = {
 const UI = {
   el: {},
   emyEls: [],
+  teamChips: [],
+  team: null,
+  tsSlot: 0,
   opp: null,
   _bt: 0,
   oppId: null,
@@ -250,6 +253,8 @@ const UI = {
       hud: $('hud'), hudAv: $('hud-av'), hudName: $('hud-name'), hudHp: $('hud-hp'),
       hudHpText: $('hud-hptext'), hudTime: $('hud-time'), hudEnemies: $('hud-enemies'),
       hudRounds: $('hud-rounds'), rdMe: $('rd-me'), rdOp: $('rd-op'),
+      hudTeams: $('hud-teams'), htBlue: $('ht-blue'), htRed: $('ht-red'), htB: $('ht-b'), htR: $('ht-r'),
+      teamSetup: $('team-setup'), tsBlue: $('ts-blue'), tsRed: $('ts-red'), tsPick: $('ts-pick'),
       stick: $('stick'), stickBase: document.querySelector('.stick-base'),
       stickKnob: document.querySelector('.stick-knob'),
       banner: $('banner'), hint: $('hint'), result: $('scr-result'), resTitle: $('res-title'),
@@ -435,7 +440,113 @@ const UI = {
     GS.mode = mode;
     [...this.el.modeRow.children].forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     this.buildOpponents();
+    this.syncTeamSetup();
+    /* 2:2 팀전을 고르면 편성 패널이 화면에 들어오게 */
+    if (mode === '2v2' && this.el.teamSetup) {
+      try { this.el.teamSetup.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
   },
+
+  /* ============ ⚔️ 2:2 팀전 — 자리별 편성 ============
+     slots = [BLUE0(나), BLUE1(AI 동료), RED0, RED1] — 기본값은 해금 로스터에서 자동 배정.
+     자리를 누르면 아래에 그 자리의 캐릭터 목록이 열리고, 누르면 바로 바뀐다. */
+  teamDefault() {
+    const pool = ((typeof UNLOCKED_CHARS === 'function') ? UNLOCKED_CHARS() : CHARS).map(c => c.id);
+    const okMe = GS.playerId && CHAR_BY_ID[GS.playerId] &&
+      !((typeof isUnlocked === 'function') && !isUnlocked(GS.playerId));
+    const me = okMe ? GS.playerId : (pool[0] || 'jonathan');
+    const rest = pool.filter(id => id !== me);
+    const a = rest[0] || me, b = rest[1] || a, c = rest[2] || b;
+    return [me, a, b, c];
+  },
+
+  /* 자리 캐릭터 이름 — 3~6부는 «3부 죠타로» 처럼 부를 붙여 같은 이름과 구분한다 */
+  teamCharName(c) {
+    if (!c) return '';
+    const p = (typeof PART_OF === 'function') ? PART_OF(c.id) : (c.part || 1);
+    return (p === 'special' ? '특별 ' : (p !== 1 ? p + '부 ' : '')) + (c.short || c.name);
+  },
+
+  ensureTeam() {
+    const ok = id => !!CHAR_BY_ID[id] && !((typeof isUnlocked === 'function') && !isUnlocked(id));
+    const def = this.teamDefault();
+    if (!this.team || this.team.length !== 4) this.team = def.slice();
+    this.team = this.team.map((id, i) => ok(id) ? id : def[i]);
+    /* 0번 자리는 언제나 «캐릭터 선택» 에서 고른 내 캐릭터와 같다 */
+    this.team[0] = ok(GS.playerId) ? GS.playerId : this.team[0];
+    return this.team;
+  },
+
+  /* 2:2 편성 — 패널과 자리 목록을 그린다 */
+  syncTeamSetup() {
+    const box = this.el.teamSetup;
+    if (!box) return;
+    const on = GS.mode === '2v2';
+    box.classList.toggle('hidden', !on);
+    if (!on) { if (this.el.tsPick) this.el.tsPick.innerHTML = ''; return; }
+    this.ensureTeam();
+    if (this.tsSlot > 3) this.tsSlot = 0;
+    const mk = (id, slot) => {
+      const c = CHAR_BY_ID[id] || CHARS[0];
+      return `<button type="button" class="ts-slot${this.tsSlot === slot ? ' sel' : ''}" data-slot="${slot}" style="--c:${c.color}"` +
+        ` aria-label="${slot === 0 ? 'BLUE 내 자리' : slot === 1 ? 'BLUE AI 동료' : slot === 2 ? 'RED 적 1' : 'RED 적 2'} — ${c.name}">` +
+        (slot === 0 ? '<i class="ts-me">나</i>' : '') +
+        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span class="ts-nm">${this.teamCharName(c)}</span></button>`;
+    };
+    if (this.el.tsBlue) this.el.tsBlue.innerHTML = [0, 1].map(i => mk(this.team[i], i)).join('');
+    if (this.el.tsRed) this.el.tsRed.innerHTML = [2, 3].map(i => mk(this.team[i], i)).join('');
+    box.querySelectorAll('.ts-slot').forEach(el => el.addEventListener('click', () => {
+      SFX.play('ui');
+      this.tsSlot = +el.dataset.slot || 0;
+      this.syncTeamSetup();
+      const pk = this.el.tsPick;
+      if (pk) { try { pk.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+    }));
+    this.renderTeamPicker();
+  },
+
+  /* 고른 자리에 넣을 캐릭터 목록 */
+  renderTeamPicker() {
+    const pick = this.el.tsPick;
+    if (!pick) return;
+    if (GS.mode !== '2v2') { pick.innerHTML = ''; return; }
+    this.ensureTeam();
+    const slot = this.tsSlot | 0;
+    /* 자리 캐릭터는 1~6부 해금 로스터 전원에서 고를 수 있다 (1부 화면 그리드와 별개) */
+    const roster = ((typeof ALL_CHARS === 'function') ? ALL_CHARS() : CHARS)
+      .filter(c => !((typeof isUnlocked === 'function') && !isUnlocked(c.id)));
+    const label = slot === 0 ? 'BLUE · 나' : slot === 1 ? 'BLUE · AI 동료' : slot === 2 ? 'RED · 적 1' : 'RED · 적 2';
+    pick.innerHTML = `<div class="ts-pick-top"><b>${label} 자리 캐릭터</b>` +
+      `<button type="button" id="ts-rand">🎲 자동 배정</button></div><div class="ts-pick-grid">` +
+      roster.map(c => `<button type="button" class="ts-p${this.team[slot] === c.id ? ' on' : ''}" data-id="${c.id}" style="--c:${c.color}">` +
+        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span>${this.teamCharName(c)}</span></button>`).join('') +
+      '</div>';
+    pick.querySelectorAll('.ts-p').forEach(b => b.addEventListener('click', () => {
+      this.setTeamChar(slot, b.dataset.id);
+    }));
+    const rb = pick.querySelector('#ts-rand');
+    if (rb) rb.addEventListener('click', () => {
+      SFX.play('ui');
+      this.team = this.teamDefault();
+      this.selectChar(this.team[0]);
+      this.syncTeamSetup();
+    });
+  },
+
+  setTeamChar(slot, id) {
+    if (!id || !CHAR_BY_ID[id]) return;
+    if ((typeof isUnlocked === 'function') && !isUnlocked(id)) return;
+    this.ensureTeam();
+    this.team[slot | 0] = id;
+    SFX.play('select');
+    if ((slot | 0) === 0) {
+      this.selectChar(id);            /* 0번 자리 = 내 캐릭터 — 위 캐릭터 선택도 같이 바뀐다 */
+    } else {
+      this.syncTeamSetup();
+    }
+  },
+
+  syncTeamPicker() { this.renderTeamPicker(); },
 
   /* ---------------- battle start ----------------
      🎰 배틀 시작 전에 슬롯머신 룰렛이 맵을 뽑는다 (#7147).
@@ -474,7 +585,9 @@ const UI = {
     this.el.result.classList.add('hidden');
     this.el.hud.classList.remove('hidden');
 
-    GS.B = newBattle(GS.mode, GS.playerId, opp);
+    GS.B = newBattle(GS.mode, GS.playerId, opp, GS.mode === '2v2'
+      ? { teams: (opts && opts.teams) || this.ensureTeam(), seat: (opts && typeof opts.seat === 'number') ? opts.seat : 0 }
+      : null);
     GS.screen = 'battle';
     /* 새 경기 — 결과·선택 화면에서 이미 멈췄어도 한 번 더 */
     try { stopAllCharVoices(); } catch (e) {}
@@ -521,6 +634,12 @@ const UI = {
       this.el.dpStat.innerHTML = '최근 콤보 <b>0</b>타<br>누적 피해 <b>0</b>';
     }
     this.el.dpReset.disabled = false;
+
+    /* ⚔️ 2:2 팀전 — 상단 팀 HUD (BLUE 2 · RED 2 · 판 스코어) */
+    const teamOn = B.mode === '2v2';
+    this.el.hud.classList.toggle('team', teamOn);
+    if (this.el.hudTeams) this.el.hudTeams.classList.toggle('hidden', !teamOn);
+    if (teamOn) this.buildTeamHud();
 
     const labels = SKILL_LABELS[p.char.id] || ['스킬1', '스킬2'];
     const bc = basicOf(p.char.id);
@@ -575,6 +694,9 @@ const UI = {
       if (this.el.hudTime) this.el.hudTime.parentNode.classList.toggle('bo3', !!(B.bestOf && B.mode === '1v1'));
     }
 
+    /* ⚔️ 2:2 팀전 — 팀 HUD 갱신 (칩 체력·각성 · 판 스코어) */
+    if (B.mode === '2v2') this.syncTeamHud();
+
     /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래).
        소환수가 불려나와도 진짜 상대(Dio/P1) 카드는 그대로 유지된다 */
     const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.filter(b => !b.isSummon && !b.isViewJos).length === 2;
@@ -618,6 +740,57 @@ const UI = {
       }, 3400);
       setTimeout(() => this.el.hint.classList.remove('on'), 9000);
     }
+  },
+
+  /* ⚔️ 2:2 팀전 — 상단 팀 HUD 칩 네 개(BLUE 2 · RED 2) */
+  buildTeamHud() {
+    const B = GS.B;
+    this.teamChips = [];
+    if (!B || !this.el.htBlue || !this.el.htRed) return;
+    const mk = b => {
+      const el = document.createElement('div');
+      el.className = 'ht-chip' + (b === B.player ? ' me' : '');
+      el.style.setProperty('--c', b.char.color);
+      el.title = b.char.name;
+      el.innerHTML = `<span class="ht-av"><img alt="" src="${AVATARS[b.portrait || b.char.id] || AVATARS[b.char.id] || ''}"></span>` +
+        `<span class="ht-meta"><b class="ht-nm">${b.char.short || b.char.name}</b>` +
+        `<i class="ht-hp"><b></b></i><i class="ht-ak"><b></b></i></span>`;
+      return { el, hp: el.querySelector('.ht-hp b'), ak: el.querySelector('.ht-ak b'), ball: b };
+    };
+    this.el.htBlue.innerHTML = ''; this.el.htRed.innerHTML = '';
+    for (const b of B.balls) {
+      if (b.isSummon || b.isViewJos || b.isMarine || b.isAmbulance) continue;
+      const chip = mk(b);
+      (b.team === 0 ? this.el.htBlue : this.el.htRed).appendChild(chip.el);
+      this.teamChips.push(chip);
+    }
+    this.syncTeamHud();
+  },
+
+  syncTeamHud() {
+    const B = GS.B;
+    if (!B || B.mode !== '2v2') return;
+    for (const c of this.teamChips) {
+      const b = c.ball;
+      if (!b) continue;
+      const f = clamp(b.hp / b.maxHp, 0, 1) * 100;
+      c.hp.style.width = f.toFixed(1) + '%';
+      c.hp.style.background = f > 55 ? '' : f > 28 ? 'linear-gradient(90deg,#e8cf4a,#ffb03a)' : 'linear-gradient(90deg,#ff5d5d,#ff8a3a)';
+      c.ak.style.width = (clamp(b.awk / AWK.max, 0, 1) * 100).toFixed(1) + '%';
+      c.el.classList.toggle('full', b.awkT <= 0 && b.awk >= AWK.max - .01);
+      c.el.classList.toggle('dead', !!b.dead);
+      /* 각성으로 초상이 바뀌는 캐릭터(늙은 스피드왜건) */
+      const av = b.portrait || b.char.id;
+      if (c.el.dataset.av !== av) {
+        c.el.dataset.av = av;
+        const im = c.el.querySelector('.ht-av img');
+        if (im) im.src = AVATARS[av] || AVATARS[b.char.id] || '';
+      }
+    }
+    const w = B.roundWins || { 0: 0, 1: 0 };
+    const my = B.player ? (B.player.team | 0) : 0;
+    if (this.el.htB) this.el.htB.textContent = String(w[my] | 0);
+    if (this.el.htR) this.el.htR.textContent = String(w[1 - my] | 0);
   },
 
   syncDummyPanel() {
@@ -1119,6 +1292,9 @@ const UI = {
     AIM.active = false; AIM.dir = null; AIM.pid = null; AIM.slot = null;
     this.el.guard.classList.remove('on', 'broken');
     this.el.sp.classList.remove('full', 'on', 'nope', 'num');
+    this.el.hud.classList.remove('team');
+    if (this.el.hudTeams) this.el.hudTeams.classList.add('hidden');
+    this.teamChips = [];
     this.opp = null;
   },
 
@@ -1191,6 +1367,8 @@ const UI = {
       const wantTxt = awOn ? '각성 ' + Math.ceil(p.awkT) : full ? '각성!' : '각성';
       if (this.el.awkTxt.textContent !== wantTxt) this.el.awkTxt.textContent = wantTxt;
     }
+    /* ⚔️ 2:2 팀전 — 팀 HUD 칩(체력·각성)과 판 스코어 */
+    if (B.mode === '2v2') this.syncTeamHud();
     /* 상대 카드 — 체력 · 각성 · 가드 */
     if (this.opp && !this.el.oppCard.classList.contains('hidden')) {
       const o = this.opp;
@@ -1384,15 +1562,15 @@ const UI = {
     this.el.resTitle.className = win ? 'win' : 'lose';
     const me = R.ranks.find(r => r.isPlayer);
     this.el.resSub.textContent = win
-      ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : '상대를 K.O.했다.')
-      : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : '상대에게 K.O.당했다.');
+      ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : B.mode === '2v2' ? 'RED 팀을 전멸시켰다.' : '상대를 K.O.했다.')
+      : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : B.mode === '2v2' ? '우리 팀이 전멸했다.' : '상대에게 K.O.당했다.');
     /* 3판 2선승 — 최종 판 스코어를 결과 화면에 남긴다 */
     if (B.bestOf && R.score) this.el.resSub.textContent = `3판 2선승 · ${R.score}  ·  ` + this.el.resSub.textContent;
     this.el.resRanks.innerHTML = R.ranks.map((r, i) =>
       `<div class="rr ${r.isPlayer ? 'me' : ''}" style="--c:${r.char.color}">
         <span class="rk">${i + 1}</span>
         <img alt="" src="${AVATARS[r.portrait || r.char.id] || AVATARS[r.char.id]}">
-        <span class="rn">${r.char.name}${r.isPlayer ? ' (나)' : ''}</span>
+        <span class="rn"><b class="rnm">${r.char.name}${r.isPlayer ? ' (나)' : ''}</b>${B.mode === '2v2' && (r.team === 0 || r.team === 1) ? `<i class="rt ${r.team === 0 ? 'b' : 'r'}">${r.team === 0 ? 'BLUE' : 'RED'}</i>` : ''}</span>
         <span class="rd">${r.dmg} DMG${r.kills ? ` · ${r.kills} K.O.` : ''}</span>
       </div>`).join('');
     // 우승자(패배 시에는 나를 이긴 상대)의 승리 대사

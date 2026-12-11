@@ -57,6 +57,9 @@
             <button class="rmode" type="button" data-rmode="duel" aria-pressed="false">
               <b>⚔ 1:1 대전</b><span>2인 · 둘 다 준비하면 바로 시작</span>
             </button>
+            <button class="rmode" type="button" data-rmode="team" aria-pressed="false">
+              <b>⚔️ 2:2 팀전</b><span>최대 4인 · BLUE vs RED · 빈 자리는 AI</span>
+            </button>
           </div>
           <button id="lob-create" class="lob-big">
             <b>방 만들기</b><span>4자리 코드가 만들어지고 친구를 기다립니다</span>
@@ -104,6 +107,17 @@
           <button id="vs-coop-go" class="lob-big" type="button">🦇 게임 시작</button>
           <p id="vs-coop-note" class="vc-note">방에 있는 인원(1~4인) 전원이 준비 완료하면 방장이 시작한다.</p>
           <p id="vs-coop-msg" class="lob-msg"></p>
+        </div>
+        <!-- ⚔️ 2:2 팀전 — 내 팀 고르기 · 방장 시작 (빈 자리는 AI) -->
+        <div id="vs-team" class="vs-team hidden">
+          <div class="vt-row">
+            <span class="vt-lab">내 팀</span>
+            <button type="button" class="vt-btn b" data-team="blue">🔵 BLUE</button>
+            <button type="button" class="vt-btn r" data-team="red">🔴 RED</button>
+          </div>
+          <p id="vs-team-note" class="vc-note">칸을 눌러 팀을 바꿀 수 있다 · 기본 1·2P BLUE / 3·4P RED · 빈 자리는 AI가 채운다.</p>
+          <button id="vs-team-go" class="lob-big" type="button">⚔️ 팀전 시작</button>
+          <p id="vs-team-msg" class="lob-msg"></p>
         </div>
         <p id="room-msg" class="lob-msg"></p>
       </div>

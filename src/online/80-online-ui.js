@@ -23,6 +23,8 @@ const NETUI = {
       slotsBox: $('slots-box'), roomMode: $('room-mode'), roomWait: $('room-wait'),
       lobModes: $('lob-modes'),
       coopBox: $('vs-coop'), coopGo: $('vs-coop-go'), coopNote: $('vs-coop-note'), coopMsg: $('vs-coop-msg'),
+      teamBox: $('vs-team'), teamGo: $('vs-team-go'), teamNote: $('vs-team-note'), teamMsgEl: $('vs-team-msg'),
+      teamBtns: [...document.querySelectorAll('.vt-btn')],
       tag: $('online-tag'), toast: $('net-toast')
     };
     this.bind();
@@ -100,7 +102,7 @@ const NETUI = {
       const b = ev.target && ev.target.closest ? ev.target.closest('.rmode') : null;
       if (!b) return;
       const m = b.getAttribute('data-rmode');
-      if (m !== 'coop' && m !== 'duel') return;
+      if (m !== 'coop' && m !== 'duel' && m !== 'team') return;
       SFX.play('ui');
       this.roomMode = m;
       e.lobModes.querySelectorAll('.rmode').forEach(x => {
@@ -109,7 +111,20 @@ const NETUI = {
         x.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       if (e.lobCreate) e.lobCreate.querySelector('span').textContent =
-        m === 'duel' ? '1:1 대전 · 2인이 들어올 수 있습니다' : '최대 4인 · 각자 캐릭터를 고르고 전원 준비하면 시작';
+        m === 'duel' ? '1:1 대전 · 2인이 들어올 수 있습니다'
+        : m === 'team' ? '⚔️ 2:2 팀전 · 4인 · BLUE vs RED (빈 자리는 AI)'
+        : '최대 4인 · 각자 캐릭터를 고르고 전원 준비하면 시작';
+    });
+    if (e.teamBtns) e.teamBtns.forEach(btn => btn.addEventListener('click', () => {
+      SFX.play('ui');
+      if (typeof netSetMyTeam === 'function') netSetMyTeam(btn.dataset.team);
+      this.syncRoom();
+    }));
+    if (e.teamGo) e.teamGo.addEventListener('click', () => {
+      SFX.play('ui');
+      if (typeof netStartTeamMatch !== 'function') return;
+      const r = netStartTeamMatch();
+      if (r && !r.ok) this.teamMsg(r.msg || '');
     });
     if (e.readyBtn) e.readyBtn.addEventListener('click', () => {
       SFX.play('ui');
@@ -409,6 +424,7 @@ const NETUI = {
     for (let i = 0; i < cap; i++) {
       html += '<div class="slot p empty" id="slot-p' + (i + 1) + '">' +
         '<span class="st-tag">' + (i + 1) + 'P</span>' +
+        '<button type="button" class="st-team" data-tslot="' + i + '">BLUE</button>' +
         '<span class="st-av">?</span>' +
         '<span class="st-nm">비어 있음</span>' +
         '<span class="st-sub"></span>' +
@@ -417,14 +433,38 @@ const NETUI = {
     }
     box.innerHTML = html;
     box.classList.toggle('duel', cap === 2);
+    /* ⚔️ 팀전 — 내 자리의 팀 표시를 누르면 BLUE↔RED (남의 자리는 눌리지 않는다) */
+    box.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('.st-team.mine') : null;
+      if (!b || NET.room.mode !== 'team') return;
+      const list = this.roomList();
+      const idx = +b.dataset.tslot;
+      const m = list[idx];
+      const sd = (typeof netTeamSides === 'function') ? netTeamSides() : null;
+      let cur = (m && m.team) || (idx < 2 ? 'blue' : 'red');
+      if (sd && m) {
+        if (sd.blue.some(x => x.key === m.key)) cur = 'blue';
+        else if (sd.red.some(x => x.key === m.key)) cur = 'red';
+      }
+      SFX.play('ui');
+      if (typeof netSetMyTeam === 'function') netSetMyTeam(cur === 'blue' ? 'red' : 'blue');
+      this.syncRoom();
+    });
   },
 
   syncRoom() {
     const r = NET.room;
-    const mode = r.mode === 'duel' ? 'duel' : 'coop';
+    const mode = r.mode === 'duel' ? 'duel' : r.mode === 'team' ? 'team' : 'coop';
     const cap = this.roomCap();
     this.buildSlots(cap);
     const list = this.roomList().slice(0, cap);
+    /* ⚔️ 팀전 — 실제 편성(netTeamSides)과 같은 팀을 슬롯에 보여 준다 */
+    const sideMap = {};
+    if (mode === 'team' && typeof netTeamSides === 'function') {
+      const sd = netTeamSides();
+      sd.blue.forEach(m => { if (m) sideMap[m.key] = 'blue'; });
+      sd.red.forEach(m => { if (m) sideMap[m.key] = 'red'; });
+    }
     /* 슬롯 — 닉네임 · 고른 캐릭터 · 준비 상태 */
     for (let i = 0; i < cap; i++) {
       const el = document.getElementById('slot-p' + (i + 1));
@@ -435,6 +475,16 @@ const NETUI = {
         tag = el.querySelector('.st-tag');
       el.classList.toggle('me', !!m && !!m.me);
       el.classList.toggle('hosty', !!m && !!m.host);
+      /* ⚔️ 팀전 — 자리마다 BLUE/RED (내 자리는 버튼) */
+      const stTeam = el.querySelector('.st-team');
+      if (stTeam) {
+        const tm = (m && sideMap[m.key]) || ((m && (m.team === 'blue' || m.team === 'red')) ? m.team : (i < 2 ? 'blue' : 'red'));
+        el.classList.toggle('blue', mode === 'team' && tm === 'blue');
+        el.classList.toggle('red', mode === 'team' && tm === 'red');
+        stTeam.textContent = tm === 'blue' ? 'BLUE' : 'RED';
+        stTeam.className = 'st-team' + (tm === 'red' ? ' red' : '') + (m && m.me && mode === 'team' ? ' mine' : '');
+        stTeam.style.display = mode === 'team' ? '' : 'none';
+      }
       if (m) {
         const c = m.char ? CHAR_BY_ID[m.char] : null;
         el.classList.remove('empty');
@@ -457,8 +507,10 @@ const NETUI = {
     }
     /* 방 종류 */
     if (this.el.roomMode) {
-      this.el.roomMode.textContent = mode === 'duel' ? '⚔ 1:1 대전 · 2인' : '🦇 뱀서류 협동 · 최대 4인';
+      this.el.roomMode.textContent = mode === 'duel' ? '⚔ 1:1 대전 · 2인'
+        : mode === 'team' ? '⚔️ 2:2 팀전 · 최대 4인 · BLUE vs RED' : '🦇 뱀서류 협동 · 최대 4인';
       this.el.roomMode.classList.toggle('duel', mode === 'duel');
+      this.el.roomMode.classList.toggle('team', mode === 'team');
     }
     if (this.el.roomCode) this.el.roomCode.textContent = NET.code || '----';
     /* 준비 상태 요약 — 누구를 기다리는지 보여 준다 */
@@ -509,6 +561,42 @@ const NETUI = {
           } else if (!readyToGo) {
             this._startShown = false;
           }
+        }
+      }
+    }
+    /* ⚔️ 2:2 팀전 — 내 팀 · 인원 · 방장 시작 버튼 */
+    const teamBox = this.el.teamBox;
+    if (teamBox) {
+      const on = mode === 'team';
+      teamBox.classList.toggle('hidden', !on);
+      if (on) {
+        const me = list.find(m => m.me) || {};
+        const myTeam = me.team === 'red' ? 'red' : 'blue';
+        (this.el.teamBtns || []).forEach(b => {
+          const sel = b.dataset.team === myTeam;
+          b.classList.toggle('on', sel);
+          b.setAttribute('aria-pressed', sel ? 'true' : 'false');
+        });
+        const isHost = NET.role === 'host';
+        const chk = (typeof netTeamCanStart === 'function') ? netTeamCanStart() : { ok: false };
+        if (this.el.teamGo) {
+          this.el.teamGo.disabled = !(isHost && chk.ok);
+          this.el.teamGo.textContent = isHost ? '⚔️ 팀전 시작' : '방장이 시작하기를 기다리는 중';
+        }
+        if (this.el.teamNote) {
+          const sides = (typeof netTeamSides === 'function') ? netTeamSides() : { blue: [], red: [] };
+          this.el.teamNote.textContent = isHost && !chk.ok
+            ? (chk.msg || '전원 준비 완료하면 시작할 수 있습니다.')
+            : 'BLUE ' + sides.blue.length + '명 · RED ' + sides.red.length + '명 — 빈 자리는 AI가 채운다';
+        }
+        /* 방장 — 전원 준비 완료로 바뀌면 시작 버튼이 화면에 보이게 */
+        const readyGo = isHost && chk.ok;
+        if (readyGo && !this._teamShown) {
+          this._teamShown = true;
+          const go = this.el.teamGo;
+          setTimeout(() => { try { go.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 80);
+        } else if (!readyGo) {
+          this._teamShown = false;
         }
       }
     }
@@ -567,6 +655,13 @@ const NETUI = {
     el.className = 'auth-msg' + (kind ? ' ' + kind : '');
   },
 
+  teamMsg(text, kind) {
+    const el = this.el.teamMsgEl;
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'lob-msg' + (kind ? ' ' + kind : '');
+  },
+
   roomMsg(text, kind) {
     const el = this.el.roomMsg;
     if (!el) return;
@@ -586,6 +681,10 @@ const NETUI = {
   onlineTag(on) {
     const el = this.el.tag;
     if (!el) return;
+    if (on) {
+      const m = NET.room.mode;
+      el.textContent = m === 'team' ? 'ONLINE 2:2 TEAM' : m === 'coop' ? 'ONLINE CO-OP' : 'ONLINE 1:1';
+    }
     clearTimeout(this._tagT);
     el.classList.toggle('on', !!on);
     /* 매치 시작 직후에만 잠깐 보여 주고 사라진다 (HUD 를 가리지 않게) */

@@ -109,8 +109,8 @@ function aiControl(B, b, dt) {
       my += (p.vx / vl) * side * 1.1;
     }
   }
-  // a little spread in free-for-all so bots don't stack
-  if (B.mode === 'ffa') {
+  // a little spread in free-for-all / ⚔️ 2:2 team mode so bots don't stack
+  if (B.mode === 'ffa' || B.mode === '2v2') {
     for (const o of B.balls) {
       if (o === b || o.dead) continue;
       const dd = dist(o.x, o.y, b.x, b.y);

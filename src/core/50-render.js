@@ -1355,6 +1355,15 @@ function drawBall(c, B, b) {
   c.beginPath(); c.ellipse(b.x + 4 * S, b.y + b.r * .62, b.r * .92, b.r * .46, 0, 0, TAU); c.fill();
   c.globalAlpha = 1;
 
+  /* ⚔️ 2:2 팀전 — 발밑에 팀 색 테 (BLUE 파랑 · RED 빨강) */
+  if (B.mode === '2v2' && (b.team === 0 || b.team === 1) && !b.isSummon) {
+    c.globalAlpha = .8 * alpha;
+    c.strokeStyle = b.team === 0 ? 'rgba(91,168,255,.85)' : 'rgba(255,107,107,.85)';
+    c.lineWidth = 2.2 * S;
+    c.beginPath(); c.ellipse(b.x, b.y + b.r * .58, b.r * 1.02, b.r * .46, 0, 0, TAU); c.stroke();
+    c.globalAlpha = 1;
+  }
+
   if (b.dash) {
     c.globalAlpha = .5 * alpha;
     c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 26 * S;

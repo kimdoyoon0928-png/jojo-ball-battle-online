@@ -1271,6 +1271,118 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .hud.vs .hint{display:none}
 
 /* ============================================================
+   ⚔️ 2:2 팀전 — 대전 방식 버튼 · 우리 팀/상대 팀 편성 · 상단 팀 HUD
+   ============================================================ */
+.mode-row .mode-btn.team{
+  background:linear-gradient(160deg,#0d2340 0%,#160b20 72%);
+  border-color:rgba(91,168,255,.42)}
+.mode-row .mode-btn.team b{color:#d6ecff}
+.mode-row .mode-btn.team span{color:#8fb4d8}
+.mode-row .mode-btn.team.active{border-color:#5ba8ff;
+  background:linear-gradient(160deg,rgba(91,168,255,.26),rgba(90,30,60,.5));
+  box-shadow:0 0 0 1px #5ba8ff,0 6px 20px -8px #5ba8ff}
+
+/* 편성 패널 — 캐릭터 선택 화면(세로 스크롤) 안에 들어간다 */
+.team-setup{margin-top:10px;padding:10px 10px 11px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(14,32,56,.82),rgba(16,8,24,.92));
+  border:1.5px solid rgba(91,168,255,.30)}
+.team-setup.hidden{display:none}
+.ts-head{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.ts-head b{font-size:12.5px;color:#dcecff;letter-spacing:-.02em}
+.ts-head span{font-size:9.5px;color:#8fb0cc;line-height:1.4}
+.ts-teams{display:flex;align-items:stretch;gap:5px}
+.ts-team{display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0}
+.ts-team.red{justify-content:flex-end}
+.ts-tag{font-size:8px;font-weight:900;letter-spacing:.06em;color:#9fd0ff;
+  writing-mode:vertical-rl;text-orientation:mixed;padding:1px 0;flex:0 0 auto;
+  text-shadow:0 1px 3px #000}
+.ts-team.red .ts-tag{color:#ffb0b0}
+.ts-vs{display:grid;place-items:center;font-size:9px;font-weight:900;color:#ffe38a;
+  padding:0 1px;letter-spacing:.02em;flex:0 0 auto;opacity:.9}
+.ts-slots{display:flex;gap:4px;flex:1 1 auto;min-width:0}
+.ts-slot{position:relative;flex:1 1 0;min-width:0;padding:4px 3px 3px;border-radius:12px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;font-family:inherit;
+  background:rgba(0,0,0,.34);border:1.5px solid rgba(91,168,255,.30);color:#dbe9f7;
+  transition:.12s}
+.ts-slot img{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px var(--c,#5ba8ff)}
+.ts-slot .ts-nm{font-size:8.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ts-slot .ts-me{position:absolute;top:-6px;left:50%;transform:translateX(-50%);
+  font-style:normal;font-size:7px;font-weight:900;color:#1a0c0c;background:#ffd23f;
+  padding:1px 5px;border-radius:999px;letter-spacing:.02em}
+.ts-slot.sel{border-color:#ffe38a;box-shadow:0 0 0 1px #ffe38a,0 6px 18px -10px #ffe38a}
+.ts-team.red .ts-slot{border-color:rgba(255,107,107,.34)}
+.ts-team.red .ts-slot.sel{border-color:#ffe38a}
+.ts-pick{margin-top:9px;padding-top:8px;border-top:1px dashed rgba(91,168,255,.28)}
+.ts-pick:empty{display:none;border:0;padding:0;margin:0}
+.ts-pick-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.ts-pick-top b{font-size:9.5px;font-weight:800;color:#cfe3f7}
+.ts-pick-top button{font-family:inherit;font-size:9px;font-weight:800;color:#cbb8de;cursor:pointer;
+  padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.16)}
+.ts-pick-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+@media (max-width:379px){.ts-pick-grid{grid-template-columns:repeat(6,1fr);gap:4px}}
+.ts-p{position:relative;padding:4px 2px 3px;border-radius:10px;cursor:pointer;font-family:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:2px;color:#cbb8de;
+  background:rgba(255,255,255,.045);border:1.5px solid rgba(255,255,255,.10)}
+.ts-p img{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1.5px var(--c,#fff)}
+.ts-p span{font-size:7.5px;font-weight:700;white-space:nowrap;letter-spacing:-.02em}
+.ts-p.on{border-color:#ffe38a;background:rgba(242,194,48,.18)}
+
+/* ---- 상단 팀 HUD — BLUE 2명 · RED 2명 + 판 스코어 ---- */
+.hud-teams{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 51px);
+  z-index:4;display:flex;align-items:center;gap:4px;pointer-events:none}
+.hud-teams.hidden{display:none}
+.ht-side{display:flex;align-items:center;gap:3px;flex:1 1 0;min-width:0}
+.ht-side.red{justify-content:flex-end}
+.ht-lab{font-size:7px;font-weight:900;letter-spacing:.04em;color:#9fd0ff;flex:0 0 auto;
+  text-shadow:0 1px 3px #000}
+.ht-side.red .ht-lab{color:#ffb0b0}
+.ht-list{display:flex;align-items:center;gap:3px;min-width:0;flex:1 1 auto}
+.ht-side.red .ht-list{justify-content:flex-end}
+.ht-chip{display:flex;align-items:center;gap:3px;padding:2px 4px 2px 2px;border-radius:9px;
+  min-width:0;flex:1 1 0;max-width:74px;
+  background:rgba(6,10,20,.62);border:1.5px solid rgba(91,168,255,.45)}
+.ht-side.red .ht-chip{border-color:rgba(255,107,107,.45)}
+.ht-chip.me{border-color:#ffe38a;box-shadow:0 0 8px -3px #ffe38a}
+.ht-chip.dead{opacity:.38;filter:grayscale(1)}
+.ht-av{width:16px;height:16px;border-radius:50%;overflow:hidden;flex:0 0 auto;
+  box-shadow:0 0 0 1.2px var(--c,#fff)}
+.ht-av img{width:100%;height:100%;display:block;object-fit:cover}
+.ht-meta{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.ht-nm{font-size:7px;line-height:8px;font-weight:900;color:#e8f2ff;letter-spacing:-.03em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ht-hp,.ht-ak{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.ht-ak{height:2px}
+.ht-hp i,.ht-ak i{display:block;height:100%;width:100%;border-radius:2px;transition:width .12s linear}
+.ht-hp i{background:linear-gradient(90deg,#59e08a,#d8f06a)}
+.ht-ak i{background:linear-gradient(90deg,#6f3fc9,#b478ff 58%,#e9c6ff)}
+.ht-chip.full .ht-ak i{background:linear-gradient(90deg,#ffb03a,#ffe38a 45%,#fff)}
+.ht-mid{display:flex;align-items:baseline;gap:1px;flex:0 0 auto;padding:0 2px;
+  font-size:11px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1;
+  text-shadow:0 1px 3px #000}
+.ht-mid b{font-weight:900}
+.ht-mid #ht-b{color:#9fd0ff}
+.ht-mid #ht-r{color:#ff9a9a}
+.ht-mid u{text-decoration:none;color:rgba(255,255,255,.45);font-weight:700;font-size:9px}
+@media (max-width:379px){
+  .hud-teams{left:6px;right:6px;gap:3px}
+  .ht-chip{max-width:64px;padding:2px 3px 2px 2px}
+  .ht-av{width:14px;height:14px}
+  .ht-nm{font-size:6.5px}
+}
+/* 2:2 팀전 — 상대 카드·적 칩은 팀 HUD 가 대신한다 */
+.hud.team .enemies,.hud.team .oppcard{display:none}
+.hud.team .rsc{display:none}
+/* 결과 화면 — 2:2 팀전 팀 배지 */
+.rr .rn{display:flex;align-items:center;gap:4px;min-width:0}
+.rr .rn .rnm{font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rr .rn .rt{flex:0 0 auto;font-style:normal;font-size:7.5px;font-weight:900;
+  letter-spacing:.04em;padding:1px 5px;border-radius:999px}
+.rr .rn .rt.b{color:#0b1a2c;background:#8fd0ff}
+.rr .rn .rt.r{color:#2c0b0b;background:#ffa0a0}
+
+/* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
    ============================================================ */
 
@@ -1489,6 +1601,44 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   opacity:0;transition:opacity .18s,transform .18s;max-width:88vw;word-break:keep-all;pointer-events:none}
 .net-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
+/* ============================================================
+   ⚔️ 2:2 팀전 — 방 종류 · 슬롯 팀 태그 · 시작 상자
+   ============================================================ */
+.lob-modes{grid-template-columns:1fr 1fr}
+.lob-modes .rmode[data-rmode="team"]{grid-column:1/-1}
+.lob-modes .rmode[data-rmode="team"].on{border-color:rgba(91,168,255,.75);
+  background:linear-gradient(160deg,rgba(91,168,255,.22),rgba(14,32,56,.72))}
+.lob-modes .rmode[data-rmode="team"].on b{color:#d6ecff}
+.lob-modes .rmode[data-rmode="team"].on span{color:#a8c8e6}
+
+/* 방 안 슬롯 — 내 자리는 팀 버튼, 남의 자리는 팀 라벨 */
+.slot .st-team{position:absolute;top:6px;left:8px;font-family:inherit;
+  font-size:8px;font-weight:900;letter-spacing:.06em;padding:2px 6px;border-radius:6px;
+  color:#9fd0ff;background:rgba(91,168,255,.16);border:1px solid rgba(91,168,255,.45);
+  white-space:nowrap}
+.slot .st-team.red{color:#ffb0b0;background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.45)}
+.slot .st-team.mine{cursor:pointer}
+.slot .st-team.mine:active{transform:scale(.96)}
+.slot.blue{border-color:rgba(91,168,255,.5);box-shadow:inset 0 0 18px rgba(91,168,255,.10)}
+.slot.red{border-color:rgba(255,107,107,.5);box-shadow:inset 0 0 18px rgba(255,107,107,.10)}
+.slot.blue.me{border-color:#ffe38a}
+.slot.red.me{border-color:#ffe38a}
+
+/* 내 팀 고르기 · 시작 */
+.vs-team{margin-top:12px;padding-top:12px;border-top:1px dashed rgba(91,168,255,.35)}
+.vt-row{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.vt-lab{font-size:10px;font-weight:900;letter-spacing:.08em;color:#cfe3f7}
+.vt-btn{flex:1;font-family:inherit;font-size:11.5px;font-weight:900;padding:9px 6px;border-radius:11px;
+  cursor:pointer;color:#bcd8f2;background:rgba(255,255,255,.05);
+  border:1.5px solid rgba(255,255,255,.14)}
+.vt-btn.b.on{color:#0b1a2c;background:linear-gradient(160deg,#9fd0ff,#5ba8ff);border-color:#5ba8ff}
+.vt-btn.r.on{color:#2c0b0b;background:linear-gradient(160deg,#ffb0b0,#ff6b6b);border-color:#ff6b6b}
+.vs-team .lob-big{margin-top:2px;
+  background:linear-gradient(160deg,rgba(91,168,255,.28),rgba(14,32,56,.85));
+  border-color:rgba(91,168,255,.6)}
+.vs-team .lob-big[disabled]{opacity:.45}
+.vs-team .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}
+
 </style>
 </head>
 <body>
@@ -1556,10 +1706,13 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <div id="detail" class="detail"></div>
       <div id="p345-detail" class="detail hidden"></div>
 
-      <div class="sec-label" id="sec-mode"><span>대전 방식</span><i>1:1 · 난투 · 연습 더미</i></div>
+      <div class="sec-label" id="sec-mode"><span>대전 방식</span><i>1:1 · 2:2 팀전 · 난투 · 연습 더미</i></div>
       <div id="mode-row" class="mode-row">
         <button class="mode-btn active" data-mode="1v1">
           <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
+        </button>
+        <button class="mode-btn team" data-mode="2v2">
+          <b>⚔️ 2 : 2 팀전</b><span>BLUE 나 + AI 동료 vs RED 적 2</span>
         </button>
         <button class="mode-btn" data-mode="ffa">
           <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
@@ -1572,6 +1725,22 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
         </button>
       </div>
       <div id="opp-wrap" class="opp-wrap"></div>
+      <!-- ⚔️ 2:2 팀전 — BLUE(나 + AI 동료) vs RED(적 AI 2) 자리별 캐릭터 선택 -->
+      <div id="team-setup" class="team-setup hidden">
+        <div class="ts-head"><b>⚔️ 2 : 2 팀전</b><span>자리를 눌러 캐릭터를 바꾼다 · 우리 팀은 서로 때리지 않는다</span></div>
+        <div class="ts-teams">
+          <div class="ts-team blue">
+            <span class="ts-tag b">BLUE</span>
+            <div class="ts-slots" id="ts-blue"></div>
+          </div>
+          <span class="ts-vs">VS</span>
+          <div class="ts-team red">
+            <div class="ts-slots" id="ts-red"></div>
+            <span class="ts-tag r">RED</span>
+          </div>
+        </div>
+        <div id="ts-pick" class="ts-pick"></div>
+      </div>
       <div id="p345-opp" class="opp-wrap hidden"></div>
       <!-- 🦇 뱀서류 — 인원(1~4인) · AI 동료 선택 -->
       <div id="vs-setup" class="vs-setup hidden">
@@ -1635,6 +1804,12 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <div class="pav" id="opp-av"></div>
     </div>
     <div id="hud-enemies" class="enemies"></div>
+    <!-- ⚔️ 2:2 팀전 — BLUE 2명 · RED 2명 체력/각성 요약 + 팀 라운드 스코어 -->
+    <div id="hud-teams" class="hud-teams hidden" aria-label="팀 상태">
+      <div class="ht-side blue"><span class="ht-lab">BLUE</span><div class="ht-list" id="ht-blue"></div></div>
+      <div class="ht-mid"><b id="ht-b">0</b><u>:</u><b id="ht-r">0</b></div>
+      <div class="ht-side red"><div class="ht-list" id="ht-red"></div><span class="ht-lab">RED</span></div>
+    </div>
     <!-- 🦇 뱀서류 HUD — 시간 · 웨이브 · 처치 · 레벨/경험치 -->
     <div id="vs-hud" class="vs-hud hidden">
       <div class="vh-row">
@@ -1891,6 +2066,9 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
             <button class="rmode" type="button" data-rmode="duel" aria-pressed="false">
               <b>⚔ 1:1 대전</b><span>2인 · 둘 다 준비하면 바로 시작</span>
             </button>
+            <button class="rmode" type="button" data-rmode="team" aria-pressed="false">
+              <b>⚔️ 2:2 팀전</b><span>최대 4인 · BLUE vs RED · 빈 자리는 AI</span>
+            </button>
           </div>
           <button id="lob-create" class="lob-big">
             <b>방 만들기</b><span>4자리 코드가 만들어지고 친구를 기다립니다</span>
@@ -1938,6 +2116,17 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
           <button id="vs-coop-go" class="lob-big" type="button">🦇 게임 시작</button>
           <p id="vs-coop-note" class="vc-note">방에 있는 인원(1~4인) 전원이 준비 완료하면 방장이 시작한다.</p>
           <p id="vs-coop-msg" class="lob-msg"></p>
+        </div>
+        <!-- ⚔️ 2:2 팀전 — 내 팀 고르기 · 방장 시작 (빈 자리는 AI) -->
+        <div id="vs-team" class="vs-team hidden">
+          <div class="vt-row">
+            <span class="vt-lab">내 팀</span>
+            <button type="button" class="vt-btn b" data-team="blue">🔵 BLUE</button>
+            <button type="button" class="vt-btn r" data-team="red">🔴 RED</button>
+          </div>
+          <p id="vs-team-note" class="vc-note">칸을 눌러 팀을 바꿀 수 있다 · 기본 1·2P BLUE / 3·4P RED · 빈 자리는 AI가 채운다.</p>
+          <button id="vs-team-go" class="lob-big" type="button">⚔️ 팀전 시작</button>
+          <p id="vs-team-msg" class="lob-msg"></p>
         </div>
         <p id="room-msg" class="lob-msg"></p>
       </div>
@@ -5152,13 +5341,17 @@ function computeBounds(count) {
   return { x: 8, y: top, w: Math.max(120, W - 16), h: Math.max(120, H - top - bottom) };
 }
 
-function newBattle(mode, playerId, oppId) {
+function newBattle(mode, playerId, oppId, opts) {
+  opts = opts || {};
+  const teamMode = mode === '2v2';
   const B = {
     mode, balls: [], projs: [], fx: [], nums: [], calls: [], timers: [],
     t: 0, hitStop: 0, shake: 0, flash: 0, flashColor: '#fff',
     countdown: 3.4, started: false, over: false, endDelay: 0, result: null, shown: false,
-    /* 3판 2선승 — 1:1 대전만 해당 (연습 더미·난투는 한 판) */
-    bestOf: mode === '1v1' ? 3 : 0, round: 1, roundWins: { 0: 0, 1: 0 },
+    /* 3판 2선승 — 1:1 대전 · ⚔️ 2:2 팀전 (연습 더미·난투는 한 판) */
+    bestOf: (mode === '1v1' || teamMode) ? 3 : 0, round: 1, roundWins: { 0: 0, 1: 0 },
+    /* ⚔️ 2:2 팀전 — BLUE(0) 나+AI 동료 vs RED(1) 적 2. 아군끼리는 피해가 없다 */
+    teamMode, seat: opts.seat | 0, teams: opts.teams || null, netKeyAt: null,
     roundPause: 0, roundWinner: null, roundBanner: null,
     bubbles: [], now: 0, lastSayT: -9,
     bounds: computeBounds(), player: null, lastCount: 4, ramCd: {},
@@ -5231,6 +5424,21 @@ function newBattle(mode, playerId, oppId) {
   if (mode === 'dummy') {
     list.push(uid(playerId) || 'jonathan');
     list.push('dummy');
+  } else if (mode === '2v2') {
+    /* 자리 순서는 언제나 [BLUE0, BLUE1, RED0, RED1] — 온라인 스냅샷도 이 순서로 돈다 */
+    const comps = opts.teams ? opts.teams.slice(0, 4) : [];
+    const me = uid(playerId) || 'jonathan';
+    const used = [];
+    for (let i = 0; i < 4; i++) {
+      let id = uid(comps[i]);
+      if (!id) {
+        const rest = pool().filter(x => x !== me && used.indexOf(x) < 0);
+        id = rest[0] || pool()[i % Math.max(1, pool().length)] || 'dio';
+      }
+      if (i === 0 && !uid(comps[0])) id = me;
+      used.push(id);
+      list.push(id);
+    }
   } else if (mode === '1v1') {
     list.push(uid(playerId) || 'jonathan');
     const op = uid(oppId) || pool().find(id => id !== (uid(playerId) || 'jonathan')) || 'dio';
@@ -5247,9 +5455,11 @@ function newBattle(mode, playerId, oppId) {
     rest.slice(0, 5).forEach(id => list.push(id));
   }
   const n = list.length;
+  const seat = teamMode ? clamp(opts.seat | 0, 0, 3) : 0;
   list.forEach((cid, i) => {
-    const b = spawnBall(B, cid, { team: mode === '1v1' ? (i === 0 ? 0 : 1) : i, isPlayer: i === 0 });
-    if (i === 0) B.player = b;
+    const team = mode === '1v1' ? (i === 0 ? 0 : 1) : teamMode ? (i < 2 ? 0 : 1) : i;
+    const b = spawnBall(B, cid, { team, isPlayer: i === seat });
+    if (i === seat) B.player = b;
   });
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
@@ -5311,6 +5521,16 @@ function placeBalls(B) {
     if (list[1]) { list[1].x = bx.x + bx.w * .5; list[1].y = bx.y + bx.h * .22; }
     list[0].vx = rnd(-60, 60) * S; list[0].vy = -80 * S;
     if (list[1]) { list[1].vx = rnd(-60, 60) * S; list[1].vy = 80 * S; }
+  } else if (B.mode === '2v2') {
+    /* ⚔️ 2:2 — BLUE 둘은 아래, RED 둘은 위. 같은 편끼리 나란히 선다 */
+    const side = (arr, y) => arr.forEach((b, i) => {
+      b.x = bx.x + bx.w * (arr.length < 2 ? .5 : (i === 0 ? .34 : .66));
+      b.y = bx.y + bx.h * y;
+      b.vx = rnd(-50, 50) * S;
+      b.vy = (y > .5 ? -85 : 85) * S;
+    });
+    side(list.filter(b => b.team === 0), .76);
+    side(list.filter(b => b.team === 1), .24);
   } else {
     const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
     const R = Math.min(bx.w, bx.h) * (list.length > 8 ? .40 : .33);
@@ -5540,6 +5760,8 @@ function dealDamage(B, target, amount, src, opt) {
   // 비트다운 연출 중에는 두 당사자가 다른 공격에 휘말리지 않는다
   if (B.bd && !opt.bd && (target === B.bd.a || target === B.bd.v)) return 0;
   if (target.invulnT > 0) return 0;
+  /* ⚔️ 2:2 팀전 — 아군끼리는 공격·스킬·상태이상 피해가 들어가지 않는다 (아군 오폭 금지) */
+  if (B.mode === '2v2' && src && src !== target && src.team === target.team && !opt.allyHit) return 0;
   /* ORA 맵 — 해양생물 · 앰뷸런스는 일반 공과 다른 규칙으로 맞는다 (#7410) */
   if (target.isMarine) return marineHurt(B, target, amount, src, opt);
   if (target.isAmbulance) return ambHurt(B, target, amount, src, opt);
@@ -13817,7 +14039,7 @@ const ROUND = {
   banner: 1.7         /* ROUND n 배너가 떠 있는 시간 */
 };
 
-function isBestOf(B) { return !!(B && B.bestOf && B.mode === '1v1'); }
+function isBestOf(B) { return !!(B && B.bestOf && (B.mode === '1v1' || B.mode === '2v2')); }
 function roundScoreText(B) {
   const w = B.roundWins || { 0: 0, 1: 0 };
   const my = B.player ? B.player.team : 0;
@@ -14015,7 +14237,7 @@ function endBattle(B, win, rank) {
     if (a.dead && b.dead) return b.koT - a.koT;
     return b.hp - a.hp;
   });
-  B.result = { win, rank, ranks: ranks.map(b => ({ char: b.char, portrait: b.portrait || null, dmg: Math.round(b.dmgDealt), kills: b.kills, isPlayer: b.isPlayer, hp: Math.max(0, Math.round(b.hp)) })) };
+  B.result = { win, rank, ranks: ranks.map(b => ({ char: b.char, portrait: b.portrait || null, dmg: Math.round(b.dmgDealt), kills: b.kills, isPlayer: b.isPlayer, team: b.team, idx: B.balls.indexOf(b), hp: Math.max(0, Math.round(b.hp)) })) };
   if (win) SFX.play('win'); else SFX.play('lose');
   B.shake = Math.max(B.shake, win ? 10 : 6);
   const champ = ranks[0];
@@ -14722,8 +14944,8 @@ function aiControl(B, b, dt) {
       my += (p.vx / vl) * side * 1.1;
     }
   }
-  // a little spread in free-for-all so bots don't stack
-  if (B.mode === 'ffa') {
+  // a little spread in free-for-all / ⚔️ 2:2 team mode so bots don't stack
+  if (B.mode === 'ffa' || B.mode === '2v2') {
     for (const o of B.balls) {
       if (o === b || o.dead) continue;
       const dd = dist(o.x, o.y, b.x, b.y);
@@ -16275,6 +16497,15 @@ function drawBall(c, B, b) {
   c.fillStyle = '#000';
   c.beginPath(); c.ellipse(b.x + 4 * S, b.y + b.r * .62, b.r * .92, b.r * .46, 0, 0, TAU); c.fill();
   c.globalAlpha = 1;
+
+  /* ⚔️ 2:2 팀전 — 발밑에 팀 색 테 (BLUE 파랑 · RED 빨강) */
+  if (B.mode === '2v2' && (b.team === 0 || b.team === 1) && !b.isSummon) {
+    c.globalAlpha = .8 * alpha;
+    c.strokeStyle = b.team === 0 ? 'rgba(91,168,255,.85)' : 'rgba(255,107,107,.85)';
+    c.lineWidth = 2.2 * S;
+    c.beginPath(); c.ellipse(b.x, b.y + b.r * .58, b.r * 1.02, b.r * .46, 0, 0, TAU); c.stroke();
+    c.globalAlpha = 1;
+  }
 
   if (b.dash) {
     c.globalAlpha = .5 * alpha;
@@ -22613,6 +22844,9 @@ const MAPSLOT = {
 const UI = {
   el: {},
   emyEls: [],
+  teamChips: [],
+  team: null,
+  tsSlot: 0,
   opp: null,
   _bt: 0,
   oppId: null,
@@ -22626,6 +22860,8 @@ const UI = {
       hud: $('hud'), hudAv: $('hud-av'), hudName: $('hud-name'), hudHp: $('hud-hp'),
       hudHpText: $('hud-hptext'), hudTime: $('hud-time'), hudEnemies: $('hud-enemies'),
       hudRounds: $('hud-rounds'), rdMe: $('rd-me'), rdOp: $('rd-op'),
+      hudTeams: $('hud-teams'), htBlue: $('ht-blue'), htRed: $('ht-red'), htB: $('ht-b'), htR: $('ht-r'),
+      teamSetup: $('team-setup'), tsBlue: $('ts-blue'), tsRed: $('ts-red'), tsPick: $('ts-pick'),
       stick: $('stick'), stickBase: document.querySelector('.stick-base'),
       stickKnob: document.querySelector('.stick-knob'),
       banner: $('banner'), hint: $('hint'), result: $('scr-result'), resTitle: $('res-title'),
@@ -22811,7 +23047,113 @@ const UI = {
     GS.mode = mode;
     [...this.el.modeRow.children].forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     this.buildOpponents();
+    this.syncTeamSetup();
+    /* 2:2 팀전을 고르면 편성 패널이 화면에 들어오게 */
+    if (mode === '2v2' && this.el.teamSetup) {
+      try { this.el.teamSetup.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    }
   },
+
+  /* ============ ⚔️ 2:2 팀전 — 자리별 편성 ============
+     slots = [BLUE0(나), BLUE1(AI 동료), RED0, RED1] — 기본값은 해금 로스터에서 자동 배정.
+     자리를 누르면 아래에 그 자리의 캐릭터 목록이 열리고, 누르면 바로 바뀐다. */
+  teamDefault() {
+    const pool = ((typeof UNLOCKED_CHARS === 'function') ? UNLOCKED_CHARS() : CHARS).map(c => c.id);
+    const okMe = GS.playerId && CHAR_BY_ID[GS.playerId] &&
+      !((typeof isUnlocked === 'function') && !isUnlocked(GS.playerId));
+    const me = okMe ? GS.playerId : (pool[0] || 'jonathan');
+    const rest = pool.filter(id => id !== me);
+    const a = rest[0] || me, b = rest[1] || a, c = rest[2] || b;
+    return [me, a, b, c];
+  },
+
+  /* 자리 캐릭터 이름 — 3~6부는 «3부 죠타로» 처럼 부를 붙여 같은 이름과 구분한다 */
+  teamCharName(c) {
+    if (!c) return '';
+    const p = (typeof PART_OF === 'function') ? PART_OF(c.id) : (c.part || 1);
+    return (p === 'special' ? '특별 ' : (p !== 1 ? p + '부 ' : '')) + (c.short || c.name);
+  },
+
+  ensureTeam() {
+    const ok = id => !!CHAR_BY_ID[id] && !((typeof isUnlocked === 'function') && !isUnlocked(id));
+    const def = this.teamDefault();
+    if (!this.team || this.team.length !== 4) this.team = def.slice();
+    this.team = this.team.map((id, i) => ok(id) ? id : def[i]);
+    /* 0번 자리는 언제나 «캐릭터 선택» 에서 고른 내 캐릭터와 같다 */
+    this.team[0] = ok(GS.playerId) ? GS.playerId : this.team[0];
+    return this.team;
+  },
+
+  /* 2:2 편성 — 패널과 자리 목록을 그린다 */
+  syncTeamSetup() {
+    const box = this.el.teamSetup;
+    if (!box) return;
+    const on = GS.mode === '2v2';
+    box.classList.toggle('hidden', !on);
+    if (!on) { if (this.el.tsPick) this.el.tsPick.innerHTML = ''; return; }
+    this.ensureTeam();
+    if (this.tsSlot > 3) this.tsSlot = 0;
+    const mk = (id, slot) => {
+      const c = CHAR_BY_ID[id] || CHARS[0];
+      return `<button type="button" class="ts-slot${this.tsSlot === slot ? ' sel' : ''}" data-slot="${slot}" style="--c:${c.color}"` +
+        ` aria-label="${slot === 0 ? 'BLUE 내 자리' : slot === 1 ? 'BLUE AI 동료' : slot === 2 ? 'RED 적 1' : 'RED 적 2'} — ${c.name}">` +
+        (slot === 0 ? '<i class="ts-me">나</i>' : '') +
+        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span class="ts-nm">${this.teamCharName(c)}</span></button>`;
+    };
+    if (this.el.tsBlue) this.el.tsBlue.innerHTML = [0, 1].map(i => mk(this.team[i], i)).join('');
+    if (this.el.tsRed) this.el.tsRed.innerHTML = [2, 3].map(i => mk(this.team[i], i)).join('');
+    box.querySelectorAll('.ts-slot').forEach(el => el.addEventListener('click', () => {
+      SFX.play('ui');
+      this.tsSlot = +el.dataset.slot || 0;
+      this.syncTeamSetup();
+      const pk = this.el.tsPick;
+      if (pk) { try { pk.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }
+    }));
+    this.renderTeamPicker();
+  },
+
+  /* 고른 자리에 넣을 캐릭터 목록 */
+  renderTeamPicker() {
+    const pick = this.el.tsPick;
+    if (!pick) return;
+    if (GS.mode !== '2v2') { pick.innerHTML = ''; return; }
+    this.ensureTeam();
+    const slot = this.tsSlot | 0;
+    /* 자리 캐릭터는 1~6부 해금 로스터 전원에서 고를 수 있다 (1부 화면 그리드와 별개) */
+    const roster = ((typeof ALL_CHARS === 'function') ? ALL_CHARS() : CHARS)
+      .filter(c => !((typeof isUnlocked === 'function') && !isUnlocked(c.id)));
+    const label = slot === 0 ? 'BLUE · 나' : slot === 1 ? 'BLUE · AI 동료' : slot === 2 ? 'RED · 적 1' : 'RED · 적 2';
+    pick.innerHTML = `<div class="ts-pick-top"><b>${label} 자리 캐릭터</b>` +
+      `<button type="button" id="ts-rand">🎲 자동 배정</button></div><div class="ts-pick-grid">` +
+      roster.map(c => `<button type="button" class="ts-p${this.team[slot] === c.id ? ' on' : ''}" data-id="${c.id}" style="--c:${c.color}">` +
+        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span>${this.teamCharName(c)}</span></button>`).join('') +
+      '</div>';
+    pick.querySelectorAll('.ts-p').forEach(b => b.addEventListener('click', () => {
+      this.setTeamChar(slot, b.dataset.id);
+    }));
+    const rb = pick.querySelector('#ts-rand');
+    if (rb) rb.addEventListener('click', () => {
+      SFX.play('ui');
+      this.team = this.teamDefault();
+      this.selectChar(this.team[0]);
+      this.syncTeamSetup();
+    });
+  },
+
+  setTeamChar(slot, id) {
+    if (!id || !CHAR_BY_ID[id]) return;
+    if ((typeof isUnlocked === 'function') && !isUnlocked(id)) return;
+    this.ensureTeam();
+    this.team[slot | 0] = id;
+    SFX.play('select');
+    if ((slot | 0) === 0) {
+      this.selectChar(id);            /* 0번 자리 = 내 캐릭터 — 위 캐릭터 선택도 같이 바뀐다 */
+    } else {
+      this.syncTeamSetup();
+    }
+  },
+
+  syncTeamPicker() { this.renderTeamPicker(); },
 
   /* ---------------- battle start ----------------
      🎰 배틀 시작 전에 슬롯머신 룰렛이 맵을 뽑는다 (#7147).
@@ -22850,7 +23192,9 @@ const UI = {
     this.el.result.classList.add('hidden');
     this.el.hud.classList.remove('hidden');
 
-    GS.B = newBattle(GS.mode, GS.playerId, opp);
+    GS.B = newBattle(GS.mode, GS.playerId, opp, GS.mode === '2v2'
+      ? { teams: (opts && opts.teams) || this.ensureTeam(), seat: (opts && typeof opts.seat === 'number') ? opts.seat : 0 }
+      : null);
     GS.screen = 'battle';
     /* 새 경기 — 결과·선택 화면에서 이미 멈췄어도 한 번 더 */
     try { stopAllCharVoices(); } catch (e) {}
@@ -22897,6 +23241,12 @@ const UI = {
       this.el.dpStat.innerHTML = '최근 콤보 <b>0</b>타<br>누적 피해 <b>0</b>';
     }
     this.el.dpReset.disabled = false;
+
+    /* ⚔️ 2:2 팀전 — 상단 팀 HUD (BLUE 2 · RED 2 · 판 스코어) */
+    const teamOn = B.mode === '2v2';
+    this.el.hud.classList.toggle('team', teamOn);
+    if (this.el.hudTeams) this.el.hudTeams.classList.toggle('hidden', !teamOn);
+    if (teamOn) this.buildTeamHud();
 
     const labels = SKILL_LABELS[p.char.id] || ['스킬1', '스킬2'];
     const bc = basicOf(p.char.id);
@@ -22951,6 +23301,9 @@ const UI = {
       if (this.el.hudTime) this.el.hudTime.parentNode.classList.toggle('bo3', !!(B.bestOf && B.mode === '1v1'));
     }
 
+    /* ⚔️ 2:2 팀전 — 팀 HUD 갱신 (칩 체력·각성 · 판 스코어) */
+    if (B.mode === '2v2') this.syncTeamHud();
+
     /* 1:1 · 연습 더미 — 상대 카드 (체력 위 · 각성 중간 · 가드 아래).
        소환수가 불려나와도 진짜 상대(Dio/P1) 카드는 그대로 유지된다 */
     const solo = (B.mode === '1v1' || B.mode === 'dummy') && B.balls.filter(b => !b.isSummon && !b.isViewJos).length === 2;
@@ -22994,6 +23347,57 @@ const UI = {
       }, 3400);
       setTimeout(() => this.el.hint.classList.remove('on'), 9000);
     }
+  },
+
+  /* ⚔️ 2:2 팀전 — 상단 팀 HUD 칩 네 개(BLUE 2 · RED 2) */
+  buildTeamHud() {
+    const B = GS.B;
+    this.teamChips = [];
+    if (!B || !this.el.htBlue || !this.el.htRed) return;
+    const mk = b => {
+      const el = document.createElement('div');
+      el.className = 'ht-chip' + (b === B.player ? ' me' : '');
+      el.style.setProperty('--c', b.char.color);
+      el.title = b.char.name;
+      el.innerHTML = `<span class="ht-av"><img alt="" src="${AVATARS[b.portrait || b.char.id] || AVATARS[b.char.id] || ''}"></span>` +
+        `<span class="ht-meta"><b class="ht-nm">${b.char.short || b.char.name}</b>` +
+        `<i class="ht-hp"><b></b></i><i class="ht-ak"><b></b></i></span>`;
+      return { el, hp: el.querySelector('.ht-hp b'), ak: el.querySelector('.ht-ak b'), ball: b };
+    };
+    this.el.htBlue.innerHTML = ''; this.el.htRed.innerHTML = '';
+    for (const b of B.balls) {
+      if (b.isSummon || b.isViewJos || b.isMarine || b.isAmbulance) continue;
+      const chip = mk(b);
+      (b.team === 0 ? this.el.htBlue : this.el.htRed).appendChild(chip.el);
+      this.teamChips.push(chip);
+    }
+    this.syncTeamHud();
+  },
+
+  syncTeamHud() {
+    const B = GS.B;
+    if (!B || B.mode !== '2v2') return;
+    for (const c of this.teamChips) {
+      const b = c.ball;
+      if (!b) continue;
+      const f = clamp(b.hp / b.maxHp, 0, 1) * 100;
+      c.hp.style.width = f.toFixed(1) + '%';
+      c.hp.style.background = f > 55 ? '' : f > 28 ? 'linear-gradient(90deg,#e8cf4a,#ffb03a)' : 'linear-gradient(90deg,#ff5d5d,#ff8a3a)';
+      c.ak.style.width = (clamp(b.awk / AWK.max, 0, 1) * 100).toFixed(1) + '%';
+      c.el.classList.toggle('full', b.awkT <= 0 && b.awk >= AWK.max - .01);
+      c.el.classList.toggle('dead', !!b.dead);
+      /* 각성으로 초상이 바뀌는 캐릭터(늙은 스피드왜건) */
+      const av = b.portrait || b.char.id;
+      if (c.el.dataset.av !== av) {
+        c.el.dataset.av = av;
+        const im = c.el.querySelector('.ht-av img');
+        if (im) im.src = AVATARS[av] || AVATARS[b.char.id] || '';
+      }
+    }
+    const w = B.roundWins || { 0: 0, 1: 0 };
+    const my = B.player ? (B.player.team | 0) : 0;
+    if (this.el.htB) this.el.htB.textContent = String(w[my] | 0);
+    if (this.el.htR) this.el.htR.textContent = String(w[1 - my] | 0);
   },
 
   syncDummyPanel() {
@@ -23495,6 +23899,9 @@ const UI = {
     AIM.active = false; AIM.dir = null; AIM.pid = null; AIM.slot = null;
     this.el.guard.classList.remove('on', 'broken');
     this.el.sp.classList.remove('full', 'on', 'nope', 'num');
+    this.el.hud.classList.remove('team');
+    if (this.el.hudTeams) this.el.hudTeams.classList.add('hidden');
+    this.teamChips = [];
     this.opp = null;
   },
 
@@ -23567,6 +23974,8 @@ const UI = {
       const wantTxt = awOn ? '각성 ' + Math.ceil(p.awkT) : full ? '각성!' : '각성';
       if (this.el.awkTxt.textContent !== wantTxt) this.el.awkTxt.textContent = wantTxt;
     }
+    /* ⚔️ 2:2 팀전 — 팀 HUD 칩(체력·각성)과 판 스코어 */
+    if (B.mode === '2v2') this.syncTeamHud();
     /* 상대 카드 — 체력 · 각성 · 가드 */
     if (this.opp && !this.el.oppCard.classList.contains('hidden')) {
       const o = this.opp;
@@ -23760,15 +24169,15 @@ const UI = {
     this.el.resTitle.className = win ? 'win' : 'lose';
     const me = R.ranks.find(r => r.isPlayer);
     this.el.resSub.textContent = win
-      ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : '상대를 K.O.했다.')
-      : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : '상대에게 K.O.당했다.');
+      ? (B.mode === 'ffa' ? '6인 난투에서 최후의 생존자가 되었다.' : B.mode === 'ffa12' ? '12인 대난투를 전부 제압했다.' : B.mode === '2v2' ? 'RED 팀을 전멸시켰다.' : '상대를 K.O.했다.')
+      : (B.mode === 'ffa' || B.mode === 'ffa12' ? `생존 순위 ${R.rank}위` : B.mode === '2v2' ? '우리 팀이 전멸했다.' : '상대에게 K.O.당했다.');
     /* 3판 2선승 — 최종 판 스코어를 결과 화면에 남긴다 */
     if (B.bestOf && R.score) this.el.resSub.textContent = `3판 2선승 · ${R.score}  ·  ` + this.el.resSub.textContent;
     this.el.resRanks.innerHTML = R.ranks.map((r, i) =>
       `<div class="rr ${r.isPlayer ? 'me' : ''}" style="--c:${r.char.color}">
         <span class="rk">${i + 1}</span>
         <img alt="" src="${AVATARS[r.portrait || r.char.id] || AVATARS[r.char.id]}">
-        <span class="rn">${r.char.name}${r.isPlayer ? ' (나)' : ''}</span>
+        <span class="rn"><b class="rnm">${r.char.name}${r.isPlayer ? ' (나)' : ''}</b>${B.mode === '2v2' && (r.team === 0 || r.team === 1) ? `<i class="rt ${r.team === 0 ? 'b' : 'r'}">${r.team === 0 ? 'BLUE' : 'RED'}</i>` : ''}</span>
         <span class="rd">${r.dmg} DMG${r.kills ? ` · ${r.kills} K.O.` : ''}</span>
       </div>`).join('');
     // 우승자(패배 시에는 나를 이긴 상대)의 승리 대사
@@ -28200,9 +28609,11 @@ const NET = {
   role: null, ch: null, code: '', myKey: '',
   live: false, guestReady: false, hostSeen: false,
   room: {
-    mode: 'coop',            /* 'coop' = 🦇 뱀서류 협동(최대 4인) · 'duel' = 1:1 대전(2인) */
+    mode: 'coop',            /* 'coop' = 🦇 뱀서류 협동(최대 4인) · 'duel' = 1:1 대전(2인) · 'team' = ⚔️ 2:2 팀전(4인) */
     myChar: null, myReady: false, oppChar: null, oppReady: false, oppName: '',
     oppKey: null, joined: false, members: 0,
+    /* ⚔️ 2:2 팀전 — 내가 고른 팀('blue'/'red') · null 이면 자리 순서대로 자동(1·2P BLUE, 3·4P RED) */
+    myTeam: null,
     /* 방 멤버 — Presence + «pick» 방송을 합친 목록 (#8500) */
     peers: {}
   },
@@ -28371,7 +28782,7 @@ function netSend(event, payload) {
 function netTrack(force) {
   if (!NET.ch || !NET.ch.track) return;
   const r = NET.room;
-  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0].join('|');
+  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0, r.myTeam || ''].join('|');
   const now = Date.now();
   if (!force) {
     if (sig === NET.trackSig && now - (NET.trackAt || 0) < 8000) return;
@@ -28389,7 +28800,8 @@ function netTrack(force) {
       name: NET.name || '플레이어',
       char: r.myChar || null,
       ready: !!r.myReady,
-      mode: r.mode || 'coop'
+      mode: r.mode || 'coop',
+      team: r.myTeam || ''
     });
     if (p && p.catch) p.catch(() => {});
   } catch (e) {}
@@ -28401,7 +28813,7 @@ function netPingState() {
   netSend('pick', {
     char: NET.room.myChar || null, name: NET.name || '플레이어',
     ready: !!NET.room.myReady, from: netMyKey(), host: NET.role === 'host',
-    mode: NET.room.mode || 'coop'
+    mode: NET.room.mode || 'coop', team: NET.room.myTeam || ''
   });
 }
 
@@ -28410,17 +28822,19 @@ async function netOpenRoom(code, isHost, mode) {
   netCloseChannel();
   NET.code = code; NET.role = isHost ? 'host' : 'guest';
   NET.live = false; NET.hostSeen = false; NET.guestReady = false;
-  const keepMode = (mode === 'duel' || mode === 'coop') ? mode
-    : ((NET.room.mode === 'duel' || NET.room.mode === 'coop') ? NET.room.mode : 'coop');
+  const keepMode = (mode === 'duel' || mode === 'coop' || mode === 'team') ? mode
+    : ((NET.room.mode === 'duel' || NET.room.mode === 'coop' || NET.room.mode === 'team') ? NET.room.mode : 'coop');
+  const keepTeam = NET.room.myTeam;
   NET.room = {
     mode: keepMode,
+    myTeam: keepTeam || null,
     myChar: NET.room.myChar || GS.playerId || 'jonathan',
     myReady: false, oppChar: null, oppReady: false, oppName: '', oppKey: null, joined: false, members: 0,
     peers: {}
   };
   NET.room.peers[netMyKey()] = {
     key: netMyKey(), name: NET.name || '나', char: NET.room.myChar, ready: false,
-    host: !!isHost, mode: keepMode, at: Date.now(), seenAt: Date.now()
+    host: !!isHost, mode: keepMode, team: NET.room.myTeam || '', at: Date.now(), seenAt: Date.now()
   };
   NET.peerSeen = 0; NET.peerWelcomeKey = null; NET.startPack = null; NET.guestAck = false;
   NET.trackSig = ''; NET.trackAt = 0;
@@ -28590,6 +29004,7 @@ function netLeaveRoom(silent) {
   NET.room.joined = false; NET.room.myReady = false; NET.room.oppReady = false;
   NET.room.oppChar = null; NET.room.oppName = ''; NET.room.oppKey = null; NET.room.members = 0;
   NET.room.mode = keepMode;
+  NET.room.myTeam = null;
   NET.live = false; NET.guestReady = false; NET.hostSeen = false;
   NET.code = '';
   if (GS.B && GS.B.online) { GS.B = null; }
@@ -28611,12 +29026,13 @@ function netMembers() {
     if (!p) continue;
     out.push({
       key: k, name: p.name || '플레이어', char: p.char || null, ready: !!p.ready,
-      host: !!p.host, mode: p.mode || '', at: p.at || 0, me: k === myKey
+      host: !!p.host, mode: p.mode || '', team: (p.team === 'blue' || p.team === 'red') ? p.team : '',
+      at: p.at || 0, me: k === myKey
     });
   }
   if (!out.some(m => m.me)) out.push({
     key: myKey, name: NET.name || '나', char: NET.room.myChar, ready: !!NET.room.myReady,
-    host: NET.role === 'host', mode: NET.room.mode, at: 0, me: true
+    host: NET.role === 'host', mode: NET.room.mode, team: NET.room.myTeam || '', at: 0, me: true
   });
   out.forEach(m => {
     if (!m.me) return;
@@ -28627,6 +29043,11 @@ function netMembers() {
     m.mode = NET.room.mode;
   });
   out.sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0) || (a.at - b.at) || (a.key < b.key ? -1 : 1));
+  /* ⚔️ 팀 — 따로 고르지 않은 사람은 자리 순서대로 1·2P BLUE / 3·4P RED */
+  out.forEach((m, i) => {
+    if (m.me) m.team = NET.room.myTeam || (i < 2 ? 'blue' : 'red');
+    else if (m.team !== 'blue' && m.team !== 'red') m.team = i < 2 ? 'blue' : 'red';
+  });
   return out;
 }
 
@@ -28653,6 +29074,7 @@ function netMemberPatch(key, patch) {
   if (patch && typeof patch.ready === 'boolean') cur.ready = patch.ready;
   if (patch && patch.mode) cur.mode = patch.mode;
   if (patch && typeof patch.host === 'boolean') cur.host = patch.host;
+  if (patch && (patch.team === 'blue' || patch.team === 'red')) cur.team = patch.team;
   cur.seenAt = Date.now();
 }
 
@@ -28688,6 +29110,7 @@ function netPresence() {
       if ('char' in p) cur.char = p.char || null;
       if (typeof p.ready === 'boolean') cur.ready = !!p.ready;
       if (p.mode) cur.mode = p.mode;
+      if (p.team === 'blue' || p.team === 'red') cur.team = p.team;
       cur.host = !!(p.host || p.role === 'host');
       cur.at = cur.at || now;
       cur.seenAt = now;
@@ -28714,7 +29137,7 @@ function netPresence() {
   NET.room.members = list.length;
   /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동)를 따른다 */
   const hostM = list.find(m => m.host && !m.me);
-  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel')) NET.room.mode = hostM.mode;
+  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel' || hostM.mode === 'team')) NET.room.mode = hostM.mode;
   /* 방장 — 새로 들어온 사람에게만 welcome (매 sync 마다 보내면 rate limit) */
   if (NET.role === 'host' && !NET.live) {
     fresh.forEach(k => {
@@ -28753,9 +29176,10 @@ function netOnHello(p) {
 
 function netOnWelcome(p) {
   if (NET.role !== 'guest') return;
-  if (p && (p.mode === 'coop' || p.mode === 'duel')) NET.room.mode = p.mode;
+  if (p && (p.mode === 'coop' || p.mode === 'duel' || p.mode === 'team')) NET.room.mode = p.mode;
   const key = (p && p.from) || null;
-  if (key) netMemberPatch(key, { name: (p && p.name) || '방장', char: (p && p.char) || null, host: true, mode: (p && p.mode) || NET.room.mode });
+  if (key) netMemberPatch(key, { name: (p && p.name) || '방장', char: (p && p.char) || null, host: true, mode: (p && p.mode) || NET.room.mode,
+    team: (p && p.team) || '' });
   if (NET.room.joined) { netPingState(); return; }
   NET.room.joined = true;
   NET.room.oppName = (p && p.name) || '방장';
@@ -28773,7 +29197,7 @@ function netOnWelcome(p) {
 function netOnPick(p) {
   if (!p) return;
   if (p.from && p.from === netMyKey()) return;    // 내가 보낸 것(self 브로드캐스트)은 무시
-  netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode });
+  netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode, team: p.team });
   netSyncOpp();
   NET.peerSeen = Date.now();
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
@@ -28798,6 +29222,8 @@ function netMaybeStart() {
 
 function netStartMatch(rematch) {
   if (NET.role !== 'host') return;
+  /* ⚔️ 2:2 팀전 방 — 같은 방이라도 팀 편성으로 다시 시작한다 */
+  if (NET.room.mode === 'team') { netStartTeamMatch(); return; }
   const h = NET.room.myChar, g = NET.room.oppChar;
   if (!h || !g) return;
   if (NET.live && !rematch) return;
@@ -28892,6 +29318,176 @@ function netStartGuest(p) {
   }});
   /* 호스트에게 "들어왔다"고 알려 start 재전송을 멈추게 한다 */
   netSend('go', { name: NET.name });
+}
+
+/* ------------------------------------------------------------
+   ⚔️ 온라인 2:2 팀전 — 방장이 4인 시뮬레이션을 돌리고 스냅샷을 보낸다
+   · 자리 순서는 언제나 [BLUE0, BLUE1, RED0, RED1].
+   · 빈 자리는 AI 가 채워 2:2 로 맞춘다. 게스트는 자기 자리 공만 조종한다.
+   ------------------------------------------------------------ */
+function netTeamOf(m, i) {
+  if (m && (m.team === 'blue' || m.team === 'red')) return m.team;
+  return (typeof i === 'number' ? i : 0) < 2 ? 'blue' : 'red';
+}
+
+/* 방 멤버를 BLUE/RED 로 나누고, 한쪽에 둘 이상 몰리면 반대편으로 옮겨 2:2 로 맞춘다 */
+function netTeamSides() {
+  const list = netMembers().slice(0, 4);
+  const blue = [], red = [];
+  list.forEach((m, i) => { (netTeamOf(m, i) === 'red' ? red : blue).push(m); });
+  while (blue.length > 2 && red.length < 2) red.push(blue.pop());
+  while (red.length > 2 && blue.length < 2) blue.push(red.pop());
+  return { blue, red };
+}
+
+/* 지금 방 인원으로 팀 편성 — 빈 자리는 해금 로스터에서 AI 로 채운다 */
+function netTeamComp() {
+  const sides = netTeamSides();
+  const blue = sides.blue.slice(), red = sides.red.slice();
+  /* 시작할 때 한쪽 팀이 비어 있으면 인원이 둘 이상인 쪽에서 한 명을 옮겨 2:2 로 맞춘다 */
+  if (!red.length && blue.length >= 2) red.push(blue.pop());
+  if (!blue.length && red.length >= 2) blue.push(red.pop());
+  const pool = ((typeof UNLOCKED_CHARS === 'function') ? UNLOCKED_CHARS() : CHARS).map(c => c.id);
+  const used = [];
+  const take = m => {
+    if (!m) { used.push(null); return null; }
+    const id = m.char && (typeof isUnlocked === 'function' ? isUnlocked(m.char) : true) ? m.char : null;
+    if (id && used.indexOf(id) < 0) { used.push(id); return id; }
+    used.push(id || null);
+    return null;
+  };
+  const fill = arr => {
+    const out = arr.map(take);
+    for (let i = 0; i < 2; i++) {
+      if (out[i]) continue;
+      const pickId = pool.find(id => used.indexOf(id) < 0) || pool[0] || 'jonathan';
+      used.push(pickId); out[i] = pickId;
+    }
+    return out;
+  };
+  const b = fill([blue[0], blue[1]]);
+  const r = fill([red[0], red[1]]);
+  const seats = {};
+  [blue[0], blue[1]].forEach((m, i) => { if (m) seats[m.key] = i; });
+  [red[0], red[1]].forEach((m, i) => { if (m) seats[m.key] = 2 + i; });
+  return { comps: [b[0], b[1], r[0], r[1]], seats, blue, red };
+}
+
+/* 방장 — 전원 준비 완료 + 양 팀에 최소 1명일 때만 시작한다 */
+function netTeamCanStart() {
+  if (NET.role !== 'host') return { ok: false, msg: '방장만 시작할 수 있습니다' };
+  const list = netMembers().slice(0, 4);
+  if (!list.length) return { ok: false, msg: '캐릭터를 골라 주세요' };
+  const noChar = list.filter(m => !m.char);
+  if (noChar.length) return { ok: false, msg: '모두 캐릭터를 골라야 합니다 — ' + noChar.map(m => m.name).join(', ') };
+  const notReady = list.filter(m => !m.ready);
+  if (notReady.length) return { ok: false, msg: '전원 «준비 완료» 해야 시작합니다 — 대기: ' + notReady.map(m => m.name).join(', ') };
+  return { ok: true };
+}
+
+function netStartTeamMatch() {
+  if (NET.role !== 'host' || !NET.ch) return { ok: false, msg: '방장만 시작할 수 있습니다' };
+  /* 결과 화면에서 «다시 대전» 은 이미 끝난 판이므로 허용한다 */
+  if (NET.live && !(GS.B && GS.B.over)) return { ok: false, msg: '이미 대전 중입니다' };
+  const chk = netTeamCanStart();
+  if (!chk.ok) { if (typeof NETUI !== 'undefined') NETUI.teamMsg(chk.msg); return chk; }
+  const c = netTeamComp();
+  NET.matchNo = (NET.matchNo | 0) + 1;
+  const mapId = (typeof pickMapId === 'function') ? pickMapId() : 'normal';
+  const pack = {
+    mode: 'team', comps: c.comps, seats: c.seats, n: NET.matchNo, map: mapId,
+    names: { blue: c.blue.map(m => m.name), red: c.red.map(m => m.name) }
+  };
+  NET.startPack = pack; NET.guestAck = false;
+  clearInterval(NET.startTimer);
+  const send = () => { if (NET.startPack && NET.ch) netSend('start', NET.startPack); };
+  send();
+  NET.startTimer = setInterval(() => { if (NET.guestAck || !NET.startPack || !NET.ch) { clearInterval(NET.startTimer); NET.startTimer = 0; return; } send(); }, 900);
+  netStartTeamHost(pack);
+  return { ok: true };
+}
+
+/* 방장 — 내 자리 공을 직접 조종하고, 나머지 자리는 입력·AI 로 움직인다 */
+function netStartTeamHost(p) {
+  const myKey = netMyKey();
+  const seat = (p.seats && p.seats[myKey] != null) ? (p.seats[myKey] | 0) : 0;
+  GS.mode = '2v2';
+  GS.playerId = p.comps[seat] || GS.playerId || 'jonathan';
+  GS.oppId = null; GS.auto = false;
+  try { UI.el.autoCheck.checked = false; } catch (e) {}
+  UI.startBattle({ mapId: p.map, teams: p.comps, seat: seat, onStart: () => {
+    const B = GS.B;
+    if (!B) return;
+    B.online = true; B.host = true; B.teamOnline = true;
+    B.netKeyAt = {};
+    for (const k in (p.seats || {})) B.netKeyAt[k] = p.seats[k] | 0;
+    B.netSeat = seat;
+    NET.role = 'host';
+    NET.live = true; NET.resultSent = false; NET.statsDone = false;
+    NET.startedAnnounced = false;
+    NET.fxQ = []; NET.sparkQ = []; NET.sfxQ = []; NET.voQ = []; NET.sentNums = new Set();
+    if (typeof NETUI !== 'undefined') { NETUI.hideScreens(); NETUI.onlineTag(true); }
+    clearInterval(NET.tick);
+    NET.tick = setInterval(netHostTick, 1000 / NET_CFG.snapHz);
+  }});
+}
+
+/* 게스트 — 방장이 보낸 편성으로 같은 4공을 세우고, 자기 자리만 조종한다 */
+function netStartTeamGuest(p) {
+  if (!p || !p.comps) return;
+  /* 같은 매치의 start 재전송은 무시 (룰렛이 도는 동안 다시 받은 것도 버린다) */
+  const pn = p.n | 0;
+  if (pn && pn === (NET.matchNo | 0) && netInLiveMatch()) { netSend('go', {}); return; }
+  if (pn && pn < (NET.matchNo | 0)) return;
+  if (pn) NET.matchNo = pn;
+  const myKey = netMyKey();
+  const seat = (p.seats && p.seats[myKey] != null) ? (p.seats[myKey] | 0) : -1;
+  if (seat < 0) {
+    if (typeof NETUI !== 'undefined') NETUI.toast('이번 팀전 자리에 들어가지 못했습니다');
+    return;
+  }
+  NET.room.myTeam = seat < 2 ? 'blue' : 'red';
+  GS.mode = '2v2';
+  GS.playerId = p.comps[seat] || GS.playerId || 'jonathan';
+  GS.oppId = null; GS.auto = false;
+  try { UI.el.autoCheck.checked = false; } catch (e) {}
+  NET.room.oppReady = true;
+  UI.startBattle({ mapId: p.map, teams: p.comps, seat: seat, onStart: () => {
+    NET.starting = 0;
+    const B = GS.B;
+    if (!B) return;
+    B.online = true; B.netGuest = true; B.teamOnline = true; B.netSeat = seat;
+    if (B.player) B.player.netGuest = true;
+    NET.role = 'guest';
+    NET.live = true; NET.resultSent = false; NET.statsDone = false; NET.startedAnnounced = false;
+    if (typeof NETUI !== 'undefined') {
+      NETUI.hideScreens();
+      UI.setupHud();
+      NETUI.onlineTag(true);
+    }
+    clearInterval(NET.tick);
+    NET.tick = setInterval(netGuestInputTick, 1000 / NET_CFG.inputHz);
+  }});
+  netSend('go', { name: NET.name });
+}
+
+/* 내 팀 바꾸기 — 방 전체에 알린다 (기본 1·2P BLUE / 3·4P RED) */
+function netSetMyTeam(team) {
+  if (team !== 'blue' && team !== 'red') return false;
+  NET.room.myTeam = team;
+  const me = NET.room.peers && NET.room.peers[netMyKey()];
+  if (me) me.team = team;
+  if (NET.ch) { netTrack(true); netPingState(); }
+  if (typeof NETUI !== 'undefined') NETUI.syncRoom();
+  return true;
+}
+
+/* 입력·기술이 어느 공의 것인가 — 보낸 사람의 자리로 찾는다 (1:1 은 예전처럼 1번 공) */
+function netBallForKey(key) {
+  const B = GS.B;
+  if (!B) return null;
+  if (key && B.netKeyAt && B.netKeyAt[key] != null) return B.balls[B.netKeyAt[key]] || null;
+  return B.balls[1] || null;
 }
 
 /* ------------------------------------------------------------
@@ -29120,6 +29716,8 @@ function netSnapshot(B) {
     /* 디오의 시생인 — 게스트가 같은 자리에 소환수를 세우도록 id·최대체력을 같이 보낸다.
        ORA 맵(#7410)의 해양생물은 «mar:<종류>», 폭주 앰뷸런스는 «amb» 로 알린다. */
     sm: b.isMarine ? ('mar:' + b.marineKey) : (b.isAmbulance ? 'amb' : (b.isSummon ? b.char.id : '')),
+    /* 소환수의 주인 자리 — ⚔️ 팀전에서 게스트도 같은 팀(색·편)으로 세운다 */
+    so: b.isSummon && b.owner ? B.balls.indexOf(b.owner) : -1,
     /* 스피드왜건 군단 분신이 주인과 함께 방패를 세웠는가 — 게스트도 같은 방패 테를 그린다 (#7958) */
     sg: b.isSwSquad ? (b.swGuard ? 1 : 0) : 0,
     /* 😭 훌륭한 경치 — 거대 죠셉이면 게스트도 같은 자리에 같은 체력으로 세운다 (#7460) */
@@ -29219,9 +29817,11 @@ function netHostTick() {
     NET.resultSent = true;
     const ranks = B.result.ranks.map(r => ({
       id: r.char.id, dmg: r.dmg, kills: r.kills, hp: r.hp,
-      idx: B.balls.findIndex(b => b.char === r.char)
+      idx: (typeof r.idx === 'number') ? r.idx : B.balls.findIndex(b => b.char === r.char)
     }));
-    netSend('end', { ranks, win: !!B.result.win });
+    /* ⚔️ 팀전 — 이긴 팀(wt)을 알려 게스트들이 자기 팀 기준으로 승패를 판정한다 */
+    const wt = B.player ? (B.result.win ? B.player.team : 1 - B.player.team) : 0;
+    netSend('end', { ranks, win: !!B.result.win, wt });
     if (!NET.statsDone) { NET.statsDone = true; netRecordResult(!!B.result.win); }
   }
 }
@@ -29263,7 +29863,7 @@ function netGuestInputTick() {
   if (GS.screen === 'result') return;
   const a = netGuestAim(B, p);
   netSend('i', {
-    x: NR2(INPUT.x), y: NR2(INPUT.y), g: INPUT.guard ? 1 : 0, ax: a.ax, ay: a.ay
+    x: NR2(INPUT.x), y: NR2(INPUT.y), g: INPUT.guard ? 1 : 0, ax: a.ax, ay: a.ay, k: netMyKey()
   });
   NET.lastGuard = !!INPUT.guard;
 }
@@ -29272,24 +29872,25 @@ function netGuestInputTick() {
 function netGuestCast(b, slot, o) {
   if (!NET.live) return false;
   const dir = (o && o.dir) ? { x: NR2(o.dir.x), y: NR2(o.dir.y) } : null;
-  if (slot === 'special') { netSend('a', { a: 'sp' }); return false; }
+  const K = netMyKey();
+  if (slot === 'special') { netSend('a', { a: 'sp', k: K }); return false; }
   if (slot === 's1') {
     /* 재단 설치 지점 — 화면 크기가 달라도 같은 자리에 서도록 아레나 비율로 보낸다 (#6810) */
     const bd = GS.B && GS.B.bounds;
     const at = (o && o.at && bd) ? { fx: NR2((o.at.x - bd.x) / bd.w), fy: NR2((o.at.y - bd.y) / bd.h) } : null;
-    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT), at });
-    else netSend('a', { a: 's1', d: dir, at });
+    if (o && o.holdT) netSend('a', { a: 's1rel', d: dir, h: NR2(o.holdT), at, k: K });
+    else netSend('a', { a: 's1', d: dir, at, k: K });
     return false;
   }
   if (slot === 's2') {
     /* 보급 투하 지점 — 재단과 같은 방식으로 아레나 비율을 보낸다 (#6840) */
     const bd = GS.B && GS.B.bounds;
     const at = (o && o.at && bd) ? { fx: NR2((o.at.x - bd.x) / bd.w), fy: NR2((o.at.y - bd.y) / bd.h) } : null;
-    netSend('a', { a: 's2', d: dir, at });
+    netSend('a', { a: 's2', d: dir, at, k: K });
     UI.pulse(slot);
     return false;
   }
-  netSend('a', { a: slot, d: dir });
+  netSend('a', { a: slot, d: dir, k: K });
   if (slot === 'basic') UI.pulse('s1');
   else UI.pulse(slot);
   return false;
@@ -29297,21 +29898,21 @@ function netGuestCast(b, slot, o) {
 
 function netGuestAwaken(b) {
   if (!NET.live) return false;
-  netSend('a', { a: 'awk' });
+  netSend('a', { a: 'awk', k: netMyKey() });
   return true;
 }
 
 function netGuestCharge(b, on, dir) {
   if (!NET.live) return false;
-  if (on) { netSend('a', { a: 'chg' }); return true; }
-  netSend('a', { a: 's1rel', d: dir ? { x: NR2(dir.x), y: NR2(dir.y) } : null });
+  if (on) { netSend('a', { a: 'chg', k: netMyKey() }); return true; }
+  netSend('a', { a: 's1rel', d: dir ? { x: NR2(dir.x), y: NR2(dir.y) } : null, k: netMyKey() });
   return true;
 }
 
 function netGuestTap(p, sx, sy) {
   if (!NET.live) return;
   const d = norm(sx - p.x, sy - p.y);
-  netSend('a', { a: 'tap', d: { x: NR2(d.x), y: NR2(d.y) } });
+  netSend('a', { a: 'tap', d: { x: NR2(d.x), y: NR2(d.y) }, k: netMyKey() });
 }
 
 /* ------------------------------------------------------------
@@ -29320,8 +29921,8 @@ function netGuestTap(p, sx, sy) {
 function netOnInput(p) {
   const B = GS.B;
   if (!B || !B.online || NET.role !== 'host' || !p) return;
-  const g = B.balls[1];
-  if (!g) return;
+  const g = netBallForKey(p.k);
+  if (!g || g.dead) return;
   if (!g.netCtl) g.netCtl = { x: 0, y: 0, guard: false, ax: 0, ay: -1 };
   g.netCtl.x = clamp(+p.x || 0, -1, 1);
   g.netCtl.y = clamp(+p.y || 0, -1, 1);
@@ -29335,7 +29936,7 @@ function netOnInput(p) {
 function netOnAction(p) {
   const B = GS.B;
   if (!B || !B.online || NET.role !== 'host' || !p) return;
-  const g = B.balls[1];
+  const g = netBallForKey(p.k);
   if (!g || g.dead) return;
   const dir = (p.d && typeof p.d.x === 'number') ? { x: p.d.x, y: p.d.y } : null;
   /* 게스트가 보낸 재단 설치 지점(아레나 비율) — 호스트 좌표로 되돌린다 (#6810) */
@@ -29449,7 +30050,8 @@ function netApplyState(B, s) {
         b = B.amb;
         if (b) { b.x = MX(p.x); b.y = MY(p.y); }
       } else {
-        b = spawnSummonBall(B, p.sm, 0, null, { maxHp: p.mh || undefined });
+        const owner = (typeof p.so === 'number' && p.so >= 0) ? B.balls[p.so] : null;
+        b = spawnSummonBall(B, p.sm, owner ? owner.team : 0, null, { maxHp: p.mh || undefined });
         B.summons = B.summons || [];
         B.summons.push(b);
       }
@@ -29662,6 +30264,8 @@ function netOnState(payload) {
   /* 게스트가 start 방송을 놓쳤는데 대전은 이미 돌고 있다 → 스냅샷을 보고 바로 입장.
      단, 지금 내 슬롯머신 룰렛이 도는 중(NET.starting)이면 그 연출을 그대로 마친다 (#7147) */
   if (NET.role === 'guest' && !NET.live && !NET.starting) {
+    /* ⚔️ 팀전 — 1:1 로 잘못 세우지 않는다. 방장이 start 를 다시 보낼 때까지 기다린다 */
+    if (NET.room.mode === 'team') return;
     const s = payload && payload.s ? payload.s : payload;
     if (s && (s.st === 1 || (typeof s.cd === 'number' && s.cd > .15))) {
       const h = NET.room.oppChar, g = NET.room.myChar;
@@ -29767,16 +30371,20 @@ function netOnEnd(p) {
   if (NET.role !== 'guest' || !NET.live || !p) return;
   const B = GS.B;
   if (!B) return;
+  const mySeat = (typeof B.netSeat === 'number') ? B.netSeat : 1;
   const ranks = (p.ranks || []).map(r => ({
     char: CHAR_BY_ID[r.id], dmg: r.dmg, kills: r.kills, hp: r.hp,
-    isPlayer: r.idx === 1
+    team: (r.idx === 0 || r.idx === 1) ? 0 : (r.idx === 2 || r.idx === 3) ? 1 : undefined,
+    isPlayer: r.idx === mySeat
   })).filter(r => r.char);
-  const guestWon = !p.win;
+  const myTeam = B.player ? (B.player.team | 0) : 0;
+  /* ⚔️ 팀전 — 호스트가 알려 준 이긴 팀으로 내 승패를 정한다 */
+  const guestWon = (typeof p.wt === 'number') ? (myTeam === p.wt) : !p.win;
   B.over = true;
   /* 3판 2선승 — 게스트 화면에도 마지막 판 스코어를 남긴다 */
   const w = B.roundWins || { 0: 0, 1: 0 };
   B.result = { win: guestWon, rank: guestWon ? 1 : 2, ranks,
-    score: (w[1] | 0) + ' : ' + (w[0] | 0) };
+    score: (w[myTeam] | 0) + ' : ' + (w[1 - myTeam] | 0) };
   B.shown = true;
   UI.showResult(B);
   if (!NET.statsDone) { NET.statsDone = true; netRecordResult(guestWon); }
@@ -29784,6 +30392,7 @@ function netOnEnd(p) {
 
 function netOnRematch() {
   if (NET.role !== 'host') return;
+  if (NET.room.mode === 'team') { netStartTeamMatch(); return; }   // ⚔️ 팀전 재대전
   if (NET.room.myChar && NET.room.oppChar) netStartMatch(true);   // 재대전은 즉시 다시 시작
 }
 
@@ -29863,6 +30472,7 @@ function netOnStart(p) {
   /* 같은 매치의 start 재전송이면 «들어왔다» 만 알리고, 새 매치(재대전)면 다시 시작한다 */
   if (netInLiveMatch() && n <= (NET.matchNo | 0)) { netSend('go', {}); return; }
   if (typeof NETUI !== 'undefined') NETUI.hideScreens();
+  if (p.mode === 'team') { netStartTeamGuest(p); return; }
   netStartGuest(p);
 }
 
@@ -29897,12 +30507,13 @@ function netOnBye(p) {
    · 게스트 : 방장에게 재대전을 요청한다 — 요청도 유실될 수 있어 새 판이 올 때까지 몇 번 보낸다 (#7280) */
 function netRematchClick() {
   if (!NET.live) return false;
-  if (!NET.room.oppChar) {
+  if (!NET.room.oppChar && NET.room.mode !== 'team') {
     if (typeof NETUI !== 'undefined') NETUI.toast('상대가 없습니다 · 캐릭터 선택에서 새 상대를 기다려 주세요');
     return true;
   }
   if (NET.role === 'host') {
-    netStartMatch(true);
+    if (NET.room.mode === 'team') netStartTeamMatch();
+    else netStartMatch(true);
   } else {
     clearInterval(NET.rematchTimer);
     const from = NET.matchNo | 0;
@@ -30057,6 +30668,14 @@ window.__net = {
   snapshot: () => (GS.B ? netSnapshot(GS.B) : null),
   applyState: s => (GS.B ? netApplyState(GS.B, s) : null),
   startHost: (a, b) => { netStartHost(a || 'jonathan', b || 'dio'); return true; },
+  /* ⚔️ 2:2 팀전 검증용 */
+  teamSides: () => netTeamSides(),
+  teamComp: () => netTeamComp(),
+  teamCanStart: () => netTeamCanStart(),
+  setTeam: t => netSetMyTeam(t),
+  startTeam: () => netStartTeamMatch(),
+  startTeamGuest: p => { netStartTeamGuest(p); return true; },
+  ballFor: k => netBallForKey(k),
   startGuest: p => { netStartGuest(p || { host: 'jonathan', guest: 'dio' }); return true; },
   action: p => netOnAction(p),
   input: p => netOnInput(p),
@@ -30113,6 +30732,8 @@ const NETUI = {
       slotsBox: $('slots-box'), roomMode: $('room-mode'), roomWait: $('room-wait'),
       lobModes: $('lob-modes'),
       coopBox: $('vs-coop'), coopGo: $('vs-coop-go'), coopNote: $('vs-coop-note'), coopMsg: $('vs-coop-msg'),
+      teamBox: $('vs-team'), teamGo: $('vs-team-go'), teamNote: $('vs-team-note'), teamMsgEl: $('vs-team-msg'),
+      teamBtns: [...document.querySelectorAll('.vt-btn')],
       tag: $('online-tag'), toast: $('net-toast')
     };
     this.bind();
@@ -30190,7 +30811,7 @@ const NETUI = {
       const b = ev.target && ev.target.closest ? ev.target.closest('.rmode') : null;
       if (!b) return;
       const m = b.getAttribute('data-rmode');
-      if (m !== 'coop' && m !== 'duel') return;
+      if (m !== 'coop' && m !== 'duel' && m !== 'team') return;
       SFX.play('ui');
       this.roomMode = m;
       e.lobModes.querySelectorAll('.rmode').forEach(x => {
@@ -30199,7 +30820,20 @@ const NETUI = {
         x.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       if (e.lobCreate) e.lobCreate.querySelector('span').textContent =
-        m === 'duel' ? '1:1 대전 · 2인이 들어올 수 있습니다' : '최대 4인 · 각자 캐릭터를 고르고 전원 준비하면 시작';
+        m === 'duel' ? '1:1 대전 · 2인이 들어올 수 있습니다'
+        : m === 'team' ? '⚔️ 2:2 팀전 · 4인 · BLUE vs RED (빈 자리는 AI)'
+        : '최대 4인 · 각자 캐릭터를 고르고 전원 준비하면 시작';
+    });
+    if (e.teamBtns) e.teamBtns.forEach(btn => btn.addEventListener('click', () => {
+      SFX.play('ui');
+      if (typeof netSetMyTeam === 'function') netSetMyTeam(btn.dataset.team);
+      this.syncRoom();
+    }));
+    if (e.teamGo) e.teamGo.addEventListener('click', () => {
+      SFX.play('ui');
+      if (typeof netStartTeamMatch !== 'function') return;
+      const r = netStartTeamMatch();
+      if (r && !r.ok) this.teamMsg(r.msg || '');
     });
     if (e.readyBtn) e.readyBtn.addEventListener('click', () => {
       SFX.play('ui');
@@ -30499,6 +31133,7 @@ const NETUI = {
     for (let i = 0; i < cap; i++) {
       html += '<div class="slot p empty" id="slot-p' + (i + 1) + '">' +
         '<span class="st-tag">' + (i + 1) + 'P</span>' +
+        '<button type="button" class="st-team" data-tslot="' + i + '">BLUE</button>' +
         '<span class="st-av">?</span>' +
         '<span class="st-nm">비어 있음</span>' +
         '<span class="st-sub"></span>' +
@@ -30507,14 +31142,38 @@ const NETUI = {
     }
     box.innerHTML = html;
     box.classList.toggle('duel', cap === 2);
+    /* ⚔️ 팀전 — 내 자리의 팀 표시를 누르면 BLUE↔RED (남의 자리는 눌리지 않는다) */
+    box.addEventListener('click', ev => {
+      const b = ev.target && ev.target.closest ? ev.target.closest('.st-team.mine') : null;
+      if (!b || NET.room.mode !== 'team') return;
+      const list = this.roomList();
+      const idx = +b.dataset.tslot;
+      const m = list[idx];
+      const sd = (typeof netTeamSides === 'function') ? netTeamSides() : null;
+      let cur = (m && m.team) || (idx < 2 ? 'blue' : 'red');
+      if (sd && m) {
+        if (sd.blue.some(x => x.key === m.key)) cur = 'blue';
+        else if (sd.red.some(x => x.key === m.key)) cur = 'red';
+      }
+      SFX.play('ui');
+      if (typeof netSetMyTeam === 'function') netSetMyTeam(cur === 'blue' ? 'red' : 'blue');
+      this.syncRoom();
+    });
   },
 
   syncRoom() {
     const r = NET.room;
-    const mode = r.mode === 'duel' ? 'duel' : 'coop';
+    const mode = r.mode === 'duel' ? 'duel' : r.mode === 'team' ? 'team' : 'coop';
     const cap = this.roomCap();
     this.buildSlots(cap);
     const list = this.roomList().slice(0, cap);
+    /* ⚔️ 팀전 — 실제 편성(netTeamSides)과 같은 팀을 슬롯에 보여 준다 */
+    const sideMap = {};
+    if (mode === 'team' && typeof netTeamSides === 'function') {
+      const sd = netTeamSides();
+      sd.blue.forEach(m => { if (m) sideMap[m.key] = 'blue'; });
+      sd.red.forEach(m => { if (m) sideMap[m.key] = 'red'; });
+    }
     /* 슬롯 — 닉네임 · 고른 캐릭터 · 준비 상태 */
     for (let i = 0; i < cap; i++) {
       const el = document.getElementById('slot-p' + (i + 1));
@@ -30525,6 +31184,16 @@ const NETUI = {
         tag = el.querySelector('.st-tag');
       el.classList.toggle('me', !!m && !!m.me);
       el.classList.toggle('hosty', !!m && !!m.host);
+      /* ⚔️ 팀전 — 자리마다 BLUE/RED (내 자리는 버튼) */
+      const stTeam = el.querySelector('.st-team');
+      if (stTeam) {
+        const tm = (m && sideMap[m.key]) || ((m && (m.team === 'blue' || m.team === 'red')) ? m.team : (i < 2 ? 'blue' : 'red'));
+        el.classList.toggle('blue', mode === 'team' && tm === 'blue');
+        el.classList.toggle('red', mode === 'team' && tm === 'red');
+        stTeam.textContent = tm === 'blue' ? 'BLUE' : 'RED';
+        stTeam.className = 'st-team' + (tm === 'red' ? ' red' : '') + (m && m.me && mode === 'team' ? ' mine' : '');
+        stTeam.style.display = mode === 'team' ? '' : 'none';
+      }
       if (m) {
         const c = m.char ? CHAR_BY_ID[m.char] : null;
         el.classList.remove('empty');
@@ -30547,8 +31216,10 @@ const NETUI = {
     }
     /* 방 종류 */
     if (this.el.roomMode) {
-      this.el.roomMode.textContent = mode === 'duel' ? '⚔ 1:1 대전 · 2인' : '🦇 뱀서류 협동 · 최대 4인';
+      this.el.roomMode.textContent = mode === 'duel' ? '⚔ 1:1 대전 · 2인'
+        : mode === 'team' ? '⚔️ 2:2 팀전 · 최대 4인 · BLUE vs RED' : '🦇 뱀서류 협동 · 최대 4인';
       this.el.roomMode.classList.toggle('duel', mode === 'duel');
+      this.el.roomMode.classList.toggle('team', mode === 'team');
     }
     if (this.el.roomCode) this.el.roomCode.textContent = NET.code || '----';
     /* 준비 상태 요약 — 누구를 기다리는지 보여 준다 */
@@ -30599,6 +31270,42 @@ const NETUI = {
           } else if (!readyToGo) {
             this._startShown = false;
           }
+        }
+      }
+    }
+    /* ⚔️ 2:2 팀전 — 내 팀 · 인원 · 방장 시작 버튼 */
+    const teamBox = this.el.teamBox;
+    if (teamBox) {
+      const on = mode === 'team';
+      teamBox.classList.toggle('hidden', !on);
+      if (on) {
+        const me = list.find(m => m.me) || {};
+        const myTeam = me.team === 'red' ? 'red' : 'blue';
+        (this.el.teamBtns || []).forEach(b => {
+          const sel = b.dataset.team === myTeam;
+          b.classList.toggle('on', sel);
+          b.setAttribute('aria-pressed', sel ? 'true' : 'false');
+        });
+        const isHost = NET.role === 'host';
+        const chk = (typeof netTeamCanStart === 'function') ? netTeamCanStart() : { ok: false };
+        if (this.el.teamGo) {
+          this.el.teamGo.disabled = !(isHost && chk.ok);
+          this.el.teamGo.textContent = isHost ? '⚔️ 팀전 시작' : '방장이 시작하기를 기다리는 중';
+        }
+        if (this.el.teamNote) {
+          const sides = (typeof netTeamSides === 'function') ? netTeamSides() : { blue: [], red: [] };
+          this.el.teamNote.textContent = isHost && !chk.ok
+            ? (chk.msg || '전원 준비 완료하면 시작할 수 있습니다.')
+            : 'BLUE ' + sides.blue.length + '명 · RED ' + sides.red.length + '명 — 빈 자리는 AI가 채운다';
+        }
+        /* 방장 — 전원 준비 완료로 바뀌면 시작 버튼이 화면에 보이게 */
+        const readyGo = isHost && chk.ok;
+        if (readyGo && !this._teamShown) {
+          this._teamShown = true;
+          const go = this.el.teamGo;
+          setTimeout(() => { try { go.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }, 80);
+        } else if (!readyGo) {
+          this._teamShown = false;
         }
       }
     }
@@ -30657,6 +31364,13 @@ const NETUI = {
     el.className = 'auth-msg' + (kind ? ' ' + kind : '');
   },
 
+  teamMsg(text, kind) {
+    const el = this.el.teamMsgEl;
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'lob-msg' + (kind ? ' ' + kind : '');
+  },
+
   roomMsg(text, kind) {
     const el = this.el.roomMsg;
     if (!el) return;
@@ -30676,6 +31390,10 @@ const NETUI = {
   onlineTag(on) {
     const el = this.el.tag;
     if (!el) return;
+    if (on) {
+      const m = NET.room.mode;
+      el.textContent = m === 'team' ? 'ONLINE 2:2 TEAM' : m === 'coop' ? 'ONLINE CO-OP' : 'ONLINE 1:1';
+    }
     clearTimeout(this._tagT);
     el.classList.toggle('on', !!on);
     /* 매치 시작 직후에만 잠깐 보여 주고 사라진다 (HUD 를 가리지 않게) */

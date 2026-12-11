@@ -50,13 +50,17 @@ function computeBounds(count) {
   return { x: 8, y: top, w: Math.max(120, W - 16), h: Math.max(120, H - top - bottom) };
 }
 
-function newBattle(mode, playerId, oppId) {
+function newBattle(mode, playerId, oppId, opts) {
+  opts = opts || {};
+  const teamMode = mode === '2v2';
   const B = {
     mode, balls: [], projs: [], fx: [], nums: [], calls: [], timers: [],
     t: 0, hitStop: 0, shake: 0, flash: 0, flashColor: '#fff',
     countdown: 3.4, started: false, over: false, endDelay: 0, result: null, shown: false,
-    /* 3판 2선승 — 1:1 대전만 해당 (연습 더미·난투는 한 판) */
-    bestOf: mode === '1v1' ? 3 : 0, round: 1, roundWins: { 0: 0, 1: 0 },
+    /* 3판 2선승 — 1:1 대전 · ⚔️ 2:2 팀전 (연습 더미·난투는 한 판) */
+    bestOf: (mode === '1v1' || teamMode) ? 3 : 0, round: 1, roundWins: { 0: 0, 1: 0 },
+    /* ⚔️ 2:2 팀전 — BLUE(0) 나+AI 동료 vs RED(1) 적 2. 아군끼리는 피해가 없다 */
+    teamMode, seat: opts.seat | 0, teams: opts.teams || null, netKeyAt: null,
     roundPause: 0, roundWinner: null, roundBanner: null,
     bubbles: [], now: 0, lastSayT: -9,
     bounds: computeBounds(), player: null, lastCount: 4, ramCd: {},
@@ -129,6 +133,21 @@ function newBattle(mode, playerId, oppId) {
   if (mode === 'dummy') {
     list.push(uid(playerId) || 'jonathan');
     list.push('dummy');
+  } else if (mode === '2v2') {
+    /* 자리 순서는 언제나 [BLUE0, BLUE1, RED0, RED1] — 온라인 스냅샷도 이 순서로 돈다 */
+    const comps = opts.teams ? opts.teams.slice(0, 4) : [];
+    const me = uid(playerId) || 'jonathan';
+    const used = [];
+    for (let i = 0; i < 4; i++) {
+      let id = uid(comps[i]);
+      if (!id) {
+        const rest = pool().filter(x => x !== me && used.indexOf(x) < 0);
+        id = rest[0] || pool()[i % Math.max(1, pool().length)] || 'dio';
+      }
+      if (i === 0 && !uid(comps[0])) id = me;
+      used.push(id);
+      list.push(id);
+    }
   } else if (mode === '1v1') {
     list.push(uid(playerId) || 'jonathan');
     const op = uid(oppId) || pool().find(id => id !== (uid(playerId) || 'jonathan')) || 'dio';
@@ -145,9 +164,11 @@ function newBattle(mode, playerId, oppId) {
     rest.slice(0, 5).forEach(id => list.push(id));
   }
   const n = list.length;
+  const seat = teamMode ? clamp(opts.seat | 0, 0, 3) : 0;
   list.forEach((cid, i) => {
-    const b = spawnBall(B, cid, { team: mode === '1v1' ? (i === 0 ? 0 : 1) : i, isPlayer: i === 0 });
-    if (i === 0) B.player = b;
+    const team = mode === '1v1' ? (i === 0 ? 0 : 1) : teamMode ? (i < 2 ? 0 : 1) : i;
+    const b = spawnBall(B, cid, { team, isPlayer: i === seat });
+    if (i === seat) B.player = b;
   });
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
@@ -209,6 +230,16 @@ function placeBalls(B) {
     if (list[1]) { list[1].x = bx.x + bx.w * .5; list[1].y = bx.y + bx.h * .22; }
     list[0].vx = rnd(-60, 60) * S; list[0].vy = -80 * S;
     if (list[1]) { list[1].vx = rnd(-60, 60) * S; list[1].vy = 80 * S; }
+  } else if (B.mode === '2v2') {
+    /* ⚔️ 2:2 — BLUE 둘은 아래, RED 둘은 위. 같은 편끼리 나란히 선다 */
+    const side = (arr, y) => arr.forEach((b, i) => {
+      b.x = bx.x + bx.w * (arr.length < 2 ? .5 : (i === 0 ? .34 : .66));
+      b.y = bx.y + bx.h * y;
+      b.vx = rnd(-50, 50) * S;
+      b.vy = (y > .5 ? -85 : 85) * S;
+    });
+    side(list.filter(b => b.team === 0), .76);
+    side(list.filter(b => b.team === 1), .24);
   } else {
     const cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
     const R = Math.min(bx.w, bx.h) * (list.length > 8 ? .40 : .33);
@@ -438,6 +469,8 @@ function dealDamage(B, target, amount, src, opt) {
   // 비트다운 연출 중에는 두 당사자가 다른 공격에 휘말리지 않는다
   if (B.bd && !opt.bd && (target === B.bd.a || target === B.bd.v)) return 0;
   if (target.invulnT > 0) return 0;
+  /* ⚔️ 2:2 팀전 — 아군끼리는 공격·스킬·상태이상 피해가 들어가지 않는다 (아군 오폭 금지) */
+  if (B.mode === '2v2' && src && src !== target && src.team === target.team && !opt.allyHit) return 0;
   /* ORA 맵 — 해양생물 · 앰뷸런스는 일반 공과 다른 규칙으로 맞는다 (#7410) */
   if (target.isMarine) return marineHurt(B, target, amount, src, opt);
   if (target.isAmbulance) return ambHurt(B, target, amount, src, opt);
@@ -8715,7 +8748,7 @@ const ROUND = {
   banner: 1.7         /* ROUND n 배너가 떠 있는 시간 */
 };
 
-function isBestOf(B) { return !!(B && B.bestOf && B.mode === '1v1'); }
+function isBestOf(B) { return !!(B && B.bestOf && (B.mode === '1v1' || B.mode === '2v2')); }
 function roundScoreText(B) {
   const w = B.roundWins || { 0: 0, 1: 0 };
   const my = B.player ? B.player.team : 0;
@@ -8913,7 +8946,7 @@ function endBattle(B, win, rank) {
     if (a.dead && b.dead) return b.koT - a.koT;
     return b.hp - a.hp;
   });
-  B.result = { win, rank, ranks: ranks.map(b => ({ char: b.char, portrait: b.portrait || null, dmg: Math.round(b.dmgDealt), kills: b.kills, isPlayer: b.isPlayer, hp: Math.max(0, Math.round(b.hp)) })) };
+  B.result = { win, rank, ranks: ranks.map(b => ({ char: b.char, portrait: b.portrait || null, dmg: Math.round(b.dmgDealt), kills: b.kills, isPlayer: b.isPlayer, team: b.team, idx: B.balls.indexOf(b), hp: Math.max(0, Math.round(b.hp)) })) };
   if (win) SFX.play('win'); else SFX.play('lose');
   B.shake = Math.max(B.shake, win ? 10 : 6);
   const champ = ranks[0];
