@@ -40,14 +40,62 @@ function norm(x, y) { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y /
 const ARENA_ZOOM = 1.38;
 const worldScale = (W, H) => clamp(Math.min(W, H) / 430 / ARENA_ZOOM, .52, 1.2);
 
+/* ---------- 무대 크기 — 사람이 많을수록 넓어진다 (#9001) ----------
+   화면(뷰포트)은 그대로 두고 «세계» 만 키운다. 세계가 화면보다 커지면
+   cameraFor · tickCamera 가 내 공을 따라가며 보여 준다.
+     · 1:1(2공) = 1.0배 — 지금까지와 똑같다
+     · 2:2(4공) ≈ 1.41배 · 5~6인 난투 ≈ 1.6~1.73배 · 대난투 = 2.2배(상한)
+     · 🦇 뱀서류는 인원 표대로 1 · 1.30 · 1.55 · 1.80배
+   벽·스폰·보석 자석·벽꿍 판정은 모두 B.bounds 를 쓰므로 세계가 커지면
+   그대로 같이 커진다. */
+const WORLD_MAX_K = 2.2;
+const VS_WORLD_K = { 1: 1, 2: 1.30, 3: 1.55, 4: 1.80 };
+function worldGrowFor(n) {
+  const c = Math.max(1, n | 0);
+  if (c <= 2) return 1;
+  return clamp(Math.sqrt(c / 2), 1, WORLD_MAX_K);
+}
+function surviveWorldK(n) { return VS_WORLD_K[clamp(n | 0, 1, 4)] || 1; }
+
+/* HUD 가 덮는 위쪽 높이 — 무대는 이 아래에서 시작한다 */
+function hudSafeTop(partyN) {
+  let top = 68;
+  try {
+    const tb = document.querySelector('.topbar');
+    if (tb) { const r = tb.getBoundingClientRect(); if (r.height > 0) top = Math.max(top, r.bottom); }
+  } catch (e) {}
+  if (partyN > 0) {
+    /* 뱀서류 — vs-hud(위 70 · 높이 31) 아래에 파티 칩 줄(104 · 높이 29)이 온다 */
+    top = Math.max(top, 70 + 31);
+    if (partyN > 1) top = Math.max(top, 104 + 29);
+  }
+  return top + 6;
+}
+
 /* ---------- battle construction ---------- */
-function computeBounds(count) {
+function computeBounds(count, opts) {
+  opts = opts || {};
   const W = GS.W, H = GS.H;
   const land = W > H * 1.18;
-  const n = count === undefined ? (GS.B && GS.B.balls ? GS.B.balls.length : 0) : count;
-  const top = (land ? 74 : 88) + (n > 8 ? 16 : 0);
+  let n = count === undefined ? (GS.B && GS.B.balls ? GS.B.balls.length : 0) : count;
+  const survive = !!opts.survive;
+  let k = 1, partyN = 0;
+  if (survive) {
+    partyN = opts.partyN || n;
+    k = surviveWorldK(partyN);
+  } else {
+    k = worldGrowFor(n);
+  }
+  let base = (land ? 74 : 88) + (n > 8 ? 16 : 0);
+  /* 다인전(2:2·난투)은 위쪽에 팀/명단 HUD 줄이 더 있다 — 무대가 그 밑에서 시작하게 (#9001) */
+  if (!survive && n > 2) base = Math.max(base, land ? 96 : 140);
+  const top = survive ? hudSafeTop(partyN) : base;
   const bottom = (land ? 82 : 106);
-  return { x: 8, y: top, w: Math.max(120, W - 16), h: Math.max(120, H - top - bottom) };
+  const ww = Math.round(W * k), wh = Math.round(H * k);
+  return {
+    x: 8, y: top, w: Math.max(120, ww - 16), h: Math.max(120, wh - top - bottom),
+    k: k, ww: ww, wh: wh, n: n
+  };
 }
 
 function newBattle(mode, playerId, oppId, opts) {
@@ -172,6 +220,7 @@ function newBattle(mode, playerId, oppId, opts) {
   });
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
+  snapCamera(B);
   return B;
 }
 
@@ -251,6 +300,63 @@ function placeBalls(B) {
       b.vx = -Math.cos(a) * 40 * S; b.vy = -Math.sin(a) * 40 * S;
     });
   }
+}
+
+/* ---------- 카메라 — 세계가 화면보다 큰 판에서 내 공을 따라간다 (#9001) ---------- */
+/* 지금 카메라가 비출 공 — 뱀서류는 «나», 죽었으면 살아 있는 동료 / 다른 모드도 같다 */
+function camFocusBall(B) {
+  if (!B) return null;
+  if (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) {
+    const V = VSURV._V && VSURV._V();
+    if (V && V.party && V.party.length) {
+      const me = V.me || V.party[0];
+      if (me && !me.dead) return me;
+      for (const a of V.party) if (!a.dead) return a;
+      return me || V.party[0];
+    }
+  }
+  const p = B.player;
+  if (p && !p.dead) return p;
+  if (p) {
+    for (const b of B.balls) if (!b.dead && b.team === p.team && !b.isSummon) return b;
+  }
+  return p || null;
+}
+
+function camTargetOf(B) {
+  const bx = B.bounds || {};
+  const W = GS.W, H = GS.H;
+  const ww = bx.ww || W, wh = bx.wh || H;
+  const big = ww > W + .5 || wh > H + .5;
+  if (!big) return { x: W / 2, y: H / 2, big: false };
+  const f = camFocusBall(B);
+  let fx = f ? f.x : ww / 2;
+  let fy = f ? f.y : wh / 2;
+  fx = clamp(fx, Math.min(ww / 2, W / 2), Math.max(ww / 2, ww - W / 2));
+  fy = clamp(fy, Math.min(wh / 2, H / 2), Math.max(wh / 2, wh - H / 2));
+  return { x: fx, y: fy, big: true };
+}
+
+/* 판을 열 때는 한 번에 붙인다 (부드럽게 따라오면 처음에 엉뚱한 곳을 비춘다) */
+function snapCamera(B) {
+  if (!B) return;
+  const t = camTargetOf(B);
+  B.cam = { x: t.x, y: t.y };
+}
+
+function tickCamera(B, dt) {
+  if (!B) return;
+  const t = camTargetOf(B);
+  if (!B.cam) { B.cam = { x: t.x, y: t.y }; return; }
+  if (!t.big) { B.cam.x = t.x; B.cam.y = t.y; return; }
+  const k = Math.min(1, Math.max(0, dt) * 8);
+  B.cam.x += (t.x - B.cam.x) * k;
+  B.cam.y += (t.y - B.cam.y) * k;
+  /* 카메라가 세계 밖을 비추지 않게 한 번 더 조인다 */
+  const bx = B.bounds || {};
+  const W = GS.W, H = GS.H, ww = bx.ww || W, wh = bx.wh || H;
+  B.cam.x = clamp(B.cam.x, Math.min(ww / 2, W / 2), Math.max(ww / 2, ww - W / 2));
+  B.cam.y = clamp(B.cam.y, Math.min(wh / 2, H / 2), Math.max(wh / 2, wh - H / 2));
 }
 
 /* ---------- fx / text ---------- */
@@ -7750,6 +7856,8 @@ const ACC = 1560, DRAG = 2.05, MAXV = 760;
 
 function updateBattle(B, dt) {
   B.now += dt;
+  /* 🎥 인원이 많아 무대가 화면보다 큰 판 — 내 공을 따라가는 카메라 (#9001) */
+  tickCamera(B, dt);
   /* ⚡ 각성 시계 — 등장 컷신·히트스톱·비트다운 등으로 전장이 멈춰도 각성 시간은 흐른다 (#5584) */
   tickAwkClock(B, dt);
   /* 자기 컷신으로 전장이 멈춘 동안에도 그 주인공의 쿨다운은 돈다 (#5648) */
@@ -8918,8 +9026,9 @@ function resetRoundState(B) {
   /* 캐릭터 음성은 한 곳에서 — 새 판·결과 화면·나가기·새 대전이 같은 목록을 쓴다 */
   try { stopAllCharVoices(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
-  B.bounds = computeBounds(B.balls.length);
+  B.bounds = computeBounds(B.balls.length, B.mode === 'survive' ? { survive: true, partyN: (typeof VSURV !== 'undefined' && VSURV.partyN) ? VSURV.partyN() : 1 } : null);
   placeBalls(B);
+  snapCamera(B);
   /* HUD(상대 카드·체력 바·각성 바)를 새 판 상태로 */
   try { if (typeof UI !== 'undefined' && UI && UI.setupHud) UI.setupHud(); } catch (e) {}
 }

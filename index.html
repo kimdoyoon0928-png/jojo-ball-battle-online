@@ -1147,7 +1147,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   border-radius:5px;padding:1px 4px}
 
 /* 전투 HUD */
-.vs-hud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 52px);transform:translateX(-50%);
+.vs-hud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);
   z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;
   width:min(94%,420px)}
 .vh-row{display:flex;align-items:center;gap:5px;justify-content:center;flex-wrap:nowrap}
@@ -1156,6 +1156,17 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   font-size:11px;font-weight:900;color:#f6ecd8;font-variant-numeric:tabular-nums;
   text-shadow:0 1px 3px #000}
 .vh-chip i{font-style:normal;font-size:9px;opacity:.9}
+/* ✦ 스킬자동 토글 — HUD 칩 줄 끝 (#9001) */
+.vh-ska{font-family:inherit;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;
+  transition:background .12s,border-color .12s,color .12s;flex:0 0 auto}
+.vh-ska b{font-size:9.5px;font-weight:900;letter-spacing:-.02em}
+.vh-ska.on{background:rgba(24,72,52,.75);border-color:rgba(123,245,160,.75);color:#d8ffe8}
+.vh-ska.on i,.vh-ska.on b{color:#7bf5a0}
+.vh-ska.off{background:rgba(58,20,32,.78);border-color:rgba(255,138,160,.55);color:#ffd9e0}
+.vh-ska.off i,.vh-ska.off b{color:#ff9aa8}
+.vh-ska.watch{background:rgba(40,32,64,.8);border-color:rgba(201,166,255,.5);color:#e6dbff}
+.vh-ska.watch i,.vh-ska.watch b{color:#c9a6ff}
+.vh-ska:active{transform:scale(.96)}
 .vh-time b{color:#ffe38a}
 .vh-wave b{color:#8fe9ff}
 .vh-kill b{color:#ffb0c0}
@@ -1168,7 +1179,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   line-height:7px;text-shadow:0 1px 2px #000;letter-spacing:.04em}
 
 /* 파티 HUD (2~4인) */
-.vs-party{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 86px);z-index:5;
+.vs-party{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 104px);z-index:5;
   display:flex;gap:5px;justify-content:center;padding:0 8px;pointer-events:none;flex-wrap:nowrap}
 .vp-chip{display:flex;align-items:center;gap:5px;padding:3px 7px 3px 3px;border-radius:11px;
   background:rgba(6,3,10,.6);border:1.5px solid rgba(255,255,255,.12);max-width:32%}
@@ -1825,6 +1836,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
         <span class="vh-chip vh-wave"><i>🌊</i><b id="vs-wave">1</b></span>
         <span class="vh-chip vh-kill"><i>💀</i><b id="vs-kill">0</b></span>
         <span class="vh-chip vh-lv"><i>⭐</i><b id="vs-lv">1</b></span>
+        <button type="button" id="vs-ska" class="vh-chip vh-ska on" aria-pressed="true" title="스킬 자동 시전 켜기/끄기"><i>✦</i><b>스킬자동 ON</b></button>
       </div>
       <div class="vh-xp"><i id="vs-xp"></i><span id="vs-xp-txt">0 / 6</span></div>
     </div>
@@ -5339,14 +5351,62 @@ function norm(x, y) { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y /
 const ARENA_ZOOM = 1.38;
 const worldScale = (W, H) => clamp(Math.min(W, H) / 430 / ARENA_ZOOM, .52, 1.2);
 
+/* ---------- 무대 크기 — 사람이 많을수록 넓어진다 (#9001) ----------
+   화면(뷰포트)은 그대로 두고 «세계» 만 키운다. 세계가 화면보다 커지면
+   cameraFor · tickCamera 가 내 공을 따라가며 보여 준다.
+     · 1:1(2공) = 1.0배 — 지금까지와 똑같다
+     · 2:2(4공) ≈ 1.41배 · 5~6인 난투 ≈ 1.6~1.73배 · 대난투 = 2.2배(상한)
+     · 🦇 뱀서류는 인원 표대로 1 · 1.30 · 1.55 · 1.80배
+   벽·스폰·보석 자석·벽꿍 판정은 모두 B.bounds 를 쓰므로 세계가 커지면
+   그대로 같이 커진다. */
+const WORLD_MAX_K = 2.2;
+const VS_WORLD_K = { 1: 1, 2: 1.30, 3: 1.55, 4: 1.80 };
+function worldGrowFor(n) {
+  const c = Math.max(1, n | 0);
+  if (c <= 2) return 1;
+  return clamp(Math.sqrt(c / 2), 1, WORLD_MAX_K);
+}
+function surviveWorldK(n) { return VS_WORLD_K[clamp(n | 0, 1, 4)] || 1; }
+
+/* HUD 가 덮는 위쪽 높이 — 무대는 이 아래에서 시작한다 */
+function hudSafeTop(partyN) {
+  let top = 68;
+  try {
+    const tb = document.querySelector('.topbar');
+    if (tb) { const r = tb.getBoundingClientRect(); if (r.height > 0) top = Math.max(top, r.bottom); }
+  } catch (e) {}
+  if (partyN > 0) {
+    /* 뱀서류 — vs-hud(위 70 · 높이 31) 아래에 파티 칩 줄(104 · 높이 29)이 온다 */
+    top = Math.max(top, 70 + 31);
+    if (partyN > 1) top = Math.max(top, 104 + 29);
+  }
+  return top + 6;
+}
+
 /* ---------- battle construction ---------- */
-function computeBounds(count) {
+function computeBounds(count, opts) {
+  opts = opts || {};
   const W = GS.W, H = GS.H;
   const land = W > H * 1.18;
-  const n = count === undefined ? (GS.B && GS.B.balls ? GS.B.balls.length : 0) : count;
-  const top = (land ? 74 : 88) + (n > 8 ? 16 : 0);
+  let n = count === undefined ? (GS.B && GS.B.balls ? GS.B.balls.length : 0) : count;
+  const survive = !!opts.survive;
+  let k = 1, partyN = 0;
+  if (survive) {
+    partyN = opts.partyN || n;
+    k = surviveWorldK(partyN);
+  } else {
+    k = worldGrowFor(n);
+  }
+  let base = (land ? 74 : 88) + (n > 8 ? 16 : 0);
+  /* 다인전(2:2·난투)은 위쪽에 팀/명단 HUD 줄이 더 있다 — 무대가 그 밑에서 시작하게 (#9001) */
+  if (!survive && n > 2) base = Math.max(base, land ? 96 : 140);
+  const top = survive ? hudSafeTop(partyN) : base;
   const bottom = (land ? 82 : 106);
-  return { x: 8, y: top, w: Math.max(120, W - 16), h: Math.max(120, H - top - bottom) };
+  const ww = Math.round(W * k), wh = Math.round(H * k);
+  return {
+    x: 8, y: top, w: Math.max(120, ww - 16), h: Math.max(120, wh - top - bottom),
+    k: k, ww: ww, wh: wh, n: n
+  };
 }
 
 function newBattle(mode, playerId, oppId, opts) {
@@ -5471,6 +5531,7 @@ function newBattle(mode, playerId, oppId, opts) {
   });
   B.bounds = computeBounds(B.balls.length);
   placeBalls(B);
+  snapCamera(B);
   return B;
 }
 
@@ -5550,6 +5611,63 @@ function placeBalls(B) {
       b.vx = -Math.cos(a) * 40 * S; b.vy = -Math.sin(a) * 40 * S;
     });
   }
+}
+
+/* ---------- 카메라 — 세계가 화면보다 큰 판에서 내 공을 따라간다 (#9001) ---------- */
+/* 지금 카메라가 비출 공 — 뱀서류는 «나», 죽었으면 살아 있는 동료 / 다른 모드도 같다 */
+function camFocusBall(B) {
+  if (!B) return null;
+  if (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) {
+    const V = VSURV._V && VSURV._V();
+    if (V && V.party && V.party.length) {
+      const me = V.me || V.party[0];
+      if (me && !me.dead) return me;
+      for (const a of V.party) if (!a.dead) return a;
+      return me || V.party[0];
+    }
+  }
+  const p = B.player;
+  if (p && !p.dead) return p;
+  if (p) {
+    for (const b of B.balls) if (!b.dead && b.team === p.team && !b.isSummon) return b;
+  }
+  return p || null;
+}
+
+function camTargetOf(B) {
+  const bx = B.bounds || {};
+  const W = GS.W, H = GS.H;
+  const ww = bx.ww || W, wh = bx.wh || H;
+  const big = ww > W + .5 || wh > H + .5;
+  if (!big) return { x: W / 2, y: H / 2, big: false };
+  const f = camFocusBall(B);
+  let fx = f ? f.x : ww / 2;
+  let fy = f ? f.y : wh / 2;
+  fx = clamp(fx, Math.min(ww / 2, W / 2), Math.max(ww / 2, ww - W / 2));
+  fy = clamp(fy, Math.min(wh / 2, H / 2), Math.max(wh / 2, wh - H / 2));
+  return { x: fx, y: fy, big: true };
+}
+
+/* 판을 열 때는 한 번에 붙인다 (부드럽게 따라오면 처음에 엉뚱한 곳을 비춘다) */
+function snapCamera(B) {
+  if (!B) return;
+  const t = camTargetOf(B);
+  B.cam = { x: t.x, y: t.y };
+}
+
+function tickCamera(B, dt) {
+  if (!B) return;
+  const t = camTargetOf(B);
+  if (!B.cam) { B.cam = { x: t.x, y: t.y }; return; }
+  if (!t.big) { B.cam.x = t.x; B.cam.y = t.y; return; }
+  const k = Math.min(1, Math.max(0, dt) * 8);
+  B.cam.x += (t.x - B.cam.x) * k;
+  B.cam.y += (t.y - B.cam.y) * k;
+  /* 카메라가 세계 밖을 비추지 않게 한 번 더 조인다 */
+  const bx = B.bounds || {};
+  const W = GS.W, H = GS.H, ww = bx.ww || W, wh = bx.wh || H;
+  B.cam.x = clamp(B.cam.x, Math.min(ww / 2, W / 2), Math.max(ww / 2, ww - W / 2));
+  B.cam.y = clamp(B.cam.y, Math.min(wh / 2, H / 2), Math.max(wh / 2, wh - H / 2));
 }
 
 /* ---------- fx / text ---------- */
@@ -13049,6 +13167,8 @@ const ACC = 1560, DRAG = 2.05, MAXV = 760;
 
 function updateBattle(B, dt) {
   B.now += dt;
+  /* 🎥 인원이 많아 무대가 화면보다 큰 판 — 내 공을 따라가는 카메라 (#9001) */
+  tickCamera(B, dt);
   /* ⚡ 각성 시계 — 등장 컷신·히트스톱·비트다운 등으로 전장이 멈춰도 각성 시간은 흐른다 (#5584) */
   tickAwkClock(B, dt);
   /* 자기 컷신으로 전장이 멈춘 동안에도 그 주인공의 쿨다운은 돈다 (#5648) */
@@ -14217,8 +14337,9 @@ function resetRoundState(B) {
   /* 캐릭터 음성은 한 곳에서 — 새 판·결과 화면·나가기·새 대전이 같은 목록을 쓴다 */
   try { stopAllCharVoices(); } catch (e) {}
   for (const b of B.balls) resetBallForRound(b);
-  B.bounds = computeBounds(B.balls.length);
+  B.bounds = computeBounds(B.balls.length, B.mode === 'survive' ? { survive: true, partyN: (typeof VSURV !== 'undefined' && VSURV.partyN) ? VSURV.partyN() : 1 } : null);
   placeBalls(B);
+  snapCamera(B);
   /* HUD(상대 카드·체력 바·각성 바)를 새 판 상태로 */
   try { if (typeof UI !== 'undefined' && UI && UI.setupHud) UI.setupHud(); } catch (e) {}
 }
@@ -15347,12 +15468,17 @@ function loadImages() {
 }
 
 function buildArenaBg() {
-  const W = Math.max(1, Math.round(GS.W)), H = Math.max(1, Math.round(GS.H));
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const c = cv.getContext('2d');
   const B = GS.B;
-  const bx = B ? B.bounds : { x: 8, y: 60, w: W - 16, h: H - 164 };
+  const bx0 = B ? B.bounds : { x: 8, y: 60, w: GS.W - 16, h: GS.H - 164 };
+  /* 인원이 많을수록 세계가 화면보다 크다 — 배경도 세계 크기로 깐다 (#9001) */
+  const W = Math.max(1, Math.round(bx0.ww || GS.W)), H = Math.max(1, Math.round(bx0.wh || GS.H));
+  let ds = Math.min(2, Math.max(1, GS.dpr || 1));
+  if (W * H * ds * ds > 5.2e6) ds = 1;          /* 너무 큰 캔버스는 폰에서 부담 — 배율을 낮춘다 */
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * ds); cv.height = Math.round(H * ds);
+  const c = cv.getContext('2d');
+  if (ds !== 1) c.scale(ds, ds);
+  const bx = bx0;
 
   const g = c.createLinearGradient(0, 0, W * .3, H);
   g.addColorStop(0, '#241033');
@@ -15476,6 +15602,7 @@ function buildArenaBg() {
   c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1; c.stroke();
 
   bgCache = cv;
+  bgCache.__w = W; bgCache.__h = H;
 }
 
 function roundRect(c, x, y, w, h, r) {
@@ -15547,10 +15674,15 @@ function render() {
 
   c.save();
   c.translate(sx, sy);
+  c.translate(cam.px || 0, cam.py || 0);
   c.translate(cam.x, cam.y); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
 
-  if (bgCache) c.drawImage(bgCache, 0, 0, GS.W, GS.H);
-  else { c.fillStyle = '#12081c'; c.fillRect(0, 0, GS.W, GS.H); }
+  const bbx = B.bounds || {};
+  const ww = bbx.ww || GS.W, wh = bbx.wh || GS.H;
+  if (!GS.cam) GS.cam = { px: 0, py: 0, x: 0, y: 0, z: 1 };
+  GS.cam.px = cam.px || 0; GS.cam.py = cam.py || 0; GS.cam.x = cam.x; GS.cam.y = cam.y; GS.cam.z = cam.z;
+  if (bgCache) c.drawImage(bgCache, 0, 0, ww, wh);
+  else { c.fillStyle = '#12081c'; c.fillRect(0, 0, ww, wh); }
   drawDomains(c, B);
   drawIceFields(c, B);
   /* 🦇 뱀서류 — 경험치 보석 · 회복 아이템 · 보스 체력 바 (바닥과 공 사이) */
@@ -15608,12 +15740,141 @@ function render() {
   drawAwkCine(c, B);
   drawTimeStop(c, B);
 
+  /* 🧭 무대가 화면보다 넓은 판 — 화면 밖 아군·보스·상대를 가장자리 표시로 알린다 (#9001) */
+  drawOffscreenMarks(c, B);
+
   if (B.flash > 0) {
     c.globalAlpha = Math.min(.55, B.flash);
     c.fillStyle = B.flashColor;
     c.fillRect(0, 0, GS.W, GS.H);
     c.globalAlpha = 1;
   }
+}
+
+/* ============================================================
+   🧭 화면 밖 가장자리 표시 — 무대가 화면보다 클 때 (#9001)
+   내 공을 따라가는 카메라 밖으로 나간 동료·보스·상대가 어느 쪽에 있는지
+   가장자리에 작은 화살표와 이름으로 알려 준다.
+   ============================================================ */
+/* 화면에서 HUD(위)와 버튼(아래)이 덮는 높이 — 가장자리 표시가 그 밑으로만 뜨게.
+   매 프레임 DOM 을 재면 느려서 0.4초에 한 번만 잰다. */
+function offscreenBounds() {
+  const H = GS.H;
+  const now = (GS.B && GS.B.now) || 0;
+  if (GS._obT !== undefined && now - GS._obT < .4 && GS._ob) return GS._ob;
+  let top = 62, bot = 120;
+  try {
+    const ids = ['.topbar', '#hud-teams', '#vs-hud', '#vs-party', '#hud-enemies'];
+    for (const id of ids) {
+      const el = document.querySelector(id);
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > top) top = r.bottom;
+    }
+    const act = document.getElementById('act-row');
+    if (act) {
+      const r = act.getBoundingClientRect();
+      if (r.height > 0) bot = Math.max(bot, H - r.top + 8);
+    }
+  } catch (e) {}
+  top = Math.min(top + 10, H * .34);
+  /* 여러 명이 싸우는 판은 HUD 줄이 더 있다 — 이름표가 그 밑으로만 뜨게 바닥을 잡아 준다 */
+  const multi = (GS.B && GS.B.balls && GS.B.balls.length > 2) ||
+    (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn() && VSURV.partyN && VSURV.partyN() > 1);
+  top = Math.max(top, multi ? 148 : 74);
+  top = Math.min(top, H * .34);
+  bot = Math.min(Math.max(bot, 108), H * .30);
+  GS._ob = { top: top, bot: bot };
+  GS._obT = now;
+  return GS._ob;
+}
+
+function drawOffscreenMarks(c, B) {
+  const bx = B.bounds || {};
+  const W = GS.W, H = GS.H;
+  const ww = bx.ww || W, wh = bx.wh || H;
+  if (!(ww > W + .5 || wh > H + .5)) return;
+  if (B.bd || B.cutin || B.awkCine || B.ts) return;
+  const S = GS.S;
+  const cam = cameraFor(B);
+  const list = [];
+  GS._marks = [];
+  const vs = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) ? VSURV._V() : null;
+  if (vs && vs.party) {
+    const me = vs.me || vs.party[0];
+    for (const p of vs.party) {
+      if (p === me || p.dead) continue;
+      list.push({ b: p, col: p.char.color, lbl: p.char.short || p.char.name });
+    }
+    if (vs.boss && !vs.boss.dead) list.push({ b: vs.boss, col: '#ff6a86', lbl: 'DIO', boss: true });
+    for (const f of (vs.foes || [])) {
+      if (f.elite && !f.dead) { list.push({ b: f, col: '#8fd8ff', lbl: '엘리트' }); break; }
+    }
+  } else {
+    const me = B.player;
+    for (const b of B.balls) {
+      if (!b || b.dead || b === me || b.isSummon) continue;
+      const ally = me && b.team === me.team;
+      list.push({ b: b, col: ally ? '#8fe9ff' : (b.char.color || '#ff6a86'), lbl: b.char.short || b.char.name, ally: ally });
+    }
+  }
+  if (!list.length) return;
+
+  const insetX = 26;
+  const ui = offscreenBounds();
+  const topPad = ui.top;
+  const botPad = ui.bot;
+  const cx = W / 2, cy = topPad + (H - topPad - botPad) / 2;
+  const rx = W / 2 - insetX, ry = Math.max(40, (H - topPad - botPad) / 2);
+  const edgePad = 8;
+
+  c.save();
+  for (const it of list) {
+    const b = it.b;
+    const sx = (b.x - cam.x) * cam.z + cam.x + (cam.px || 0);
+    const sy = (b.y - cam.y) * cam.z + cam.y + (cam.py || 0);
+    if (sx > edgePad && sx < W - edgePad && sy > topPad && sy < H - botPad) continue;
+    let dx = sx - cx, dy = sy - cy;
+    const l = Math.hypot(dx, dy);
+    if (l < 1) { dx = 0; dy = -1; } else { dx /= l; dy /= l; }
+    const t = Math.min(rx / Math.max(.0015, Math.abs(dx)), ry / Math.max(.0015, Math.abs(dy)));
+    const px = cx + dx * t, py = cy + dy * t;
+    const ang = Math.atan2(dy, dx);
+    const r = (it.boss ? 10.5 : 9) * Math.max(.85, Math.min(1.1, S));
+    if (GS._marks) GS._marks.push({ lbl: it.lbl, x: Math.round(px), y: Math.round(py), ang: +ang.toFixed(2) });
+
+    c.save();
+    c.globalAlpha = it.boss ? .95 : .84;
+    /* 화살표 — 가장자리에서 그 방향을 가리킨다 */
+    c.save();
+    c.translate(px, py);
+    c.rotate(ang);
+    c.fillStyle = it.col;
+    c.shadowColor = it.col; c.shadowBlur = 8;
+    c.beginPath();
+    c.moveTo(r, 0); c.lineTo(-r * .55, -r * .62); c.lineTo(-r * .28, 0); c.lineTo(-r * .55, r * .62);
+    c.closePath(); c.fill();
+    c.restore();
+    /* 이름표 — 화살표보다 안쪽(화면 중앙 쪽)에 */
+    const fs = Math.max(8, Math.round(9 * Math.min(1.15, S)));
+    c.font = '900 ' + fs + 'px system-ui,-apple-system,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    const tw = c.measureText(it.lbl).width;
+    const lx = px - dx * r * 2.2, ly = py - dy * r * 2.2;
+    const bw = tw + 9, bh = fs + 6;
+    c.globalAlpha = .92;
+    c.fillStyle = 'rgba(6,3,10,.72)';
+    roundRect(c, lx - bw / 2, ly - bh / 2, bw, bh, bh / 2); c.fill();
+    c.strokeStyle = it.col; c.lineWidth = 1; c.globalAlpha = .55;
+    roundRect(c, lx - bw / 2, ly - bh / 2, bw, bh, bh / 2); c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = it.col;
+    c.fillText(it.lbl, lx, ly + .5);
+    c.restore();
+  }
+  c.restore();
 }
 
 /* ---------- 벽꿍 균열 (아레나 벽에 남는 금) ---------- */
@@ -20520,7 +20781,7 @@ function drawBubbles(c, B) {
   /* 내가 조준 중일 때는 내 말풍선을 감춰 조준 범위를 가리지 않게 한다 */
   const filtered = AIM.active && B.player ? ordered.filter(x => !(x.b && x.b.isPlayer)) : ordered;
   const shown = filtered.slice(Math.max(0, filtered.length - cap));
-  const topLimit = B.bd ? 42 : Math.max(6, B.bounds.y - 20);
+  const topLimit = B.bd ? 42 : ((B.bounds && (B.bounds.ww > GS.W + .5 || B.bounds.wh > GS.H + .5)) ? 8 : Math.max(6, B.bounds.y - 20));
   const placed = [];
 
   for (const it of shown) {
@@ -20531,8 +20792,8 @@ function drawBubbles(c, B) {
     const alpha = Math.min(inK, outK);
     if (alpha <= .02) continue;
 
-    const sx = (b.x - cam.x) * cam.z + cam.x;
-    const sy = (b.y - cam.y) * cam.z + cam.y;
+    const sx = (b.x - cam.x) * cam.z + cam.x + (cam.px || 0);
+    const sy = (b.y - cam.y) * cam.z + cam.y + (cam.py || 0);
     const sr = b.r * cam.z;
 
     const fs = Math.max(11.5, Math.min(16.5, 13.2 * S));
@@ -20553,7 +20814,7 @@ function drawBubbles(c, B) {
     let bx = clamp(sx - bw / 2, 6, Math.max(6, W - 6 - bw));
     // 비트다운 중 공격자 풍선은 피해자 반대쪽으로 비켜서 명장면을 가리지 않게
     if (B.bd && b === B.bd.a && B.bd.v) {
-      const vx = (B.bd.v.x - cam.x) * cam.z + cam.x;
+      const vx = (B.bd.v.x - cam.x) * cam.z + cam.x + (cam.px || 0);
       bx = clamp(bx + (sx >= vx ? -1 : 1) * bw * .42, 6, Math.max(6, W - 6 - bw));
     }
     by = clamp(by, 2, Math.max(2, H - bh - 60));
@@ -21976,7 +22237,13 @@ function drawZepImpact(c, W, H, S, at, cut, img, now) {
 function cameraFor(B) {
   const W = GS.W, H = GS.H;
   const bd = B.bd;
-  if (!bd || !bd.a || !bd.v) return { x: W / 2, y: H / 2, z: 1 };
+  const big = !!(B.bounds && (B.bounds.ww > W + .5 || B.bounds.wh > H + .5));
+  /* 다른 사람의 비트다운이 내 카메라를 채가면 안 된다 — 내 공이 엮였을 때만 (#9001) */
+  const me = (typeof camFocusBall === 'function') ? camFocusBall(B) : B.player;
+  const bdMine = !!(bd && bd.a && bd.v && (bd.a === me || bd.v === me));
+  const panX = big && !bdMine && B.cam ? W / 2 - B.cam.x : 0;
+  const panY = big && !bdMine && B.cam ? H / 2 - B.cam.y : 0;
+  if (!bd || !bd.a || !bd.v || (big && !bdMine)) return { x: W / 2, y: H / 2, z: 1, px: panX, py: panY };
   const t = bd.t;
   let z = 1.34;
   if (t < .3) z = lerp(1, 1.34, 1 - Math.pow(1 - clamp(t / .3, 0, 1), 2));
@@ -21984,7 +22251,7 @@ function cameraFor(B) {
   if (bd.phase === 'outro') outK = clamp(1 - bd.next / BD_OUT, 0, 1);
   z = lerp(z, 1, outK);
   const mx = (bd.a.x + bd.v.x) / 2, my = (bd.a.y + bd.v.y) / 2;
-  return { x: lerp(W / 2, mx, .8), y: lerp(H / 2, my, .8), z };
+  return { x: lerp(W / 2, mx, .8), y: lerp(H / 2, my, .8), z, px: 0, py: 0 };
 }
 
 function drawBeatdownWorld(c, B) {
@@ -23743,6 +24010,8 @@ const UI = {
       this.el.autoCheck.checked = GS.auto;
       this.el.btnAuto.classList.toggle('on', GS.auto);
       SFX.play('ui');
+      /* 🦇 뱀서류 — AUTO 는 «모두 자동(관전)». 스킬자동 칩도 그 상태를 보여 준다 (#9001) */
+      try { if (typeof VSURV !== 'undefined' && VSURV.syncSkillToggle) VSURV.syncSkillToggle(); } catch (e) {}
     });
     this.el.btnSound.addEventListener('click', () => {
       const m = SFX.toggle();
@@ -26422,6 +26691,40 @@ const VSURV = (function () {
      dir 은 끌어서 조준한 방향(없으면 가장 가까운 적). */
   const MB = { on: false, dir: null, pid: null, tip: false };
   const SETUP = { n: 1, allies: [], auto: true };
+  /* ✦ 스킬 자동 시전 — 내 공의 해금된 스킬·각성을 쿨마다 알아서 낼지 (#9001)
+     AI 동료는 언제나 자동이다. 값은 localStorage 에 기억한다. */
+  const SKILL_AUTO_KEY = 'jojo_vs_skill_auto';
+  let skillAuto = true;
+  try {
+    const raw = localStorage.getItem(SKILL_AUTO_KEY);
+    if (raw === '0') skillAuto = false;
+    else if (raw === '1') skillAuto = true;
+  } catch (e) {}
+  function setSkillAuto(on, silent) {
+    skillAuto = !!on;
+    try { localStorage.setItem(SKILL_AUTO_KEY, skillAuto ? '1' : '0'); } catch (e) {}
+    /* 온라인 협동 — 내 공의 스킬을 대신 내 주는 방장에게 바로 알린다 */
+    if (V && V.remote) {
+      const ax = (typeof AIM !== 'undefined' && AIM.active && AIM.dir) ? AIM.dir : null;
+      vsNetSend('vsi', {
+        k: vsMyKey(), x: +INPUT.x.toFixed(2), y: +INPUT.y.toFixed(2), g: INPUT.guard ? 1 : 0,
+        ax: ax ? +ax.x.toFixed(2) : 0, ay: ax ? +ax.y.toFixed(2) : 0, sk: skillAuto ? 1 : 0
+      });
+    }
+    syncSkillToggle();
+    if (!silent) {
+      try { UI.banner(skillAuto ? '✦ 스킬 자동 ON' : '✦ 스킬 자동 OFF — 직접 눌러 쓴다', 900); } catch (e) {}
+    }
+    return skillAuto;
+  }
+  /* 이 공의 스킬을 «자동» 으로 내도 되는가 */
+  function skillAutoFor(b) {
+    if (!b || !b.vs) return false;
+    if (!vsHumanBall(b)) return true;                 /* AI 동료는 언제나 자동 */
+    if (GS.auto) return true;                         /* 관전(AUTO) — 전부 맡긴다 */
+    if (b.vs.remote) return b.vs.skillAuto !== false; /* 남의 공 — 그 사람 설정을 따른다 */
+    return skillAuto;
+  }
   const FOE_IMG = {};        /* 적 초상 이미지 캐시 */
 
   function foeImg(id) {
@@ -26525,13 +26828,15 @@ const VSURV = (function () {
     p.team = 0; p.isPlayer = true; p.dead = false;
     p.hp = p.maxHp = p.char.hp;
     p.r = p.char.r * GS.S;
-    B.bounds = computeBounds(1);
+    B.bounds = computeBounds(ids.length, { survive: true, partyN: ids.length });
 
     V = {
       B, party: [p], foes: [], gems: [], items: [],
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       waveT: CFG.waveSec, paused: false, over: false, deadT: 0, best: loadBest(),
       hitT: 0, boss: null, bannerT: 0, seeds: 0,
+      /* 검증용 계수 — 자동으로 나간 스킬 수 (#9001) */
+      stat: { auto: 0, awk: 0 },
       /* 레벨업 라운드 (#8550) — 전원이 고를 때까지 전장을 멈춘다 */
       lp: null, lpCheckT: 0, cardOpenAt: 0
     };
@@ -26551,6 +26856,7 @@ const VSURV = (function () {
     placeParty(B);
     /* 인원이 정해진 뒤 필요 경험치를 다시 계산한다 (다인일수록 더 든다 · #8764) */
     V.party.forEach(function (b) { b.vs.need = xpNeed(b.vs.lv); });
+    snapCamera(B);
     return B;
   }
 
@@ -26596,6 +26902,7 @@ const VSURV = (function () {
     spawnBatch(3);
     syncSetup();
     syncButtons();
+    syncSkillToggle();
   }
 
   /* 판을 접는다 — 선택 화면으로 돌아갈 때 상태·음성을 모두 정리 */
@@ -26777,8 +27084,10 @@ const VSURV = (function () {
          AI 동료는 예전처럼 알아서 치고, AUTO 를 켜서 내 공을 맡겼을 때만
          (GS.auto) 내 평타도 알아서 나간다. */
       if (!manualBasicOnly(b)) autoBasic(B, b, dt);
-      autoSkills(B, b, dt);
-      autoAwaken(B, b);
+      if (skillAutoFor(b)) {
+        autoSkills(B, b, dt);
+        autoAwaken(B, b);
+      }
     }
     /* 👊 공격 버튼을 누르고 있는 동안 — 쿨마다 계속 친다 (#8929) */
     if (MB.on && !holdWatch()) {
@@ -27003,6 +27312,7 @@ const VSURV = (function () {
         b.vx = vx0; b.vy = vy0;
       }
       if (b.cd[slot] > 0) b.cd[slot] *= b.vs.cdMul[slot];
+      V.stat.auto++;
       break;                                   /* 한 프레임에 하나만 */
     }
   }
@@ -27014,6 +27324,7 @@ const VSURV = (function () {
     if (b.awk < AWK.max - .01) return;
     if (B.cutin || B.awkCine || B.bd || b.stun > 0) return;
     tryAwaken(B, b);
+    V.stat.awk++;
   }
 
   function slotUnlocked(b, slot) {
@@ -27205,7 +27516,8 @@ const VSURV = (function () {
     if (B.now - (V.gemSfxT || 0) > .13) { V.gemSfxT = B.now; SFX.play('select'); }
     /* 사람 플레이어 카드 — 온라인 협동은 아래 «전원 선택» 라운드가 연다 (#8550) */
     const human = V.party[0];
-    if (human && human.vs && human.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
+    /* 죽은 사람에게는 카드를 열지 않는다 — 열면 전장이 멈춰 «쓰러짐 → 결과 화면» 이 멈춰 버린다 (#9001) */
+    if (human && !human.dead && human.vs && human.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
   }
   function gemColor(g) { return g.kind === 'big' ? '#ffe38a' : g.kind === 'mid' ? '#8fe9ff' : '#7bf5a0'; }
 
@@ -27371,7 +27683,7 @@ const VSURV = (function () {
   /* ---------------- 카드 UI ---------------- */
   function openCards() {
     const b = V.me || V.party[0];
-    if (!b || !b.vs || b.vs.queue <= 0) return;
+    if (!b || !b.vs || b.vs.queue <= 0 || b.dead) return;
     V.paused = true;
     b.vs.cards = pickCards(b);
     renderCards(b);
@@ -27497,6 +27809,7 @@ const VSURV = (function () {
     const xt = $('vs-xp-txt');
     if (xt && p) xt.textContent = Math.floor(p.vs.xp) + ' / ' + p.vs.need;
     syncButtons();
+    syncSkillToggle();
   }
 
   /* 스킬 버튼 — 잠김일 때는 자물쇠, 열렸을 때는 진짜 기술 이름 */
@@ -27525,6 +27838,26 @@ const VSURV = (function () {
     if (!lbl) return;
     const want = on ? label : '잠금';
     if (lbl.textContent !== want) lbl.textContent = want;
+  }
+
+  /* ✦ 스킬자동 칩 — 지금 상태를 그대로 보여 준다 (#9001) */
+  function syncSkillToggle() {
+    const el = $('vs-ska');
+    if (!el) return;
+    const forced = !!GS.auto;
+    const on = forced || skillAuto;
+    const sig = (forced ? 'w' : (skillAuto ? '1' : '0'));
+    if (el.__sig === sig) return;          /* 매 프레임 불려도 DOM 은 한 번만 */
+    el.__sig = sig;
+    el.classList.toggle('on', on && !forced);
+    el.classList.toggle('off', !on || forced);
+    el.classList.toggle('watch', forced);
+    const t = el.querySelector('b');
+    if (t) t.textContent = forced ? '관전' : (skillAuto ? '스킬자동 ON' : '스킬자동 OFF');
+    el.setAttribute('aria-pressed', (skillAuto && !forced) ? 'true' : 'false');
+    el.title = forced
+      ? 'AUTO(관전) 중에는 모두 자동 — 먼저 AUTO 를 끄세요'
+      : (skillAuto ? '눌러서 스킬 자동을 끄기 (직접 쓰기)' : '눌러서 스킬 자동을 켜기');
   }
 
   function updatePartyUi() {
@@ -27672,8 +28005,12 @@ const VSURV = (function () {
     /* 보스 체력 바 */
     const boss = V.boss;
     if (boss && !boss.dead) {
-      const w = Math.min(bx.w * .78, 300 * S), h = 10 * S;
-      const x = bx.x + (bx.w - w) / 2, y = bx.y + 5 * S;
+      /* 카메라가 움직여도 보스 바는 화면 위쪽에 붙어 있게 (세계 좌표 → 화면 좌표) */
+      const cpx = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.px || 0) : 0;
+      const cpy = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.py || 0) : 0;
+      const sw = GS.W, sy0 = (V.party.length > 1 ? 140 : 108);
+      const w = Math.min(sw * .72, 300 * S), h = 10 * S;
+      const x = (typeof GS !== 'undefined' ? GS.W / 2 : 0) - w / 2 - cpx, y = sy0 - cpy;
       c.save();
       c.fillStyle = 'rgba(6,3,10,.72)';
       roundRect(c, x - 3 * S, y - 3 * S, w + 6 * S, h + 6 * S, (h + 6 * S) / 2); c.fill();
@@ -28061,11 +28398,28 @@ const VSURV = (function () {
   }
 
   /* ---- 방장: 스냅샷 ---- */
+  /* 스냅샷에 넣을 적의 거리 한계 — 가장 큰 화면 지름의 0.9배(≈ 한 화면 반경) */
+  function nearRadius() {
+    const d = Math.max(GS.W, GS.H) * .9;
+    return d * d;
+  }
+  function foeNearParty(f, r2) {
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const dx = p.x - f.x, dy = p.y - f.y;
+      if (dx * dx + dy * dy <= r2) return true;
+    }
+    return false;
+  }
+
   function vsPack() {
     const B = V.B;
+    const nearR2 = nearRadius();
     const s = {
       t: +B.t.toFixed(2), w: V.wave, k: V.kills, ov: V.over ? 1 : 0, pz: V.paused ? 1 : 0,
       lq: V.lp ? Object.keys(V.lp.wait).length : 0,
+      /* 호스트 무대 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그린다 (#9001) */
+      bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
       p: [], f: [], g: [], it: []
     };
     V.party.forEach(function (b) {
@@ -28075,9 +28429,12 @@ const VSURV = (function () {
     });
     for (const f of V.foes) {
       if (f.dead) continue;
+      /* 무대가 넓어졌다 — 화면 밖 멀리 있는 적까지 다 보내면 스냅샷만 무거워진다.
+         플레이어들 화면 근처(≈ 한 화면 반경)에 있는 적만, 보스·엘리트는 언제나 (#9001) */
+      if (!f.boss && !f.elite && !foeNearParty(f, nearR2)) continue;
       s.f.push([f.id, f.kind, Math.round(f.x), Math.round(f.y), Math.round(f.hp), Math.round(f.maxHp)]);
+      if (s.f.length >= 96) break;
     }
-    if (s.f.length > 96) s.f.length = 96;
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
     if (s.g.length > 60) s.g = s.g.slice(-60);
     for (const it of V.items) s.it.push([Math.round(it.x), Math.round(it.y)]);
@@ -28088,13 +28445,19 @@ const VSURV = (function () {
   function vsApply(s) {
     if (!V || !s || !V.remote) return;      /* 방장은 자기 스냅샷을 적용하지 않는다 */
     const B = V.B;
+    /* 좌표 변환 — 호스트 무대 → 내 화면 무대. 두 화면의 크기가 달라도 같은 자리를 가리킨다 */
+    const gb = B.bounds, hb = s.bx || gb;
+    const kx = hb.w > 10 ? gb.w / hb.w : 1;
+    const ky = hb.h > 10 ? gb.h / hb.h : 1;
+    const MX = function (x) { return gb.x + (x - hb.x) * kx; };
+    const MY = function (y) { return gb.y + (y - hb.y) * ky; };
     if (typeof s.t === 'number') B.t = s.t;
     if (typeof s.w === 'number' && s.w !== V.wave) { V.wave = s.w; UI.banner('WAVE ' + s.w, 900); }
     if (typeof s.k === 'number') V.kills = s.k;
     (s.p || []).forEach(function (a, i) {
       const b = V.party[i];
       if (!b) return;
-      b.tx = a[0]; b.ty = a[1];
+      b.tx = MX(a[0]); b.ty = MY(a[1]);
       b.hp = a[2]; b.maxHp = a[3] || b.maxHp;
       b.dead = !!a[4];
       b.vs.lv = a[5] || 1; b.vs.xp = a[6] || 0; b.vs.need = a[7] || 10;
@@ -28108,12 +28471,12 @@ const VSURV = (function () {
       seen[f[0]] = 1;
       let b = V.foeById[f[0]];
       if (!b) {
-        const pos = { x: f[2], y: f[3] };
+        const pos = { x: MX(f[2]), y: MY(f[3]) };
         b = makeFoe(f[1] || 'zombie', pos.x, pos.y, true);
         b.id = f[0];
         V.foeById[f[0]] = b;
       }
-      b.tx = f[2]; b.ty = f[3]; b.hp = f[4]; b.maxHp = f[5] || b.maxHp;
+      b.tx = MX(f[2]); b.ty = MY(f[3]); b.hp = f[4]; b.maxHp = f[5] || b.maxHp;
       b.dead = false;
     }
     for (const id in V.foeById) {
@@ -28125,8 +28488,8 @@ const VSURV = (function () {
       const j = V.foes.indexOf(b); if (j >= 0) V.foes.splice(j, 1);
     }
     /* 보석·아이템 */
-    V.gems = (s.g || []).map(function (g, i) { return { x: g[0], y: g[1], vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
-    V.items = (s.it || []).map(function (it) { return { x: it[0], y: it[1], kind: 'heart', life: 20, t: 0 }; });
+    V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
+    V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -28152,6 +28515,7 @@ const VSURV = (function () {
     const B = V.B;
     B.now += dt;
     B.t = B.t;
+    tickCamera(B, dt);
     updateVisuals(B, dt);
     /* 👊 내 평타 (#8929) — 게스트도 누르고 있으면 쿨마다 계속 친다.
        판정은 방장이 하고(remoteCast → vsi), 여기서는 내 화면 연출만 돈다.
@@ -28181,7 +28545,7 @@ const VSURV = (function () {
       if (AIM.active && AIM.dir) { ax = AIM.dir.x; ay = AIM.dir.y; }
       else if (Math.hypot(INPUT.x, INPUT.y) > .3) { const n = norm(INPUT.x, INPUT.y); ax = n.x; ay = n.y; }
       else { const p = V.me; ax = Math.cos(p.face || 0); ay = Math.sin(p.face || 0); }
-      vsNetSend('vsi', { k: vsMyKey(), x: +INPUT.x.toFixed(2), y: +INPUT.y.toFixed(2), g: INPUT.guard ? 1 : 0, ax: +ax.toFixed(2), ay: +ay.toFixed(2) });
+      vsNetSend('vsi', { k: vsMyKey(), x: +INPUT.x.toFixed(2), y: +INPUT.y.toFixed(2), g: INPUT.guard ? 1 : 0, ax: +ax.toFixed(2), ay: +ay.toFixed(2), sk: skillAuto ? 1 : 0 });
     }
     updatePartyUi();
   }
@@ -28197,6 +28561,7 @@ const VSURV = (function () {
     b.netCtl.x = clamp(+p.x || 0, -1, 1);
     b.netCtl.y = clamp(+p.y || 0, -1, 1);
     b.netCtl.guard = !!p.g;
+    if (p.sk === 0 || p.sk === 1) b.vs.skillAuto = !!p.sk;   /* 그 사람이 스킬 자동을 껐거나 켰다 */
     if (typeof p.ax === 'number' && Math.hypot(p.ax, p.ay) > .05) {
       const n = norm(p.ax, p.ay); b.netCtl.ax = n.x; b.netCtl.ay = n.y;
     }
@@ -28288,6 +28653,14 @@ const VSURV = (function () {
           if (b && b.vs.queue > 0) vsAskCards(b);
         });
       }
+      /* 쓰러진 사람은 기다리지 않는다 — 카드가 열린 채로 모두가 멈춰 있으면 안 된다 (#9001) */
+      Object.keys(lp.wait).forEach(function (k) {
+        const b = partyByKey(k);
+        if (!b || !b.dead) return;
+        delete lp.wait[k];
+        if (b.vs.cards) { applyCard(b, b.vs.cards[0]); b.vs.cards = null; }
+        b.vs.queue = 0;
+      });
     }
     /* 안전장치 — 30초가 넘으면 남은 사람은 첫 카드로 대신 고른다 (멈춘 채 갇히지 않게) */
     if (lp.t > 30) {
@@ -28431,10 +28804,11 @@ const VSURV = (function () {
     if (sub) sub.textContent = 'Lv.' + (V.me.vs.guestLv || 1) + ' — 강화를 하나 골라라 (전원이 고르면 다시 시작)';
   }
 
-  /* 게스트 — 방장이 «다 같이 재개» 를 알렸다 (#8550) */
+  /* 게스트 — 방장이 «다 같이 재개» 를 알렸다 (#8550)
+     내 카드가 아직 떠 있어도 닫는다 — 방장이 이미 내 몫을 골라 줬을 수 있다 (안 닫으면 혼자 영원히 멈춘다 · #9001) */
   function coopResume() {
     if (!V) return;
-    if (V.me && V.me.vs && V.me.vs.cards) return;   /* 내 카드가 아직 열려 있으면 그대로 */
+    if (V.me && V.me.vs && V.me.vs.cards) V.me.vs.cards = null;
     V.paused = false;
     closeCards();
   }
@@ -28483,6 +28857,11 @@ const VSURV = (function () {
       try { UI.el.hud.classList.toggle('vs', !!on); } catch (e) {}
     },
     slotUnlocked: slotUnlocked,
+    /* ✦ 스킬 자동 토글 (#9001) */
+    skillAuto: function () { return skillAuto; },
+    setSkillAuto: setSkillAuto,
+    syncSkillToggle: syncSkillToggle,
+    partyN: function () { return (V && V.party && V.party.length) || SETUP.n || 1; },
     cfg: CFG,
     foes: FOES,
     /* --- 내부 --- */
@@ -28515,7 +28894,7 @@ const VSURV = (function () {
         }
       }
       const h = V.party[0];
-      if (h && h.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
+      if (h && !h.dead && h.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
     },
     _hurtPlayer: function (n) {
       if (!V || !V.party[0]) return;
@@ -28532,6 +28911,10 @@ const VSURV = (function () {
       const p = V.party[0];
       return {
         wave: V.wave, t: +V.B.t.toFixed(2), kills: V.kills,
+        skillAuto: skillAuto, auto: !!GS.auto,
+        casts: { auto: V.stat.auto | 0, awk: V.stat.awk | 0 },
+        world: V.B.bounds ? { k: V.B.bounds.k || 1, ww: V.B.bounds.ww || 0, wh: V.B.bounds.wh || 0,
+          x: V.B.bounds.x, y: V.B.bounds.y, w: Math.round(V.B.bounds.w), h: Math.round(V.B.bounds.h) } : null,
         party: V.party.map(function (b) {
           return {
             id: b.char.id, name: b.char.name, ally: !!b.vsAlly, dead: !!b.dead,
@@ -28612,7 +28995,13 @@ const VSURV = (function () {
 
     const _begin = UI._beginBattle.bind(UI);
     UI._beginBattle = function (mapId, opts) {
-      if (GS.mode !== 'survive') return _begin(mapId, opts);
+      if (GS.mode !== 'survive') {
+        /* 다른 모드로 넘어갈 때 뱀서류 HUD·판이 남아 있으면 같이 걷어낸다 (#9001) */
+        try { if (VSURV.isOn()) VSURV.stop(); } catch (e) {}
+        const vh = document.getElementById('vs-hud'); if (vh) vh.classList.add('hidden');
+        const vp = document.getElementById('vs-party'); if (vp) vp.classList.add('hidden');
+        return _begin(mapId, opts);
+      }
       /* ---- 뱀서류 시작 ---- */
       const ui = UI;
       GS.mapId = 'normal';
@@ -28681,6 +29070,23 @@ const VSURV = (function () {
         }
       }, true);
     }
+
+    /* ✦ 스킬자동 토글 (#9001) — HUD 칩을 누르면 켜고 끈다 */
+    const ska = document.getElementById('vs-ska');
+    if (ska && !ska.__vsHooked) {
+      ska.__vsHooked = true;
+      ska.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        SFX.play('ui');
+        if (GS.auto) {
+          /* AUTO(관전) 중에는 모두 자동 — 먼저 AUTO 를 끄라고 알린다 */
+          UI.banner('AUTO(관전) 중 — 먼저 AUTO 를 끄세요', 1000);
+          return;
+        }
+        VSURV.setSkillAuto(!VSURV.skillAuto());
+      });
+    }
+    try { VSURV.syncSkillToggle(); } catch (e) {}
 
     /* step — 뱀서류 업데이트 */
     const _step = UI.step.bind(UI);

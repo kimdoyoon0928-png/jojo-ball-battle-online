@@ -1137,7 +1137,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   border-radius:5px;padding:1px 4px}
 
 /* 전투 HUD */
-.vs-hud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 52px);transform:translateX(-50%);
+.vs-hud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);
   z-index:5;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;
   width:min(94%,420px)}
 .vh-row{display:flex;align-items:center;gap:5px;justify-content:center;flex-wrap:nowrap}
@@ -1146,6 +1146,17 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   font-size:11px;font-weight:900;color:#f6ecd8;font-variant-numeric:tabular-nums;
   text-shadow:0 1px 3px #000}
 .vh-chip i{font-style:normal;font-size:9px;opacity:.9}
+/* ✦ 스킬자동 토글 — HUD 칩 줄 끝 (#9001) */
+.vh-ska{font-family:inherit;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;
+  transition:background .12s,border-color .12s,color .12s;flex:0 0 auto}
+.vh-ska b{font-size:9.5px;font-weight:900;letter-spacing:-.02em}
+.vh-ska.on{background:rgba(24,72,52,.75);border-color:rgba(123,245,160,.75);color:#d8ffe8}
+.vh-ska.on i,.vh-ska.on b{color:#7bf5a0}
+.vh-ska.off{background:rgba(58,20,32,.78);border-color:rgba(255,138,160,.55);color:#ffd9e0}
+.vh-ska.off i,.vh-ska.off b{color:#ff9aa8}
+.vh-ska.watch{background:rgba(40,32,64,.8);border-color:rgba(201,166,255,.5);color:#e6dbff}
+.vh-ska.watch i,.vh-ska.watch b{color:#c9a6ff}
+.vh-ska:active{transform:scale(.96)}
 .vh-time b{color:#ffe38a}
 .vh-wave b{color:#8fe9ff}
 .vh-kill b{color:#ffb0c0}
@@ -1158,7 +1169,7 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   line-height:7px;text-shadow:0 1px 2px #000;letter-spacing:.04em}
 
 /* 파티 HUD (2~4인) */
-.vs-party{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 86px);z-index:5;
+.vs-party{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 104px);z-index:5;
   display:flex;gap:5px;justify-content:center;padding:0 8px;pointer-events:none;flex-wrap:nowrap}
 .vp-chip{display:flex;align-items:center;gap:5px;padding:3px 7px 3px 3px;border-radius:11px;
   background:rgba(6,3,10,.6);border:1.5px solid rgba(255,255,255,.12);max-width:32%}

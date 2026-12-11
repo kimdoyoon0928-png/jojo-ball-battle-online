@@ -158,12 +158,17 @@ function loadImages() {
 }
 
 function buildArenaBg() {
-  const W = Math.max(1, Math.round(GS.W)), H = Math.max(1, Math.round(GS.H));
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const c = cv.getContext('2d');
   const B = GS.B;
-  const bx = B ? B.bounds : { x: 8, y: 60, w: W - 16, h: H - 164 };
+  const bx0 = B ? B.bounds : { x: 8, y: 60, w: GS.W - 16, h: GS.H - 164 };
+  /* 인원이 많을수록 세계가 화면보다 크다 — 배경도 세계 크기로 깐다 (#9001) */
+  const W = Math.max(1, Math.round(bx0.ww || GS.W)), H = Math.max(1, Math.round(bx0.wh || GS.H));
+  let ds = Math.min(2, Math.max(1, GS.dpr || 1));
+  if (W * H * ds * ds > 5.2e6) ds = 1;          /* 너무 큰 캔버스는 폰에서 부담 — 배율을 낮춘다 */
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * ds); cv.height = Math.round(H * ds);
+  const c = cv.getContext('2d');
+  if (ds !== 1) c.scale(ds, ds);
+  const bx = bx0;
 
   const g = c.createLinearGradient(0, 0, W * .3, H);
   g.addColorStop(0, '#241033');
@@ -287,6 +292,7 @@ function buildArenaBg() {
   c.strokeStyle = 'rgba(255,255,255,.06)'; c.lineWidth = 1; c.stroke();
 
   bgCache = cv;
+  bgCache.__w = W; bgCache.__h = H;
 }
 
 function roundRect(c, x, y, w, h, r) {
@@ -358,10 +364,15 @@ function render() {
 
   c.save();
   c.translate(sx, sy);
+  c.translate(cam.px || 0, cam.py || 0);
   c.translate(cam.x, cam.y); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
 
-  if (bgCache) c.drawImage(bgCache, 0, 0, GS.W, GS.H);
-  else { c.fillStyle = '#12081c'; c.fillRect(0, 0, GS.W, GS.H); }
+  const bbx = B.bounds || {};
+  const ww = bbx.ww || GS.W, wh = bbx.wh || GS.H;
+  if (!GS.cam) GS.cam = { px: 0, py: 0, x: 0, y: 0, z: 1 };
+  GS.cam.px = cam.px || 0; GS.cam.py = cam.py || 0; GS.cam.x = cam.x; GS.cam.y = cam.y; GS.cam.z = cam.z;
+  if (bgCache) c.drawImage(bgCache, 0, 0, ww, wh);
+  else { c.fillStyle = '#12081c'; c.fillRect(0, 0, ww, wh); }
   drawDomains(c, B);
   drawIceFields(c, B);
   /* 🦇 뱀서류 — 경험치 보석 · 회복 아이템 · 보스 체력 바 (바닥과 공 사이) */
@@ -419,12 +430,141 @@ function render() {
   drawAwkCine(c, B);
   drawTimeStop(c, B);
 
+  /* 🧭 무대가 화면보다 넓은 판 — 화면 밖 아군·보스·상대를 가장자리 표시로 알린다 (#9001) */
+  drawOffscreenMarks(c, B);
+
   if (B.flash > 0) {
     c.globalAlpha = Math.min(.55, B.flash);
     c.fillStyle = B.flashColor;
     c.fillRect(0, 0, GS.W, GS.H);
     c.globalAlpha = 1;
   }
+}
+
+/* ============================================================
+   🧭 화면 밖 가장자리 표시 — 무대가 화면보다 클 때 (#9001)
+   내 공을 따라가는 카메라 밖으로 나간 동료·보스·상대가 어느 쪽에 있는지
+   가장자리에 작은 화살표와 이름으로 알려 준다.
+   ============================================================ */
+/* 화면에서 HUD(위)와 버튼(아래)이 덮는 높이 — 가장자리 표시가 그 밑으로만 뜨게.
+   매 프레임 DOM 을 재면 느려서 0.4초에 한 번만 잰다. */
+function offscreenBounds() {
+  const H = GS.H;
+  const now = (GS.B && GS.B.now) || 0;
+  if (GS._obT !== undefined && now - GS._obT < .4 && GS._ob) return GS._ob;
+  let top = 62, bot = 120;
+  try {
+    const ids = ['.topbar', '#hud-teams', '#vs-hud', '#vs-party', '#hud-enemies'];
+    for (const id of ids) {
+      const el = document.querySelector(id);
+      if (!el) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > top) top = r.bottom;
+    }
+    const act = document.getElementById('act-row');
+    if (act) {
+      const r = act.getBoundingClientRect();
+      if (r.height > 0) bot = Math.max(bot, H - r.top + 8);
+    }
+  } catch (e) {}
+  top = Math.min(top + 10, H * .34);
+  /* 여러 명이 싸우는 판은 HUD 줄이 더 있다 — 이름표가 그 밑으로만 뜨게 바닥을 잡아 준다 */
+  const multi = (GS.B && GS.B.balls && GS.B.balls.length > 2) ||
+    (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn() && VSURV.partyN && VSURV.partyN() > 1);
+  top = Math.max(top, multi ? 148 : 74);
+  top = Math.min(top, H * .34);
+  bot = Math.min(Math.max(bot, 108), H * .30);
+  GS._ob = { top: top, bot: bot };
+  GS._obT = now;
+  return GS._ob;
+}
+
+function drawOffscreenMarks(c, B) {
+  const bx = B.bounds || {};
+  const W = GS.W, H = GS.H;
+  const ww = bx.ww || W, wh = bx.wh || H;
+  if (!(ww > W + .5 || wh > H + .5)) return;
+  if (B.bd || B.cutin || B.awkCine || B.ts) return;
+  const S = GS.S;
+  const cam = cameraFor(B);
+  const list = [];
+  GS._marks = [];
+  const vs = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) ? VSURV._V() : null;
+  if (vs && vs.party) {
+    const me = vs.me || vs.party[0];
+    for (const p of vs.party) {
+      if (p === me || p.dead) continue;
+      list.push({ b: p, col: p.char.color, lbl: p.char.short || p.char.name });
+    }
+    if (vs.boss && !vs.boss.dead) list.push({ b: vs.boss, col: '#ff6a86', lbl: 'DIO', boss: true });
+    for (const f of (vs.foes || [])) {
+      if (f.elite && !f.dead) { list.push({ b: f, col: '#8fd8ff', lbl: '엘리트' }); break; }
+    }
+  } else {
+    const me = B.player;
+    for (const b of B.balls) {
+      if (!b || b.dead || b === me || b.isSummon) continue;
+      const ally = me && b.team === me.team;
+      list.push({ b: b, col: ally ? '#8fe9ff' : (b.char.color || '#ff6a86'), lbl: b.char.short || b.char.name, ally: ally });
+    }
+  }
+  if (!list.length) return;
+
+  const insetX = 26;
+  const ui = offscreenBounds();
+  const topPad = ui.top;
+  const botPad = ui.bot;
+  const cx = W / 2, cy = topPad + (H - topPad - botPad) / 2;
+  const rx = W / 2 - insetX, ry = Math.max(40, (H - topPad - botPad) / 2);
+  const edgePad = 8;
+
+  c.save();
+  for (const it of list) {
+    const b = it.b;
+    const sx = (b.x - cam.x) * cam.z + cam.x + (cam.px || 0);
+    const sy = (b.y - cam.y) * cam.z + cam.y + (cam.py || 0);
+    if (sx > edgePad && sx < W - edgePad && sy > topPad && sy < H - botPad) continue;
+    let dx = sx - cx, dy = sy - cy;
+    const l = Math.hypot(dx, dy);
+    if (l < 1) { dx = 0; dy = -1; } else { dx /= l; dy /= l; }
+    const t = Math.min(rx / Math.max(.0015, Math.abs(dx)), ry / Math.max(.0015, Math.abs(dy)));
+    const px = cx + dx * t, py = cy + dy * t;
+    const ang = Math.atan2(dy, dx);
+    const r = (it.boss ? 10.5 : 9) * Math.max(.85, Math.min(1.1, S));
+    if (GS._marks) GS._marks.push({ lbl: it.lbl, x: Math.round(px), y: Math.round(py), ang: +ang.toFixed(2) });
+
+    c.save();
+    c.globalAlpha = it.boss ? .95 : .84;
+    /* 화살표 — 가장자리에서 그 방향을 가리킨다 */
+    c.save();
+    c.translate(px, py);
+    c.rotate(ang);
+    c.fillStyle = it.col;
+    c.shadowColor = it.col; c.shadowBlur = 8;
+    c.beginPath();
+    c.moveTo(r, 0); c.lineTo(-r * .55, -r * .62); c.lineTo(-r * .28, 0); c.lineTo(-r * .55, r * .62);
+    c.closePath(); c.fill();
+    c.restore();
+    /* 이름표 — 화살표보다 안쪽(화면 중앙 쪽)에 */
+    const fs = Math.max(8, Math.round(9 * Math.min(1.15, S)));
+    c.font = '900 ' + fs + 'px system-ui,-apple-system,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    const tw = c.measureText(it.lbl).width;
+    const lx = px - dx * r * 2.2, ly = py - dy * r * 2.2;
+    const bw = tw + 9, bh = fs + 6;
+    c.globalAlpha = .92;
+    c.fillStyle = 'rgba(6,3,10,.72)';
+    roundRect(c, lx - bw / 2, ly - bh / 2, bw, bh, bh / 2); c.fill();
+    c.strokeStyle = it.col; c.lineWidth = 1; c.globalAlpha = .55;
+    roundRect(c, lx - bw / 2, ly - bh / 2, bw, bh, bh / 2); c.stroke();
+    c.globalAlpha = 1;
+    c.fillStyle = it.col;
+    c.fillText(it.lbl, lx, ly + .5);
+    c.restore();
+  }
+  c.restore();
 }
 
 /* ---------- 벽꿍 균열 (아레나 벽에 남는 금) ---------- */
@@ -5331,7 +5471,7 @@ function drawBubbles(c, B) {
   /* 내가 조준 중일 때는 내 말풍선을 감춰 조준 범위를 가리지 않게 한다 */
   const filtered = AIM.active && B.player ? ordered.filter(x => !(x.b && x.b.isPlayer)) : ordered;
   const shown = filtered.slice(Math.max(0, filtered.length - cap));
-  const topLimit = B.bd ? 42 : Math.max(6, B.bounds.y - 20);
+  const topLimit = B.bd ? 42 : ((B.bounds && (B.bounds.ww > GS.W + .5 || B.bounds.wh > GS.H + .5)) ? 8 : Math.max(6, B.bounds.y - 20));
   const placed = [];
 
   for (const it of shown) {
@@ -5342,8 +5482,8 @@ function drawBubbles(c, B) {
     const alpha = Math.min(inK, outK);
     if (alpha <= .02) continue;
 
-    const sx = (b.x - cam.x) * cam.z + cam.x;
-    const sy = (b.y - cam.y) * cam.z + cam.y;
+    const sx = (b.x - cam.x) * cam.z + cam.x + (cam.px || 0);
+    const sy = (b.y - cam.y) * cam.z + cam.y + (cam.py || 0);
     const sr = b.r * cam.z;
 
     const fs = Math.max(11.5, Math.min(16.5, 13.2 * S));
@@ -5364,7 +5504,7 @@ function drawBubbles(c, B) {
     let bx = clamp(sx - bw / 2, 6, Math.max(6, W - 6 - bw));
     // 비트다운 중 공격자 풍선은 피해자 반대쪽으로 비켜서 명장면을 가리지 않게
     if (B.bd && b === B.bd.a && B.bd.v) {
-      const vx = (B.bd.v.x - cam.x) * cam.z + cam.x;
+      const vx = (B.bd.v.x - cam.x) * cam.z + cam.x + (cam.px || 0);
       bx = clamp(bx + (sx >= vx ? -1 : 1) * bw * .42, 6, Math.max(6, W - 6 - bw));
     }
     by = clamp(by, 2, Math.max(2, H - bh - 60));
@@ -6787,7 +6927,13 @@ function drawZepImpact(c, W, H, S, at, cut, img, now) {
 function cameraFor(B) {
   const W = GS.W, H = GS.H;
   const bd = B.bd;
-  if (!bd || !bd.a || !bd.v) return { x: W / 2, y: H / 2, z: 1 };
+  const big = !!(B.bounds && (B.bounds.ww > W + .5 || B.bounds.wh > H + .5));
+  /* 다른 사람의 비트다운이 내 카메라를 채가면 안 된다 — 내 공이 엮였을 때만 (#9001) */
+  const me = (typeof camFocusBall === 'function') ? camFocusBall(B) : B.player;
+  const bdMine = !!(bd && bd.a && bd.v && (bd.a === me || bd.v === me));
+  const panX = big && !bdMine && B.cam ? W / 2 - B.cam.x : 0;
+  const panY = big && !bdMine && B.cam ? H / 2 - B.cam.y : 0;
+  if (!bd || !bd.a || !bd.v || (big && !bdMine)) return { x: W / 2, y: H / 2, z: 1, px: panX, py: panY };
   const t = bd.t;
   let z = 1.34;
   if (t < .3) z = lerp(1, 1.34, 1 - Math.pow(1 - clamp(t / .3, 0, 1), 2));
@@ -6795,7 +6941,7 @@ function cameraFor(B) {
   if (bd.phase === 'outro') outK = clamp(1 - bd.next / BD_OUT, 0, 1);
   z = lerp(z, 1, outK);
   const mx = (bd.a.x + bd.v.x) / 2, my = (bd.a.y + bd.v.y) / 2;
-  return { x: lerp(W / 2, mx, .8), y: lerp(H / 2, my, .8), z };
+  return { x: lerp(W / 2, mx, .8), y: lerp(H / 2, my, .8), z, px: 0, py: 0 };
 }
 
 function drawBeatdownWorld(c, B) {

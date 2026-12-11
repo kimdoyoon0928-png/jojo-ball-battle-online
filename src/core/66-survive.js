@@ -51,6 +51,40 @@ const VSURV = (function () {
      dir 은 끌어서 조준한 방향(없으면 가장 가까운 적). */
   const MB = { on: false, dir: null, pid: null, tip: false };
   const SETUP = { n: 1, allies: [], auto: true };
+  /* ✦ 스킬 자동 시전 — 내 공의 해금된 스킬·각성을 쿨마다 알아서 낼지 (#9001)
+     AI 동료는 언제나 자동이다. 값은 localStorage 에 기억한다. */
+  const SKILL_AUTO_KEY = 'jojo_vs_skill_auto';
+  let skillAuto = true;
+  try {
+    const raw = localStorage.getItem(SKILL_AUTO_KEY);
+    if (raw === '0') skillAuto = false;
+    else if (raw === '1') skillAuto = true;
+  } catch (e) {}
+  function setSkillAuto(on, silent) {
+    skillAuto = !!on;
+    try { localStorage.setItem(SKILL_AUTO_KEY, skillAuto ? '1' : '0'); } catch (e) {}
+    /* 온라인 협동 — 내 공의 스킬을 대신 내 주는 방장에게 바로 알린다 */
+    if (V && V.remote) {
+      const ax = (typeof AIM !== 'undefined' && AIM.active && AIM.dir) ? AIM.dir : null;
+      vsNetSend('vsi', {
+        k: vsMyKey(), x: +INPUT.x.toFixed(2), y: +INPUT.y.toFixed(2), g: INPUT.guard ? 1 : 0,
+        ax: ax ? +ax.x.toFixed(2) : 0, ay: ax ? +ax.y.toFixed(2) : 0, sk: skillAuto ? 1 : 0
+      });
+    }
+    syncSkillToggle();
+    if (!silent) {
+      try { UI.banner(skillAuto ? '✦ 스킬 자동 ON' : '✦ 스킬 자동 OFF — 직접 눌러 쓴다', 900); } catch (e) {}
+    }
+    return skillAuto;
+  }
+  /* 이 공의 스킬을 «자동» 으로 내도 되는가 */
+  function skillAutoFor(b) {
+    if (!b || !b.vs) return false;
+    if (!vsHumanBall(b)) return true;                 /* AI 동료는 언제나 자동 */
+    if (GS.auto) return true;                         /* 관전(AUTO) — 전부 맡긴다 */
+    if (b.vs.remote) return b.vs.skillAuto !== false; /* 남의 공 — 그 사람 설정을 따른다 */
+    return skillAuto;
+  }
   const FOE_IMG = {};        /* 적 초상 이미지 캐시 */
 
   function foeImg(id) {
@@ -154,13 +188,15 @@ const VSURV = (function () {
     p.team = 0; p.isPlayer = true; p.dead = false;
     p.hp = p.maxHp = p.char.hp;
     p.r = p.char.r * GS.S;
-    B.bounds = computeBounds(1);
+    B.bounds = computeBounds(ids.length, { survive: true, partyN: ids.length });
 
     V = {
       B, party: [p], foes: [], gems: [], items: [],
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       waveT: CFG.waveSec, paused: false, over: false, deadT: 0, best: loadBest(),
       hitT: 0, boss: null, bannerT: 0, seeds: 0,
+      /* 검증용 계수 — 자동으로 나간 스킬 수 (#9001) */
+      stat: { auto: 0, awk: 0 },
       /* 레벨업 라운드 (#8550) — 전원이 고를 때까지 전장을 멈춘다 */
       lp: null, lpCheckT: 0, cardOpenAt: 0
     };
@@ -180,6 +216,7 @@ const VSURV = (function () {
     placeParty(B);
     /* 인원이 정해진 뒤 필요 경험치를 다시 계산한다 (다인일수록 더 든다 · #8764) */
     V.party.forEach(function (b) { b.vs.need = xpNeed(b.vs.lv); });
+    snapCamera(B);
     return B;
   }
 
@@ -225,6 +262,7 @@ const VSURV = (function () {
     spawnBatch(3);
     syncSetup();
     syncButtons();
+    syncSkillToggle();
   }
 
   /* 판을 접는다 — 선택 화면으로 돌아갈 때 상태·음성을 모두 정리 */
@@ -406,8 +444,10 @@ const VSURV = (function () {
          AI 동료는 예전처럼 알아서 치고, AUTO 를 켜서 내 공을 맡겼을 때만
          (GS.auto) 내 평타도 알아서 나간다. */
       if (!manualBasicOnly(b)) autoBasic(B, b, dt);
-      autoSkills(B, b, dt);
-      autoAwaken(B, b);
+      if (skillAutoFor(b)) {
+        autoSkills(B, b, dt);
+        autoAwaken(B, b);
+      }
     }
     /* 👊 공격 버튼을 누르고 있는 동안 — 쿨마다 계속 친다 (#8929) */
     if (MB.on && !holdWatch()) {
@@ -632,6 +672,7 @@ const VSURV = (function () {
         b.vx = vx0; b.vy = vy0;
       }
       if (b.cd[slot] > 0) b.cd[slot] *= b.vs.cdMul[slot];
+      V.stat.auto++;
       break;                                   /* 한 프레임에 하나만 */
     }
   }
@@ -643,6 +684,7 @@ const VSURV = (function () {
     if (b.awk < AWK.max - .01) return;
     if (B.cutin || B.awkCine || B.bd || b.stun > 0) return;
     tryAwaken(B, b);
+    V.stat.awk++;
   }
 
   function slotUnlocked(b, slot) {
@@ -834,7 +876,8 @@ const VSURV = (function () {
     if (B.now - (V.gemSfxT || 0) > .13) { V.gemSfxT = B.now; SFX.play('select'); }
     /* 사람 플레이어 카드 — 온라인 협동은 아래 «전원 선택» 라운드가 연다 (#8550) */
     const human = V.party[0];
-    if (human && human.vs && human.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
+    /* 죽은 사람에게는 카드를 열지 않는다 — 열면 전장이 멈춰 «쓰러짐 → 결과 화면» 이 멈춰 버린다 (#9001) */
+    if (human && !human.dead && human.vs && human.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
   }
   function gemColor(g) { return g.kind === 'big' ? '#ffe38a' : g.kind === 'mid' ? '#8fe9ff' : '#7bf5a0'; }
 
@@ -1000,7 +1043,7 @@ const VSURV = (function () {
   /* ---------------- 카드 UI ---------------- */
   function openCards() {
     const b = V.me || V.party[0];
-    if (!b || !b.vs || b.vs.queue <= 0) return;
+    if (!b || !b.vs || b.vs.queue <= 0 || b.dead) return;
     V.paused = true;
     b.vs.cards = pickCards(b);
     renderCards(b);
@@ -1126,6 +1169,7 @@ const VSURV = (function () {
     const xt = $('vs-xp-txt');
     if (xt && p) xt.textContent = Math.floor(p.vs.xp) + ' / ' + p.vs.need;
     syncButtons();
+    syncSkillToggle();
   }
 
   /* 스킬 버튼 — 잠김일 때는 자물쇠, 열렸을 때는 진짜 기술 이름 */
@@ -1154,6 +1198,26 @@ const VSURV = (function () {
     if (!lbl) return;
     const want = on ? label : '잠금';
     if (lbl.textContent !== want) lbl.textContent = want;
+  }
+
+  /* ✦ 스킬자동 칩 — 지금 상태를 그대로 보여 준다 (#9001) */
+  function syncSkillToggle() {
+    const el = $('vs-ska');
+    if (!el) return;
+    const forced = !!GS.auto;
+    const on = forced || skillAuto;
+    const sig = (forced ? 'w' : (skillAuto ? '1' : '0'));
+    if (el.__sig === sig) return;          /* 매 프레임 불려도 DOM 은 한 번만 */
+    el.__sig = sig;
+    el.classList.toggle('on', on && !forced);
+    el.classList.toggle('off', !on || forced);
+    el.classList.toggle('watch', forced);
+    const t = el.querySelector('b');
+    if (t) t.textContent = forced ? '관전' : (skillAuto ? '스킬자동 ON' : '스킬자동 OFF');
+    el.setAttribute('aria-pressed', (skillAuto && !forced) ? 'true' : 'false');
+    el.title = forced
+      ? 'AUTO(관전) 중에는 모두 자동 — 먼저 AUTO 를 끄세요'
+      : (skillAuto ? '눌러서 스킬 자동을 끄기 (직접 쓰기)' : '눌러서 스킬 자동을 켜기');
   }
 
   function updatePartyUi() {
@@ -1301,8 +1365,12 @@ const VSURV = (function () {
     /* 보스 체력 바 */
     const boss = V.boss;
     if (boss && !boss.dead) {
-      const w = Math.min(bx.w * .78, 300 * S), h = 10 * S;
-      const x = bx.x + (bx.w - w) / 2, y = bx.y + 5 * S;
+      /* 카메라가 움직여도 보스 바는 화면 위쪽에 붙어 있게 (세계 좌표 → 화면 좌표) */
+      const cpx = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.px || 0) : 0;
+      const cpy = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.py || 0) : 0;
+      const sw = GS.W, sy0 = (V.party.length > 1 ? 140 : 108);
+      const w = Math.min(sw * .72, 300 * S), h = 10 * S;
+      const x = (typeof GS !== 'undefined' ? GS.W / 2 : 0) - w / 2 - cpx, y = sy0 - cpy;
       c.save();
       c.fillStyle = 'rgba(6,3,10,.72)';
       roundRect(c, x - 3 * S, y - 3 * S, w + 6 * S, h + 6 * S, (h + 6 * S) / 2); c.fill();
@@ -1690,11 +1758,28 @@ const VSURV = (function () {
   }
 
   /* ---- 방장: 스냅샷 ---- */
+  /* 스냅샷에 넣을 적의 거리 한계 — 가장 큰 화면 지름의 0.9배(≈ 한 화면 반경) */
+  function nearRadius() {
+    const d = Math.max(GS.W, GS.H) * .9;
+    return d * d;
+  }
+  function foeNearParty(f, r2) {
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const dx = p.x - f.x, dy = p.y - f.y;
+      if (dx * dx + dy * dy <= r2) return true;
+    }
+    return false;
+  }
+
   function vsPack() {
     const B = V.B;
+    const nearR2 = nearRadius();
     const s = {
       t: +B.t.toFixed(2), w: V.wave, k: V.kills, ov: V.over ? 1 : 0, pz: V.paused ? 1 : 0,
       lq: V.lp ? Object.keys(V.lp.wait).length : 0,
+      /* 호스트 무대 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그린다 (#9001) */
+      bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
       p: [], f: [], g: [], it: []
     };
     V.party.forEach(function (b) {
@@ -1704,9 +1789,12 @@ const VSURV = (function () {
     });
     for (const f of V.foes) {
       if (f.dead) continue;
+      /* 무대가 넓어졌다 — 화면 밖 멀리 있는 적까지 다 보내면 스냅샷만 무거워진다.
+         플레이어들 화면 근처(≈ 한 화면 반경)에 있는 적만, 보스·엘리트는 언제나 (#9001) */
+      if (!f.boss && !f.elite && !foeNearParty(f, nearR2)) continue;
       s.f.push([f.id, f.kind, Math.round(f.x), Math.round(f.y), Math.round(f.hp), Math.round(f.maxHp)]);
+      if (s.f.length >= 96) break;
     }
-    if (s.f.length > 96) s.f.length = 96;
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
     if (s.g.length > 60) s.g = s.g.slice(-60);
     for (const it of V.items) s.it.push([Math.round(it.x), Math.round(it.y)]);
@@ -1717,13 +1805,19 @@ const VSURV = (function () {
   function vsApply(s) {
     if (!V || !s || !V.remote) return;      /* 방장은 자기 스냅샷을 적용하지 않는다 */
     const B = V.B;
+    /* 좌표 변환 — 호스트 무대 → 내 화면 무대. 두 화면의 크기가 달라도 같은 자리를 가리킨다 */
+    const gb = B.bounds, hb = s.bx || gb;
+    const kx = hb.w > 10 ? gb.w / hb.w : 1;
+    const ky = hb.h > 10 ? gb.h / hb.h : 1;
+    const MX = function (x) { return gb.x + (x - hb.x) * kx; };
+    const MY = function (y) { return gb.y + (y - hb.y) * ky; };
     if (typeof s.t === 'number') B.t = s.t;
     if (typeof s.w === 'number' && s.w !== V.wave) { V.wave = s.w; UI.banner('WAVE ' + s.w, 900); }
     if (typeof s.k === 'number') V.kills = s.k;
     (s.p || []).forEach(function (a, i) {
       const b = V.party[i];
       if (!b) return;
-      b.tx = a[0]; b.ty = a[1];
+      b.tx = MX(a[0]); b.ty = MY(a[1]);
       b.hp = a[2]; b.maxHp = a[3] || b.maxHp;
       b.dead = !!a[4];
       b.vs.lv = a[5] || 1; b.vs.xp = a[6] || 0; b.vs.need = a[7] || 10;
@@ -1737,12 +1831,12 @@ const VSURV = (function () {
       seen[f[0]] = 1;
       let b = V.foeById[f[0]];
       if (!b) {
-        const pos = { x: f[2], y: f[3] };
+        const pos = { x: MX(f[2]), y: MY(f[3]) };
         b = makeFoe(f[1] || 'zombie', pos.x, pos.y, true);
         b.id = f[0];
         V.foeById[f[0]] = b;
       }
-      b.tx = f[2]; b.ty = f[3]; b.hp = f[4]; b.maxHp = f[5] || b.maxHp;
+      b.tx = MX(f[2]); b.ty = MY(f[3]); b.hp = f[4]; b.maxHp = f[5] || b.maxHp;
       b.dead = false;
     }
     for (const id in V.foeById) {
@@ -1754,8 +1848,8 @@ const VSURV = (function () {
       const j = V.foes.indexOf(b); if (j >= 0) V.foes.splice(j, 1);
     }
     /* 보석·아이템 */
-    V.gems = (s.g || []).map(function (g, i) { return { x: g[0], y: g[1], vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
-    V.items = (s.it || []).map(function (it) { return { x: it[0], y: it[1], kind: 'heart', life: 20, t: 0 }; });
+    V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
+    V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -1781,6 +1875,7 @@ const VSURV = (function () {
     const B = V.B;
     B.now += dt;
     B.t = B.t;
+    tickCamera(B, dt);
     updateVisuals(B, dt);
     /* 👊 내 평타 (#8929) — 게스트도 누르고 있으면 쿨마다 계속 친다.
        판정은 방장이 하고(remoteCast → vsi), 여기서는 내 화면 연출만 돈다.
@@ -1810,7 +1905,7 @@ const VSURV = (function () {
       if (AIM.active && AIM.dir) { ax = AIM.dir.x; ay = AIM.dir.y; }
       else if (Math.hypot(INPUT.x, INPUT.y) > .3) { const n = norm(INPUT.x, INPUT.y); ax = n.x; ay = n.y; }
       else { const p = V.me; ax = Math.cos(p.face || 0); ay = Math.sin(p.face || 0); }
-      vsNetSend('vsi', { k: vsMyKey(), x: +INPUT.x.toFixed(2), y: +INPUT.y.toFixed(2), g: INPUT.guard ? 1 : 0, ax: +ax.toFixed(2), ay: +ay.toFixed(2) });
+      vsNetSend('vsi', { k: vsMyKey(), x: +INPUT.x.toFixed(2), y: +INPUT.y.toFixed(2), g: INPUT.guard ? 1 : 0, ax: +ax.toFixed(2), ay: +ay.toFixed(2), sk: skillAuto ? 1 : 0 });
     }
     updatePartyUi();
   }
@@ -1826,6 +1921,7 @@ const VSURV = (function () {
     b.netCtl.x = clamp(+p.x || 0, -1, 1);
     b.netCtl.y = clamp(+p.y || 0, -1, 1);
     b.netCtl.guard = !!p.g;
+    if (p.sk === 0 || p.sk === 1) b.vs.skillAuto = !!p.sk;   /* 그 사람이 스킬 자동을 껐거나 켰다 */
     if (typeof p.ax === 'number' && Math.hypot(p.ax, p.ay) > .05) {
       const n = norm(p.ax, p.ay); b.netCtl.ax = n.x; b.netCtl.ay = n.y;
     }
@@ -1917,6 +2013,14 @@ const VSURV = (function () {
           if (b && b.vs.queue > 0) vsAskCards(b);
         });
       }
+      /* 쓰러진 사람은 기다리지 않는다 — 카드가 열린 채로 모두가 멈춰 있으면 안 된다 (#9001) */
+      Object.keys(lp.wait).forEach(function (k) {
+        const b = partyByKey(k);
+        if (!b || !b.dead) return;
+        delete lp.wait[k];
+        if (b.vs.cards) { applyCard(b, b.vs.cards[0]); b.vs.cards = null; }
+        b.vs.queue = 0;
+      });
     }
     /* 안전장치 — 30초가 넘으면 남은 사람은 첫 카드로 대신 고른다 (멈춘 채 갇히지 않게) */
     if (lp.t > 30) {
@@ -2060,10 +2164,11 @@ const VSURV = (function () {
     if (sub) sub.textContent = 'Lv.' + (V.me.vs.guestLv || 1) + ' — 강화를 하나 골라라 (전원이 고르면 다시 시작)';
   }
 
-  /* 게스트 — 방장이 «다 같이 재개» 를 알렸다 (#8550) */
+  /* 게스트 — 방장이 «다 같이 재개» 를 알렸다 (#8550)
+     내 카드가 아직 떠 있어도 닫는다 — 방장이 이미 내 몫을 골라 줬을 수 있다 (안 닫으면 혼자 영원히 멈춘다 · #9001) */
   function coopResume() {
     if (!V) return;
-    if (V.me && V.me.vs && V.me.vs.cards) return;   /* 내 카드가 아직 열려 있으면 그대로 */
+    if (V.me && V.me.vs && V.me.vs.cards) V.me.vs.cards = null;
     V.paused = false;
     closeCards();
   }
@@ -2112,6 +2217,11 @@ const VSURV = (function () {
       try { UI.el.hud.classList.toggle('vs', !!on); } catch (e) {}
     },
     slotUnlocked: slotUnlocked,
+    /* ✦ 스킬 자동 토글 (#9001) */
+    skillAuto: function () { return skillAuto; },
+    setSkillAuto: setSkillAuto,
+    syncSkillToggle: syncSkillToggle,
+    partyN: function () { return (V && V.party && V.party.length) || SETUP.n || 1; },
     cfg: CFG,
     foes: FOES,
     /* --- 내부 --- */
@@ -2144,7 +2254,7 @@ const VSURV = (function () {
         }
       }
       const h = V.party[0];
-      if (h && h.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
+      if (h && !h.dead && h.vs.queue > 0 && !V.paused && !V.over && !(VN.on && VN.host)) openCards();
     },
     _hurtPlayer: function (n) {
       if (!V || !V.party[0]) return;
@@ -2161,6 +2271,10 @@ const VSURV = (function () {
       const p = V.party[0];
       return {
         wave: V.wave, t: +V.B.t.toFixed(2), kills: V.kills,
+        skillAuto: skillAuto, auto: !!GS.auto,
+        casts: { auto: V.stat.auto | 0, awk: V.stat.awk | 0 },
+        world: V.B.bounds ? { k: V.B.bounds.k || 1, ww: V.B.bounds.ww || 0, wh: V.B.bounds.wh || 0,
+          x: V.B.bounds.x, y: V.B.bounds.y, w: Math.round(V.B.bounds.w), h: Math.round(V.B.bounds.h) } : null,
         party: V.party.map(function (b) {
           return {
             id: b.char.id, name: b.char.name, ally: !!b.vsAlly, dead: !!b.dead,
@@ -2241,7 +2355,13 @@ const VSURV = (function () {
 
     const _begin = UI._beginBattle.bind(UI);
     UI._beginBattle = function (mapId, opts) {
-      if (GS.mode !== 'survive') return _begin(mapId, opts);
+      if (GS.mode !== 'survive') {
+        /* 다른 모드로 넘어갈 때 뱀서류 HUD·판이 남아 있으면 같이 걷어낸다 (#9001) */
+        try { if (VSURV.isOn()) VSURV.stop(); } catch (e) {}
+        const vh = document.getElementById('vs-hud'); if (vh) vh.classList.add('hidden');
+        const vp = document.getElementById('vs-party'); if (vp) vp.classList.add('hidden');
+        return _begin(mapId, opts);
+      }
       /* ---- 뱀서류 시작 ---- */
       const ui = UI;
       GS.mapId = 'normal';
@@ -2310,6 +2430,23 @@ const VSURV = (function () {
         }
       }, true);
     }
+
+    /* ✦ 스킬자동 토글 (#9001) — HUD 칩을 누르면 켜고 끈다 */
+    const ska = document.getElementById('vs-ska');
+    if (ska && !ska.__vsHooked) {
+      ska.__vsHooked = true;
+      ska.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        SFX.play('ui');
+        if (GS.auto) {
+          /* AUTO(관전) 중에는 모두 자동 — 먼저 AUTO 를 끄라고 알린다 */
+          UI.banner('AUTO(관전) 중 — 먼저 AUTO 를 끄세요', 1000);
+          return;
+        }
+        VSURV.setSkillAuto(!VSURV.skillAuto());
+      });
+    }
+    try { VSURV.syncSkillToggle(); } catch (e) {}
 
     /* step — 뱀서류 업데이트 */
     const _step = UI.step.bind(UI);

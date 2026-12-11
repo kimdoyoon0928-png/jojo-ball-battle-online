@@ -1090,6 +1090,8 @@ const UI = {
       this.el.autoCheck.checked = GS.auto;
       this.el.btnAuto.classList.toggle('on', GS.auto);
       SFX.play('ui');
+      /* 🦇 뱀서류 — AUTO 는 «모두 자동(관전)». 스킬자동 칩도 그 상태를 보여 준다 (#9001) */
+      try { if (typeof VSURV !== 'undefined' && VSURV.syncSkillToggle) VSURV.syncSkillToggle(); } catch (e) {}
     });
     this.el.btnSound.addEventListener('click', () => {
       const m = SFX.toggle();
