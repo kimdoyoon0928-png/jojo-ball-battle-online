@@ -1926,7 +1926,8 @@ function awkReadyFx(B, b) {
   sparks(B, b.x, b.y, 22, '#d9b3ff', 1.5);
   sparks(B, b.x, b.y, 10, '#ffe38a', 1.2);
   if (B.nums.length < 20) B.nums.push({ x: b.x, y: b.y - b.r - 24 * S, vx: 0, vy: -56, life: 1.0, max: 1.0, text: '각성 100%', color: '#d9b3ff', size: 14 });
-  if (b.isPlayer) callout(B, '⚡ 각성 준비!', '#d9b3ff', '⚡ 버튼을 누르세요');
+  /* 🦇 뱀서류에는 스킬·각성이 없다 (#9130) — «각성 준비» 안내도 띄우지 않는다 */
+  if (b.isPlayer && B.mode !== 'survive') callout(B, '⚡ 각성 준비!', '#d9b3ff', '⚡ 버튼을 누르세요');
   SFX.play('buff');
 }
 

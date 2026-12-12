@@ -21,17 +21,18 @@ const VSURV = (function () {
 
   /* ---------------- 설정 ---------------- */
   const CFG = {
-    waveSec: 26,          /* 웨이브 하나의 길이(초) */
-    eliteSec: 30,         /* 엘리트 등장 주기 */
-    bossSec: 78,          /* 보스(DIO) 등장 주기 */
+    waveSec: 26,          /* 예전 «시간 지나면 다음 웨이브» 시절의 값 — 이제는 안 쓴다 */
+    eliteSec: 30,         /* 예전 엘리트 주기 — 이제는 웨이브마다 배정한다 */
+    bossSec: 78,          /* 예전 보스 주기 — 이제는 웨이브마다 배정한다 */
+    clearDelay: 1.5,      /* 웨이브의 적을 다 잡은 뒤 «WAVE CLEAR» 를 보여 주는 시간(초) */
     spawnMin: .22,
     /* 적이 1.5배 커진 만큼 화면이 «몸» 으로 꽉 차지 않게 동시 마릿수를 조금 줄였다 (#9026) */
     maxFoesBase: 58,
     maxFoesPerWave: 9,
     maxFoesCap: 118,
-    magnetBase: 96,
+    magnetBase: 118,       /* 코인이 보석과 함께 오므로 조금 더 끌어당긴다 (#9288) */
     gemMagnetSpeed: 560,
-    gemLife: 26,
+    gemLife: 30,
     cards: 3,
     playerIframes: .34,   /* 연속 접촉 피해 사이의 무적 */
     allyRevive: 11        /* 동료가 쓰러진 뒤 다시 일어서는 시간(초) */
@@ -41,13 +42,24 @@ const VSURV = (function () {
      #9026 — «적이 너무 작아서 안 보인다» 는 말에 반지름을 1.5배로 키웠다.
      r 은 히트박스이고 그림(foeSprite)도 r 에 맞춰 같이 커지므로
      초상·테두리·체력 바가 한꺼번에 보이는 크기가 된다 (플레이어 공 r≈21px ↔ 시생인 r≈15px). */
+  /* 1~4 웨이브 — 사용자가 보낸 그림 3장(1부 시생인 4인조 · 시생인 · 아담스)만 나온다.
+     5웨이브부터는 기존 풀(박쥐·두비의 시생인)에 왕 첸을 더한 무리가 이어진다.
+     coin — 처치했을 때 «경험치 보석과 함께» 오르는 코인 양 (적마다 다르다). */
   const FOES = {
-    zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  col: '#9be7a6', av: 'jack',     mass: .55 },
-    ghoul:   { nm: '왕첸의 시생인', hp: 30,  spd: 70,  dmg: 9,  r: 25, xp: 2,  col: '#c7b1ff', av: 'wangchan', mass: .7  },
-    brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  col: '#ffc48a', av: 'doobie',   mass: .85 },
-    bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
-    elite:   { nm: '기사 시생인',   hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, col: '#8fd8ff', av: 'bruford',  mass: 2.4, elite: true },
-    boss:    { nm: 'DIO',           hp: 2400, spd: 54, dmg: 24, r: 55, xp: 80, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true }
+    zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  coin: 1,  col: '#9be7a6', av: 'vs_zombie', mass: .55, early: true },
+    ghoul:   { nm: '시생인',        hp: 32,  spd: 70,  dmg: 9,  r: 25, xp: 2,  coin: 2,  col: '#c7b1ff', av: 'vs_ghoul',  mass: .7,  early: true },
+    adams:   { nm: '아담스',        hp: 54,  spd: 96,  dmg: 12, r: 26, xp: 4,  coin: 4,  col: '#ffb0c0', av: 'vs_adams',  mass: .95, early: true },
+    bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  coin: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
+    brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85 },
+    wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 24, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8 },
+    doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 30, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2 },
+    elite:   { nm: '기사 시생인',   hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#8fd8ff', av: 'vs_ghoul',  mass: 2.4, elite: true },
+    jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 24, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
+    bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 46, xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
+    tarkus:  { nm: '타커스',        hp: 1500, spd: 56,  dmg: 26, r: 52, xp: 70, coin: 60, col: '#ffa2c0', av: 'tarkus',     mass: 3.4,  elite: true, midboss: true },
+    boss:    { nm: 'DIO',           hp: 2400, spd: 54, dmg: 24, r: 55, xp: 80, coin: 60, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true },
+    /* 30웨이브 최종보스 — 1부 디오 (#9334). 타커스보다 훨씬 크고 단단하다 */
+    diofinal:{ nm: 'DIO',           hp: 4200, spd: 62,  dmg: 34, r: 68, xp: 320, coin: 260, col: '#ffa42a', av: 'vs_diofinal', mass: 5.2, boss: true, final: true }
   };
 
   /* ---------------- 상태 ---------------- */
@@ -143,6 +155,8 @@ const VSURV = (function () {
     const c = ball.char;
     ball.vs = {
       lv: 1, xp: 0, need: xpNeed(1), queue: 0, cards: null, human: !!human,
+      /* 🪙 코인 — 경험치 보석을 먹으면 적에 따라 같이 오르고, 기본 능력치 강화에 쓴다 (#9288) */
+      coin: 0, shop: { atk: 0, bas: 0, move: 0, hp: 0, range: 0, multi: 0 },
       /* 🦇 이 모드에는 캐릭터 스킬·각성이 없다 (#9130) — 평타와 방어만 쓴다.
          unlock 은 예전 세이브·온라인 스냅샷 모양을 맞추려고 남겨 둔다(항상 false). */
       noSkill: true,
@@ -203,6 +217,8 @@ const VSURV = (function () {
     V = {
       B, party: [p], foes: [], gems: [], items: [],
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
+      /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
+      waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
       waveT: CFG.waveSec, paused: false, over: false, deadT: 0, best: loadBest(),
       hitT: 0, boss: null, bannerT: 0, seeds: 0,
       /* 검증용 계수 — 자동으로 나간 스킬 수 (#9001) */
@@ -262,12 +278,16 @@ const VSURV = (function () {
     try { if (typeof AIM !== 'undefined') { AIM.active = false; AIM.dir = null; } } catch (e) {}
     UI.banner('🦇 뱀서류 서바이벌!', 1300);
     SFX.play('go');
+    closeShop();
     /* 처음 한 번 — 평타가 «내 손» 으로 바뀐 것을 알린다 (#8929) */
     if (!MB.tip) {
       MB.tip = true;
       setTimeout(function () {
         try { if (V && !V.over && GS.mode === 'survive') UI.banner('👊 평타는 직접 — 공격 버튼을 눌러라', 1600); } catch (e) {}
       }, 1400);
+      setTimeout(function () {
+        try { if (V && !V.over && GS.mode === 'survive') UI.banner('🪙 코인으로 강화 — 위의 🪙 를 눌러라', 1600); } catch (e) {}
+      }, 3400);
     }
     spawnBatch(3);
     syncSetup();
@@ -279,6 +299,7 @@ const VSURV = (function () {
   function stop() {
     V = null;
     try { closeCards(); } catch (e) {}
+    try { closeShop(); } catch (e) {}
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
     const r = $('vs-result'); if (r) r.classList.add('hidden');
     const h = $('vs-hud'); if (h) h.classList.add('hidden');
@@ -318,22 +339,73 @@ const VSURV = (function () {
       y: clamp(y, bx.y + m, bx.y + bx.h - m)
     };
   }
-  function pickKind() {
-    const w = V.wave;
-    const r = Math.random();
-    if (w >= 3 && r < .16) return 'brawler';
-    if (w >= 2 && r < .42) return 'ghoul';
-    if (r < .34) return 'bat';
-    return 'zombie';
+  /* ============================================================
+     웨이브 구성
+     ------------------------------------------------------------
+     #9288 — 이제 «그 웨이브에 배정된 적을 전부 잡아야» 다음 웨이브로 넘어간다.
+       · 웨이브마다 «나올 적 수» 가 정해져 있고, 그 수만큼 조금씩 스폰된다.
+       · 웨이브가 오를수록 수가 늘고, 체력·공격력·이동·코인이 조금씩 강해진다.
+       · 1~4 웨이브 적: 시생인(4인조 그림) · 시생인 · 아담스 세 가지뿐.
+         5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 왕 첸 + 엘리트, 10웨이브마다 DIO.
+     ============================================================ */
+  /* 그 웨이브에 나올 적 총 마릿수 — 웨이브마다 6마리씩 는다 */
+  function waveTotal(w) { return Math.min(150, 12 + w * 6); }
+  /* 웨이브 하나의 «강해지는 정도» — 조금씩 */
+  function waveMul(w) {
+    const k = Math.max(0, w - 1);
+    return { hp: 1 + k * .24, dmg: 1 + k * .10, spd: 1 + k * .02, xp: 1 + k * .10, coin: 1 + k * .08 };
   }
+  /* 1~4 웨이브 — 보낸 그림 3장에 있는 적만 */
+  function earlyKind(w) {
+    const r = Math.random();
+    if (w <= 1) return r < .78 ? 'zombie' : 'ghoul';
+    if (w === 2) return r < .60 ? 'zombie' : r < .86 ? 'ghoul' : 'adams';
+    if (w === 3) return r < .48 ? 'zombie' : r < .76 ? 'ghoul' : 'adams';
+    return r < .40 ? 'zombie' : r < .70 ? 'ghoul' : 'adams';
+  }
+  /* 5웨이브부터 — 기존 풀 + 왕 첸.
+     15웨이브부터 잭 더 리퍼(#9301), 25웨이브부터 두비(#9323)가 무리에 섞인다. */
+  function latePool(w) {
+    const pool = [
+      ['zombie', 22], ['ghoul', 18], ['adams', 15], ['bat', 16], ['brawler', 13], ['wangchan', 16]
+    ];
+    if (w >= 15) pool.push(['jack', 14]);
+    if (w >= 25) pool.push(['doobie', 12]);
+    return pool;
+  }
+  function lateKind(w) {
+    const pool = latePool(w);
+    let sum = 0;
+    for (const it of pool) sum += it[1];
+    let r = Math.random() * sum;
+    for (const it of pool) { r -= it[1]; if (r <= 0) return it[0]; }
+    return pool[pool.length - 1][0];
+  }
+  function pickKind() {
+    const w = V ? V.wave : 1;
+    return w <= 4 ? earlyKind(w) : lateKind(w);
+  }
+  /* 웨이브에 붙는 엘리트·보스 — 5웨이브부터 엘리트 1,
+     10웨이브 중간보스 브루포드 · 20웨이브 타커스 · 30웨이브부터 10웨이브마다 DIO (#9301 · #9312) */
+  function waveElite(w) { return (w >= 5 && w !== 10 && w !== 20) ? 1 : 0; }   /* 보스 웨이브는 보스에 집중 */
+  function waveBossKind(w) {
+    if (w === 10) return 'bruford';
+    if (w === 20) return 'tarkus';
+    if (w >= 30) return 'diofinal';      /* 30웨이브 — 최종보스 DIO (#9334) */
+    return null;
+  }
+  const FINAL_WAVE = 30;                  /* 이 웨이브를 다 잡으면 «스테이지 클리어» */
   function spawnBatch(n) {
     if (!V || V.over) return 0;
     const cap = foeCap();
     let made = 0;
     for (let i = 0; i < n; i++) {
+      /* #9288 — 그 웨이브에 배정된 마릿수를 넘겨서는 안 나온다 */
+      if (V.waveSpawned >= V.waveTotal) break;
       if (foeCount() >= cap) break;
       const pos = spawnPos();
       makeFoe(pickKind(), pos.x, pos.y);
+      V.waveSpawned++;
       made++;
     }
     return made;
@@ -342,10 +414,13 @@ const VSURV = (function () {
 
   function makeFoe(kindId, x, y, silent) {
     const B = V.B, k = FOES[kindId] || FOES.zombie;
-    const w = V.wave, S = GS.S;
-    const hpMul = 1 + (w - 1) * (k.boss ? .30 : .44);
-    const dmgMul = 1 + (w - 1) * .15;
+    const w = V.wave, S = GS.S, wm = waveMul(w);
+    /* 보스·중간보스는 «웨이브 배율» 을 그대로 곱하지 않는다 — 30웨이브에서
+       체력이 5만을 넘어 잡을 수 없게 되기 때문이다. 자기 기준으로 조금씩만 강해진다. */
+    const bossy = !!(k.boss || k.midboss);
+    const hpMul = bossy ? (1 + (w - 1) * .06) : wm.hp;
     const hp = Math.round(k.hp * hpMul);
+    const dmgMul = bossy ? (1 + (w - 1) * .05) : wm.dmg;
     const char = {
       id: 'vsf_' + kindId, name: k.nm, short: k.nm, en: k.nm, title: '시생인', role: '적',
       quote: '', lines: {}, color: k.col, color2: '#120a18',
@@ -356,12 +431,13 @@ const VSURV = (function () {
     };
     const b = {
       id: ++UID.n, char: char, team: 1, isPlayer: false, isDummy: false, vsFoe: true,
-      kind: kindId, av: k.av || null, bat: !!k.bat, elite: !!k.elite, boss: !!k.boss,
+      kind: kindId, av: k.av || null, bat: !!k.bat, elite: !!k.elite, boss: !!k.boss, midboss: !!k.midboss,
       x: x, y: y, vx: 0, vy: 0, r: k.r * S,
       hp: hp, maxHp: hp, dead: false, koT: 0,
       atkMul: 1, takenMul: 1, mass: k.mass, spdMul: 1,
-      spd: k.spd * (1 + (w - 1) * .02),
-      dmg: k.dmg * dmgMul, xp: k.xp, touchCd: rnd(.15, .7), seed: rnd(0, 12),
+      spd: k.spd * wm.spd,
+      dmg: k.dmg * dmgMul, xp: k.xp, coin: Math.max(1, Math.round((k.coin || 1) * wm.coin)),
+      touchCd: rnd(.15, .7), seed: rnd(0, 12),
       cd: { s1: 0, s2: 0, ult: 0, basic: 0 }, aim: { x: 0, y: 1 }, face: Math.PI / 2,
       lean: 0, squash: 0, hitFlash: 0, castFlash: 0,
       stun: 0, slowT: 0, buffAtkT: 0, buffSpdT: 0, m1Step: 0, m1T: 0,
@@ -375,12 +451,25 @@ const VSURV = (function () {
       charge: null, recast: null, domain: null, swordMark: null,
       awk: 0, awkT: 0, awkMoteT: 0, awkEndPend: false, awNoGainT: 0,
       specialT: 0, specialCd: 0, specialFlash: 0,
-      freezeT: 0, shockT: 0, bleed: null, nameT: k.boss || k.elite ? 1.4 : 0,
+      freezeT: 0, shockT: 0, bleed: null, nameT: k.boss || k.midboss ? 2.2 : k.elite ? 1.4 : 0,
       ai: { think: 0, mag: .6, err: 0, aggr: 1, target: null, castGap: 9, dodgeT: 0, drift: 0, guardWant: false, guardHold: 0, guardCd: 0 }
     };
     V.foes.push(b);
     B.balls.push(b);
-    if (k.boss) {
+    if (k.midboss) {
+      /* 중간보스(브루포드 · 타커스) — 화면 위에 이름과 체력 바를 띄운다 (#9301 · #9312) */
+      V.boss = b;
+      if (!silent) UI.banner('💀 중간보스 ' + k.nm + '!', 1700);
+      SFX.play('bdstart');
+      B.flash = Math.max(B.flash, .24); B.flashColor = k.col;
+    } else if (k.final) {
+      V.boss = b;
+      V.finalBoss = b;
+      if (!silent) UI.banner('👑 최종보스 DIO 강림!!', 2000);
+      SFX.play('bdstart');
+      B.flash = Math.max(B.flash, .3); B.flashColor = '#ffa42a';
+      B.shake = Math.max(B.shake, 12 * S);
+    } else if (k.boss) {
       V.boss = b;
       if (!silent) UI.banner('😈 DIO 강림!', 1500);
       SFX.play('bdstart');
@@ -391,12 +480,27 @@ const VSURV = (function () {
     return b;
   }
 
+  /* 웨이브를 넘긴다 — «그 웨이브 적을 다 잡았을 때» 부른다 (#9288) */
   function nextWave() {
     V.wave++;
-    V.waveT = CFG.waveSec;
-    UI.banner('WAVE ' + V.wave, 1000);
+    V.clearT = 0;
+    V.spawnAcc = 0;
+    V.waveSpawned = 0;
+    V.waveTotal = waveTotal(V.wave);
+    UI.banner('WAVE ' + V.wave + '  ·  적 ' + V.waveTotal + '마리', 1200);
     SFX.play('select');
-    /* 웨이브마다 조금 더 많이 — 화면이 비지 않게 */
+    /* 웨이브에 붙은 엘리트·보스 — 시작하자마자 등장 */
+    if (waveBossKind(V.wave)) V.pendBossKind = waveBossKind(V.wave);
+    if (waveElite(V.wave)) {
+      const p = spawnPos();
+      spawnAt('elite', p.x, p.y);
+    }
+    if (V.pendBossKind) {
+      const p = spawnPos();
+      spawnAt(V.pendBossKind, p.x, p.y);
+      V.pendBossKind = null;
+    }
+    /* 첫 무리는 바로 보이게 */
     spawnBatch(2 + Math.min(8, V.wave));
   }
 
@@ -435,25 +539,29 @@ const VSURV = (function () {
     }
 
     if (!V.over) {
-      /* 웨이브 · 엘리트 · 보스 시계 */
-      V.waveT -= dt;
-      if (V.waveT <= 0) nextWave();
-      V.eliteT -= dt;
-      if (V.eliteT <= 0) {
-        V.eliteT = CFG.eliteSec;
-        const pos = spawnPos();
-        spawnAt('elite', pos.x, pos.y);
+      /* #9288 — 시간이 아니라 «그 웨이브 적을 다 잡으면» 다음 웨이브.
+         배정된 마릿수를 다 스폰하고, 살아 있는 적이 하나도 없으면 클리어. */
+      const left = V.waveTotal - V.waveSpawned;
+      if (left > 0) {
+        const rate = (2.4 + V.wave * .9) * (V.party.length > 1 ? 1 + (V.party.length - 1) * .16 : 1);
+        V.spawnAcc += dt * rate;
+        while (V.spawnAcc >= 1) {
+          V.spawnAcc -= 1;
+          if (spawnBatch(1) === 0) { V.spawnAcc = 0; break; }   /* 무대가 꽉 찼다 — 다음 프레임에 */
+          if (V.waveSpawned >= V.waveTotal) break;
+        }
+      } else if (V.clearT <= 0 && foeCount() === 0) {
+        /* 다 스폰했고 다 잡았다 — 잠깐 «WAVE CLEAR» 를 보여 주고 넘긴다 */
+        V.clearT = CFG.clearDelay;
+        UI.banner('WAVE ' + V.wave + ' CLEAR!', 1100);
+        SFX.play('win');
       }
-      V.bossT -= dt;
-      if (V.bossT <= 0) {
-        V.bossT = CFG.bossSec;
-        const pos = spawnPos();
-        spawnAt('boss', pos.x, pos.y);
+      if (V.clearT > 0) {
+        V.clearT -= dt;
+        if (V.clearT <= 0) {
+          if (V.wave >= FINAL_WAVE) stageClear(); else nextWave();
+        }
       }
-      /* 스폰 — 초당 마릿수 (시간이 지나수록 두터워진다) */
-      const rate = (3.0 + V.wave * 1.5) * (V.party.length > 1 ? 1 + (V.party.length - 1) * .16 : 1);
-      V.spawnAcc += dt * rate;
-      while (V.spawnAcc >= 1) { V.spawnAcc -= 1; if (spawnBatch(1) === 0) break; }
     }
 
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
@@ -724,8 +832,41 @@ const VSURV = (function () {
   }
 
   /* ---------------- 적 AI ---------------- */
+  /* 중간보스·최종보스의 «한 방» — 가까이 있으면 바닥을 내리쳐 주변을 날린다.
+     보통 적은 쓰지 않는다 (elite/midboss/final 만). */
+  function foeSpecial(B, b, dt) {
+    if (!b.elite && !b.midboss && !b.final) return;
+    const S = GS.S;
+    if (b.bossAtkCd == null) b.bossAtkCd = b.final ? 2.6 : b.midboss ? 3.4 : 4.6;
+    b.bossAtkCd -= dt;
+    if (b.bossAtkCd > 0 || b.dead) return;
+    const rad = (b.final ? 210 : b.midboss ? 180 : 140) * S;
+    let near = null, bd = Infinity;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const d = dist(b.x, b.y, p.x, p.y);
+      if (d < bd) { bd = d; near = p; }
+    }
+    if (!near || bd > rad * 2.4) return;            /* 너무 멀면 아낀다 */
+    b.bossAtkCd = b.final ? 2.6 : b.midboss ? 3.4 : 4.6;
+    b.castFlash = .3;
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: rad, life: .42, dur: .42,
+      color: b.final ? '#ffa42a' : '#8fd8ff', w: 5 * S });
+    addFx(B, { t: 'poof', x: b.x, y: b.y, r: rad * .9, life: .34, dur: .34, color: b.final ? '#ffb95a' : '#bfeaff' });
+    sparks(B, b.x, b.y, b.final ? 30 : 16, b.final ? '#ffa42a' : '#8fd8ff', 1.8);
+    B.shake = Math.max(B.shake, (b.final ? 14 : 9) * S);
+    SFX.play(b.final ? 'bdfin' : 'slam');
+    for (const p of V.party) {
+      if (p.dead) continue;
+      if (dist(b.x, b.y, p.x, p.y) > rad + p.r) continue;
+      p.invulnT = 0;
+      hurtParty(B, p, b);
+    }
+  }
+
   function vsFoeControl(B, b, dt) {
     const bx = B.bounds, S = GS.S;
+    foeSpecial(B, b, dt);
     b.touchCd = Math.max(0, b.touchCd - dt);
     let tx = 0, ty = 0, best = null, bd = Infinity;
     for (const p of V.party) {
@@ -837,11 +978,13 @@ const VSURV = (function () {
     if (V.B.nums.length < 18) V.B.nums.push({ x: b.x, y: b.y - b.r - 14, vx: 0, vy: -50, life: .9, max: .9, text: '복귀!', color: '#7bf5a0', size: 13 });
   }
 
-  /* ---------------- 경험치 보석 ---------------- */
-  function dropGem(x, y, val, kind) {
+  /* ---------------- 경험치 보석 · 코인 ---------------- */
+  /* 보석 하나를 떨어뜨린다. coin 을 주면 «그 보석을 먹을 때» 코인도 같이 오른다 (#9288) */
+  function dropGem(x, y, val, kind, coin) {
     V.gems.push({
       x: x + rnd(-6, 6), y: y + rnd(-6, 6), vx: rnd(-40, 40), vy: rnd(-40, 40),
-      val: val, kind: kind || (val >= 12 ? 'big' : val >= 3 ? 'mid' : 'small'),
+      val: val, coin: Math.max(0, Math.round(coin || 0)),
+      kind: kind || (val >= 12 ? 'big' : val >= 3 ? 'mid' : 'small'),
       life: CFG.gemLife, t: 0, pull: false
     });
   }
@@ -883,10 +1026,12 @@ const VSURV = (function () {
 
   function collectGem(g, by) {
     const B = V.B;
-    let any = false;
+    let any = false, got = 0;
     for (const p of V.party) {
       if (p.dead || !p.vs) continue;
       p.vs.xp += g.val * p.vs.xpMul;
+      /* 🪙 경험치를 먹으면 코인도 같이 오른다 — 양은 떨어뜨린 적이 정한다 (#9288) */
+      if (g.coin) { p.vs.coin = (p.vs.coin || 0) + g.coin; got = g.coin; }
       while (p.vs.xp >= p.vs.need) {
         p.vs.xp -= p.vs.need;
         p.vs.lv++;
@@ -898,6 +1043,10 @@ const VSURV = (function () {
     }
     if (!any) return;
     addFx(B, { t: 'ring', x: g.x, y: g.y, r: 3, r2: 16 * GS.S, life: .22, dur: .22, color: gemColor(g), w: 2 * GS.S });
+    /* 코인을 먹었으면 그 자리에 «+n 🪙» 가 살짝 떠오른다 */
+    if (got && B.nums.length < 18) {
+      B.nums.push({ x: g.x, y: g.y - 8, vx: rnd(-14, 14), vy: -46, life: .62, max: .62, text: '+' + got + '🪙', color: '#ffd75e', size: 11 });
+    }
     if (B.now - (V.gemSfxT || 0) > .13) { V.gemSfxT = B.now; SFX.play('select'); }
     /* 사람 플레이어 카드 — 온라인 협동은 아래 «전원 선택» 라운드가 연다 (#8550) */
     const human = V.party[0];
@@ -1179,6 +1328,120 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🪙 코인 상점 — 기본 능력치 강화 (#9288)
+     ------------------------------------------------------------
+     · 코인은 경험치 보석을 먹을 때 적에 따라 같이 오른다.
+     · 상점은 «게임을 멈추지 않는» 작은 판이다 — 레벨업 카드처럼 전장을 멈추면
+       온라인 협동에서 남의 화면까지 멈추기 때문이다. 그래서 판을 열어 둔 채로도
+       이동·공격이 그대로 되고, 살 수 있으면 바로 산다.
+     · 온라인 협동 — 살림(코인·능력치)은 방장이 들고 있다. 게스트가 사면 방장에게
+       «vsbuy» 로 보내고, 방장이 값을 치르고 적용한다. 남의 공은 스냅샷으로 받는다.
+     ============================================================ */
+  const SHOP = [
+    { k: 'atk',   ico: '🔥', nm: '공격력',   max: 10, base: 12, step: 8,  eff: '공격 +10%' },
+    { k: 'bas',   ico: '⚡', nm: '공격 속도', max: 8,  base: 10, step: 7,  eff: '평타 쿨 -6%' },
+    { k: 'move',  ico: '👟', nm: '이동 속도', max: 8,  base: 8,  step: 6,  eff: '이동 +6%' },
+    { k: 'hp',    ico: '❤', nm: '최대 체력', max: 10, base: 10, step: 8,  eff: '체력 +80' },
+    { k: 'range', ico: '📏', nm: '사거리',   max: 6,  base: 12, step: 9,  eff: '사거리 +8%' },
+    { k: 'multi', ico: '👊', nm: '연격',     max: 3,  base: 25, step: 20, eff: '평타 +1타' }
+  ];
+  function shopLv(b, k) { return (b && b.vs && b.vs.shop) ? (b.vs.shop[k] | 0) : 0; }
+  function shopCost(b, it) { return Math.round(it.base + it.step * shopLv(b, it.k)); }
+
+  /* 강화를 하나 산다 — 코인이 모자라면 false */
+  function buyUpgrade(b, k) {
+    if (!V || !b || !b.vs || V.over) return false;
+    const it = SHOP.find(function (x) { return x.k === k; });
+    if (!it) return false;
+    const lv = shopLv(b, k);
+    if (lv >= it.max) return false;
+    const cost = shopCost(b, it);
+    if ((b.vs.coin || 0) < cost) {
+      if (b.isPlayer) { SFX.play('ui'); UI.banner('🪙 코인이 모자랍니다 (' + cost + ' 필요)', 900); }
+      return false;
+    }
+    b.vs.coin -= cost;
+    b.vs.shop[k] = lv + 1;
+    switch (k) {
+      case 'atk':   b.atkMul *= 1.10; break;
+      case 'bas':   b.vs.cdMul.basic *= .94; break;
+      case 'move':  b.spdMul = Math.min(2.6, b.spdMul * 1.06); break;
+      case 'hp':    b.maxHp += 80; healBall(V.B, b, 80); break;
+      case 'range': b.vs.reach *= 1.08; break;
+      case 'multi': b.vs.multi = Math.min(8, (b.vs.multi | 0) + 1); break;
+    }
+    SFX.play('buff');
+    addFx(V.B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 2.6, life: .38, dur: .38, color: '#ffd75e', w: 2.4 * GS.S });
+    if (b.isPlayer && V.B.nums.length < 18) {
+      V.B.nums.push({ x: b.x, y: b.y - b.r - 12, vx: 0, vy: -50, life: .8, max: .8, text: it.ico + ' ' + it.nm + ' Lv.' + (lv + 1), color: '#ffd75e', size: 12 });
+    }
+    if (b.isPlayer) { renderShop(); updateHud(); }
+    return true;
+  }
+
+  /* 상점을 누를 수 있게 그린다 — 열려 있을 때만 DOM 을 다시 쓴다 */
+  function renderShop() {
+    const box = $('vs-shop');
+    if (!box || box.classList.contains('hidden')) return;
+    const p = V && (V.me || V.party[0]);
+    const list = $('vs-shop-list');
+    if (!p || !p.vs || !list) return;
+    const coin = p.vs.coin | 0;
+    const ct = $('vs-shop-coin'); if (ct) ct.textContent = String(coin);
+    list.innerHTML = SHOP.map(function (it) {
+      const lv = shopLv(p, it.k);
+      const maxed = lv >= it.max;
+      const cost = shopCost(p, it);
+      const can = !maxed && coin >= cost;
+      return '<button class="vsb' + (maxed ? ' maxed' : can ? ' can' : ' poor') + '" type="button" data-k="' + it.k + '"' + (maxed ? ' disabled' : '') + '>' +
+        '<span class="vsb-ico">' + it.ico + '</span>' +
+        '<span class="vsb-tx"><b>' + it.nm + '</b><span>' + it.eff + '</span></span>' +
+        '<span class="vsb-lv">Lv.' + lv + '/' + it.max + '</span>' +
+        '<span class="vsb-cost">' + (maxed ? 'MAX' : '🪙' + cost) + '</span>' +
+        '</button>';
+    }).join('');
+    [...list.querySelectorAll('.vsb')].forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        shopTap(el.dataset.k);
+      });
+    });
+  }
+
+  /* 사기 — 내 공이면 바로, 온라인 게스트면 방장에게 맡긴다 */
+  function shopTap(k) {
+    if (!V || V.over) return;
+    const b = V.me || V.party[0];
+    if (!b || !b.vs) return;
+    if (V.remote) {
+      const it = SHOP.find(function (x) { return x.k === k; });
+      if (!it) return;
+      if (shopLv(b, k) >= it.max || (b.vs.coin | 0) < shopCost(b, it)) { SFX.play('ui'); return; }
+      vsNetSend('vsbuy', { k: vsMyKey(), u: k });
+      SFX.play('ui');
+      return;
+    }
+    buyUpgrade(b, k);
+  }
+
+  function openShop() {
+    const box = $('vs-shop');
+    if (!box) return;
+    box.classList.remove('hidden');
+    renderShop();
+    SFX.play('ui');
+  }
+  function closeShop() {
+    const box = $('vs-shop');
+    if (box) box.classList.add('hidden');
+  }
+  function toggleShop() {
+    const box = $('vs-shop');
+    if (!box) return;
+    if (box.classList.contains('hidden')) openShop(); else closeShop();
+  }
+
+  /* ============================================================
      HUD
      ============================================================ */
   function fmtTime(t) {
@@ -1195,6 +1458,13 @@ const VSURV = (function () {
     const wEl = $('vs-wave'); if (wEl) wEl.textContent = String(V.wave);
     const kEl = $('vs-kill'); if (kEl) kEl.textContent = String(V.kills);
     const lEl = $('vs-lv'); if (lEl && p) lEl.textContent = String(p.vs.lv);
+    /* 🪙 코인 · 남은 적 (#9288) */
+    const cEl = $('vs-coin'); if (cEl && p) cEl.textContent = String(p.vs.coin | 0);
+    const rEl = $('vs-remain');
+    if (rEl) rEl.textContent = String(Math.max(0, (V.waveTotal - V.waveSpawned)) + foeCount());
+    const wm = $('vs-wave-cap'); if (wm) wm.textContent = V.waveSpawned + '/' + V.waveTotal;
+    const wf = $('vs-wave-fill');
+    if (wf) wf.style.width = clamp(V.waveTotal ? V.waveSpawned / V.waveTotal : 0, 0, 1) * 100 + '%';
     const xp = $('vs-xp');
     if (xp && p) xp.style.width = clamp(p.vs.xp / p.vs.need, 0, 1) * 100 + '%';
     const xt = $('vs-xp-txt');
@@ -1298,35 +1568,45 @@ const VSURV = (function () {
     try { localStorage.setItem('jojo_vs_best', JSON.stringify(rec)); } catch (e) {}
   }
 
-  function gameOver() {
+  /* 결과 화면 — 지다(생존 종료)와 이기다(30웨이브 클리어)가 같은 틀을 쓴다 (#9334) */
+  function showResult(win) {
     if (!V || V.over) return;
     V.over = true;
     V.paused = false;
     closeCards();
+    closeShop();
     const B = V.B;
     B.over = true;                    /* 추가 피해·스킬 정지 */
     const p = V.me || V.party[0];
     const t = B.t, lv = p ? p.vs.lv : 1, kills = V.kills;
     const prev = V.best;
-    const isNew = !prev || t > (prev.t || 0);
-    const rec = isNew ? { t: t, kills: kills, lv: lv } : prev;
+    const isNew = !prev || (win && !prev.win) || t > (prev.t || 0);
+    const rec = isNew ? { t: t, kills: kills, lv: lv, win: !!(win || (prev && prev.win)) } : prev;
     if (isNew) saveBest(rec);
     try { stopAllCharVoices(); } catch (e) {}
-    SFX.play('lose');
-    B.flash = Math.max(B.flash, .3); B.flashColor = '#ff5d5d';
-    B.shake = Math.max(B.shake, 14 * GS.S);
+    SFX.play(win ? 'win' : 'lose');
+    B.flash = Math.max(B.flash, win ? .26 : .3);
+    B.flashColor = win ? '#ffe38a' : '#ff5d5d';
+    B.shake = Math.max(B.shake, (win ? 10 : 14) * GS.S);
 
     const r = $('vs-result');
     if (r) {
-      const tt = $('vr-title'); if (tt) tt.textContent = '생존 종료';
+      const tt = $('vr-title');
+      if (tt) tt.textContent = win ? '🏆 스테이지 클리어!' : '생존 종료';
       const sub = $('vr-sub');
-      if (sub) sub.textContent = 'WAVE ' + V.wave + ' · ' + (V.party.length > 1 ? V.party.length + '인 협동' : '솔로') + ' — DIO 의 시생인 떼에 삼켜졌다';
+      if (sub) {
+        const who = V.party.length > 1 ? V.party.length + '인 협동' : '솔로';
+        sub.textContent = win
+          ? 'WAVE ' + FINAL_WAVE + ' · 최종보스 DIO 격파 — ' + who
+          : 'WAVE ' + V.wave + ' · ' + who + ' — DIO 의 시생인 떼에 삼켜졌다';
+      }
       const st = $('vr-time'); if (st) st.textContent = fmtTime(t);
       const sk = $('vr-kill'); if (sk) sk.textContent = String(kills);
       const sl = $('vr-lv'); if (sl) sl.textContent = String(lv);
+      const sc = $('vr-coin'); if (sc && p && p.vs) sc.textContent = String(p.vs.coin | 0);
       const best = $('vr-best');
       if (best) best.innerHTML = rec
-        ? (isNew ? '🏆 <b>최고 기록 갱신!</b> ' : '최고 기록 ')
+        ? (isNew ? '🏆 <b>최고 기록 갱신!</b> ' : (rec.win ? '🏆 클리어 기록 ' : '최고 기록 '))
           + fmtTime(rec.t) + ' · 처치 ' + rec.kills + ' · Lv.' + rec.lv
         : '';
       r.classList.remove('hidden');
@@ -1335,6 +1615,9 @@ const VSURV = (function () {
     const party = $('vs-party'); if (party) party.classList.add('hidden');
     UI.el.hud.classList.add('hidden');
   }
+
+  function gameOver() { showResult(false); }
+  function stageClear() { showResult(true); }
 
   function hideResult() {
     const r = $('vs-result');
@@ -1397,31 +1680,38 @@ const VSURV = (function () {
       c.restore();
     }
 
-    /* 보스 체력 바 */
+  }
+
+  /* 보스 · 중간보스 체력 바 — 적들 «위에» 그려야 가려지지 않는다 (#9301) */
+  function drawBossBar(c, B) {
+    if (!V) return;
+    const S = GS.S;
     const boss = V.boss;
-    if (boss && !boss.dead) {
-      /* 카메라가 움직여도 보스 바는 화면 위쪽에 붙어 있게 (세계 좌표 → 화면 좌표) */
-      const cpx = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.px || 0) : 0;
-      const cpy = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.py || 0) : 0;
-      const sw = GS.W, sy0 = (V.party.length > 1 ? 140 : 108);
-      const w = Math.min(sw * .72, 300 * S), h = 10 * S;
-      const x = (typeof GS !== 'undefined' ? GS.W / 2 : 0) - w / 2 - cpx, y = sy0 - cpy;
-      c.save();
-      c.fillStyle = 'rgba(6,3,10,.72)';
-      roundRect(c, x - 3 * S, y - 3 * S, w + 6 * S, h + 6 * S, (h + 6 * S) / 2); c.fill();
-      c.fillStyle = 'rgba(255,255,255,.10)';
-      roundRect(c, x, y, w, h, h / 2); c.fill();
-      const frac = clamp(boss.hp / boss.maxHp, 0, 1);
-      const g = c.createLinearGradient(x, y, x + w, y);
-      g.addColorStop(0, '#8a1020'); g.addColorStop(.55, '#ff4d6a'); g.addColorStop(1, '#ffd0d8');
-      c.fillStyle = g;
-      roundRect(c, x, y, Math.max(2, w * frac), h, h / 2); c.fill();
-      c.font = '900 ' + Math.round(10 * S) + 'px system-ui,-apple-system,sans-serif';
-      c.textAlign = 'center'; c.textBaseline = 'bottom';
-      c.fillStyle = '#ffdfe6';
-      c.fillText('DIO  ' + Math.max(0, Math.ceil(boss.hp)), x + w / 2, y - 1 * S);
-      c.restore();
-    }
+    if (!boss || boss.dead) return;
+    /* 카메라가 움직여도 보스 바는 화면 위쪽에 붙어 있게 (세계 좌표 → 화면 좌표) */
+    const cpx = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.px || 0) : 0;
+    const cpy = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.py || 0) : 0;
+    const sw = GS.W, sy0 = (V.party.length > 1 ? 182 : 156);
+    const w = Math.min(sw * .72, 300 * S), h = 10 * S;
+    const x = (typeof GS !== 'undefined' ? GS.W / 2 : 0) - w / 2 - cpx, y = sy0 - cpy;
+    c.save();
+    c.fillStyle = 'rgba(6,3,10,.72)';
+    roundRect(c, x - 3 * S, y - 3 * S, w + 6 * S, h + 6 * S, (h + 6 * S) / 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.10)';
+    roundRect(c, x, y, w, h, h / 2); c.fill();
+    const frac = clamp(boss.hp / boss.maxHp, 0, 1);
+    const mid = !!boss.midboss;
+    const g = c.createLinearGradient(x, y, x + w, y);
+    if (mid) { g.addColorStop(0, '#123a5a'); g.addColorStop(.55, '#5fc8ff'); g.addColorStop(1, '#e6f8ff'); }
+    else { g.addColorStop(0, '#8a1020'); g.addColorStop(.55, '#ff4d6a'); g.addColorStop(1, '#ffd0d8'); }
+    c.fillStyle = g;
+    roundRect(c, x, y, Math.max(2, w * frac), h, h / 2); c.fill();
+    c.font = '900 ' + Math.max(9, Math.round(10 * S)) + 'px system-ui,-apple-system,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'bottom';
+    c.fillStyle = mid ? '#dff2ff' : '#ffdfe6';
+    c.fillText((boss.char.name || 'DIO') + (mid ? ' · 중간보스  ' : '  ') + Math.max(0, Math.ceil(boss.hp)),
+      x + w / 2, y - 1 * S);
+    c.restore();
   }
 
   function roundRect(c, x, y, w, h, r) {
@@ -1466,6 +1756,8 @@ const VSURV = (function () {
     }
     /* 소환수 머리 위 이름 · 체력 바 (디오 시생인 · 스피드왜건 군단 …) */
     drawSummonPlates(c, B);
+    /* 보스 체력 바 — 적 위에 (가려지지 않게) */
+    drawBossBar(c, B);
     /* 동료 이름표 */
     for (let i = 1; i < V.party.length; i++) {
       const a = V.party[i];
@@ -1528,8 +1820,8 @@ const VSURV = (function () {
         g.beginPath(); g.arc(cx + R * .16, cy - R * .07, R * .075, 0, TAU); g.fill();
       }
       /* 테두리를 조금 두껍게 — 커진 적이 어두운 필드 위에서도 또렷하게 (#9026) */
-      g.strokeStyle = k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.5)';
-      g.lineWidth = k.boss ? 7 : k.elite ? 5.5 : 4.5;
+      g.strokeStyle = k.midboss ? '#5fc8ff' : k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.5)';
+      g.lineWidth = (k.boss || k.midboss) ? 7 : k.elite ? 5.5 : 4.5;
       g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.stroke();
     }
     FOE_SPR[key] = cv;
@@ -1619,8 +1911,14 @@ const VSURV = (function () {
       const S = GS.S;
       addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2.2, life: .3, dur: .3, color: '#c9a6ff' });
       addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 2.2, life: .3, dur: .3, color: b.char.color, w: 2 * S });
-      sparks(B, b.x, b.y, b.boss ? 26 : 6, b.char.color, b.boss ? 2 : .8);
-      if (b.boss) {
+      sparks(B, b.x, b.y, (b.boss || b.midboss) ? 26 : 6, b.char.color, (b.boss || b.midboss) ? 2 : .8);
+      if (b.midboss) {
+        B.shake = Math.max(B.shake, 18 * S);
+        B.flash = Math.max(B.flash, .24); B.flashColor = b.char.color;
+        SFX.play('ko');
+        UI.banner(b.char.name + ' 격파!!', 1600);
+        if (V.boss === b) V.boss = null;
+      } else if (b.boss) {
         B.shake = Math.max(B.shake, 20 * S);
         B.flash = Math.max(B.flash, .26); B.flashColor = '#ff6a86';
         SFX.play('ko');
@@ -1630,18 +1928,23 @@ const VSURV = (function () {
         B.shake = Math.max(B.shake, 10 * S);
         SFX.play('clash');
       }
-      /* 경험치 보석 */
+      /* 경험치 보석 — 적에 따라 코인도 같이 나온다 (#9288) */
       if (src && src.vs) addAwk(B, src, 3.2);
-      if (b.boss) {
-        for (let i = 0; i < 8; i++) dropGem(b.x, b.y, 12, 'big');
-        dropGem(b.x, b.y, 30, 'big');
+      const coin = Math.max(1, b.coin || 1);
+      if (b.boss || b.midboss) {
+        /* 보스·중간보스 — 경험치·코인을 크게 뿌린다 */
+        const each = Math.max(1, Math.round(coin / 9));
+        for (let i = 0; i < 8; i++) dropGem(b.x, b.y, Math.max(12, Math.round(b.xp / 7)), 'big', each);
+        dropGem(b.x, b.y, Math.max(30, Math.round(b.xp / 2)), 'big', Math.max(1, coin - each * 8));
         dropItem(b.x, b.y, 'heart');
+        if (b.midboss) dropItem(b.x, b.y, 'heart');
       } else if (b.elite) {
-        dropGem(b.x, b.y, 12, 'big');
-        for (let i = 0; i < 3; i++) dropGem(b.x, b.y, 3, 'mid');
+        dropGem(b.x, b.y, 12, 'big', Math.max(1, Math.round(coin * .6)));
+        const rest = Math.max(0, coin - Math.max(1, Math.round(coin * .6)));
+        for (let i = 0; i < 3; i++) dropGem(b.x, b.y, 3, 'mid', Math.round(rest / 3));
         if (Math.random() < .5) dropItem(b.x, b.y, 'heart');
       } else {
-        dropGem(b.x, b.y, b.xp, b.xp >= 3 ? 'mid' : 'small');
+        dropGem(b.x, b.y, b.xp, b.xp >= 3 ? 'mid' : 'small', coin);
         if (Math.random() < .07) dropItem(b.x, b.y, 'heart');
       }
       return true;
@@ -1841,7 +2144,8 @@ const VSURV = (function () {
     V.party.forEach(function (b) {
       const u = (b.vs.unlock.s1 ? 1 : 0) | (b.vs.unlock.s2 ? 2 : 0) | (b.vs.unlock.s3 ? 4 : 0) | (b.vs.unlock.awk ? 8 : 0);
       s.p.push([Math.round(b.x), Math.round(b.y), Math.round(b.hp), Math.round(b.maxHp),
-        b.dead ? 1 : 0, b.vs.lv, Math.round(b.vs.xp), b.vs.need, u, b.awkT > 0 ? 1 : 0]);
+        b.dead ? 1 : 0, b.vs.lv, Math.round(b.vs.xp), b.vs.need, u, b.awkT > 0 ? 1 : 0,
+        b.vs.coin | 0, shopPack(b)]);
     });
     for (const f of V.foes) {
       if (f.dead) continue;
@@ -1890,7 +2194,12 @@ const VSURV = (function () {
       const u = a[8] | 0;
       b.vs.unlock = { s1: !!(u & 1), s2: !!(u & 2), s3: !!(u & 4), awk: !!(u & 8) };
       b.awkT = a[9] ? Math.max(b.awkT, 1) : 0;
+      /* 🪙 코인 · 상점 레벨 — 방장이 가지는 값 그대로 (#9288) */
+      if (typeof a[10] === 'number') b.vs.coin = a[10];
+      if (typeof a[11] === 'number') b.vs.shop = shopUnpack(a[11]);
     });
+    /* 상점을 열어 둔 채로 코인·레벨이 바뀌면 바로 다시 그린다 (#9288) */
+    try { if (!$('vs-shop').classList.contains('hidden')) renderShop(); } catch (e) {}
     /* 적 — id 로 맞춘다 */
     const seen = {};
     for (const f of (s.f || [])) {
@@ -2044,6 +2353,17 @@ const VSURV = (function () {
     });
   }
 
+  /* 상점 레벨 6개를 숫자 하나로 접는다 — 스냅샷을 짧게 유지한다 (#9288) */
+  function shopPack(b) {
+    const s = (b && b.vs && b.vs.shop) || {};
+    return ((s.atk | 0) << 20) | ((s.bas | 0) << 16) | ((s.move | 0) << 12) |
+           ((s.hp | 0) << 8) | ((s.range | 0) << 4) | ((s.multi | 0) & 15);
+  }
+  function shopUnpack(v) {
+    return { atk: (v >> 20) & 15, bas: (v >> 16) & 15, move: (v >> 12) & 15,
+             hp: (v >> 8) & 15, range: (v >> 4) & 15, multi: v & 15 };
+  }
+
   function partyByKey(k) {
     if (!V) return null;
     for (const b of V.party) if (b.vs && b.vs.key === k) return b;
@@ -2186,6 +2506,14 @@ const VSURV = (function () {
     }
   }
 
+  /* ---- 게스트가 상점에서 샀다 — 값을 치르고 적용하는 것은 방장 몫 (#9288) ---- */
+  function vsOnBuy(p) {
+    if (!V || !VN.on || !VN.host || !p || !p.k || !p.u) return;
+    const b = partyByKey(p.k);
+    if (!b || !b.vs) return;
+    buyUpgrade(b, p.u);
+  }
+
   function vsOnPick(p) {
     if (!V || !VN.host || !p) return;
     const b = partyByKey(p.k);
@@ -2300,7 +2628,19 @@ const VSURV = (function () {
     vsApply: vsApply,
     vsOnInput: vsOnInput,
     vsOnPick: vsOnPick,
+    vsOnBuy: vsOnBuy,
     remoteCast: remoteCast,
+    /* 🪙 코인 상점 (#9288) */
+    openShop: openShop,
+    closeShop: closeShop,
+    toggleShop: toggleShop,
+    buy: function (k) { shopTap(k); return V && V.me ? (V.me.vs.coin | 0) : 0; },
+    shopList: function () { return SHOP.map(function (x) { return { k: x.k, nm: x.nm, max: x.max }; }); },
+    shopCost: function (k) {
+      const b = V && (V.me || V.party[0]);
+      const it = SHOP.find(function (x) { return x.k === k; });
+      return (b && it) ? shopCost(b, it) : null;
+    },
     /* 👊 내 평타 버튼 (#8929) — 60-ui 의 bindAimButton 이 부른다 */
     holdStart: holdStart,
     holdAim: holdAim,
@@ -2342,7 +2682,7 @@ const VSURV = (function () {
     _spawn: function (kind, n) {
       if (!V) return 0;
       let k = 0;
-      for (let i = 0; i < (n || 1); i++) { const p = spawnPos(); spawnAt(kind || 'zombie', p.x, p.y); k++; }
+      for (let i = 0; i < (n || 1); i++) { const p = spawnPos(); spawnAt(kind || pickKind(), p.x, p.y); k++; }
       return k;
     },
     _addXp: function (n) {
@@ -2372,6 +2712,12 @@ const VSURV = (function () {
       const p = V.party[0];
       return {
         wave: V.wave, t: +V.B.t.toFixed(2), kills: V.kills,
+        /* #9288 — 웨이브 진행(다 잡아야 다음)·남은 적·코인·상점 */
+        waveTotal: V.waveTotal, waveSpawned: V.waveSpawned,
+        remain: Math.max(0, V.waveTotal - V.waveSpawned) + V.foes.filter(function (f) { return !f.dead; }).length,
+        clearT: +V.clearT.toFixed(2),
+        shop: p && p.vs ? Object.assign({}, p.vs.shop) : null,
+        coin: p && p.vs ? (p.vs.coin | 0) : 0,
         skillAuto: skillAuto, auto: !!GS.auto,
         /* 🦇 캐릭터 스킬·각성이 없는 모드 (#9130) — 검증용 */
         noSkill: !!(V.party[0] && V.party[0].vs && V.party[0].vs.noSkill),
@@ -2446,12 +2792,81 @@ const VSURV = (function () {
       }
     };
 
+    /* ============================================================
+       🦇 스테이지 선택 (#9347) — 1부만 열려 있고 2~6부는 잠금
+       시작(준비 완료)을 누르면 이 화면이 먼저 뜨고, 1부를 고르면 그 스테이지로 들어간다.
+       ============================================================ */
+    const STAGES = [
+      { no: 1, part: '1부', nm: '팬텀 블러드',      en: 'PHANTOM BLOOD',           open: true,  tag: '30 웨이브 · 최종보스 DIO' },
+      { no: 2, part: '2부', nm: '전투조류',        en: 'BATTLE TENDENCY',         open: false, tag: '준비중' },
+      { no: 3, part: '3부', nm: '스타더스트 크루세이더즈', en: 'STARDUST CRUSADERS', open: false, tag: '준비중' },
+      { no: 4, part: '4부', nm: '다이아몬드는 부서지지 않는다', en: 'DIAMOND IS UNBREAKABLE', open: false, tag: '준비중' },
+      { no: 5, part: '5부', nm: '황금의 바람',      en: 'GOLDEN WIND',            open: false, tag: '준비중' },
+      { no: 6, part: '6부', nm: '스톤 오션',        en: 'STONE OCEAN',            open: false, tag: '준비중' }
+    ];
+    let stageCb = null;
+    function renderStages() {
+      const grid = document.getElementById('st-grid');
+      if (!grid) return;
+      grid.innerHTML = STAGES.map(function (st) {
+        return '<button type="button" class="st-card ' + (st.open ? 'open' : 'lock') + '" data-no="' + st.no + '">' +
+          '<span class="st-no">STAGE ' + st.no + ' · ' + st.part + '</span>' +
+          '<span class="st-nm">' + st.nm + '</span>' +
+          '<span class="st-en">' + st.en + '</span>' +
+          '<span class="st-tag">' + (st.open ? st.tag : '🔒 ' + st.tag) + '</span>' +
+          (st.open ? '' : '<span class="st-lock">🔒</span>') +
+          '</button>';
+      }).join('');
+      [...grid.querySelectorAll('.st-card')].forEach(function (el) {
+        el.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          const no = +el.dataset.no | 0;
+          const st = STAGES.filter(function (x) { return x.no === no; })[0];
+          if (!st) return;
+          if (!st.open) {
+            SFX.play('ui');
+            UI.banner('🔒 ' + st.part + ' 스테이지 — 준비중입니다', 1200);
+            return;
+          }
+          SFX.play('select');
+          closeStages(true);
+        });
+      });
+    }
+    function openStages(cb) {
+      const box = document.getElementById('vs-stages');
+      if (!box) { if (cb) cb(); return; }
+      stageCb = cb || null;
+      renderStages();
+      box.classList.remove('hidden');
+      SFX.play('ui');
+    }
+    function closeStages(run) {
+      const box = document.getElementById('vs-stages');
+      if (box) box.classList.add('hidden');
+      const cb = stageCb;
+      stageCb = null;
+      if (run && cb) { try { cb(); } catch (e) {} }
+    }
+    const stClose = document.getElementById('st-close');
+    if (stClose && !stClose.__vsHooked) {
+      stClose.__vsHooked = true;
+      stClose.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        SFX.play('ui');
+        closeStages(false);
+      });
+    }
+
     /* 시작 — 뱀서류는 룰렛도 상대도 없다 */
     const _startBattle = UI.startBattle.bind(UI);
     UI.startBattle = function (opts) {
       if (GS.mode === 'survive') {
         if (UI._starting) return;
-        return _startBattle({ skipRoll: true, mapId: 'normal' });
+        /* 스테이지 선택을 먼저 띄운다 (다시 하기는 바로 들어간다) */
+        if (opts && opts.stageSkip) return _startBattle({ skipRoll: true, mapId: 'normal' });
+        openStages(function () { _startBattle({ skipRoll: true, mapId: 'normal' }); });
+        return;
       }
       return _startBattle(opts);
     };
@@ -2498,7 +2913,7 @@ const VSURV = (function () {
     if (again) again.addEventListener('click', function () {
       SFX.play('ui');
       document.getElementById('vs-result').classList.add('hidden');
-      UI.startBattle({ skipRoll: true, mapId: 'normal' });
+      UI.startBattle({ skipRoll: true, mapId: 'normal', stageSkip: true });
     });
     const exit = document.getElementById('vr-exit');
     if (exit) exit.addEventListener('click', function () {
@@ -2510,6 +2925,7 @@ const VSURV = (function () {
     /* 나가기 — 상태 정리 */
     const _toSelect = UI.toSelect.bind(UI);
     UI.toSelect = function () {
+      try { closeStages(false); } catch (e) {}
       try { if (VSURV.isOn()) VSURV.stop(); } catch (e) {}
       try { if (typeof TITLE !== 'undefined' && TITLE.on) TITLE.hide(); } catch (e) {}
       try { UI.el.hud.classList.remove('vs'); } catch (e) {}
@@ -2532,6 +2948,19 @@ const VSURV = (function () {
           SFX.play('ui');
         }
       }, true);
+    }
+
+    /* 🪙 코인 칩 · 상점 (#9288) */
+    const coinChip = document.getElementById('vs-coin-chip');
+    if (coinChip && !coinChip.__vsHooked) {
+      coinChip.__vsHooked = true;
+      const tap = function (ev) { ev.preventDefault(); ev.stopPropagation(); VSURV.toggleShop(); };
+      coinChip.addEventListener('click', tap);
+    }
+    const shopClose = document.getElementById('vs-shop-close');
+    if (shopClose && !shopClose.__vsHooked) {
+      shopClose.__vsHooked = true;
+      shopClose.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); VSURV.closeShop(); SFX.play('ui'); });
     }
 
     /* ✦ 스킬자동 토글 (#9001) — HUD 칩을 누르면 켜고 끈다 */
@@ -2633,6 +3062,7 @@ const VSURV = (function () {
       ch.on('broadcast', { event: 'vss' }, function (m) { if (m && m.payload) VSURV.vsApply(m.payload); });
       ch.on('broadcast', { event: 'vsi' }, function (m) { if (m && m.payload) VSURV.vsOnInput(m.payload); });
       ch.on('broadcast', { event: 'vspick' }, function (m) { if (m && m.payload) VSURV.vsOnPick(m.payload); });
+      ch.on('broadcast', { event: 'vsbuy' }, function (m) { if (m && m.payload) VSURV.vsOnBuy(m.payload); });
       ch.on('broadcast', { event: 'vscards' }, function (m) {
         const p = m && m.payload;
         if (!p || p.k !== netMyKey()) return;
@@ -2677,7 +3107,11 @@ const VSURV = (function () {
 
     const coopBtn = document.getElementById('vs-coop-go');
     if (coopBtn) {
-      coopBtn.addEventListener('click', function (e) { e.preventDefault(); startCoop(); });
+      coopBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        /* 방장도 스테이지를 고르고 들어간다 — 1부를 고르면 모두 함께 1부로 (#9347) */
+        openStages(function () { startCoop(); });
+      });
     }
     /* 방에 들어오면 협동 채널 이벤트를 붙인다 (버튼 상태·모드는 NETUI 가 그린다) */
     setInterval(function () {
@@ -2691,7 +3125,8 @@ const VSURV = (function () {
       window.__game.vsStart = function (n) {
         if (n) VSURV.setCount(n);
         GS.mode = 'survive';
-        UI.startBattle({ skipRoll: true, mapId: 'normal' });
+        /* 검증 훅은 스테이지 선택을 건너뛴다 (#9347 은 화면 흐름에서만) */
+        UI.startBattle({ skipRoll: true, mapId: 'normal', stageSkip: true });
         return VSURV._state();
       };
       window.__game.vsCount = function (n) { return VSURV.setCount(n); };

@@ -12,7 +12,15 @@ const SFX = (() => {
       if (!ac) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
-        ac = new AC();
+        /* 🔈 효과음도 «하나의» AudioContext 를 쓴다 (#9216 노래 끊김).
+           폰에서는 AudioContext 가 둘이면 서로 오디오 출력을 뺏으며
+           배경음악이 뚝뚝 끊기는 일이 생긴다 — 엔진(AUDIO_ENGINE)의 것을 빌려 쓴다.
+           엔진이 없거나 만들지 못하면 예전처럼 자기 것을 만든다. */
+        let shared = null;
+        try {
+          if (typeof AUDIO_ENGINE !== 'undefined' && AUDIO_ENGINE && AUDIO_ENGINE.ctx) shared = AUDIO_ENGINE.ctx();
+        } catch (e2) { shared = null; }
+        ac = shared || new AC();
         master = ac.createGain();
         master.gain.value = .55 * volume;   /* 효과음 설정값 — 설정 화면 슬라이더가 여기에 곱해진다 */
         master.connect(ac.destination);

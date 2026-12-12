@@ -239,6 +239,47 @@ const MAPSLOT = {
   },
 };
 
+  /* ------------------------------------------------------------
+     스킬 버튼 입력 정리 (#9216 «스킬 여러 개가 한 번에 눌리는 버그»)
+     · GATE — 스킬 버튼(1·2·3번·각성)은 «한 번에 하나» 만. 손가락이 구르거나
+       두 손가락이 거의 동시에 닿아 두 버튼이 모두 pointerdown 을 받아도,
+       130ms 안에 두 번째로 들어온 다른 스킬은 무시한다.
+       (👊 평타·🛡 방어는 여기에 넣지 않는다 — 스킬과 동시에 눌러도 된다)
+     · NEAREST — 버튼을 키우면(설정 → 버튼 크기) 겹치는 자리가 생긴다. 그때
+       화면에 «더 가까운» 버튼이 있으면 그 버튼의 눌림으로 넘긴다 —
+       겹친 자리를 눌렀을 때 엉뚱한 스킬이 나가지 않게.
+     ------------------------------------------------------------ */
+  const PRESS = { t: 0, slot: null };
+  const SKILL_SLOTS = { s1: 1, s2: 1, ult: 1, sp: 1 };
+  function pressGate(slot, now) {
+    if (!SKILL_SLOTS[slot]) return true;                 /* 평타·방어는 통과 */
+    if (PRESS.slot && PRESS.slot !== slot && now - PRESS.t < 130) return false;
+    PRESS.t = now; PRESS.slot = slot;
+    return true;
+  }
+  /* (x,y) 에서 «가장 가까운» 다른 스킬 버튼 — 그 버튼의 원 안에 들어 있을 때만.
+     겹친 자리를 눌렀을 때 «화면에서 더 가까운» 버튼 하나만 받게 하려고 쓴다. */
+  function nearestAct(ui, x, y, except) {
+    let best = null, bd = Infinity;
+    const list = [ui.el.s1, ui.el.s2, ui.el.ult, ui.el.basic];
+    for (const el of list) {
+      if (!el || el === except || !el.__press) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) continue;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const rad = Math.min(r.width, r.height) / 2;
+      const d = Math.hypot(x - cx, y - cy);
+      if (d > rad) continue;                             /* 그 원 밖이면 후보 아님 */
+      if (d < bd) { bd = d; best = el; }
+    }
+    return best ? { el: best, d: bd } : null;
+  }
+  /* 이 버튼의 중심까지의 거리 */
+  function actDist(el, x, y) {
+    const r = el.getBoundingClientRect();
+    return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+  }
+
 const UI = {
   el: {},
   emyEls: [],
@@ -871,6 +912,8 @@ const UI = {
      포인터를 버튼 단위로 잡으므로 왼쪽 이동 조이스틱과 동시에 쓸 수 있다. */
   bindAimButton(el, slot) {
     if (!el) return;
+    if (el.__aimBound) return;                           /* 두 번 붙지 않게 */
+    el.__aimBound = 1;
     const DEAD = 9;      // 이보다 적게 움직이면 "짧은 탭" (자동 조준)
     const PULL = 16;     // 버튼 안 조준 스틱이 움직이는 최대 거리(px)
     const knob = el.querySelector('.aimknob');
@@ -903,12 +946,23 @@ const UI = {
       SWB_AIM.on = false; SWB_AIM.drag = false;
     };
 
-    el.addEventListener('pointerdown', ev => {
+    const press = (ev, routed) => {
       if (GS.screen !== 'battle' || !GS.B) return;
       const p = GS.B.player;
       if (!p || p.dead || GS.B.over) return;
       ev.preventDefault();
       lastSeqAt = performance.now();
+      /* 겹쳐 있는 버튼 중 «화면에서 더 가까운» 버튼이 있으면 그 버튼의 눌림으로 넘긴다.
+         (한 번만 넘긴다 — 서로 넘기며 빙빙 돌지 않게 routed 로 막는다) */
+      if (!routed) {
+        const near = nearestAct(this, ev.clientX, ev.clientY, el);
+        if (near && near.d + 4 < actDist(el, ev.clientX, ev.clientY)) {
+          try { near.el.__press(ev, true); } catch (e) {}
+          return;
+        }
+      }
+      /* 한 번에 스킬 하나 — 손가락이 굴러 두 버튼에 닿은 경우 두 번째는 버린다 */
+      if (!pressGate(slot, performance.now())) return;   /* 다른 스킬이 방금 눌렸다 — 버린다 */
       /* 연타 — iOS Safari 는 빠른 탭에서 앞 손가락의 pointerup 을 놓칠 수 있다.
          그때 예전 코드는 pid 가 계속 잡혀 있어 이 버튼이 영영 죽었다(연타해도 스킬 안 나감).
          이제는 «마지막 손가락이 이긴다» — 새 탭이 오면 죽은 상태를 버리고 새로 시작한다. */
@@ -950,7 +1004,10 @@ const UI = {
         SWB_AIM.on = true; SWB_AIM.ox = 0; SWB_AIM.oy = 0;
         SWB_AIM.ax = a.x; SWB_AIM.ay = a.y; SWB_AIM.drag = false;
       }
-    });
+    };
+    /* 넘겨받기(nearestAct)를 위해 버튼마다 눌림 함수를 들고 있는다 */
+    el.__press = (ev, routed) => press.call(this, ev, routed);
+    el.addEventListener('pointerdown', press);
 
     el.addEventListener('pointermove', ev => {
       if (pid === null || ev.pointerId !== pid) return;
@@ -1125,6 +1182,7 @@ const UI = {
     spEl.addEventListener('pointerdown', ev => {
       ev.preventDefault();
       if (GS.screen !== 'battle' || !GS.B) return;
+      if (!pressGate('sp', performance.now())) return;    /* 방금 다른 스킬이 눌렸다 */
       SFX.unlock();
       const p = GS.B.player;
       if (tryAwaken(GS.B, p)) return;

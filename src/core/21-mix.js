@@ -95,6 +95,9 @@ const AUDIO_MIX = (() => {
 const BGM = (() => {
   const SRC = (typeof BGM_SRC !== 'undefined' && BGM_SRC) ? BGM_SRC : '';
   let el = null, blobUrl = null, unlocked = false, lastErr = '', plays = 0;
+  /* #9216 «노래 끊김» — 재생기를 WebAudio 그래프 안으로 들여 놓고, 끊기면 되살린다 */
+  let node = null, routed = false, dogId = 0, stalls = 0, resumes = 0;
+  let lastT = 0, lastAt = 0;
 
   /* 실제로 넣을 볼륨(0~1) — 꺼짐·0% 는 0 */
   function effVol() {
@@ -121,14 +124,51 @@ const BGM = (() => {
     a.loop = true;                       /* 무한 루프 */
     a.setAttribute('playsinline', '');
     a.setAttribute('webkit-playsinline', '');
+    a.setAttribute('x-webkit-airplay', 'allow');
     a.volume = effVol();
     a.addEventListener('error', () => {
       lastErr = 'media ' + (a.error ? a.error.code : '?') + ' · ' + (a.currentSrc || '').slice(0, 24);
     });
+    a.addEventListener('stalled', () => { lastErr = 'stalled'; });
+    a.addEventListener('waiting', () => { lastErr = 'waiting'; });
     a.src = src;
     el = a;
     try { a.load(); } catch (e) {}
     return a;
+  }
+
+  /* 🎧 재생기를 «하나의» 오디오 그래프로 들인다 (#9216)
+     · 폰에서는 <audio> 와 WebAudio 가 각자 소리를 내면 서로 출력을 뺏으며
+       배경음악이 끊긴다. 재생기의 소리를 music 버스(WebAudio)로 통과시키면
+       오디오 스레드가 한 곳에서 밀어 주므로 화면이 버벅여도 노래가 끊기지 않는다.
+     · 이 브라우저가 MediaElementAudioSourceNode 를 못 쓰면 예전처럼
+       재생기에서 바로 소리를 낸다(그래도 아래 감시가 되살린다). */
+  function route(a) {
+    if (routed) return true;
+    try {
+      const c = (typeof AUDIO_ENGINE !== 'undefined' && AUDIO_ENGINE && AUDIO_ENGINE.ctx) ? AUDIO_ENGINE.ctx() : null;
+      if (!c || !c.createMediaElementSource) return false;
+      node = c.createMediaElementSource(a);
+      const bus = (AUDIO_ENGINE.bus && AUDIO_ENGINE.bus('music')) || c.destination;
+      node.connect(bus);
+      routed = true;
+      try { a.volume = 1; } catch (e) {}      /* 볼륨은 music 버스 게인이 맡는다 */
+      AUDIO_ENGINE.setVol('music', effVol());
+      return true;
+    } catch (e) {
+      lastErr = 'route ' + String(e && e.message || e);
+      routed = false; node = null;
+      return false;
+    }
+  }
+
+  /* 볼륨 넣기 — 그래프로 들였으면 재생기는 100%, 버스가 설정값을 곱한다 */
+  function applyVol() {
+    const v = effVol();
+    if (!el) return v;
+    try { el.volume = routed ? 1 : v; } catch (e) {}
+    if (routed) { try { AUDIO_ENGINE.setVol('music', v); } catch (e) {} }
+    return v;
   }
 
   function shouldPlay() {
@@ -144,11 +184,13 @@ const BGM = (() => {
     if (!unlocked || !shouldPlay()) return false;
     const a = media();
     if (!a) return false;
-    a.volume = effVol();                 /* 켜기 전에 볼륨부터 — 큰 소리로 튀지 않게 */
+    route(a);                             /* 한 번만 — 두 번째부터는 그대로 */
+    applyVol();                           /* 켜기 전에 볼륨부터 — 큰 소리로 튀지 않게 */
     if (!a.paused) return true;
     try {
       const p = a.play();
       plays++;
+      lastT = a.currentTime; lastAt = performance.now();
       if (p && p.catch) p.catch(err => { lastErr = (err && err.name) ? err.name : String(err); });
     } catch (e) { lastErr = String(e); return false; }
     return true;
@@ -164,18 +206,55 @@ const BGM = (() => {
   function sync() {
     if (!SRC) return false;
     if (shouldPlay()) start(); else stop();
-    if (el) { try { el.volume = effVol(); } catch (e) {} }
+    applyVol();
     return isPlaying();
+  }
+
+  /* 🚑 감시 — 노래가 «이유 없이» 멈추면 되살린다 (#9216)
+     폰은 알림·통화·다른 앱이 소리를 가져가면 재생기를 스스로 멈춘다. 그대로 두면
+     노래가 영영 끊긴 채로 남는다. 1.2초마다 한 번 보면서
+       · 멈춰 있으면 다시 튼다
+       · 틀어져 있는데 재생 위치가 안 흐르면(버퍼가 멈춤) 그 자리에서 되감아 다시 튼다
+       · AudioContext 가 잠들어 있으면 깨운다
+     */
+  function watchdog() {
+    if (!SRC || !unlocked) return;
+    try {
+      if (!shouldPlay()) { if (isPlaying()) stop(); return; }
+      const a = media();
+      if (!a) return;
+      const c = (typeof AUDIO_ENGINE !== 'undefined' && AUDIO_ENGINE && AUDIO_ENGINE.ctx) ? AUDIO_ENGINE.ctx() : null;
+      if (routed && c && c.state === 'suspended') { try { c.resume(); } catch (e) {} }
+      if (a.paused || a.ended) {
+        resumes++;
+        start();
+        lastT = a.currentTime; lastAt = performance.now();
+        return;
+      }
+      const now = performance.now();
+      const t = a.currentTime;
+      if (Math.abs(t - lastT) < .02) {
+        if (now - lastAt > 1600) {
+          stalls++;
+          lastErr = 'stall@' + t.toFixed(1);
+          try { a.currentTime = Math.max(0, t); } catch (e) {}
+          try { const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+          lastAt = now;
+          if (routed && c && c.state !== 'running') { try { c.resume(); } catch (e) {} }
+        }
+      } else { lastT = t; lastAt = now; }
+    } catch (e) { lastErr = 'dog ' + String(e && e.message || e); }
   }
 
   /* 첫 터치 — 오디오 잠금이 풀렸으니 이제 소리를 낼 수 있다 */
   function unlock() {
     unlocked = true;
+    if (!dogId && SRC) dogId = setInterval(watchdog, 1200);
     return sync();
   }
 
   return {
-    start, stop, sync, unlock,
+    start, stop, sync, unlock, watchdog,
     get playing() { return isPlaying(); },
     el() { return el; },
     state() {
@@ -188,10 +267,21 @@ const BGM = (() => {
         t: a ? +a.currentTime.toFixed(2) : 0,
         dur: a && isFinite(a.duration) ? +a.duration.toFixed(2) : null,
         src: a ? (blobUrl ? 'blob' : 'data') : null,
-        plays, lastErr
+        plays, routed, resumes, stalls, lastErr,
+        ctx: (() => { try { return (typeof AUDIO_ENGINE !== 'undefined' && AUDIO_ENGINE) ? AUDIO_ENGINE.state() : 'none'; } catch (e) { return 'none'; } })()
       };
     }
   };
+})();
+
+/* 화면으로 돌아오면 노래를 다시 붙인다 — 폰이 앱을 재웠다 깨우면 재생기가 멈춰 있다 */
+(function () {
+  const back = () => { try { if (!document.hidden) BGM.sync(); } catch (e) {} };
+  try {
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    window.addEventListener('pageshow', back);
+  } catch (e) {}
 })();
 
 /* 첫 터치에서 BGM 시작 (AudioContext 잠금이 풀린 그 순간) */
