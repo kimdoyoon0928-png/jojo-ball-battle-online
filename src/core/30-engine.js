@@ -921,9 +921,10 @@ function vsReachMul(b) {
   return (isFinite(m) && m > 0) ? m : 1;
 }
 
-/* 죠나단의 기본 공격은 검기가 아니라 '파문 주먹'이 나간다.
-   1~3타는 잽·스트레이트·훅의 각도만 살짝 달라지고, 4타 막타는 한 단계 큰 주먹. */
-function m1FistFx(B, b, ang, step, L, S, pow, dio) {
+/* 죠나단·디오·스탠드·파문 전사·죠린·리사리사의 기본 공격 — 주먹이 나간다.
+   1~3타는 잽·스트레이트·훅의 각도만 살짝 달라지고, 4타 막타는 한 단계 큰 주먹.
+   2026-12-13 #9429 — 주먹 그림은 모두 체페리 주먹(위에서 본 👊)으로 통일했다. */
+function m1FistFx(B, b, ang, step, L, S, pow) {
   const fin = step >= 4;
   const hamon = pow > 0;                    // 파문 펀치 (특별 중)
   const dur = fin ? .30 : .19;
@@ -949,7 +950,7 @@ function m1FistFx(B, b, ang, step, L, S, pow, dio) {
   /* 주먹은 맨 마지막에 — 이펙트에 가리지 않게 */
   addFx(B, {
     t: 'fist', x: b.x, y: b.y, ang, len: L, sr: b.r,
-    step, fin: fin ? 1 : 0, hamon: hamon ? 1 : 0, dio: dio ? 1 : 0,
+    step, fin: fin ? 1 : 0, hamon: hamon ? 1 : 0,
     life: dur, dur, color: fin ? '#ffe38a' : '#ffd23f'
   });
   /* 1·2·3타는 사용자가 보낸 주먹 소리, 4타(마지막 강타)는 아직 비어 있다 */
@@ -994,17 +995,18 @@ function m1ZoomFx(B, b, ang, step, L, S, pow) {
   m1HitSound(step);
 }
 
+/* 주먹 계열 기본 공격을 쓰는 캐릭터 (#9429) — 이들은 모두 체페리 주먹 그림으로 나간다.
+   스탠드 사용자(3·4·5·6부)는 b.char.stand 로 한 번에 걸러낸다. */
+const M1_FIST_IDS = ['jonathan', 'dio', 'joseph2', 'joseph3', 'joseph4', 'caesar', 'jolyne', 'lisalisa'];
+
 function m1SwingFx(B, b, ang, step, L, S, pow) {
   const col = b.char.color;
-  if (b.char.id === 'jonathan') { m1FistFx(B, b, ang, step, L, S, pow || 0); return; }
-  /* 디오 — 흡혈귀의 창백한 주먹 (장갑 스프라이트 대신 그려서 낸다) */
-  if (b.char.id === 'dio') { m1FistFx(B, b, ang, step, L, S, 0, true); return; }
+  /* 주먹 — 죠나단·디오·스탠드·파문 전사·죠린·리사리사 */
+  if (b.char.stand || M1_FIST_IDS.indexOf(b.char.id) >= 0) {
+    /* 파문(특별) 강화는 죠나단만 — 나머지는 평소 주먹 그대로 */
+    m1FistFx(B, b, ang, step, L, S, b.char.id === 'jonathan' ? (pow || 0) : 0); return;
+  }
   if (b.char.id === 'zeppeli') { m1ZoomFx(B, b, ang, step, L, S, pow || 0); return; }
-  /* 3·4·5부 스탠드 주먹 — 스탠드가 대신 주먹을 내지른다 */
-  if (b.char.stand) { m1FistFx(B, b, ang, step, L, S, 0); return; }
-  /* 2·3·4부 파문 전사 · 6부 죠린 — 파문·실 주먹 4연타 */
-  if (b.char.id === 'joseph2' || b.char.id === 'joseph3' || b.char.id === 'joseph4' ||
-      b.char.id === 'caesar' || b.char.id === 'jolyne') { m1FistFx(B, b, ang, step, L, S, 0); return; }
   if (step === 1) {
     addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang: ang - .5, len: L * .82, life: .15, dur: .15, color: col });
     m1HitSound(1);

@@ -66,15 +66,8 @@ const VIEW_JOS_IMG = (typeof VIEW_SRC !== 'undefined' && VIEW_SRC && VIEW_SRC.im
 if (VIEW_JOS_IMG) VIEW_JOS_IMG.src = VIEW_SRC.img;
 /* 캐릭터가 아닌 초상 — 각성으로 늙은 스피드왜건(#6284) · 스피드왜건 군단 분신 5마리(#7958) */
 const EXTRA_AV = ['speedwagon_old', 'swsq1', 'swsq2', 'swsq3', 'swsq4', 'swsq5'];
-/* 죠나단 장갑 주먹 스프라이트 — 파문 전(normal) / 파문 후(hamon) */
-const FIST_IMG = {};
-if (typeof FIST_SRC !== 'undefined' && FIST_SRC) {
-  for (const key of ['normal', 'hamon']) {
-    if (FIST_SRC[key]) { const im = new Image(); im.src = FIST_SRC[key]; FIST_IMG[key] = im; }
-  }
-}
-
-/* 체페리 줌 펀치용 '위에서 본 👊' 장갑 주먹 (파문 전 / 파문 중) */
+/* 주먹 스프라이트는 체페리 줌 펀치용 «위에서 본 👊» 하나만 쓴다 (#9429).
+   예전 죠나단 장갑(fist_normal · fist_hamon)은 모든 캐릭터 주먹 통일로 걷어냈다. */
 const ZEPFIST_IMG = {};
 if (typeof ZEPFIST_SRC !== 'undefined' && ZEPFIST_SRC) {
   for (const key of ['normal', 'hamon']) {
@@ -103,7 +96,7 @@ if (ROLLER_IMG) ROLLER_IMG.src = P345_ROLLER;
 
 function loadImages() {
   return new Promise(resolve => {
-    const fistImgs = Object.values(FIST_IMG).concat(Object.values(ZEPFIST_IMG));
+    const fistImgs = Object.values(ZEPFIST_IMG);
     const standImgs = Object.values(STAND_IMG);
     const mapImgs = Object.values(MAP_IMG);
     const marineImgs = Object.values(MARINE_IMG);
@@ -4926,8 +4919,9 @@ function drawFx(c, B) {
       c.closePath(); c.fill();
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
     } else if (f.t === 'fist') {
-      /* 죠나단의 파문 주먹 — 사용자가 준 장갑 주먹 그림만 날아간다 (손목·팔뚝 없음).
-         파문 전 = 장갑, 파문 후(특별) = 황금 파문 장갑. */
+      /* 모든 캐릭터의 주먹 — 2026-12-13 #9429 «모든 캐릭터의 주먹을 체팰리 주먹으로».
+         죠나단 장갑·디오 창백한 주먹 대신, 체페리 줌 펀치와 같은 «위에서 본 👊» 손 그림이
+         날아간다(손목·팔뚝 없음). 파문 전 = 살색 손, 파문 후(특별·스킬) = 황금 파문 손. */
       const pr = 1 - k;                       // 0(발생) → 1(끝)
       const fin = !!f.fin;
       const ham = !!f.hamon;                  // 파문 펀치 (특별 중)
@@ -4949,44 +4943,24 @@ function drawFx(c, B) {
         c.fillStyle = gr;
         c.beginPath(); c.arc(tip - R * .2, 0, R * 2.4, 0, TAU); c.fill();
       }
-      const img = ham ? FIST_IMG.hamon : FIST_IMG.normal;
-      if (f.dio) {
-        /* 디오 — 흡혈귀의 창백한 주먹. 장갑 스프라이트 대신 코드로 그린다. */
-        const pop = .92 + ext * .12;
-        const R2 = R * pop;
-        c.save();
-        c.translate(cx, 0);
-        /* 손목 쪽 어둠 */
-        c.fillStyle = 'rgba(34,8,44,.8)';
-        c.beginPath(); c.ellipse(-R2 * .82, 0, R2 * .78, R2 * .92, 0, 0, TAU); c.fill();
-        /* 주먹 본체 — 창백한 살색 */
-        const gg = c.createLinearGradient(0, -R2, 0, R2);
-        gg.addColorStop(0, '#fff7fb'); gg.addColorStop(.52, '#ecd8e9'); gg.addColorStop(1, '#b48cb6');
-        c.fillStyle = gg;
-        c.beginPath(); c.ellipse(0, 0, R2 * 1.04, R2 * 1.0, 0, 0, TAU); c.fill();
-        c.strokeStyle = 'rgba(34,8,44,.85)'; c.lineWidth = 1.7 * S; c.stroke();
-        /* 너클 선 */
-        c.strokeStyle = 'rgba(78,30,84,.55)'; c.lineWidth = 1.3 * S;
-        for (let i = -1; i <= 1; i++) {
-          c.beginPath(); c.moveTo(R2 * .2, i * R2 * .44); c.lineTo(R2 * .95, i * R2 * .26); c.stroke();
-        }
-        /* 엄지 */
-        c.fillStyle = '#f7ecf4';
-        c.beginPath(); c.ellipse(R2 * .02, -R2 * .62, R2 * .44, R2 * .30, -.5, 0, TAU); c.fill();
-        c.strokeStyle = 'rgba(34,8,44,.7)'; c.lineWidth = 1.3 * S; c.stroke();
-        c.restore();
-      } else if (img && img.naturalWidth) {
+      const img = ham ? ZEPFIST_IMG.hamon : ZEPFIST_IMG.normal;
+      if (img && img.naturalWidth) {
         const pop = .90 + ext * .14;                      // 뻗을수록 살짝 커진다
         const hh = R * (fin ? 3.25 : 2.9) * pop;
         const ww = hh * img.naturalWidth / img.naturalHeight;
-        c.shadowColor = ham ? 'rgba(255,170,50,.95)' : 'rgba(255,232,166,.85)';
-        c.shadowBlur = (fin ? 22 : 15) * S * (ham ? 1.5 : 1.05);
-        c.drawImage(img, tip - ww * .66, -hh * .5, ww, hh);
+        const tilt = .10 * ((f.step || 1) % 2 ? 1 : -1);   // 타마다 살짝 기울어 손등이 보인다
+        c.save();
+        c.translate(tip - ww * .5, 0); c.rotate(tilt); c.translate(-(tip - ww * .5), 0);
+        c.shadowColor = ham ? 'rgba(255,168,44,.95)' : 'rgba(24,12,38,.55)';
+        c.shadowBlur = (fin ? 22 : 15) * S * (ham ? 1.3 : 1);
+        c.drawImage(img, tip - ww, -hh * .5, ww, hh);       // 너클 앞면이 판정 끝(팁)에 닿는다
         c.shadowBlur = 0;
+        c.restore();
       } else {
         /* 스프라이트를 못 읽었을 때의 최소 대체 도형 */
-        c.fillStyle = ham ? '#ffcf52' : '#5a4f8a';
+        c.fillStyle = ham ? '#ffcf52' : '#f2ecff';
         c.beginPath(); c.arc(cx, 0, R * .95, 0, TAU); c.fill();
+        c.strokeStyle = '#1c1428'; c.lineWidth = 2.2 * S; c.stroke();
       }
 
       /* --- 타격 순간: 주먹 앞 파문 섬광 + 충격 틱 --- */
