@@ -1152,10 +1152,10 @@ function flushPendCasts(B) {
 
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
-  /* 🦇 뱀서류 — 아직 해금하지 않은 스킬은 발동하지 않고 «잠김» 을 알린다 */
-  if (B.mode === 'survive' && b && b.isPlayer && slot !== 'basic' &&
-      typeof VSURV !== 'undefined' && VSURV.blockCast(B, b, slot)) return;
-  /* 🦇 뱀서류 온라인 협동 — 게스트의 스킬·평타는 방장이 판정한다 */
+  /* 🦇 뱀서류 — 이 모드에는 캐릭터 고유 스킬·각성이 없다 (#9130).
+     고른 캐릭터의 초상과 기본 공격(👊)·방어(🛡)만 쓴다 — 어떤 길로 들어와도 막는다. */
+  if (B.mode === 'survive' && slot !== 'basic') return;
+  /* 🦇 뱀서류 온라인 협동 — 게스트의 평타는 방장이 판정한다 (#8929) */
   if (B.mode === 'survive' && b && b.isPlayer &&
       typeof VSURV !== 'undefined' && VSURV.remoteCast && VSURV.remoteCast(b, slot, opts)) return;
   if (slot === 'basic') return castBasic(B, b, opts);
@@ -1190,7 +1190,7 @@ function castSkill(B, b, slot, opts) {
     }
     return;
   }
-  /* ⚡ 각성 스킬은 각자의 쿨다운(1·2번 4초 · 3번 12초)대로 계속 쓸 수 있다 (#5648).
+  /* ⚡ 각성 스킬은 자기 쿨다운(각성 1·2번 8초 · 3번·궁 18초)대로 계속 쓸 수 있다 (#5648 · #9130).
      컷신은 «한 판» 에 스킬마다 한 번만 보고(라운드가 바뀌어도 그대로), 그 뒤에는
      컷신 없이 곧바로 기술만 나간다 (각 스킬 구현 안에서 awkCineDone/markAwkCine 로 판단한다 · #5722). */
   // PLUCK 재시전은 쿨다운 중에도 가능 (표식이 살아 있을 때만) — 각성 2번(수중 파문)에는 없다
@@ -1869,7 +1869,7 @@ function awkStoppedCaster(B) {
 }
 
 /* 자기 컷신이 도는 동안에도 그 주인공의 스킬 쿨다운은 흐른다 —
-   각성 20초 안에서 4초·12초 쿨다운을 여러 번 쓰기 위해서다 (#5648).
+   각성 20초 안에서 8초·18초 쿨다운을 여러 번 쓰기 위해서다 (#5648 · #9130).
    (전장이 살아 있는 연출 — 비트다운·기화냉동법 — 은 simulate 가 이미 쿨다운을 돌린다) */
 function tickStoppedCasterCds(B, dt) {
   const c = awkStoppedCaster(B);
@@ -4375,6 +4375,10 @@ function swSquadSummon(B, b, s, i) {
   s.vx = 0; s.vy = 0; s.face = Math.atan2(b.y - s.y, b.x - s.x);
   s.spawnT = 0; s.hitFlash = 0; s.nameT = .35;
   s.atkAnimT = .22; s.squash = Math.max(s.squash || 0, .1);
+  /* ⏱ 살아 있는 시간 (#9130) — «자기 소환 시점» 부터 10초. 다시 소환하면 새로 10초.
+     시계는 B.t(전장 시계)로 재므로 기절·경직으로 제어가 멈춰도 그대로 흘러간다. */
+  s.swBorn = B.t;
+  s.swLife = SW_SQUAD.life;
   /* «뽁!» — 만화식 방사선 + 흰 테 + 복숭아빛 연기 */
   addFx(B, { t: 'summonpop', x: s.x, y: s.y, r: s.r * 3.4, life: .26, dur: .26,
     color: '#ffe6c4', seed: i * 1.9 + .6 });
@@ -4421,6 +4425,26 @@ function speedwagonAwS1(B, b, o) {
   SFX.play('whirl');
   if (b.isPlayer) callout(B, '스피드왜건 군단!', '#ffd27a', '밈 ' + total + '마리가 따라 한다');
   return true;
+}
+
+/* ⏱ 분신 수명 — 소환된 순간부터 10초 (#9130)
+   전장이 컷신·히트스톱으로 멈춰 있어도, 아니면 분신이 기절·경직으로 제어를 못 받아도
+   시계는 B.t 로 계속 간다. 만료된 분신은 먼저 나온 순서대로 연기로 사라지고,
+   그 자리는 다시 쓸 때 새 분신이 이어받는다(swSlot 재사용). */
+function tickSwSquadLife(B) {
+  const S = GS.S;
+  for (const s of B.balls) {
+    if (!s.isSwSquad || s.dead) continue;
+    if (typeof s.swBorn !== 'number') s.swBorn = B.t;
+    const left = SW_SQUAD.life - (B.t - s.swBorn);
+    s.swLife = left;
+    if (left > 0) continue;
+    s.dead = true; s.hp = 0; s.koT = 0;
+    s.move.x = 0; s.move.y = 0;
+    addFx(B, { t: 'poof', x: s.x, y: s.y, r: s.r * 2.6, life: .32, dur: .32, color: '#ffe0b8' });
+    addFx(B, { t: 'ring', x: s.x, y: s.y, r: s.r * .6, r2: s.r * 2.2, life: .3, dur: .3, color: '#ffcf8a', w: 2 * S });
+    sparks(B, s.x, s.y, 6, '#ffe9a8', .9);
+  }
 }
 
 /* 주인을 따라오는 분신 한 마리 — 대형 유지 · 방어 미러 · 주인 없으면 소멸 */
@@ -7863,6 +7887,8 @@ function updateBattle(B, dt) {
   tickAwkClock(B, dt);
   /* 자기 컷신으로 전장이 멈춘 동안에도 그 주인공의 쿨다운은 돈다 (#5648) */
   tickStoppedCasterCds(B, dt);
+  /* ⏱ 스피드왜건 군단 분신 수명 — 소환 10초가 지나면 걷힌다 (#9130) */
+  tickSwSquadLife(B);
   // 궁극기 음성 동기화 — 히트스톱·컷인 중에도 실제 시간으로 단계를 넘긴다
   updateUltSeq(B);
   // 공열안자경 차징 → 발사 — 음원의 "삐용!" 시각에 맞춰 레이저가 나간다

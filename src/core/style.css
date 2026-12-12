@@ -1270,6 +1270,13 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .vs-coop .vc-note{margin:8px 2px 0;font-size:9.5px;color:#8d7aa3;line-height:1.5}
 /* 뱀서류 — 조작 안내 띠는 전투를 가리므로 띄우지 않는다 (버튼에 잠금 표시가 있다) */
 .hud.vs .hint{display:none}
+/* 🦇 뱀서류 — 캐릭터 스킬·각성이 없는 모드 (#9130).
+   하단에는 👊 공격 · 🛡 방어만 남긴다. 1·2·3번·각성 버튼 · 각성 게이지 바 ·
+   ✦ 스킬자동 칩은 이 모드에서 쓰지 않으므로 감춘다. */
+.hud.vs #act-s1,.hud.vs #act-s2,.hud.vs #act-ult,.hud.vs #act-sp{display:none}
+.hud.vs .actions{grid-template-columns:auto;grid-template-areas:"g" "b"}
+.hud.vs #hud-awk{display:none}
+#vs-hud #vs-ska{display:none}
 
 /* ============================================================
    ⚔️ 2:2 팀전 — 대전 방식 버튼 · 우리 팀/상대 팀 편성 · 상단 팀 HUD

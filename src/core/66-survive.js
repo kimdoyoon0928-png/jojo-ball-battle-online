@@ -7,8 +7,9 @@
    · 웨이브가 사방에서 몰려오고, «그 캐릭터의 진짜 일반공격» 을 내가 👊 버튼으로
      직접 친다 (castBasic 그대로 재사용 · #8929). 누르고 있으면 쿨마다 계속 나가고,
      끌면 그 방향, 그냥 누르면 가장 가까운 적을 향한다. AI 동료만 자동으로 친다.
-   · Lv.1 에는 일반공격만 열려 있고, 레벨업 3택 카드로 그 캐릭터의 고유
-     S1 · S2 · S3 · 각성을 «해금» 한 뒤 쿨마다 자동 시전한다.
+   · 👊 평타와 🛡 방어만 쓴다 — 캐릭터 고유 스킬(S1·S2·S3)과 각성은 이 모드에 없다 (#9130).
+     고른 캐릭터의 초상·이름·능력치만 그대로 가져오고, 레벨업 3택 카드는 순수
+     기본 전투·생존 업그레이드(공격력·공격 속도·사거리·이동·체력·자석·경험치)만 나온다.
    · 적은 B.balls 안의 «공» 이라 투사체·근접 판정·화상·각성 피해가 전부
      기존 엔진 그대로 들어간다. 다만 vsFoe 표시로 AI·가드·충돌 반동은 끈다.
    · 2~4인은 같은 편(team 0)의 AI 동료로 함께 싸운다.
@@ -55,8 +56,9 @@ const VSURV = (function () {
      dir 은 끌어서 조준한 방향(없으면 가장 가까운 적). */
   const MB = { on: false, dir: null, pid: null, tip: false };
   const SETUP = { n: 1, allies: [], auto: true };
-  /* ✦ 스킬 자동 시전 — 내 공의 해금된 스킬·각성을 쿨마다 알아서 낼지 (#9001)
-     AI 동료는 언제나 자동이다. 값은 localStorage 에 기억한다. */
+  /* ✦ 스킬 자동 시전 — 예전(#9001)에 해금된 스킬·각성을 쿨마다 알아서 냈는지의 설정.
+     이제 뱀서류에는 캐릭터 스킬이 없어(#9130) 실제로 쓰이지 않지만, 온라인 입력(vsi)과
+     기존 세이브·검증 훅이 이 값을 읽으므로 그대로 둔다. */
   const SKILL_AUTO_KEY = 'jojo_vs_skill_auto';
   let skillAuto = true;
   try {
@@ -141,6 +143,9 @@ const VSURV = (function () {
     const c = ball.char;
     ball.vs = {
       lv: 1, xp: 0, need: xpNeed(1), queue: 0, cards: null, human: !!human,
+      /* 🦇 이 모드에는 캐릭터 스킬·각성이 없다 (#9130) — 평타와 방어만 쓴다.
+         unlock 은 예전 세이브·온라인 스냅샷 모양을 맞추려고 남겨 둔다(항상 false). */
+      noSkill: true,
       unlock: { s1: false, s2: false, s3: false, awk: false },
       up: { baspd: 0, barng: 0, bamul: 0, atk: 0, move: 0, hp: 0, magnet: 0, xpup: 0, cdown: 0, s1cd: 0, s2cd: 0, ultcd: 0 },
       cdMul: { s1: 1, s2: 1, ult: 1, basic: 1 },
@@ -154,8 +159,9 @@ const VSURV = (function () {
   }
 
   /* 레벨업 필요 경험치 (#8764)
-     ① 레벨이 오를수록 가파르게 — 초반 Lv.1~3 은 스킬 해금이 빨리 오고,
-        중후반으로 갈수록 필요한 경험치가 눈에 띄게 커진다.
+     ① 레벨이 오를수록 가파르게 — 초반 Lv.1~3 은 강화가 빨리 오고,
+        중후반으로 갈수록 필요한 경험치가 눈에 띄게 커진다. (#9130 — 이 모드에는 스킬 대신
+        기본 전투·생존 강화 카드만 있다)
      ② 인원이 많을수록 더 크게 — 2~4인은 같은 경험치를 나눠 받아
         레벨업이 너무 잦았다. 인원당 30%씩 더 든다. */
   function partySize() {
@@ -663,6 +669,7 @@ const VSURV = (function () {
 
   /* ---------------- 자동 스킬 ---------------- */
   function autoSkills(B, b, dt) {
+    if (!b.vs || b.vs.noSkill) return;         /* 뱀서류 — 스킬 없음 (#9130) */
     if (b.stun > 0 || b.bdLock || B.cutin || B.awkCine || b.dioS3Root || b.bdSeek) return;
     if (b.charge) return;                       /* 죠나단 파문 모으는 중 */
     const t = nearestFoeTo(b.x, b.y, 620 * GS.S);
@@ -696,6 +703,7 @@ const VSURV = (function () {
   function autoAwaken(B, b) {
     const vs = b.vs;
     if (!vs || !vs.unlock.awk) return;
+    if (vs.noSkill) return;                    /* 뱀서류 — 각성 없음 (#9130) */
     if (b.awkT > 0 || b.dead) return;
     if (b.awk < AWK.max - .01) return;
     if (B.cutin || B.awkCine || B.bd || b.stun > 0) return;
@@ -707,6 +715,7 @@ const VSURV = (function () {
     const vs = b.vs;
     if (!vs) return slot === 'basic';
     if (slot === 'basic') return true;
+    if (vs.noSkill) return false;              /* 뱀서류 — 스킬·각성 자리 자체가 없다 (#9130) */
     if (slot === 's1') return vs.unlock.s1 || b.awkT > 0;
     if (slot === 's2') return vs.unlock.s2 || b.awkT > 0;
     if (slot === 'ult') return vs.unlock.s3 || b.awkT > 0;
@@ -953,11 +962,15 @@ const VSURV = (function () {
 
   function cardPool(b) {
     const c = b.char, vs = b.vs, out = [];
-    /* 1) 잠긴 고유 스킬 해금 — 가장 먼저, 가장 자주 */
-    if (!vs.unlock.s1 && c.skills && c.skills[0] && !c.skills[0].soon) out.push(cardForUnlock(c, 's1'));
-    if (!vs.unlock.s2 && c.skills && c.skills[1] && !c.skills[1].soon) out.push(cardForUnlock(c, 's2'));
-    if (!vs.unlock.s3 && c.s3 && !c.s3.soon) out.push(cardForUnlock(c, 's3'));
-    if (!vs.unlock.awk && c.ult) out.push(cardForUnlock(c, 'awk'));
+    /* 🦇 뱀서류 — 스킬·각성이 없는 모드라 «해금»·«스킬 쿨감» 카드도 없다 (#9130).
+       카드는 순수 기본 전투·생존 업그레이드만 나온다. */
+    if (!vs.noSkill) {
+      /* 1) 잠긴 고유 스킬 해금 — 가장 먼저, 가장 자주 */
+      if (!vs.unlock.s1 && c.skills && c.skills[0] && !c.skills[0].soon) out.push(cardForUnlock(c, 's1'));
+      if (!vs.unlock.s2 && c.skills && c.skills[1] && !c.skills[1].soon) out.push(cardForUnlock(c, 's2'));
+      if (!vs.unlock.s3 && c.s3 && !c.s3.soon) out.push(cardForUnlock(c, 's3'));
+      if (!vs.unlock.awk && c.ult) out.push(cardForUnlock(c, 'awk'));
+    }
     /* 2) 일반공격 강화 */
     out.push({ k: 'baspd', ico: '⚡', name: '파문 호흡', desc: '기본 공격 속도 +18%', max: 6 });
     out.push({ k: 'barng', ico: '📏', name: '긴 팔', desc: '기본 공격 사거리 +20%', max: 4 });
@@ -969,8 +982,10 @@ const VSURV = (function () {
     out.push({ k: 'heal', ico: '🍷', name: '응급 처치', desc: '지금 체력을 40% 회복한다', max: 99 });
     out.push({ k: 'magnet', ico: '🧲', name: '자석의 힘', desc: '경험치 흡수 범위 +30%', max: 4 });
     out.push({ k: 'xpup', ico: '💎', name: '경험의 대가', desc: '경험치 획득 +15%', max: 4 });
+    if (vs.noSkill) return out;
     out.push({ k: 'cdown', ico: '⏱', name: '숨 고르기', desc: '모든 스킬 쿨타임 -12%', max: 5 });
-    /* 4) 해금한 스킬 강화 */
+    /* 4) 해금한 스킬 강화 — 스킬이 있는 모드에서만 */
+    if (vs.noSkill) return out;
     ['s1', 's2', 's3'].forEach(function (slot) {
       if (!slotUnlockedStatic(vs, slot)) return;
       const m = skillMeta(c, slot);
@@ -1194,6 +1209,8 @@ const VSURV = (function () {
     const p = V.me || V.party[0];
     if (!p || !UI || !UI.el) return;
     const vs = p.vs;
+    /* 🦇 뱀서류 — 스킬·각성 버튼은 숨겨져 있다 (#9130). 건드리지 않는다. */
+    if (!vs || vs.noSkill) return;
     const c = p.char;
     const labels = (typeof SKILL_LABELS !== 'undefined' && SKILL_LABELS[c.id]) || ['스킬1', '스킬2'];
     setBtn(UI.el.s1, slotUnlocked(p, 's1'), labels[0]);
@@ -1220,6 +1237,8 @@ const VSURV = (function () {
   function syncSkillToggle() {
     const el = $('vs-ska');
     if (!el) return;
+    /* 🦇 뱀서류에 스킬이 없으므로 «스킬자동» 칩도 쓰지 않는다 (#9130) */
+    if (V && V.party && V.party[0] && V.party[0].vs && V.party[0].vs.noSkill) return;
     const forced = !!GS.auto;
     const on = forced || skillAuto;
     const sig = (forced ? 'w' : (skillAuto ? '1' : '0'));
@@ -1680,7 +1699,7 @@ const VSURV = (function () {
     }
     const al = $('vss-allies');
     if (!al) return;
-    if (SETUP.n <= 1) { al.innerHTML = '<span class="vsa-none">혼자 싸운다 — 레벨업으로 스킬을 해금한다</span>'; return; }
+    if (SETUP.n <= 1) { al.innerHTML = '<span class="vsa-none">혼자 생존한다 — 레벨업으로 강화를 고른다</span>'; return; }
     if (al.children.length !== SETUP.n - 1 || al.dataset.n !== String(SETUP.n)) {
       al.dataset.n = String(SETUP.n);
       const pool = playableIds().filter(function (id) { return id !== GS.playerId; });
@@ -2354,6 +2373,8 @@ const VSURV = (function () {
       return {
         wave: V.wave, t: +V.B.t.toFixed(2), kills: V.kills,
         skillAuto: skillAuto, auto: !!GS.auto,
+        /* 🦇 캐릭터 스킬·각성이 없는 모드 (#9130) — 검증용 */
+        noSkill: !!(V.party[0] && V.party[0].vs && V.party[0].vs.noSkill),
         casts: { auto: V.stat.auto | 0, awk: V.stat.awk | 0 },
         world: V.B.bounds ? { k: V.B.bounds.k || 1, ww: V.B.bounds.ww || 0, wh: V.B.bounds.wh || 0,
           x: V.B.bounds.x, y: V.B.bounds.y, w: Math.round(V.B.bounds.w), h: Math.round(V.B.bounds.h) } : null,
