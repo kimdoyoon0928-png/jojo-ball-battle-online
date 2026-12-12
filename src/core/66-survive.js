@@ -982,10 +982,10 @@ const VSURV = (function () {
     out.push({ k: 'heal', ico: '🍷', name: '응급 처치', desc: '지금 체력을 40% 회복한다', max: 99 });
     out.push({ k: 'magnet', ico: '🧲', name: '자석의 힘', desc: '경험치 흡수 범위 +30%', max: 4 });
     out.push({ k: 'xpup', ico: '💎', name: '경험의 대가', desc: '경험치 획득 +15%', max: 4 });
+    /* 스킬이 없는 모드(뱀서류)는 여기서 끝 — 아래 «숨 고르기»·스킬 강화 카드는 스킬용이다 */
     if (vs.noSkill) return out;
     out.push({ k: 'cdown', ico: '⏱', name: '숨 고르기', desc: '모든 스킬 쿨타임 -12%', max: 5 });
-    /* 4) 해금한 스킬 강화 — 스킬이 있는 모드에서만 */
-    if (vs.noSkill) return out;
+    /* 4) 해금한 스킬 강화 */
     ['s1', 's2', 's3'].forEach(function (slot) {
       if (!slotUnlockedStatic(vs, slot)) return;
       const m = skillMeta(c, slot);
