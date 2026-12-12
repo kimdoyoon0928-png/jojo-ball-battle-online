@@ -895,7 +895,7 @@ const M1_STEP_CD = {
 function m1NextStep(b) {
   return (b.m1T > 0 && b.m1Step >= 1 && b.m1Step < 4) ? b.m1Step + 1 : 1;
 }
-function m1Params(cfg, step) {
+function m1Params(cfg, step, mul) {
   const reachK = [0, .90, .96, 1.04, 1.16][step] || .90;
   const halfK = [0, .88, .94, 1.02, 1.20][step] || .88;
   const dmgK = [0, 1, 1, 1.45, 2.3][step] || 1;
@@ -903,12 +903,22 @@ function m1Params(cfg, step) {
   /* 기본 4연타 경직 — 다음 M1(0.24초)보다 길게 잡아 진짜 콤보 락이 되게 한다 */
   const stun = [0, .35, .36, .36, .34][step] || .35;
   const lunge = [0, 160, 180, 220, 330][step] || 160;
+  /* mul — 🦇 뱀서류 «사거리» 업그레이드 배율 (#9558). 실제 판정과 화면의 사거리 표시가
+     같은 값을 쓴다 (30-engine 의 평타 판정 · 50-render 의 조준 안내). */
+  const rm = (isFinite(mul) && mul > 0) ? mul : 1;
   return {
     step,
-    reach: (cfg.reach || 115) * reachK,
+    reach: (cfg.reach || 115) * reachK * rm,
     halfW: (cfg.halfW || 30) * halfK,
     dmgMul: dmgK, knock, stun, lunge
   };
+}
+
+/* 🦇 뱀서류 — «사거리» 업그레이드(레벨업 «긴 팔» · 상점 «사거리») 배율.
+   이 모드의 공은 b.vs.reach 를 들고 있다 (없으면 1). 다른 모드는 늘 1. */
+function vsReachMul(b) {
+  const m = (b && b.vs && +b.vs.reach) ? +b.vs.reach : 1;
+  return (isFinite(m) && m > 0) ? m : 1;
 }
 
 /* 죠나단의 기본 공격은 검기가 아니라 '파문 주먹'이 나간다.
@@ -1040,7 +1050,7 @@ function castBasic(B, b, o) {
   if (cfg.kind === 'melee') {
     /* ---- 4연타 콤보 ---- */
     const step = m1NextStep(b);
-    const P = m1Params(cfg, step);
+    const P = m1Params(cfg, step, vsReachMul(b));
     /* 죠나단 기본 공격 — 사용자가 보낸 «흣!» 소리. 4타(마지막 강타)에서만 낸다.
        1~3타는 주먹 소리(punch1~3)만, 4타는 주먹 소리가 비어 있어 이 «흣!» 이 그 자리를 채운다. */
     if (b.char.id === 'jonathan' && step >= 4) {
@@ -1116,10 +1126,12 @@ function castBasic(B, b, o) {
     DIOVOICE.play('basic', .95);       /* WRYYYYYY — 누른 그 프레임에 0ms 로 */
   } else {
     b.m1Step = 0; b.m1T = 0;
+    /* 🦇 뱀서류 — «사거리» 업그레이드는 날아가는 평타의 비행 거리도 늘린다 (#9558) */
+    const rm = vsReachMul(b);
     addProj(B, {
       kind: cfg.proj || 'cutter', x: b.x + a.x * (b.r + 6), y: b.y + a.y * (b.r + 6),
       vx: a.x * (cfg.speed || 760) * S, vy: a.y * (cfg.speed || 760) * S,
-      dmg: cfg.dmg, owner: b, color: b.char.color, life: cfg.life || 1.05,
+      dmg: cfg.dmg, owner: b, color: b.char.color, life: (cfg.life || 1.05) * rm,
       r: (cfg.r || 8) * S, pierce: 0, bounces: 0, knock: 130
     });
     addFx(B, { t: 'ring', x: b.x + a.x * b.r, y: b.y + a.y * b.r, r: 3, r2: 17 * S, life: .15, dur: .15, color: b.char.color, w: 2 * S });

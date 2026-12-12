@@ -21,6 +21,8 @@ const NETUI = {
       slotMe: $('slot-me'), slotThem: $('slot-them'), pickGrid: $('pick-grid'), pickBar: $('pick-bar'), pickCount: $('pick-count'),
       readyBtn: $('ready-btn'), roomMsg: $('room-msg'),
       slotsBox: $('slots-box'), roomMode: $('room-mode'), roomWait: $('room-wait'),
+      roomModeSw: $('room-mode-sw'), roomModeNote: $('room-mode-note'),
+      rmsBtns: [...document.querySelectorAll('.rms')],
       lobModes: $('lob-modes'),
       coopBox: $('vs-coop'), coopGo: $('vs-coop-go'), coopNote: $('vs-coop-note'), coopMsg: $('vs-coop-msg'),
       teamBox: $('vs-team'), teamGo: $('vs-team-go'), teamNote: $('vs-team-note'), teamMsgEl: $('vs-team-msg'),
@@ -119,6 +121,17 @@ const NETUI = {
       SFX.play('ui');
       if (typeof netSetMyTeam === 'function') netSetMyTeam(btn.dataset.team);
       this.syncRoom();
+    }));
+    /* 🏷 방 종류 바꾸기 (#9508) — 방장이 대기실에서도 모드를 바꿈 */
+    if (e.rmsBtns) e.rmsBtns.forEach(btn => btn.addEventListener('click', () => {
+      if (NET.role !== 'host') { this.roomModeMsg('방장만 방 종류를 바꿀 수 있습니다', 'err'); return; }
+      const m = btn.getAttribute('data-rmode2');
+      if (m === NET.room.mode) return;
+      SFX.play('ui');
+      const r = (typeof netSetRoomMode === 'function') ? netSetRoomMode(m) : { ok: false, msg: '지금은 바꿀 수 없습니다' };
+      this.syncRoom();
+      if (!r.ok) this.roomModeMsg(r.msg || '', 'err');
+      else this.roomModeMsg('방 종류를 «' + (m === 'duel' ? '1:1 대전' : m === 'team' ? '2:2 팀전' : '뱀서류 협동') + '» 로 바꿨습니다 · 전원 다시 준비해 주세요', 'ok');
     }));
     if (e.teamGo) e.teamGo.addEventListener('click', () => {
       SFX.play('ui');
@@ -433,23 +446,27 @@ const NETUI = {
     }
     box.innerHTML = html;
     box.classList.toggle('duel', cap === 2);
-    /* ⚔️ 팀전 — 내 자리의 팀 표시를 누르면 BLUE↔RED (남의 자리는 눌리지 않는다) */
-    box.addEventListener('click', ev => {
-      const b = ev.target && ev.target.closest ? ev.target.closest('.st-team.mine') : null;
-      if (!b || NET.room.mode !== 'team') return;
-      const list = this.roomList();
-      const idx = +b.dataset.tslot;
-      const m = list[idx];
-      const sd = (typeof netTeamSides === 'function') ? netTeamSides() : null;
-      let cur = (m && m.team) || (idx < 2 ? 'blue' : 'red');
-      if (sd && m) {
-        if (sd.blue.some(x => x.key === m.key)) cur = 'blue';
-        else if (sd.red.some(x => x.key === m.key)) cur = 'red';
-      }
-      SFX.play('ui');
-      if (typeof netSetMyTeam === 'function') netSetMyTeam(cur === 'blue' ? 'red' : 'blue');
-      this.syncRoom();
-    });
+    /* ⚔️ 팀전 — 내 자리의 팀 표시를 누르면 BLUE↔RED (남의 자리는 눌리지 않는다)
+       방 종류를 바꾸면 슬롯을 다시 그리므로, 리스너는 한 번만 붙인다 (#9508) */
+    if (!box.__teamHooked) {
+      box.__teamHooked = true;
+      box.addEventListener('click', ev => {
+        const b = ev.target && ev.target.closest ? ev.target.closest('.st-team.mine') : null;
+        if (!b || NET.room.mode !== 'team') return;
+        const list = this.roomList();
+        const idx = +b.dataset.tslot;
+        const m = list[idx];
+        const sd = (typeof netTeamSides === 'function') ? netTeamSides() : null;
+        let cur = (m && m.team) || (idx < 2 ? 'blue' : 'red');
+        if (sd && m) {
+          if (sd.blue.some(x => x.key === m.key)) cur = 'blue';
+          else if (sd.red.some(x => x.key === m.key)) cur = 'red';
+        }
+        SFX.play('ui');
+        if (typeof netSetMyTeam === 'function') netSetMyTeam(cur === 'blue' ? 'red' : 'blue');
+        this.syncRoom();
+      });
+    }
   },
 
   syncRoom() {
@@ -511,6 +528,24 @@ const NETUI = {
         : mode === 'team' ? '⚔️ 2:2 팀전 · 최대 4인 · BLUE vs RED' : '🦇 뱀서류 협동 · 최대 4인';
       this.el.roomMode.classList.toggle('duel', mode === 'duel');
       this.el.roomMode.classList.toggle('team', mode === 'team');
+    }
+    /* 🏷 방 종류 바꾸기 (#9508) — 방장은 누를 수 있고, 게스트는 보기만 */
+    if (this.el.rmsBtns && this.el.rmsBtns.length) {
+      const isHost = NET.role === 'host';
+      this.el.rmsBtns.forEach(b => {
+        const on = b.getAttribute('data-rmode2') === mode;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.classList.toggle('locked', !isHost);
+        b.disabled = !isHost || !!NET.live;
+      });
+      if (this.el.roomModeSw) this.el.roomModeSw.classList.toggle('live', !!NET.live);
+      if (this.el.roomModeNote) {
+        this.el.roomModeNote.textContent = !isHost ? '방장만 바꿀 수 있습니다'
+          : NET.live ? '대전이 끝난 뒤에 바꿀 수 있습니다'
+          : '방장입니다 — 눌러서 방 종류를 바꿀 수 있습니다';
+        this.el.roomModeNote.className = 'rms-note' + (isHost && !NET.live ? ' ok' : '');
+      }
     }
     if (this.el.roomCode) this.el.roomCode.textContent = NET.code || '----';
     /* 준비 상태 요약 — 누구를 기다리는지 보여 준다 */
@@ -672,6 +707,14 @@ const NETUI = {
     if (!el) return;
     el.textContent = text || '';
     el.className = 'lob-msg' + (kind ? ' ' + kind : '');
+  },
+
+  /* 🏷 방 종류 바꾸기 줄의 안내문 (#9508) */
+  roomModeMsg(text, kind) {
+    const el = this.el.roomModeNote;
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'rms-note' + (kind ? ' ' + kind : '');
   },
 
   toast(text) {

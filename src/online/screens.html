@@ -85,6 +85,15 @@
           <button id="room-leave" class="room-leave">나가기</button>
         </div>
         <p id="room-mode" class="room-mode">🦇 뱀서류 협동 · 최대 4인</p>
+        <!-- 🏷 방 종류 바꾸기 (#9508) — 방을 만든 뒤에도 방장이 대기실에서 모드를 바꾼다.
+             게스트에게는 방장이 고른 모드를 보여 주고 버튼은 잠근다. -->
+        <div id="room-mode-sw" class="room-mode-sw" role="group" aria-label="방 종류 바꾸기">
+          <span class="rms-lab">방 종류</span>
+          <button type="button" class="rms" data-rmode2="coop" aria-pressed="false"><b>🦇 뱀서류</b><span>1~4인</span></button>
+          <button type="button" class="rms" data-rmode2="duel" aria-pressed="false"><b>⚔ 1:1</b><span>2인</span></button>
+          <button type="button" class="rms" data-rmode2="team" aria-pressed="false"><b>⚔️ 2:2</b><span>최대 4인</span></button>
+        </div>
+        <p id="room-mode-note" class="rms-note">방장만 바꿀 수 있습니다</p>
         <!-- 1P~4P 슬롯 — 닉네임 · 고른 캐릭터 · 준비 상태 (#8500) -->
         <div class="slots" id="slots-box"></div>
         <p id="room-wait" class="room-wait"></p>

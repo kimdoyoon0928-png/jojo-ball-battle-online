@@ -1297,6 +1297,74 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 @keyframes vcw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 
 /* ============================================================
+   🦇 뱀서류 — 전용 캐릭터·인원 선택 화면 (#9477)
+   메인 화면에서 «뱀서류 가기» 를 누르면 열린다. 부 탭 + 캐릭터 그리드,
+   그 아래 인원(1~4인)과 «시작». 시작을 누르면 그 위에 스테이지 선택이 뜬다.
+   ============================================================ */
+.vs-pick{position:absolute;inset:0;z-index:30;display:flex;justify-content:center;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 10px calc(env(safe-area-inset-bottom,0px) + 10px);
+  background:linear-gradient(180deg,rgba(24,9,32,.97),rgba(8,4,14,.98));
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.vs-pick.hidden{display:none!important}
+.vp-wrap{display:flex;flex-direction:column;gap:9px;width:min(860px,100%);min-height:0}
+.vp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 0}
+.vp-title{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vp-title b{font-size:clamp(17px,5.2vw,22px);font-weight:900;color:#fff;letter-spacing:-.02em;
+  text-shadow:0 2px 0 #6b1030,0 0 18px rgba(255,106,134,.55);transform:skewX(-6deg)}
+.vp-title span{font-size:10px;color:#c9b6dd;line-height:1.4}
+.vp-title span b{font-size:10px;color:#ffe38a;text-shadow:none;transform:none}
+.vp-x{flex:0 0 auto;width:32px;height:32px;border-radius:11px;font-family:inherit;font-size:14px;
+  font-weight:900;color:#ffd9e0;cursor:pointer;background:rgba(255,255,255,.07);
+  border:1.5px solid rgba(255,138,160,.45)}
+.vp-x:active{transform:scale(.94)}
+.vp-bar{margin:0}
+.vp-grid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  align-content:start;grid-auto-rows:max-content;padding:2px 2px 6px;overscroll-behavior:contain;
+  grid-template-columns:repeat(4,1fr);gap:7px}
+@media (min-width:560px){.vp-grid{grid-template-columns:repeat(6,1fr);gap:6px}}
+.vp-grid .card{padding:8px 4px 10px;border-radius:14px;gap:2px}
+.vp-grid .card .ring{width:clamp(50px,15vw,62px)}
+.vp-grid .card .nm{font-size:10.5px;margin-top:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.vp-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:26px 12px;border-radius:16px;text-align:center;
+  background:rgba(255,255,255,.04);border:1.5px dashed rgba(255,255,255,.14)}
+.vp-empty b{font-size:12.5px;color:#e6dbff}
+.vp-empty span{font-size:10.5px;color:#8d7aa3;line-height:1.45}
+.vp-foot{flex:0 0 auto;display:flex;flex-direction:column;gap:7px;padding:9px 10px 10px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(58,16,48,.72),rgba(20,8,26,.92));
+  border:1.5px solid rgba(255,106,134,.28)}
+.vp-count-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.vp-count-top span{font-size:11.5px;font-weight:900;color:#ffd6e2}
+.vp-count-top span b{color:#ffe38a;font-size:11.5px}
+.vp-count-top i{font-style:normal;font-size:9.5px;color:#a08cb4;line-height:1.35}
+.vp-foot .vss-allies{margin-top:1px}
+.vss-allies.hidden{display:none!important}
+.vp-start{width:100%;padding:13px 12px;border:0;border-radius:13px;cursor:pointer;font-family:inherit;
+  font-size:16px;font-weight:900;letter-spacing:-.02em;color:#1a0a10;
+  background:linear-gradient(100deg,var(--gold2),var(--gold) 55%,#d9a417);
+  box-shadow:0 6px 0 #8a5f00,0 10px 26px -8px rgba(242,194,48,.7);transform:skewX(-4deg)}
+.vp-start:active{transform:skewX(-4deg) translateY(2px);box-shadow:0 4px 0 #8a5f00}
+@media (max-height:700px){
+  .vp-grid .card{padding:6px 3px 8px}
+  .vp-grid .card .ring{width:clamp(42px,13vw,54px)}
+  .vp-foot{gap:5px;padding:7px 8px 8px}
+  .vp-start{padding:10px}
+}
+@media (max-height:600px){
+  /* 360×640 처럼 짧은 화면 — 카드를 조금 더 조여 한눈에 더 보이게 */
+  .vp-grid{gap:6px}
+  .vp-grid .card{padding:5px 3px 7px;border-radius:12px}
+  .vp-grid .card .ring{width:clamp(38px,12vw,48px)}
+  .vp-grid .card .nm{font-size:9.5px;margin-top:3px}
+  .vp-foot{padding:6px 7px 7px;gap:4px}
+  .vp-count-top i{display:none}
+  .vp-start{padding:9px;font-size:15px}
+}
+/* 시작 바 버튼 — 뱀서류를 고르면 «뱀서류 가기» (#9477) */
+.btn-start.vs-go{background:linear-gradient(100deg,#ff9db1,#ff6a86 55%,#d6345a);
+  color:#2a0410;box-shadow:0 6px 0 #7c1330,0 10px 26px -6px rgba(255,106,134,.75)}
+
+/* ============================================================
    🦇 뱀서류 스테이지 선택 (#9347)
    1부만 열려 있고 2~6부는 잠금 — 카드 한 장이 한 부다.
    ============================================================ */

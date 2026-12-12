@@ -1307,6 +1307,74 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 @keyframes vcw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 
 /* ============================================================
+   🦇 뱀서류 — 전용 캐릭터·인원 선택 화면 (#9477)
+   메인 화면에서 «뱀서류 가기» 를 누르면 열린다. 부 탭 + 캐릭터 그리드,
+   그 아래 인원(1~4인)과 «시작». 시작을 누르면 그 위에 스테이지 선택이 뜬다.
+   ============================================================ */
+.vs-pick{position:absolute;inset:0;z-index:30;display:flex;justify-content:center;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 10px calc(env(safe-area-inset-bottom,0px) + 10px);
+  background:linear-gradient(180deg,rgba(24,9,32,.97),rgba(8,4,14,.98));
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.vs-pick.hidden{display:none!important}
+.vp-wrap{display:flex;flex-direction:column;gap:9px;width:min(860px,100%);min-height:0}
+.vp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 0}
+.vp-title{display:flex;flex-direction:column;gap:2px;min-width:0}
+.vp-title b{font-size:clamp(17px,5.2vw,22px);font-weight:900;color:#fff;letter-spacing:-.02em;
+  text-shadow:0 2px 0 #6b1030,0 0 18px rgba(255,106,134,.55);transform:skewX(-6deg)}
+.vp-title span{font-size:10px;color:#c9b6dd;line-height:1.4}
+.vp-title span b{font-size:10px;color:#ffe38a;text-shadow:none;transform:none}
+.vp-x{flex:0 0 auto;width:32px;height:32px;border-radius:11px;font-family:inherit;font-size:14px;
+  font-weight:900;color:#ffd9e0;cursor:pointer;background:rgba(255,255,255,.07);
+  border:1.5px solid rgba(255,138,160,.45)}
+.vp-x:active{transform:scale(.94)}
+.vp-bar{margin:0}
+.vp-grid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  align-content:start;grid-auto-rows:max-content;padding:2px 2px 6px;overscroll-behavior:contain;
+  grid-template-columns:repeat(4,1fr);gap:7px}
+@media (min-width:560px){.vp-grid{grid-template-columns:repeat(6,1fr);gap:6px}}
+.vp-grid .card{padding:8px 4px 10px;border-radius:14px;gap:2px}
+.vp-grid .card .ring{width:clamp(50px,15vw,62px)}
+.vp-grid .card .nm{font-size:10.5px;margin-top:5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.vp-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:26px 12px;border-radius:16px;text-align:center;
+  background:rgba(255,255,255,.04);border:1.5px dashed rgba(255,255,255,.14)}
+.vp-empty b{font-size:12.5px;color:#e6dbff}
+.vp-empty span{font-size:10.5px;color:#8d7aa3;line-height:1.45}
+.vp-foot{flex:0 0 auto;display:flex;flex-direction:column;gap:7px;padding:9px 10px 10px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(58,16,48,.72),rgba(20,8,26,.92));
+  border:1.5px solid rgba(255,106,134,.28)}
+.vp-count-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.vp-count-top span{font-size:11.5px;font-weight:900;color:#ffd6e2}
+.vp-count-top span b{color:#ffe38a;font-size:11.5px}
+.vp-count-top i{font-style:normal;font-size:9.5px;color:#a08cb4;line-height:1.35}
+.vp-foot .vss-allies{margin-top:1px}
+.vss-allies.hidden{display:none!important}
+.vp-start{width:100%;padding:13px 12px;border:0;border-radius:13px;cursor:pointer;font-family:inherit;
+  font-size:16px;font-weight:900;letter-spacing:-.02em;color:#1a0a10;
+  background:linear-gradient(100deg,var(--gold2),var(--gold) 55%,#d9a417);
+  box-shadow:0 6px 0 #8a5f00,0 10px 26px -8px rgba(242,194,48,.7);transform:skewX(-4deg)}
+.vp-start:active{transform:skewX(-4deg) translateY(2px);box-shadow:0 4px 0 #8a5f00}
+@media (max-height:700px){
+  .vp-grid .card{padding:6px 3px 8px}
+  .vp-grid .card .ring{width:clamp(42px,13vw,54px)}
+  .vp-foot{gap:5px;padding:7px 8px 8px}
+  .vp-start{padding:10px}
+}
+@media (max-height:600px){
+  /* 360×640 처럼 짧은 화면 — 카드를 조금 더 조여 한눈에 더 보이게 */
+  .vp-grid{gap:6px}
+  .vp-grid .card{padding:5px 3px 7px;border-radius:12px}
+  .vp-grid .card .ring{width:clamp(38px,12vw,48px)}
+  .vp-grid .card .nm{font-size:9.5px;margin-top:3px}
+  .vp-foot{padding:6px 7px 7px;gap:4px}
+  .vp-count-top i{display:none}
+  .vp-start{padding:9px;font-size:15px}
+}
+/* 시작 바 버튼 — 뱀서류를 고르면 «뱀서류 가기» (#9477) */
+.btn-start.vs-go{background:linear-gradient(100deg,#ff9db1,#ff6a86 55%,#d6345a);
+  color:#2a0410;box-shadow:0 6px 0 #7c1330,0 10px 26px -6px rgba(255,106,134,.75)}
+
+/* ============================================================
    🦇 뱀서류 스테이지 선택 (#9347)
    1부만 열려 있고 2~6부는 잠금 — 카드 한 장이 한 부다.
    ============================================================ */
@@ -1715,6 +1783,28 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .room-label{font-size:9px;font-weight:800;letter-spacing:.14em;color:#9b87b1}
 .room-mode{margin:-2px 2px 9px;font-size:10px;font-weight:800;color:#ffd6e2;letter-spacing:-.01em}
 .room-mode.duel{color:#ffe38a}
+/* 🏷 방 종류 바꾸기 (#9508) — 만든 방에서도 방장이 모드를 고른다 */
+.room-mode-sw{display:grid;grid-template-columns:auto 1fr 1fr 1fr;align-items:center;gap:6px;
+  margin:0 0 5px;padding:7px 8px;border-radius:13px;
+  background:linear-gradient(160deg,rgba(50,24,76,.72),rgba(14,7,22,.9));
+  border:1.5px solid rgba(255,255,255,.12)}
+.room-mode-sw .rms-lab{font-size:9px;font-weight:900;letter-spacing:.1em;color:rgba(242,194,48,.85);white-space:nowrap}
+.rms{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:6px 4px;border-radius:10px;cursor:pointer;font-family:inherit;
+  color:#c9b6dd;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.12);
+  transition:transform .12s,border-color .14s,background .14s}
+.rms b{font-size:10px;font-weight:900;letter-spacing:-.03em;white-space:nowrap}
+.rms span{font-size:8px;font-weight:700;color:#8d7aa3;white-space:nowrap}
+.rms:active{transform:scale(.96)}
+.rms.on{color:#1a0d08;background:linear-gradient(180deg,var(--gold2),var(--gold));border-color:var(--gold2);
+  box-shadow:0 4px 14px -8px var(--gold)}
+.rms.on span{color:#4a3208}
+.rms.locked:not(.on){opacity:.55}
+.rms:disabled{cursor:default}
+.room-mode-sw.live .rms{opacity:.6}
+.rms-note{margin:0 2px 9px;font-size:9.5px;font-weight:800;line-height:1.4;color:#8d7aa3;word-break:keep-all}
+.rms-note.ok{color:#8ff0b6}
+.rms-note.err{color:#ff9aa8}
 .room-wait{margin:0 2px 9px;font-size:10.5px;font-weight:800;color:#e8dcf5;line-height:1.5;word-break:keep-all}
 .room-wait.wait{color:#ffd6a8}
 .room-wait.ok{color:#8ff0b6}
@@ -1942,17 +2032,6 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
         <div id="ts-pick" class="ts-pick"></div>
       </div>
       <div id="p345-opp" class="opp-wrap hidden"></div>
-      <!-- 🦇 뱀서류 — 인원(1~4인) · AI 동료 선택 -->
-      <div id="vs-setup" class="vs-setup hidden">
-        <div class="vss-top"><b>🦇 뱀서류 서바이벌</b><span>인원 <b id="vss-n">1인</b> · 1인(혼자)은 AI 동료 없이 바로 시작 · 고른 캐릭터의 초상과 👊평타·🛡방어로만 싸우고, 레벨업으로 기본 전투·생존 강화를 고른다</span></div>
-        <div class="vss-row" id="vss-count">
-          <button type="button" data-n="1" class="on">1인(혼자)</button>
-          <button type="button" data-n="2">2인</button>
-          <button type="button" data-n="3">3인</button>
-          <button type="button" data-n="4">4인</button>
-        </div>
-        <div class="vss-allies" id="vss-allies"></div>
-      </div>
       <div class="sel-pad"></div>
     </div>
     <div class="start-bar">
@@ -2041,7 +2120,6 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <div id="vt-body" class="vt-body hidden">
         <div class="vt-head">
           <b>🧪 TEST MODE</b>
-          <button type="button" id="vt-off" class="vt-off" aria-label="테스트 모드 끄기">✕</button>
         </div>
         <div class="vt-sec">
           <span class="vt-lab">대미지 <b id="vt-dmg-now">×1</b></span>
@@ -2238,6 +2316,41 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
     <div class="ms-flash" id="ms-flash"></div>
   </div>
 
+  <!-- ===== 🦇 뱀서류 — 전용 캐릭터 · 인원 선택 (#9477) =====
+       메인 화면의 인원 상자는 걷어냈다. 대전 방식에서 🦇 뱀서류를 고르면
+       맨 아래 버튼이 «뱀서류 가기» 로 바뀌고, 누르면 이 화면이 열린다. -->
+  <div id="vs-pick" class="vs-pick hidden" role="dialog" aria-modal="true" aria-label="뱀서류 캐릭터·인원 선택">
+    <div class="vp-wrap">
+      <div class="vp-head">
+        <div class="vp-title"><b>🦇 뱀서류</b><span>캐릭터와 인원을 고르고 <b>시작</b> — 다음 화면에서 스테이지를 고른다</span></div>
+        <button type="button" id="vp-close" class="vp-x" aria-label="뱀서류 화면 닫기">✕</button>
+      </div>
+      <nav id="vsp-bar" class="part-bar vp-bar" aria-label="뱀서류 캐릭터 부 선택">
+        <span class="pb-cap">선택</span>
+        <button class="pb pb-all on" type="button" data-vpart="all" aria-pressed="true" title="전체 — 1~6부 + 특별 캐릭터 전원">전체</button>
+        <button class="pb" type="button" data-vpart="1" aria-pressed="false">1부</button>
+        <button class="pb" type="button" data-vpart="2" aria-pressed="false" title="2부 · 전투조류">2부</button>
+        <button class="pb" type="button" data-vpart="3" aria-pressed="false" title="3부 · 스타더스트 크루세이더즈">3부</button>
+        <button class="pb" type="button" data-vpart="4" aria-pressed="false" title="4부 · 다이아몬드는 부서지지 않는다">4부</button>
+        <button class="pb" type="button" data-vpart="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
+        <button class="pb" type="button" data-vpart="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
+        <button class="pb pb-sp" type="button" data-vpart="special" aria-pressed="false" title="특별 — 죠죠가 아닌 캐릭터">특별</button>
+      </nav>
+      <div id="vsp-grid" class="char-grid vp-grid"></div>
+      <div class="vp-foot">
+        <div class="vp-count-top"><span>인원 <b id="vss-n">1인</b></span><i>1인(혼자)은 AI 동료 없이 바로 시작 · 레벨업으로 강화를 고른다</i></div>
+        <div class="vss-row vp-count" id="vss-count">
+          <button type="button" data-n="1" class="on">1인(혼자)</button>
+          <button type="button" data-n="2">2인</button>
+          <button type="button" data-n="3">3인</button>
+          <button type="button" data-n="4">4인</button>
+        </div>
+        <div class="vss-allies hidden" id="vss-allies"></div>
+        <button type="button" id="vp-start" class="vp-start">시작</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===== 🦇 뱀서류 — 레벨업 3택 카드 ===== -->
   <div id="vs-cards" class="vs-cards hidden" role="dialog" aria-modal="true" aria-label="레벨업 강화 선택">
     <div class="vc-wrap">
@@ -2389,6 +2502,15 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
           <button id="room-leave" class="room-leave">나가기</button>
         </div>
         <p id="room-mode" class="room-mode">🦇 뱀서류 협동 · 최대 4인</p>
+        <!-- 🏷 방 종류 바꾸기 (#9508) — 방을 만든 뒤에도 방장이 대기실에서 모드를 바꾼다.
+             게스트에게는 방장이 고른 모드를 보여 주고 버튼은 잠근다. -->
+        <div id="room-mode-sw" class="room-mode-sw" role="group" aria-label="방 종류 바꾸기">
+          <span class="rms-lab">방 종류</span>
+          <button type="button" class="rms" data-rmode2="coop" aria-pressed="false"><b>🦇 뱀서류</b><span>1~4인</span></button>
+          <button type="button" class="rms" data-rmode2="duel" aria-pressed="false"><b>⚔ 1:1</b><span>2인</span></button>
+          <button type="button" class="rms" data-rmode2="team" aria-pressed="false"><b>⚔️ 2:2</b><span>최대 4인</span></button>
+        </div>
+        <p id="room-mode-note" class="rms-note">방장만 바꿀 수 있습니다</p>
         <!-- 1P~4P 슬롯 — 닉네임 · 고른 캐릭터 · 준비 상태 (#8500) -->
         <div class="slots" id="slots-box"></div>
         <p id="room-wait" class="room-wait"></p>
@@ -6580,7 +6702,7 @@ const M1_STEP_CD = {
 function m1NextStep(b) {
   return (b.m1T > 0 && b.m1Step >= 1 && b.m1Step < 4) ? b.m1Step + 1 : 1;
 }
-function m1Params(cfg, step) {
+function m1Params(cfg, step, mul) {
   const reachK = [0, .90, .96, 1.04, 1.16][step] || .90;
   const halfK = [0, .88, .94, 1.02, 1.20][step] || .88;
   const dmgK = [0, 1, 1, 1.45, 2.3][step] || 1;
@@ -6588,12 +6710,22 @@ function m1Params(cfg, step) {
   /* 기본 4연타 경직 — 다음 M1(0.24초)보다 길게 잡아 진짜 콤보 락이 되게 한다 */
   const stun = [0, .35, .36, .36, .34][step] || .35;
   const lunge = [0, 160, 180, 220, 330][step] || 160;
+  /* mul — 🦇 뱀서류 «사거리» 업그레이드 배율 (#9558). 실제 판정과 화면의 사거리 표시가
+     같은 값을 쓴다 (30-engine 의 평타 판정 · 50-render 의 조준 안내). */
+  const rm = (isFinite(mul) && mul > 0) ? mul : 1;
   return {
     step,
-    reach: (cfg.reach || 115) * reachK,
+    reach: (cfg.reach || 115) * reachK * rm,
     halfW: (cfg.halfW || 30) * halfK,
     dmgMul: dmgK, knock, stun, lunge
   };
+}
+
+/* 🦇 뱀서류 — «사거리» 업그레이드(레벨업 «긴 팔» · 상점 «사거리») 배율.
+   이 모드의 공은 b.vs.reach 를 들고 있다 (없으면 1). 다른 모드는 늘 1. */
+function vsReachMul(b) {
+  const m = (b && b.vs && +b.vs.reach) ? +b.vs.reach : 1;
+  return (isFinite(m) && m > 0) ? m : 1;
 }
 
 /* 죠나단의 기본 공격은 검기가 아니라 '파문 주먹'이 나간다.
@@ -6725,7 +6857,7 @@ function castBasic(B, b, o) {
   if (cfg.kind === 'melee') {
     /* ---- 4연타 콤보 ---- */
     const step = m1NextStep(b);
-    const P = m1Params(cfg, step);
+    const P = m1Params(cfg, step, vsReachMul(b));
     /* 죠나단 기본 공격 — 사용자가 보낸 «흣!» 소리. 4타(마지막 강타)에서만 낸다.
        1~3타는 주먹 소리(punch1~3)만, 4타는 주먹 소리가 비어 있어 이 «흣!» 이 그 자리를 채운다. */
     if (b.char.id === 'jonathan' && step >= 4) {
@@ -6801,10 +6933,12 @@ function castBasic(B, b, o) {
     DIOVOICE.play('basic', .95);       /* WRYYYYYY — 누른 그 프레임에 0ms 로 */
   } else {
     b.m1Step = 0; b.m1T = 0;
+    /* 🦇 뱀서류 — «사거리» 업그레이드는 날아가는 평타의 비행 거리도 늘린다 (#9558) */
+    const rm = vsReachMul(b);
     addProj(B, {
       kind: cfg.proj || 'cutter', x: b.x + a.x * (b.r + 6), y: b.y + a.y * (b.r + 6),
       vx: a.x * (cfg.speed || 760) * S, vy: a.y * (cfg.speed || 760) * S,
-      dmg: cfg.dmg, owner: b, color: b.char.color, life: cfg.life || 1.05,
+      dmg: cfg.dmg, owner: b, color: b.char.color, life: (cfg.life || 1.05) * rm,
       r: (cfg.r || 8) * S, pierce: 0, bounces: 0, knock: 130
     });
     addFx(B, { t: 'ring', x: b.x + a.x * b.r, y: b.y + a.y * b.r, r: 3, r2: 17 * S, life: .15, dur: .15, color: b.char.color, w: 2 * S });
@@ -18449,10 +18583,12 @@ function drawAimGuide(c, B) {
   /* ---------- 기본 공격 ---------- */
   if (slot === 'basic') {
     const cfg = basicOf(p.char.id);
+    /* 🦇 뱀서류 — «사거리» 업그레이드(긴 팔·상점 사거리)만큼 표시도 같이 커진다 (#9558) */
+    const rm = (p.vs && +p.vs.reach > 0) ? +p.vs.reach : 1;
     if (cfg.kind === 'melee') {
       /* 4연타 — 이번에 나갈 타수의 실제 판정 폭/사거리 */
       const step = m1NextStep(p);
-      const P = m1Params(cfg, step);
+      const P = m1Params(cfg, step, rm);
       const halfW = P.halfW * S, start = p.r * .45;
       const len = Math.max(10, P.reach * S - start);
       drawAimCorridor(c, B, p, ang, start, len, halfW, step >= 4 ? '#ff7a3a' : col, S,
@@ -18461,7 +18597,7 @@ function drawAimGuide(c, B) {
         step >= 4 ? '4타 막타 · 강제 날리기' : step + '타 / 4', step >= 4 ? '#ffb03a' : '#ffe38a', S);
     } else {
       const halfW = (cfg.r || 8) * S;
-      const len = (cfg.speed || 760) * (cfg.life || 1.05) * S;
+      const len = (cfg.speed || 760) * (cfg.life || 1.05) * S * rm;
       drawAimCorridor(c, B, p, ang, p.r + 6 * S, len, halfW, col, S,
         { margin: halfW, bounces: 0, phase: phase * 220, arrow: true });
     }
@@ -20305,6 +20441,49 @@ function drawFx(c, B) {
       c.shadowColor = f.color; c.shadowBlur = 14 * S;
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
       c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'vsline') {
+      /* 🦇 뱀서류 «연격» (#9586) — 나와 맞은 적을 잇는 선 + 그 적 위의 별.
+         지금 어느 적이 연격에 맞았는지 한눈에 보이게 한다. */
+      const x2 = f.x2, y2 = f.y2;
+      c.save();
+      c.lineCap = 'round';
+      /* 바깥 번짐 */
+      c.globalAlpha = k * .28;
+      c.strokeStyle = f.color || '#ffe38a';
+      c.lineWidth = 10 * S * (.35 + .65 * k);
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x2, y2); c.stroke();
+      /* 본선 — 맞은 쪽이 밝게 */
+      const gv = c.createLinearGradient(f.x, f.y, x2, y2);
+      gv.addColorStop(0, 'rgba(255,255,255,0)');
+      gv.addColorStop(.5, f.color || '#ffe38a');
+      gv.addColorStop(1, '#fffbe8');
+      c.globalAlpha = Math.min(1, k * 1.9);
+      c.strokeStyle = gv;
+      c.lineWidth = (f.w || 3.4 * S) * (.45 + .55 * k);
+      c.shadowColor = f.color || '#ffe38a'; c.shadowBlur = 12 * S;
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x2, y2); c.stroke();
+      c.shadowBlur = 0;
+      /* 흰 심 — 얇은 하이라이트 */
+      c.globalAlpha = Math.min(1, k * 2.2);
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = Math.max(.8, (f.w || 4.2 * S) * .26);
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x2, y2); c.stroke();
+      /* 맞은 적 위의 별 — 팔각 별이 작아지며 사라진다 */
+      const grow = 1 - k;
+      const R = (16 + 14 * grow) * S;
+      c.globalAlpha = Math.min(1, k * 2.2);
+      c.fillStyle = '#fffbe8';
+      c.strokeStyle = f.color || '#ffe38a';
+      c.lineWidth = 2 * S;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a2 = -Math.PI / 2 + i * Math.PI / 4;
+        const rr = (i % 2) ? R * .36 : R;
+        const px = x2 + Math.cos(a2) * rr, py = y2 + Math.sin(a2) * rr;
+        if (i) c.lineTo(px, py); else c.moveTo(px, py);
+      }
+      c.closePath(); c.fill(); c.stroke();
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'dioslash') {
       /* WRYYYY — 영역 안을 가로지르는 칼날 같은 참격선 (싱싱싱) */
       const a = f.ang || 0;
@@ -28154,7 +28333,8 @@ const VSURV = (function () {
   }
 
   function extraHits(B, b, n, ang) {
-    const reach = (78 + n * 6) * GS.S * b.vs.reach;
+    const S = GS.S;
+    const reach = (78 + n * 6) * S * b.vs.reach;
     let done = 0;
     for (const f of V.foes) {
       if (done >= n || f.dead) continue;
@@ -28165,6 +28345,18 @@ const VSURV = (function () {
       if (dd > Math.PI * .75) continue;
       dealDamage(B, f, 6 + n * 2, b, { knock: 150, tag: 'vsx' });
       addFx(B, { t: 'slash', x: f.x, y: f.y, ang: ang + .3, len: b.r * 2.4, life: .18, dur: .18, color: b.char.color });
+      /* #9586 — «어느 적이 연격에 맞았는지» 보이게 : 나 → 맞은 적을 잇는 선과
+         그 적 위의 별·링을 같이 그린다 */
+      addFx(B, { t: 'vsline', x: b.x, y: b.y, x2: f.x, y2: f.y, life: .3, dur: .3,
+        color: b.char.color || '#ffe38a', w: 4.2 * S });
+      addFx(B, { t: 'ring', x: f.x, y: f.y, r: f.r * .5, r2: (f.r + 26) * S, life: .32, dur: .32,
+        color: '#fffbe8', w: 3.4 * S });
+      if ((b.isPlayer || !b.vsAlly) && B.nums.length < 18) {
+        /* 데미지 숫자는 적 «위» 에 뜨니 «연격!» 은 발밑에 띄운다 (겹쳐 안 보이지 않게).
+           AI 동료의 연격까지 이름표를 다 달면 너무 시끄러우니 선·별만 보여 준다 */
+        B.nums.push({ x: f.x, y: f.y + f.r + 14 * S, vx: 0, vy: -22, life: .58, max: .58,
+          text: '연격!', color: '#ffe38a', size: 12 });
+      }
       sparks(B, f.x, f.y, 4, b.char.color, .8);
       done++;
     }
@@ -29382,11 +29574,8 @@ const VSURV = (function () {
      선택 화면 — 인원 · 동료
      ============================================================ */
   function syncSetup() {
-    const box = $('vs-setup');
-    if (!box) return;
-    const on = (typeof GS !== 'undefined') && GS.mode === 'survive';
-    box.classList.toggle('hidden', !on);
-    if (!on) return;
+    /* #9477 — 인원·동료 칸은 이제 뱀서류 전용 화면(#vs-pick) 안에 있다.
+       메인 화면의 «뱀서류 서바이벌» 상자는 없어졌다. */
     const nEl = $('vss-n');
     if (nEl) nEl.textContent = SETUP.n + '인';
     const row = $('vss-count');
@@ -29397,7 +29586,9 @@ const VSURV = (function () {
     }
     const al = $('vss-allies');
     if (!al) return;
-    if (SETUP.n <= 1) { al.innerHTML = '<span class="vsa-none">혼자 생존한다 — 레벨업으로 강화를 고른다</span>'; return; }
+    /* 혼자면 동료 줄 자체를 감춘다 */
+    if (SETUP.n <= 1) { al.innerHTML = ''; al.classList.add('hidden'); return; }
+    al.classList.remove('hidden');
     if (al.children.length !== SETUP.n - 1 || al.dataset.n !== String(SETUP.n)) {
       al.dataset.n = String(SETUP.n);
       const pool = playableIds().filter(function (id) { return id !== GS.playerId; });
@@ -30316,16 +30507,11 @@ const VSURV = (function () {
       });
     }
 
-    /* setMode — 뱀서류 설정 칸을 함께 연다 */
+    /* setMode — 뱀서류를 고르면 시작 버튼 글자가 «뱀서류 가기» 로 (68-vspick.js 가 맡는다) */
     const _setMode = UI.setMode.bind(UI);
     UI.setMode = function (m) {
-      const was = GS.mode;
       _setMode(m);
       try { VSURV.syncSetup(); } catch (e) {}
-      if (m === 'survive' && was !== 'survive') {
-        const el = document.querySelector('#vs-setup');
-        if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }
     };
 
     /* ============================================================
@@ -30394,13 +30580,21 @@ const VSURV = (function () {
       });
     }
 
-    /* 시작 — 뱀서류는 룰렛도 상대도 없다 */
+    /* 시작 — 뱀서류는 룰렛도 상대도 없다
+       #9477 — «뱀서류 가기» 를 누르면 ① 전용 캐릭터·인원 선택 화면이 먼저 열리고,
+       거기서 «시작» 을 누르면 ② 스테이지 선택 → ③ 1부 전투로 간다.
+       (다시 하기 · 검증 훅은 stageSkip 으로 바로 들어간다) */
     const _startBattle = UI.startBattle.bind(UI);
     UI.startBattle = function (opts) {
       if (GS.mode === 'survive') {
         if (UI._starting) return;
-        /* 스테이지 선택을 먼저 띄운다 (다시 하기는 바로 들어간다) */
         if (opts && opts.stageSkip) return _startBattle({ skipRoll: true, mapId: 'normal' });
+        if (typeof VSPICK !== 'undefined' && VSPICK && VSPICK.open) {
+          VSPICK.open(function () {
+            openStages(function () { _startBattle({ skipRoll: true, mapId: 'normal' }); });
+          });
+          return;
+        }
         openStages(function () { _startBattle({ skipRoll: true, mapId: 'normal' }); });
         return;
       }
@@ -30409,6 +30603,8 @@ const VSURV = (function () {
 
     const _begin = UI._beginBattle.bind(UI);
     UI._beginBattle = function (mapId, opts) {
+      /* 뱀서류 전용 선택 화면이 떠 있으면 전투로 들어갈 때 닫는다 (#9477) */
+      try { if (typeof VSPICK !== 'undefined' && VSPICK && VSPICK.isOn()) VSPICK.close(); } catch (e) {}
       if (GS.mode !== 'survive') {
         /* 다른 모드로 넘어갈 때 뱀서류 HUD·판이 남아 있으면 같이 걷어낸다 (#9001) */
         try { if (VSURV.isOn()) VSURV.stop(); } catch (e) {}
@@ -30856,12 +31052,8 @@ const VSURV = (function () {
       });
     }
 
-    bind('vt-off', function () {
-      v.testSet(false);
-      setBody(false);
-      sync();
-      play('ui');
-    });
+    /* #9547 — 패널의 ✕ 는 없앴다. «🧪 TEST ▾» 를 다시 누르면 접히고,
+       테스트 모드를 끄는 것은 스테이지 선택의 코드칸을 비우는 쪽이다. */
 
     /* 대미지 */
     bind('vt-dmg-go', function () {
@@ -30955,6 +31147,269 @@ const VSURV = (function () {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(hook, 0); });
   else setTimeout(hook, 0);
+})();
+
+/* ==== 68-vspick.js ==== */
+/* ============================================================
+   🦇 뱀서류 — 전용 캐릭터 · 인원 선택 화면 (#9477)
+   ------------------------------------------------------------
+   예전에는 메인 화면(대전 방식 아래)에 «뱀서류 서바이벌» 인원 상자가 펼쳐져 있었다.
+   이제 그 상자는 없앴고, 흐름은 세 단계다.
+     ① 메인 화면에서 🦇 뱀서류를 고르면 맨 아래 버튼이 «뱀서류 가기» 로 바뀐다
+     ② «뱀서류 가기» → 이 화면 — 부 탭(전체 · 1~6부 · 특별) + 캐릭터 그리드,
+        그 아래 인원(1~4인)과 «시작»
+     ③ «시작» → 스테이지 선택(1부~6부 + 상단 «test» 코드칸, 66-survive.js) → 1부 전투
+   로스터는 오프라인 선택창과 같은 표를 쓴다 (P345 의 부별 목록 · PART1_CHARS ·
+   SPECIAL_CHARS). 그래서 탭을 늘리거나 캐릭터를 넣으면 이 화면에도 그대로 나온다.
+   실제 전투 시작은 부르는 쪽(66-survive.js 의 스테이지 선택 콜백)이 맡는다 —
+   여기서는 «누가 · 몇 인으로» 만 정해 GS.playerId · VSURV.setCount 로 넘긴다.
+   ============================================================ */
+var VSPICK = (function () {
+  'use strict';
+
+  function $(id) { return document.getElementById(id); }
+  function charOf(id) { return (typeof CHAR_BY_ID !== 'undefined') ? CHAR_BY_ID[id] : null; }
+  function av(id) { return (typeof AVATARS !== 'undefined' && AVATARS[id]) ? AVATARS[id] : ''; }
+  function lockedOf(id) { return (typeof isUnlocked === 'function') && !isUnlocked(id); }
+  function partOf(id) { return (typeof PART_OF === 'function') ? PART_OF(id) : 1; }
+
+  var TABS = ['all', '1', '2', '3', '4', '5', '6', 'special'];
+  var cur = 'all';            /* 지금 보고 있는 탭 */
+  var sel = null;             /* 고른 캐릭터 id */
+  var onDone = null;          /* «시작» 을 눌렀을 때 부를 함수 */
+  var isOpen = false;
+
+  /* ---------------- 탭별 로스터 ---------------- */
+  var SKIP = { dummy: 1, marine: 1, ambulance: 1 };   /* 고를 수 없는 것 — 연습 더미 · 맵 전용 */
+
+  function partList(k) {
+    /* 2~6부는 캐릭터 선택창(P345)과 같은 목록을 그대로 쓴다 */
+    if (typeof P345 !== 'undefined' && P345 && P345.parts && P345.parts[k] &&
+        P345.parts[k].list && P345.parts[k].list.length) {
+      return P345.parts[k].list.slice();
+    }
+    var all = (typeof ALL_CHARS === 'function') ? ALL_CHARS() : (typeof CHARS !== 'undefined' ? CHARS : []);
+    return all.filter(function (c) { return String(partOf(c.id)) === String(k); })
+      .map(function (c) { return c.id; });
+  }
+
+  function tabIds(k) {
+    var out = [];
+    function push(id) {
+      if (id && !SKIP[id] && out.indexOf(id) < 0 && charOf(id)) out.push(id);
+    }
+    if (k === 'all') {
+      if (typeof PART1_CHARS === 'function') PART1_CHARS().forEach(function (c) { push(c.id); });
+      ['2', '3', '4', '5', '6'].forEach(function (p) { partList(p).forEach(push); });
+      if (typeof SPECIAL_CHARS === 'function') SPECIAL_CHARS().forEach(function (c) { push(c.id); });
+      return out;
+    }
+    if (k === '1') {
+      if (typeof PART1_CHARS === 'function') {
+        PART1_CHARS().forEach(function (c) { push(c.id); });
+        return out;
+      }
+      return partList('1');
+    }
+    if (k === 'special') {
+      if (typeof SPECIAL_CHARS === 'function') SPECIAL_CHARS().forEach(function (c) { push(c.id); });
+      return out;
+    }
+    return partList(k).filter(function (id) { return !SKIP[id] && charOf(id); });
+  }
+
+  /* 전체 탭에서는 «2부 죠셉» 처럼 부를 붙여 같은 이름과 구분한다 */
+  function labelOf(c) {
+    var p = partOf(c.id);
+    var nm = c.short || c.name;
+    if (p === 'special') return '특별 ' + nm;
+    return (p !== 1 ? p + '부 ' : '') + nm;
+  }
+
+  /* ---------------- 그리기 ---------------- */
+  function renderBar() {
+    var bar = $('vsp-bar');
+    if (!bar) return;
+    bar.querySelectorAll('.pb').forEach(function (b) {
+      var on = b.getAttribute('data-vpart') === cur;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function renderGrid() {
+    var grid = $('vsp-grid');
+    if (!grid) return;
+    var ids = tabIds(cur);
+    if (!ids.length) {
+      grid.innerHTML = '<div class="vp-empty"><b>아직 특별 캐릭터가 없어요</b>' +
+        '<span>죠죠가 아닌 캐릭터가 여기에 모입니다</span></div>';
+      return;
+    }
+    grid.innerHTML = ids.map(function (id) {
+      var c = charOf(id);
+      if (!c) return '';
+      var locked = lockedOf(id), on = id === sel;
+      return '<button type="button" class="card' + (on ? ' sel' : '') + (locked ? ' locked' : '') + '"' +
+        ' data-id="' + id + '" style="--c:' + c.color + '" aria-pressed="' + (on ? 'true' : 'false') + '"' +
+        ' title="' + c.name + (locked ? ' — 잠김' : '') + '"' +
+        (locked ? ' disabled aria-disabled="true"' : '') + '>' +
+        '<span class="ring"><img alt="' + c.name + '" src="' + av(id) + '"></span>' +
+        '<span class="nm">' + labelOf(c) + '</span>' +
+        (locked ? '<span class="lockbadge">🔒</span><span class="locklb">잠김</span>' : '') +
+        '</button>';
+    }).join('');
+  }
+
+  function firstPickable() {
+    var ids = tabIds('all');
+    for (var i = 0; i < ids.length; i++) if (!lockedOf(ids[i])) return ids[i];
+    return ids[0] || null;
+  }
+
+  /* 지금 고른 캐릭터가 이 탭에 있나 — 탭을 바꿔도 고른 사람은 그대로 둔다 */
+  function ensureSel() {
+    if (sel && charOf(sel) && !lockedOf(sel)) return;
+    sel = firstPickable();
+  }
+
+  /* 시작 버튼 글자 — 뱀서류를 고른 동안만 «뱀서류 가기» (#9477 ①) */
+  function syncStart() {
+    var b = $('btn-start');
+    if (!b) return;
+    var on = (typeof GS !== 'undefined') && GS.mode === 'survive';
+    if (on) {
+      if (b.dataset.vsBase == null) b.dataset.vsBase = (b.textContent || '배틀 시작').trim();
+      b.textContent = '뱀서류 가기';
+      b.classList.add('vs-go');
+    } else {
+      if (b.dataset.vsBase != null) b.textContent = b.dataset.vsBase;
+      b.classList.remove('vs-go');
+    }
+  }
+
+  /* ---------------- 열기 / 닫기 ---------------- */
+  function open(cb) {
+    var box = $('vs-pick');
+    if (!box) { if (typeof cb === 'function') cb(); return; }
+    onDone = (typeof cb === 'function') ? cb : null;
+    /* 열 때마다 «지금 고른 캐릭터» 에서 시작한다 (1부 화면에서 고른 사람) */
+    cur = 'all';
+    sel = (typeof GS !== 'undefined') ? GS.playerId : null;
+    ensureSel();
+    renderBar();
+    renderGrid();
+    var g = $('vsp-grid');
+    if (g) g.scrollTop = 0;
+    box.classList.remove('hidden');
+    isOpen = true;
+    try { if (typeof VSURV !== 'undefined' && VSURV.syncSetup) VSURV.syncSetup(); } catch (e) {}
+    try { SFX.play('ui'); } catch (e) {}
+  }
+
+  function close() {
+    var box = $('vs-pick');
+    if (box) box.classList.add('hidden');
+    isOpen = false;
+    onDone = null;
+  }
+
+  /* ---------------- «시작» — 고른 캐릭터·인원으로 ③ 스테이지 선택 ---------------- */
+  function start() {
+    ensureSel();
+    if (!sel || lockedOf(sel)) { try { UI.banner('캐릭터를 먼저 골라 주세요', 1000); } catch (e) {} return; }
+    try { SFX.unlock(); SFX.play('select'); } catch (e) {}
+    if (typeof GS !== 'undefined') GS.playerId = sel;
+    /* 1부 캐릭터면 메인 선택창의 카드·상세도 같이 맞춘다 (2~6부는 그 화면에 없다) */
+    try {
+      if (String(partOf(sel)) === '1' && typeof UI !== 'undefined' && UI.selectChar) UI.selectChar(sel);
+    } catch (e) {}
+    var cb = onDone;
+    onDone = null;
+    if (cb) { try { cb(sel); return; } catch (e) {} }
+    /* 안전망 — 콜백이 없으면 바로 1부로 (검증·내부 호출) */
+    try { UI.startBattle({ skipRoll: true, mapId: 'normal', stageSkip: true }); } catch (e) {}
+  }
+
+  /* ---------------- 연결 ---------------- */
+  function bind() {
+    var bar = $('vsp-bar');
+    if (bar && !bar.__vsHooked) {
+      bar.__vsHooked = true;
+      bar.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest ? ev.target.closest('.pb') : null;
+        if (!b) return;
+        var k = b.getAttribute('data-vpart');
+        if (TABS.indexOf(k) < 0) return;
+        try { SFX.play('ui'); } catch (e) {}
+        cur = k;
+        ensureSel();
+        renderBar();
+        renderGrid();
+        var g = $('vsp-grid');
+        if (g) g.scrollTop = 0;
+      });
+    }
+    var grid = $('vsp-grid');
+    if (grid && !grid.__vsHooked) {
+      grid.__vsHooked = true;
+      grid.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest ? ev.target.closest('.card') : null;
+        if (!b) return;
+        var id = b.getAttribute('data-id');
+        if (!id || lockedOf(id) || id === sel) return;
+        sel = id;
+        try { SFX.play('select'); } catch (e) {}
+        renderGrid();
+      });
+    }
+    var st = $('vp-start');
+    if (st && !st.__vsHooked) {
+      st.__vsHooked = true;
+      st.addEventListener('click', function (ev) { ev.preventDefault(); start(); });
+    }
+    var x = $('vp-close');
+    if (x && !x.__vsHooked) {
+      x.__vsHooked = true;
+      x.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        try { SFX.play('ui'); } catch (e) {}
+        close();
+      });
+    }
+
+    /* 대전 방식을 바꾸면 시작 버튼 글자도 따라간다 */
+    if (typeof UI !== 'undefined' && UI && typeof UI.setMode === 'function' && !UI.__vsPickModeHook) {
+      var _setMode = UI.setMode;
+      UI.setMode = function (m) {
+        var r = _setMode.call(UI, m);
+        syncStart();
+        if (typeof GS !== 'undefined' && GS.mode !== 'survive' && isOpen) close();
+        return r;
+      };
+      UI.__vsPickModeHook = true;
+    }
+    syncStart();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(bind, 0); });
+  else setTimeout(bind, 0);
+
+  return {
+    open: open,
+    close: close,
+    start: start,
+    syncStart: syncStart,
+    tab: function (k) { if (TABS.indexOf(k) >= 0) { cur = k; renderBar(); renderGrid(); } return cur; },
+    setPick: function (id) {
+      if (!id || !charOf(id) || lockedOf(id)) return sel;
+      sel = id; renderGrid(); return sel;
+    },
+    pick: function () { return sel; },
+    count: function () { return tabIds(cur).length; },
+    ids: function (k) { return tabIds(k || cur); },
+    isOn: function () { return isOpen; }
+  };
 })();
 
 /* ==== 70-online.js ==== */
@@ -31152,7 +31607,7 @@ function netSend(event, payload) {
 function netTrack(force) {
   if (!NET.ch || !NET.ch.track) return;
   const r = NET.room;
-  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0, r.myTeam || ''].join('|');
+  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0, r.myTeam || '', r.mode || 'coop'].join('|');
   const now = Date.now();
   if (!force) {
     if (sig === NET.trackSig && now - (NET.trackAt || 0) < 8000) return;
@@ -31421,6 +31876,69 @@ function netMembers() {
   return out;
 }
 
+/* ------------------------------------------------------------
+   방 종류 바꾸기 (#9508) — 방을 만든 뒤에도 방장이 대기실에서 모드를 바꾼다
+   · 방장 : netSetRoomMode — 방 상태(mode)를 바꾸고 presence·pick 으로 알린 뒤
+            새 모드 기준으로 준비 상태·정원을 다시 맞춘다
+   · 게스트 : netAdoptMode — 방장이 알려 온 모드를 따라가고 자기 준비를 푼다
+   ------------------------------------------------------------ */
+function netModeName(m) {
+  return m === 'duel' ? '1:1 대전' : m === 'team' ? '2:2 팀전' : '🦇 뱀서류 협동';
+}
+function netModeOK(m) { return m === 'coop' || m === 'duel' || m === 'team'; }
+
+function netSetRoomMode(m) {
+  if (!netModeOK(m)) return { ok: false, msg: '알 수 없는 방 종류입니다' };
+  if (NET.role !== 'host') return { ok: false, msg: '방장만 방 종류를 바꿀 수 있습니다' };
+  if (!NET.ch) return { ok: false, msg: '먼저 방을 만들어 주세요' };
+  if (NET.live) return { ok: false, msg: '대전 중에는 바꿀 수 없습니다 — 끝난 뒤에 바꿔 주세요' };
+  if (NET.room.mode === m) return { ok: true, mode: m, same: true };
+  const list = netMembers();
+  if (m === 'duel' && list.length > 2) {
+    return { ok: false, msg: '1:1 대전은 2인까지입니다 — 지금 ' + list.length + '명 · 인원이 줄면 바꿀 수 있어요' };
+  }
+  const was = NET.room.mode;
+  NET.room.mode = m;
+  /* 모드가 바뀌면 준비 상태는 처음부터 — 시작 조건도 새 모드로 다시 센다 */
+  NET.room.myReady = false;
+  NET.room.oppReady = false;
+  NET.guestReady = false;
+  NET.startPack = null; NET.guestAck = false;
+  if (NET.startTimer) { clearInterval(NET.startTimer); NET.startTimer = 0; }
+  const me = NET.room.peers && NET.room.peers[netMyKey()];
+  if (me) me.ready = false;
+  netTrack(true);
+  netPingState();
+  /* 정원이 줄었으면 넘치는 사람에게 알린다 */
+  const cap = netRoomCap();
+  netMembers().filter(mm => !mm.me && !mm.host).slice(cap - 1).forEach(mm => netSend('full', { to: mm.key }));
+  netSyncOpp();
+  if (typeof NETUI !== 'undefined') {
+    NETUI.syncRoom();
+    NETUI.toast('방 종류를 «' + netModeName(m) + '» 로 바꿨습니다 — 전원 다시 준비해 주세요');
+  }
+  return { ok: true, mode: m, was: was };
+}
+
+/* 게스트 — 방장이 고른 모드를 따라간다 */
+function netAdoptMode(m) {
+  if (NET.role === 'host') return false;
+  if (!netModeOK(m) || NET.room.mode === m) return false;
+  NET.room.mode = m;
+  NET.room.myReady = false;              /* 모드가 바뀌면 다시 «준비 완료» */
+  NET.room.oppReady = false;
+  const me = NET.room.peers && NET.room.peers[netMyKey()];
+  if (me) me.ready = false;
+  if (NET.startTimer) { clearInterval(NET.startTimer); NET.startTimer = 0; }
+  if (typeof NETUI !== 'undefined') {
+    NETUI.syncRoom();
+    NETUI.toast('방 종류가 «' + netModeName(m) + '» 로 바뀌었습니다 — 다시 준비해 주세요');
+  }
+  /* 내 상태(모드·준비)도 방장에게 곧바로 — presence 는 초당 제한이 있어 잠깐 미룬다 */
+  setTimeout(function () { try { netTrack(true); netPingState(); } catch (e) {} }, 40);
+  return true;
+}
+
 /* 1:1 코드가 쓰는 «상대» 값을 멤버 목록에서 다시 채운다 (기존 로직 그대로 동작) */
 function netSyncOpp() {
   const list = netMembers();
@@ -31505,9 +32023,11 @@ function netPresence() {
   }
   const list = netMembers();
   NET.room.members = list.length;
-  /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동)를 따른다 */
+  /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동 / 팀전)를 따른다 — 방 만든 뒤에 바뀌면 여기서 따라간다 (#9508) */
   const hostM = list.find(m => m.host && !m.me);
-  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel' || hostM.mode === 'team')) NET.room.mode = hostM.mode;
+  if (NET.role !== 'host' && hostM && netModeOK(hostM.mode) && hostM.mode !== NET.room.mode) {
+    netAdoptMode(hostM.mode);
+  }
   /* 방장 — 새로 들어온 사람에게만 welcome (매 sync 마다 보내면 rate limit) */
   if (NET.role === 'host' && !NET.live) {
     fresh.forEach(k => {
@@ -31568,6 +32088,10 @@ function netOnPick(p) {
   if (!p) return;
   if (p.from && p.from === netMyKey()) return;    // 내가 보낸 것(self 브로드캐스트)은 무시
   netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode, team: p.team });
+  /* 방장이 방 종류를 바꿨다 — 게스트는 그대로 따라간다 (#9508) */
+  if (NET.role !== 'host' && (p.host || (NET.room.peers[p.from] && NET.room.peers[p.from].host)) && netModeOK(p.mode)) {
+    netAdoptMode(p.mode);
+  }
   netSyncOpp();
   NET.peerSeen = Date.now();
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
@@ -33043,6 +33567,9 @@ window.__net = {
   members: netMembers,
   cap: netRoomCap,
   openRoom: (code, host, mode) => netOpenRoom(code, host, mode),
+  /* 🏷 방 종류 바꾸기 (#9508) — 방을 만든 뒤에도 방장이 대기실에서 */
+  setRoomMode: m => netSetRoomMode(m),
+  roomMode: () => NET.room.mode,
   configured: netConfigured,
   snapshot: () => (GS.B ? netSnapshot(GS.B) : null),
   applyState: s => (GS.B ? netApplyState(GS.B, s) : null),
@@ -33109,6 +33636,8 @@ const NETUI = {
       slotMe: $('slot-me'), slotThem: $('slot-them'), pickGrid: $('pick-grid'), pickBar: $('pick-bar'), pickCount: $('pick-count'),
       readyBtn: $('ready-btn'), roomMsg: $('room-msg'),
       slotsBox: $('slots-box'), roomMode: $('room-mode'), roomWait: $('room-wait'),
+      roomModeSw: $('room-mode-sw'), roomModeNote: $('room-mode-note'),
+      rmsBtns: [...document.querySelectorAll('.rms')],
       lobModes: $('lob-modes'),
       coopBox: $('vs-coop'), coopGo: $('vs-coop-go'), coopNote: $('vs-coop-note'), coopMsg: $('vs-coop-msg'),
       teamBox: $('vs-team'), teamGo: $('vs-team-go'), teamNote: $('vs-team-note'), teamMsgEl: $('vs-team-msg'),
@@ -33207,6 +33736,17 @@ const NETUI = {
       SFX.play('ui');
       if (typeof netSetMyTeam === 'function') netSetMyTeam(btn.dataset.team);
       this.syncRoom();
+    }));
+    /* 🏷 방 종류 바꾸기 (#9508) — 방장이 대기실에서도 모드를 바꿈 */
+    if (e.rmsBtns) e.rmsBtns.forEach(btn => btn.addEventListener('click', () => {
+      if (NET.role !== 'host') { this.roomModeMsg('방장만 방 종류를 바꿀 수 있습니다', 'err'); return; }
+      const m = btn.getAttribute('data-rmode2');
+      if (m === NET.room.mode) return;
+      SFX.play('ui');
+      const r = (typeof netSetRoomMode === 'function') ? netSetRoomMode(m) : { ok: false, msg: '지금은 바꿀 수 없습니다' };
+      this.syncRoom();
+      if (!r.ok) this.roomModeMsg(r.msg || '', 'err');
+      else this.roomModeMsg('방 종류를 «' + (m === 'duel' ? '1:1 대전' : m === 'team' ? '2:2 팀전' : '뱀서류 협동') + '» 로 바꿨습니다 · 전원 다시 준비해 주세요', 'ok');
     }));
     if (e.teamGo) e.teamGo.addEventListener('click', () => {
       SFX.play('ui');
@@ -33521,23 +34061,27 @@ const NETUI = {
     }
     box.innerHTML = html;
     box.classList.toggle('duel', cap === 2);
-    /* ⚔️ 팀전 — 내 자리의 팀 표시를 누르면 BLUE↔RED (남의 자리는 눌리지 않는다) */
-    box.addEventListener('click', ev => {
-      const b = ev.target && ev.target.closest ? ev.target.closest('.st-team.mine') : null;
-      if (!b || NET.room.mode !== 'team') return;
-      const list = this.roomList();
-      const idx = +b.dataset.tslot;
-      const m = list[idx];
-      const sd = (typeof netTeamSides === 'function') ? netTeamSides() : null;
-      let cur = (m && m.team) || (idx < 2 ? 'blue' : 'red');
-      if (sd && m) {
-        if (sd.blue.some(x => x.key === m.key)) cur = 'blue';
-        else if (sd.red.some(x => x.key === m.key)) cur = 'red';
-      }
-      SFX.play('ui');
-      if (typeof netSetMyTeam === 'function') netSetMyTeam(cur === 'blue' ? 'red' : 'blue');
-      this.syncRoom();
-    });
+    /* ⚔️ 팀전 — 내 자리의 팀 표시를 누르면 BLUE↔RED (남의 자리는 눌리지 않는다)
+       방 종류를 바꾸면 슬롯을 다시 그리므로, 리스너는 한 번만 붙인다 (#9508) */
+    if (!box.__teamHooked) {
+      box.__teamHooked = true;
+      box.addEventListener('click', ev => {
+        const b = ev.target && ev.target.closest ? ev.target.closest('.st-team.mine') : null;
+        if (!b || NET.room.mode !== 'team') return;
+        const list = this.roomList();
+        const idx = +b.dataset.tslot;
+        const m = list[idx];
+        const sd = (typeof netTeamSides === 'function') ? netTeamSides() : null;
+        let cur = (m && m.team) || (idx < 2 ? 'blue' : 'red');
+        if (sd && m) {
+          if (sd.blue.some(x => x.key === m.key)) cur = 'blue';
+          else if (sd.red.some(x => x.key === m.key)) cur = 'red';
+        }
+        SFX.play('ui');
+        if (typeof netSetMyTeam === 'function') netSetMyTeam(cur === 'blue' ? 'red' : 'blue');
+        this.syncRoom();
+      });
+    }
   },
 
   syncRoom() {
@@ -33599,6 +34143,24 @@ const NETUI = {
         : mode === 'team' ? '⚔️ 2:2 팀전 · 최대 4인 · BLUE vs RED' : '🦇 뱀서류 협동 · 최대 4인';
       this.el.roomMode.classList.toggle('duel', mode === 'duel');
       this.el.roomMode.classList.toggle('team', mode === 'team');
+    }
+    /* 🏷 방 종류 바꾸기 (#9508) — 방장은 누를 수 있고, 게스트는 보기만 */
+    if (this.el.rmsBtns && this.el.rmsBtns.length) {
+      const isHost = NET.role === 'host';
+      this.el.rmsBtns.forEach(b => {
+        const on = b.getAttribute('data-rmode2') === mode;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.classList.toggle('locked', !isHost);
+        b.disabled = !isHost || !!NET.live;
+      });
+      if (this.el.roomModeSw) this.el.roomModeSw.classList.toggle('live', !!NET.live);
+      if (this.el.roomModeNote) {
+        this.el.roomModeNote.textContent = !isHost ? '방장만 바꿀 수 있습니다'
+          : NET.live ? '대전이 끝난 뒤에 바꿀 수 있습니다'
+          : '방장입니다 — 눌러서 방 종류를 바꿀 수 있습니다';
+        this.el.roomModeNote.className = 'rms-note' + (isHost && !NET.live ? ' ok' : '');
+      }
     }
     if (this.el.roomCode) this.el.roomCode.textContent = NET.code || '----';
     /* 준비 상태 요약 — 누구를 기다리는지 보여 준다 */
@@ -33760,6 +34322,14 @@ const NETUI = {
     if (!el) return;
     el.textContent = text || '';
     el.className = 'lob-msg' + (kind ? ' ' + kind : '');
+  },
+
+  /* 🏷 방 종류 바꾸기 줄의 안내문 (#9508) */
+  roomModeMsg(text, kind) {
+    const el = this.el.roomModeNote;
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'rms-note' + (kind ? ' ' + kind : '');
   },
 
   toast(text) {

@@ -23,6 +23,7 @@ index.html 한 파일로 합친다. 게임 코드·이미지·음성이 전부 H
     화면·버튼·팝업      →  src/core/60-ui.js
     부 선택 바(1~6부)   →  src/core/65-parts.js · src/parts/
     뱀서류              →  src/core/66-survive.js
+    뱀서류 캐릭터·인원 선택 →  src/core/68-vspick.js
     🧪 테스트 모드 화면  →  src/core/67-test.js
     온라인(로그인·대전)  →  src/online/70-online.js, src/online/80-online-ui.js
     색·레이아웃          →  src/core/style.css, src/online/online.css
@@ -43,7 +44,7 @@ ASSETS = os.path.join(SRC, 'assets')
 DST = os.path.join(ROOT, 'index.html')
 OLD_PART1 = os.path.join(ROOT, 'part1.html')
 
-SHARED_JS = ['10-data.js', '20-audio.js', '21-mix.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '62-title-settings.js', '64-part345.js', '65-parts.js', '66-survive.js', '67-test.js']
+SHARED_JS = ['10-data.js', '20-audio.js', '21-mix.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '62-title-settings.js', '64-part345.js', '65-parts.js', '66-survive.js', '67-test.js', '68-vspick.js']
 ONLINE_JS = ['70-online.js', '80-online-ui.js']
 
 # 예전에 공유된 part1.html 주소를 새 메인(index.html)으로 넘기는 안내 페이지

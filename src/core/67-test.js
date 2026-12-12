@@ -170,12 +170,8 @@
       });
     }
 
-    bind('vt-off', function () {
-      v.testSet(false);
-      setBody(false);
-      sync();
-      play('ui');
-    });
+    /* #9547 — 패널의 ✕ 는 없앴다. «🧪 TEST ▾» 를 다시 누르면 접히고,
+       테스트 모드를 끄는 것은 스테이지 선택의 코드칸을 비우는 쪽이다. */
 
     /* 대미지 */
     bind('vt-dmg-go', function () {

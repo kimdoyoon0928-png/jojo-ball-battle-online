@@ -192,7 +192,7 @@ function netSend(event, payload) {
 function netTrack(force) {
   if (!NET.ch || !NET.ch.track) return;
   const r = NET.room;
-  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0, r.myTeam || ''].join('|');
+  const sig = [NET.role || 'guest', NET.name || '', r.myChar || '', !!r.myReady ? 1 : 0, r.myTeam || '', r.mode || 'coop'].join('|');
   const now = Date.now();
   if (!force) {
     if (sig === NET.trackSig && now - (NET.trackAt || 0) < 8000) return;
@@ -461,6 +461,69 @@ function netMembers() {
   return out;
 }
 
+/* ------------------------------------------------------------
+   방 종류 바꾸기 (#9508) — 방을 만든 뒤에도 방장이 대기실에서 모드를 바꾼다
+   · 방장 : netSetRoomMode — 방 상태(mode)를 바꾸고 presence·pick 으로 알린 뒤
+            새 모드 기준으로 준비 상태·정원을 다시 맞춘다
+   · 게스트 : netAdoptMode — 방장이 알려 온 모드를 따라가고 자기 준비를 푼다
+   ------------------------------------------------------------ */
+function netModeName(m) {
+  return m === 'duel' ? '1:1 대전' : m === 'team' ? '2:2 팀전' : '🦇 뱀서류 협동';
+}
+function netModeOK(m) { return m === 'coop' || m === 'duel' || m === 'team'; }
+
+function netSetRoomMode(m) {
+  if (!netModeOK(m)) return { ok: false, msg: '알 수 없는 방 종류입니다' };
+  if (NET.role !== 'host') return { ok: false, msg: '방장만 방 종류를 바꿀 수 있습니다' };
+  if (!NET.ch) return { ok: false, msg: '먼저 방을 만들어 주세요' };
+  if (NET.live) return { ok: false, msg: '대전 중에는 바꿀 수 없습니다 — 끝난 뒤에 바꿔 주세요' };
+  if (NET.room.mode === m) return { ok: true, mode: m, same: true };
+  const list = netMembers();
+  if (m === 'duel' && list.length > 2) {
+    return { ok: false, msg: '1:1 대전은 2인까지입니다 — 지금 ' + list.length + '명 · 인원이 줄면 바꿀 수 있어요' };
+  }
+  const was = NET.room.mode;
+  NET.room.mode = m;
+  /* 모드가 바뀌면 준비 상태는 처음부터 — 시작 조건도 새 모드로 다시 센다 */
+  NET.room.myReady = false;
+  NET.room.oppReady = false;
+  NET.guestReady = false;
+  NET.startPack = null; NET.guestAck = false;
+  if (NET.startTimer) { clearInterval(NET.startTimer); NET.startTimer = 0; }
+  const me = NET.room.peers && NET.room.peers[netMyKey()];
+  if (me) me.ready = false;
+  netTrack(true);
+  netPingState();
+  /* 정원이 줄었으면 넘치는 사람에게 알린다 */
+  const cap = netRoomCap();
+  netMembers().filter(mm => !mm.me && !mm.host).slice(cap - 1).forEach(mm => netSend('full', { to: mm.key }));
+  netSyncOpp();
+  if (typeof NETUI !== 'undefined') {
+    NETUI.syncRoom();
+    NETUI.toast('방 종류를 «' + netModeName(m) + '» 로 바꿨습니다 — 전원 다시 준비해 주세요');
+  }
+  return { ok: true, mode: m, was: was };
+}
+
+/* 게스트 — 방장이 고른 모드를 따라간다 */
+function netAdoptMode(m) {
+  if (NET.role === 'host') return false;
+  if (!netModeOK(m) || NET.room.mode === m) return false;
+  NET.room.mode = m;
+  NET.room.myReady = false;              /* 모드가 바뀌면 다시 «준비 완료» */
+  NET.room.oppReady = false;
+  const me = NET.room.peers && NET.room.peers[netMyKey()];
+  if (me) me.ready = false;
+  if (NET.startTimer) { clearInterval(NET.startTimer); NET.startTimer = 0; }
+  if (typeof NETUI !== 'undefined') {
+    NETUI.syncRoom();
+    NETUI.toast('방 종류가 «' + netModeName(m) + '» 로 바뀌었습니다 — 다시 준비해 주세요');
+  }
+  /* 내 상태(모드·준비)도 방장에게 곧바로 — presence 는 초당 제한이 있어 잠깐 미룬다 */
+  setTimeout(function () { try { netTrack(true); netPingState(); } catch (e) {} }, 40);
+  return true;
+}
+
 /* 1:1 코드가 쓰는 «상대» 값을 멤버 목록에서 다시 채운다 (기존 로직 그대로 동작) */
 function netSyncOpp() {
   const list = netMembers();
@@ -545,9 +608,11 @@ function netPresence() {
   }
   const list = netMembers();
   NET.room.members = list.length;
-  /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동)를 따른다 */
+  /* 게스트는 방장이 알려 준 방 종류(1:1 / 협동 / 팀전)를 따른다 — 방 만든 뒤에 바뀌면 여기서 따라간다 (#9508) */
   const hostM = list.find(m => m.host && !m.me);
-  if (NET.role !== 'host' && hostM && (hostM.mode === 'coop' || hostM.mode === 'duel' || hostM.mode === 'team')) NET.room.mode = hostM.mode;
+  if (NET.role !== 'host' && hostM && netModeOK(hostM.mode) && hostM.mode !== NET.room.mode) {
+    netAdoptMode(hostM.mode);
+  }
   /* 방장 — 새로 들어온 사람에게만 welcome (매 sync 마다 보내면 rate limit) */
   if (NET.role === 'host' && !NET.live) {
     fresh.forEach(k => {
@@ -608,6 +673,10 @@ function netOnPick(p) {
   if (!p) return;
   if (p.from && p.from === netMyKey()) return;    // 내가 보낸 것(self 브로드캐스트)은 무시
   netMemberPatch(p.from, { name: p.name, char: p.char, ready: p.ready, mode: p.mode, team: p.team });
+  /* 방장이 방 종류를 바꿨다 — 게스트는 그대로 따라간다 (#9508) */
+  if (NET.role !== 'host' && (p.host || (NET.room.peers[p.from] && NET.room.peers[p.from].host)) && netModeOK(p.mode)) {
+    netAdoptMode(p.mode);
+  }
   netSyncOpp();
   NET.peerSeen = Date.now();
   if (typeof NETUI !== 'undefined') NETUI.syncRoom();
@@ -2083,6 +2152,9 @@ window.__net = {
   members: netMembers,
   cap: netRoomCap,
   openRoom: (code, host, mode) => netOpenRoom(code, host, mode),
+  /* 🏷 방 종류 바꾸기 (#9508) — 방을 만든 뒤에도 방장이 대기실에서 */
+  setRoomMode: m => netSetRoomMode(m),
+  roomMode: () => NET.room.mode,
   configured: netConfigured,
   snapshot: () => (GS.B ? netSnapshot(GS.B) : null),
   applyState: s => (GS.B ? netApplyState(GS.B, s) : null),

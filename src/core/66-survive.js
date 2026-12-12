@@ -771,7 +771,8 @@ const VSURV = (function () {
   }
 
   function extraHits(B, b, n, ang) {
-    const reach = (78 + n * 6) * GS.S * b.vs.reach;
+    const S = GS.S;
+    const reach = (78 + n * 6) * S * b.vs.reach;
     let done = 0;
     for (const f of V.foes) {
       if (done >= n || f.dead) continue;
@@ -782,6 +783,18 @@ const VSURV = (function () {
       if (dd > Math.PI * .75) continue;
       dealDamage(B, f, 6 + n * 2, b, { knock: 150, tag: 'vsx' });
       addFx(B, { t: 'slash', x: f.x, y: f.y, ang: ang + .3, len: b.r * 2.4, life: .18, dur: .18, color: b.char.color });
+      /* #9586 — «어느 적이 연격에 맞았는지» 보이게 : 나 → 맞은 적을 잇는 선과
+         그 적 위의 별·링을 같이 그린다 */
+      addFx(B, { t: 'vsline', x: b.x, y: b.y, x2: f.x, y2: f.y, life: .3, dur: .3,
+        color: b.char.color || '#ffe38a', w: 4.2 * S });
+      addFx(B, { t: 'ring', x: f.x, y: f.y, r: f.r * .5, r2: (f.r + 26) * S, life: .32, dur: .32,
+        color: '#fffbe8', w: 3.4 * S });
+      if ((b.isPlayer || !b.vsAlly) && B.nums.length < 18) {
+        /* 데미지 숫자는 적 «위» 에 뜨니 «연격!» 은 발밑에 띄운다 (겹쳐 안 보이지 않게).
+           AI 동료의 연격까지 이름표를 다 달면 너무 시끄러우니 선·별만 보여 준다 */
+        B.nums.push({ x: f.x, y: f.y + f.r + 14 * S, vx: 0, vy: -22, life: .58, max: .58,
+          text: '연격!', color: '#ffe38a', size: 12 });
+      }
       sparks(B, f.x, f.y, 4, b.char.color, .8);
       done++;
     }
@@ -1999,11 +2012,8 @@ const VSURV = (function () {
      선택 화면 — 인원 · 동료
      ============================================================ */
   function syncSetup() {
-    const box = $('vs-setup');
-    if (!box) return;
-    const on = (typeof GS !== 'undefined') && GS.mode === 'survive';
-    box.classList.toggle('hidden', !on);
-    if (!on) return;
+    /* #9477 — 인원·동료 칸은 이제 뱀서류 전용 화면(#vs-pick) 안에 있다.
+       메인 화면의 «뱀서류 서바이벌» 상자는 없어졌다. */
     const nEl = $('vss-n');
     if (nEl) nEl.textContent = SETUP.n + '인';
     const row = $('vss-count');
@@ -2014,7 +2024,9 @@ const VSURV = (function () {
     }
     const al = $('vss-allies');
     if (!al) return;
-    if (SETUP.n <= 1) { al.innerHTML = '<span class="vsa-none">혼자 생존한다 — 레벨업으로 강화를 고른다</span>'; return; }
+    /* 혼자면 동료 줄 자체를 감춘다 */
+    if (SETUP.n <= 1) { al.innerHTML = ''; al.classList.add('hidden'); return; }
+    al.classList.remove('hidden');
     if (al.children.length !== SETUP.n - 1 || al.dataset.n !== String(SETUP.n)) {
       al.dataset.n = String(SETUP.n);
       const pool = playableIds().filter(function (id) { return id !== GS.playerId; });
@@ -2933,16 +2945,11 @@ const VSURV = (function () {
       });
     }
 
-    /* setMode — 뱀서류 설정 칸을 함께 연다 */
+    /* setMode — 뱀서류를 고르면 시작 버튼 글자가 «뱀서류 가기» 로 (68-vspick.js 가 맡는다) */
     const _setMode = UI.setMode.bind(UI);
     UI.setMode = function (m) {
-      const was = GS.mode;
       _setMode(m);
       try { VSURV.syncSetup(); } catch (e) {}
-      if (m === 'survive' && was !== 'survive') {
-        const el = document.querySelector('#vs-setup');
-        if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }
     };
 
     /* ============================================================
@@ -3011,13 +3018,21 @@ const VSURV = (function () {
       });
     }
 
-    /* 시작 — 뱀서류는 룰렛도 상대도 없다 */
+    /* 시작 — 뱀서류는 룰렛도 상대도 없다
+       #9477 — «뱀서류 가기» 를 누르면 ① 전용 캐릭터·인원 선택 화면이 먼저 열리고,
+       거기서 «시작» 을 누르면 ② 스테이지 선택 → ③ 1부 전투로 간다.
+       (다시 하기 · 검증 훅은 stageSkip 으로 바로 들어간다) */
     const _startBattle = UI.startBattle.bind(UI);
     UI.startBattle = function (opts) {
       if (GS.mode === 'survive') {
         if (UI._starting) return;
-        /* 스테이지 선택을 먼저 띄운다 (다시 하기는 바로 들어간다) */
         if (opts && opts.stageSkip) return _startBattle({ skipRoll: true, mapId: 'normal' });
+        if (typeof VSPICK !== 'undefined' && VSPICK && VSPICK.open) {
+          VSPICK.open(function () {
+            openStages(function () { _startBattle({ skipRoll: true, mapId: 'normal' }); });
+          });
+          return;
+        }
         openStages(function () { _startBattle({ skipRoll: true, mapId: 'normal' }); });
         return;
       }
@@ -3026,6 +3041,8 @@ const VSURV = (function () {
 
     const _begin = UI._beginBattle.bind(UI);
     UI._beginBattle = function (mapId, opts) {
+      /* 뱀서류 전용 선택 화면이 떠 있으면 전투로 들어갈 때 닫는다 (#9477) */
+      try { if (typeof VSPICK !== 'undefined' && VSPICK && VSPICK.isOn()) VSPICK.close(); } catch (e) {}
       if (GS.mode !== 'survive') {
         /* 다른 모드로 넘어갈 때 뱀서류 HUD·판이 남아 있으면 같이 걷어낸다 (#9001) */
         try { if (VSURV.isOn()) VSURV.stop(); } catch (e) {}

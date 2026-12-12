@@ -131,6 +131,28 @@
 .room-label{font-size:9px;font-weight:800;letter-spacing:.14em;color:#9b87b1}
 .room-mode{margin:-2px 2px 9px;font-size:10px;font-weight:800;color:#ffd6e2;letter-spacing:-.01em}
 .room-mode.duel{color:#ffe38a}
+/* 🏷 방 종류 바꾸기 (#9508) — 만든 방에서도 방장이 모드를 고른다 */
+.room-mode-sw{display:grid;grid-template-columns:auto 1fr 1fr 1fr;align-items:center;gap:6px;
+  margin:0 0 5px;padding:7px 8px;border-radius:13px;
+  background:linear-gradient(160deg,rgba(50,24,76,.72),rgba(14,7,22,.9));
+  border:1.5px solid rgba(255,255,255,.12)}
+.room-mode-sw .rms-lab{font-size:9px;font-weight:900;letter-spacing:.1em;color:rgba(242,194,48,.85);white-space:nowrap}
+.rms{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:6px 4px;border-radius:10px;cursor:pointer;font-family:inherit;
+  color:#c9b6dd;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.12);
+  transition:transform .12s,border-color .14s,background .14s}
+.rms b{font-size:10px;font-weight:900;letter-spacing:-.03em;white-space:nowrap}
+.rms span{font-size:8px;font-weight:700;color:#8d7aa3;white-space:nowrap}
+.rms:active{transform:scale(.96)}
+.rms.on{color:#1a0d08;background:linear-gradient(180deg,var(--gold2),var(--gold));border-color:var(--gold2);
+  box-shadow:0 4px 14px -8px var(--gold)}
+.rms.on span{color:#4a3208}
+.rms.locked:not(.on){opacity:.55}
+.rms:disabled{cursor:default}
+.room-mode-sw.live .rms{opacity:.6}
+.rms-note{margin:0 2px 9px;font-size:9.5px;font-weight:800;line-height:1.4;color:#8d7aa3;word-break:keep-all}
+.rms-note.ok{color:#8ff0b6}
+.rms-note.err{color:#ff9aa8}
 .room-wait{margin:0 2px 9px;font-size:10.5px;font-weight:800;color:#e8dcf5;line-height:1.5;word-break:keep-all}
 .room-wait.wait{color:#ffd6a8}
 .room-wait.ok{color:#8ff0b6}

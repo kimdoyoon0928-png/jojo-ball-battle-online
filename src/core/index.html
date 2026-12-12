@@ -100,17 +100,6 @@
         <div id="ts-pick" class="ts-pick"></div>
       </div>
       <div id="p345-opp" class="opp-wrap hidden"></div>
-      <!-- 🦇 뱀서류 — 인원(1~4인) · AI 동료 선택 -->
-      <div id="vs-setup" class="vs-setup hidden">
-        <div class="vss-top"><b>🦇 뱀서류 서바이벌</b><span>인원 <b id="vss-n">1인</b> · 1인(혼자)은 AI 동료 없이 바로 시작 · 고른 캐릭터의 초상과 👊평타·🛡방어로만 싸우고, 레벨업으로 기본 전투·생존 강화를 고른다</span></div>
-        <div class="vss-row" id="vss-count">
-          <button type="button" data-n="1" class="on">1인(혼자)</button>
-          <button type="button" data-n="2">2인</button>
-          <button type="button" data-n="3">3인</button>
-          <button type="button" data-n="4">4인</button>
-        </div>
-        <div class="vss-allies" id="vss-allies"></div>
-      </div>
       <div class="sel-pad"></div>
     </div>
     <div class="start-bar">
@@ -199,7 +188,6 @@
       <div id="vt-body" class="vt-body hidden">
         <div class="vt-head">
           <b>🧪 TEST MODE</b>
-          <button type="button" id="vt-off" class="vt-off" aria-label="테스트 모드 끄기">✕</button>
         </div>
         <div class="vt-sec">
           <span class="vt-lab">대미지 <b id="vt-dmg-now">×1</b></span>
@@ -394,6 +382,41 @@
       <div class="ms-foot">☆ 뽑힌 맵에서 싸운다 ☆</div>
     </div>
     <div class="ms-flash" id="ms-flash"></div>
+  </div>
+
+  <!-- ===== 🦇 뱀서류 — 전용 캐릭터 · 인원 선택 (#9477) =====
+       메인 화면의 인원 상자는 걷어냈다. 대전 방식에서 🦇 뱀서류를 고르면
+       맨 아래 버튼이 «뱀서류 가기» 로 바뀌고, 누르면 이 화면이 열린다. -->
+  <div id="vs-pick" class="vs-pick hidden" role="dialog" aria-modal="true" aria-label="뱀서류 캐릭터·인원 선택">
+    <div class="vp-wrap">
+      <div class="vp-head">
+        <div class="vp-title"><b>🦇 뱀서류</b><span>캐릭터와 인원을 고르고 <b>시작</b> — 다음 화면에서 스테이지를 고른다</span></div>
+        <button type="button" id="vp-close" class="vp-x" aria-label="뱀서류 화면 닫기">✕</button>
+      </div>
+      <nav id="vsp-bar" class="part-bar vp-bar" aria-label="뱀서류 캐릭터 부 선택">
+        <span class="pb-cap">선택</span>
+        <button class="pb pb-all on" type="button" data-vpart="all" aria-pressed="true" title="전체 — 1~6부 + 특별 캐릭터 전원">전체</button>
+        <button class="pb" type="button" data-vpart="1" aria-pressed="false">1부</button>
+        <button class="pb" type="button" data-vpart="2" aria-pressed="false" title="2부 · 전투조류">2부</button>
+        <button class="pb" type="button" data-vpart="3" aria-pressed="false" title="3부 · 스타더스트 크루세이더즈">3부</button>
+        <button class="pb" type="button" data-vpart="4" aria-pressed="false" title="4부 · 다이아몬드는 부서지지 않는다">4부</button>
+        <button class="pb" type="button" data-vpart="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
+        <button class="pb" type="button" data-vpart="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
+        <button class="pb pb-sp" type="button" data-vpart="special" aria-pressed="false" title="특별 — 죠죠가 아닌 캐릭터">특별</button>
+      </nav>
+      <div id="vsp-grid" class="char-grid vp-grid"></div>
+      <div class="vp-foot">
+        <div class="vp-count-top"><span>인원 <b id="vss-n">1인</b></span><i>1인(혼자)은 AI 동료 없이 바로 시작 · 레벨업으로 강화를 고른다</i></div>
+        <div class="vss-row vp-count" id="vss-count">
+          <button type="button" data-n="1" class="on">1인(혼자)</button>
+          <button type="button" data-n="2">2인</button>
+          <button type="button" data-n="3">3인</button>
+          <button type="button" data-n="4">4인</button>
+        </div>
+        <div class="vss-allies hidden" id="vss-allies"></div>
+        <button type="button" id="vp-start" class="vp-start">시작</button>
+      </div>
+    </div>
   </div>
 
   <!-- ===== 🦇 뱀서류 — 레벨업 3택 카드 ===== -->

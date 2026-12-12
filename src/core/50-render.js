@@ -2737,10 +2737,12 @@ function drawAimGuide(c, B) {
   /* ---------- 기본 공격 ---------- */
   if (slot === 'basic') {
     const cfg = basicOf(p.char.id);
+    /* 🦇 뱀서류 — «사거리» 업그레이드(긴 팔·상점 사거리)만큼 표시도 같이 커진다 (#9558) */
+    const rm = (p.vs && +p.vs.reach > 0) ? +p.vs.reach : 1;
     if (cfg.kind === 'melee') {
       /* 4연타 — 이번에 나갈 타수의 실제 판정 폭/사거리 */
       const step = m1NextStep(p);
-      const P = m1Params(cfg, step);
+      const P = m1Params(cfg, step, rm);
       const halfW = P.halfW * S, start = p.r * .45;
       const len = Math.max(10, P.reach * S - start);
       drawAimCorridor(c, B, p, ang, start, len, halfW, step >= 4 ? '#ff7a3a' : col, S,
@@ -2749,7 +2751,7 @@ function drawAimGuide(c, B) {
         step >= 4 ? '4타 막타 · 강제 날리기' : step + '타 / 4', step >= 4 ? '#ffb03a' : '#ffe38a', S);
     } else {
       const halfW = (cfg.r || 8) * S;
-      const len = (cfg.speed || 760) * (cfg.life || 1.05) * S;
+      const len = (cfg.speed || 760) * (cfg.life || 1.05) * S * rm;
       drawAimCorridor(c, B, p, ang, p.r + 6 * S, len, halfW, col, S,
         { margin: halfW, bounces: 0, phase: phase * 220, arrow: true });
     }
@@ -4593,6 +4595,49 @@ function drawFx(c, B) {
       c.shadowColor = f.color; c.shadowBlur = 14 * S;
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
       c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'vsline') {
+      /* 🦇 뱀서류 «연격» (#9586) — 나와 맞은 적을 잇는 선 + 그 적 위의 별.
+         지금 어느 적이 연격에 맞았는지 한눈에 보이게 한다. */
+      const x2 = f.x2, y2 = f.y2;
+      c.save();
+      c.lineCap = 'round';
+      /* 바깥 번짐 */
+      c.globalAlpha = k * .28;
+      c.strokeStyle = f.color || '#ffe38a';
+      c.lineWidth = 10 * S * (.35 + .65 * k);
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x2, y2); c.stroke();
+      /* 본선 — 맞은 쪽이 밝게 */
+      const gv = c.createLinearGradient(f.x, f.y, x2, y2);
+      gv.addColorStop(0, 'rgba(255,255,255,0)');
+      gv.addColorStop(.5, f.color || '#ffe38a');
+      gv.addColorStop(1, '#fffbe8');
+      c.globalAlpha = Math.min(1, k * 1.9);
+      c.strokeStyle = gv;
+      c.lineWidth = (f.w || 3.4 * S) * (.45 + .55 * k);
+      c.shadowColor = f.color || '#ffe38a'; c.shadowBlur = 12 * S;
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x2, y2); c.stroke();
+      c.shadowBlur = 0;
+      /* 흰 심 — 얇은 하이라이트 */
+      c.globalAlpha = Math.min(1, k * 2.2);
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = Math.max(.8, (f.w || 4.2 * S) * .26);
+      c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(x2, y2); c.stroke();
+      /* 맞은 적 위의 별 — 팔각 별이 작아지며 사라진다 */
+      const grow = 1 - k;
+      const R = (16 + 14 * grow) * S;
+      c.globalAlpha = Math.min(1, k * 2.2);
+      c.fillStyle = '#fffbe8';
+      c.strokeStyle = f.color || '#ffe38a';
+      c.lineWidth = 2 * S;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a2 = -Math.PI / 2 + i * Math.PI / 4;
+        const rr = (i % 2) ? R * .36 : R;
+        const px = x2 + Math.cos(a2) * rr, py = y2 + Math.sin(a2) * rr;
+        if (i) c.lineTo(px, py); else c.moveTo(px, py);
+      }
+      c.closePath(); c.fill(); c.stroke();
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'dioslash') {
       /* WRYYYY — 영역 안을 가로지르는 칼날 같은 참격선 (싱싱싱) */
       const a = f.ang || 0;
