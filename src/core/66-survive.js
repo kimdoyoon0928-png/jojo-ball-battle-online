@@ -57,6 +57,8 @@ const VSURV = (function () {
     /* 5웨이브부터 나오는 엘리트 — 이름·그림이 «왕 첸» 이다 (#9456) */
     elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true },
     jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 24, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
+    /* 10웨이브 중간보스 브루포드 — 그림은 «vs_bruford» (진짜 브루포드 흑기사 얼굴 · 원형으로 잘라 넣었다).
+       15웨이브부터 섞이는 잭 더 리퍼는 av:'jack' 이라 둘의 얼굴이 다르다 (#9396 정정). */
     bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 46, xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
     tarkus:  { nm: '타커스',        hp: 1500, spd: 56,  dmg: 26, r: 52, xp: 70, coin: 60, col: '#ffa2c0', av: 'tarkus',     mass: 3.4,  elite: true, midboss: true },
     boss:    { nm: 'DIO',           hp: 2400, spd: 54, dmg: 24, r: 55, xp: 80, coin: 60, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true },
