@@ -193,6 +193,65 @@
       <div id="vs-shop-list" class="shop-list"></div>
     </div>
     <div id="vs-party" class="vs-party hidden"></div>
+    <!-- ===== 🧪 TEST MODE 패널 (#9442) — 스테이지 선택 코드칸에 «test» 를 넣으면 켜진다 ===== -->
+    <div id="vs-test" class="vs-test hidden" aria-label="테스트 패널">
+      <button type="button" id="vt-toggle" class="vt-toggle" aria-expanded="false" aria-controls="vt-body">🧪 TEST</button>
+      <div id="vt-body" class="vt-body hidden">
+        <div class="vt-head">
+          <b>🧪 TEST MODE</b>
+          <button type="button" id="vt-off" class="vt-off" aria-label="테스트 모드 끄기">✕</button>
+        </div>
+        <div class="vt-sec">
+          <span class="vt-lab">대미지 <b id="vt-dmg-now">×1</b></span>
+          <div class="vt-row">
+            <button type="button" class="vt-p" data-mul="1">×1</button>
+            <button type="button" class="vt-p" data-mul="10">×10</button>
+            <button type="button" class="vt-p" data-mul="100">×100</button>
+          </div>
+          <div class="vt-row">
+            <input id="vt-dmg" class="vt-in" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10" aria-label="대미지 배율">
+            <button type="button" id="vt-dmg-go" class="vt-go">적용</button>
+          </div>
+        </div>
+        <div class="vt-sec">
+          <span class="vt-lab">체력 <b id="vt-hp-now">1000 / 1000</b></span>
+          <div class="vt-row">
+            <input id="vt-hp" class="vt-in" type="number" inputmode="numeric" min="1" max="9999999" step="100" value="1000" aria-label="체력 값">
+            <button type="button" id="vt-hp-go" class="vt-go">현재</button>
+            <button type="button" id="vt-max-go" class="vt-go">최대</button>
+          </div>
+          <div class="vt-row">
+            <button type="button" id="vt-hp-full" class="vt-go wide">전체 회복</button>
+            <button type="button" id="vt-hp-god" class="vt-go wide">무적급</button>
+          </div>
+        </div>
+        <div class="vt-sec">
+          <span class="vt-lab">웨이브 <b id="vt-wave-now">1</b></span>
+          <div class="vt-row">
+            <button type="button" id="vt-wave-next" class="vt-go wide">+1 웨이브</button>
+          </div>
+          <div class="vt-row">
+            <input id="vt-wave" class="vt-in" type="number" inputmode="numeric" min="1" max="30" step="1" value="10" aria-label="웨이브 번호">
+            <button type="button" id="vt-wave-go" class="vt-go">이동</button>
+          </div>
+          <div class="vt-row">
+            <button type="button" class="vt-p" data-wave="10">10</button>
+            <button type="button" class="vt-p" data-wave="15">15</button>
+            <button type="button" class="vt-p" data-wave="20">20</button>
+            <button type="button" class="vt-p" data-wave="25">25</button>
+            <button type="button" class="vt-p" data-wave="30">30</button>
+          </div>
+        </div>
+        <div class="vt-sec">
+          <div class="vt-row">
+            <button type="button" id="vt-lv" class="vt-go wide">⭐ 레벨업</button>
+          </div>
+          <div class="vt-row">
+            <button type="button" id="vt-coin" class="vt-tog" aria-pressed="false">🪙 코인 무한 OFF</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- 연습 더미 모드 전용 패널 -->
     <div id="dummy-panel" class="dummy-panel hidden">
       <div class="dp-head"><span class="dp-ico">🎯</span><b>연습 더미</b><i id="dp-mode">고정</i></div>
@@ -349,6 +408,15 @@
   <!-- ===== 🦇 뱀서류 — 스테이지 선택 (1부만 열려 있다 · #9347) ===== -->
   <div id="vs-stages" class="vs-stages hidden" role="dialog" aria-modal="true" aria-label="스테이지 선택">
     <div class="st-wrap">
+      <!-- 🧪 TEST 코드 입력 (#9442) — «test» 를 넣으면 테스트 모드가 켜진다 -->
+      <div class="st-code">
+        <input id="st-code-in" class="st-code-in" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="off" spellcheck="false" maxlength="24" placeholder="코드 입력"
+               aria-label="테스트 코드 입력">
+        <button type="button" id="st-code-go" class="st-code-go">적용</button>
+      </div>
+      <p id="st-code-msg" class="st-code-msg" role="status"></p>
+      <div id="st-test-badge" class="st-test-badge hidden">🧪 TEST MODE 활성화</div>
       <div class="st-head">
         <b>스테이지 선택</b>
         <span>1부 「팬텀 블러드」만 열려 있다 — 나머지는 준비중</span>

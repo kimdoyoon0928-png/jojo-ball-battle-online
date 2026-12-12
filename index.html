@@ -1342,6 +1342,86 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   border:1.5px solid rgba(255,255,255,.16);cursor:pointer}
 .st-close:active{transform:scale(.96)}
 
+/* ============================================================
+   🧪 TEST MODE (#9442)
+   · 스테이지 선택 위 코드칸 — «test» 를 넣으면 켜진다
+   · 전투 중 왼쪽 아래 🧪 TEST 패널 — 대미지·체력·웨이브·레벨업·코인 무한
+   ============================================================ */
+.st-code{display:flex;gap:6px;margin:0 auto 6px;width:min(320px,86%)}
+.st-code-in{flex:1 1 auto;min-width:0;padding:8px 11px;border-radius:11px;font-family:inherit;
+  font-size:13px;font-weight:800;color:#fff;background:rgba(8,4,14,.82);
+  border:1.5px solid rgba(255,255,255,.18);outline:none;-webkit-tap-highlight-color:transparent}
+.st-code-in::placeholder{color:#8d7ba5;font-weight:700;font-size:11.5px}
+.st-code-in:focus{border-color:#8fe9ff;box-shadow:0 0 0 2px rgba(143,233,255,.18)}
+.st-code-go{flex:0 0 auto;padding:8px 13px;border-radius:11px;font-family:inherit;font-size:12px;
+  font-weight:900;color:#0b0610;background:linear-gradient(180deg,#ffe38a,#f2c230);border:0;cursor:pointer}
+.st-code-go:active{transform:scale(.96)}
+.st-code-msg{margin:0 0 8px;text-align:center;font-size:10.5px;font-weight:800;line-height:1.35;
+  color:#8d7ba5;min-height:14px}
+.st-code-msg.ok{color:#8fe9ff}
+.st-code-msg.bad{color:#ff9aa8}
+.st-test-badge{margin:0 auto 10px;width:max-content;max-width:100%;padding:4px 11px;border-radius:9px;
+  font-size:10.5px;font-weight:900;color:#06121a;background:#8fe9ff;border:1px solid #d7f6ff;
+  box-shadow:0 0 18px -4px rgba(143,233,255,.9)}
+.st-test-badge.hidden{display:none}
+
+/* 전투 중 테스트 패널 — 왼쪽 아래, 접었다 편다 */
+.vs-test{position:absolute;left:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:6;
+  display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}
+.vs-test.hidden{display:none}
+.vt-toggle{pointer-events:auto;font-family:inherit;font-size:10.5px;font-weight:900;letter-spacing:.02em;
+  color:#06121a;background:linear-gradient(180deg,#a8f0ff,#5ec8e8);border:1px solid #d7f6ff;
+  border-radius:10px;padding:6px 10px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  box-shadow:0 6px 18px -8px rgba(94,200,232,.9)}
+.vt-toggle:active{transform:scale(.96)}
+.vt-toggle[aria-expanded="true"]{background:linear-gradient(180deg,#d7f6ff,#8fe9ff)}
+.vt-body{pointer-events:auto;width:min(188px,47vw);max-height:min(58vh,420px);overflow-y:auto;
+  display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:13px;
+  background:linear-gradient(168deg,rgba(12,34,46,.95),rgba(8,6,16,.96));
+  border:1.5px solid rgba(143,233,255,.5);box-shadow:0 16px 34px -14px #000;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.vt-body.hidden{display:none}
+.vt-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.vt-head b{font-size:10px;font-weight:900;color:#8fe9ff;letter-spacing:.02em}
+.vt-off{flex:0 0 auto;width:18px;height:18px;display:flex;align-items:center;justify-content:center;
+  border-radius:6px;font-family:inherit;font-size:10px;font-weight:900;color:#ffd9e0;
+  background:rgba(255,138,160,.18);border:1px solid rgba(255,138,160,.5);cursor:pointer}
+.vt-off:active{transform:scale(.94)}
+.vt-sec{display:flex;flex-direction:column;gap:4px;padding-top:5px;
+  border-top:1px solid rgba(143,233,255,.16)}
+.vt-sec:first-of-type{border-top:0;padding-top:0}
+.vt-lab{display:flex;align-items:center;justify-content:space-between;gap:4px;
+  font-size:9px;font-weight:900;letter-spacing:.06em;color:#7fd8ee}
+.vt-lab b{font-size:10px;color:#eaffff;font-variant-numeric:tabular-nums;letter-spacing:0}
+.vt-row{display:flex;gap:4px;align-items:center}
+.vt-in{flex:1 1 auto;min-width:0;padding:5px 6px;border-radius:8px;font-family:inherit;
+  font-size:11px;font-weight:800;color:#eaffff;background:rgba(0,0,0,.5);
+  border:1px solid rgba(143,233,255,.35);outline:none;-webkit-tap-highlight-color:transparent}
+.vt-in:focus{border-color:#8fe9ff}
+.vt-go{flex:0 0 auto;padding:5px 7px;border-radius:8px;font-family:inherit;font-size:10px;
+  font-weight:900;color:#06121a;background:#8fe9ff;border:0;cursor:pointer;white-space:nowrap}
+.vt-go.wide{flex:1 1 auto}
+.vt-go:active{transform:scale(.96)}
+.vt-p{flex:1 1 auto;padding:4px 0;border-radius:7px;font-family:inherit;font-size:10px;
+  font-weight:900;color:#c9f6ff;background:rgba(143,233,255,.14);
+  border:1px solid rgba(143,233,255,.4);cursor:pointer}
+.vt-p.on{color:#06121a;background:#8fe9ff;border-color:#d7f6ff}
+.vt-p:active{transform:scale(.96)}
+.vt-tog{flex:1 1 auto;padding:5px 7px;border-radius:8px;font-family:inherit;font-size:10px;
+  font-weight:900;color:#c9f6ff;background:rgba(143,233,255,.12);
+  border:1px solid rgba(143,233,255,.4);cursor:pointer}
+.vt-tog.on{color:#06121a;background:#ffe38a;border-color:#fff6c8}
+.vt-tog:active{transform:scale(.96)}
+@media (max-height:700px){
+  /* 360×640 같은 짧은 화면 — 다섯 칸이 스크롤 없이 한 번에 보이게 조금 조인다 */
+  .vt-body{max-height:62vh;gap:4px;padding:6px}
+  .vt-sec{gap:3px;padding-top:3px}
+  .vt-go{padding:4px 6px}
+  .vt-in{padding:4px 6px}
+  .vt-p{padding:3px 0}
+  .vt-tog{padding:4px 6px}
+}
+
 /* 뱀서류 결과 화면 */
 .vs-result{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;
   padding:14px;overflow-y:auto;background:rgba(6,3,10,.82);
@@ -1955,6 +2035,65 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <div id="vs-shop-list" class="shop-list"></div>
     </div>
     <div id="vs-party" class="vs-party hidden"></div>
+    <!-- ===== 🧪 TEST MODE 패널 (#9442) — 스테이지 선택 코드칸에 «test» 를 넣으면 켜진다 ===== -->
+    <div id="vs-test" class="vs-test hidden" aria-label="테스트 패널">
+      <button type="button" id="vt-toggle" class="vt-toggle" aria-expanded="false" aria-controls="vt-body">🧪 TEST</button>
+      <div id="vt-body" class="vt-body hidden">
+        <div class="vt-head">
+          <b>🧪 TEST MODE</b>
+          <button type="button" id="vt-off" class="vt-off" aria-label="테스트 모드 끄기">✕</button>
+        </div>
+        <div class="vt-sec">
+          <span class="vt-lab">대미지 <b id="vt-dmg-now">×1</b></span>
+          <div class="vt-row">
+            <button type="button" class="vt-p" data-mul="1">×1</button>
+            <button type="button" class="vt-p" data-mul="10">×10</button>
+            <button type="button" class="vt-p" data-mul="100">×100</button>
+          </div>
+          <div class="vt-row">
+            <input id="vt-dmg" class="vt-in" type="number" inputmode="numeric" min="1" max="1000" step="1" value="10" aria-label="대미지 배율">
+            <button type="button" id="vt-dmg-go" class="vt-go">적용</button>
+          </div>
+        </div>
+        <div class="vt-sec">
+          <span class="vt-lab">체력 <b id="vt-hp-now">1000 / 1000</b></span>
+          <div class="vt-row">
+            <input id="vt-hp" class="vt-in" type="number" inputmode="numeric" min="1" max="9999999" step="100" value="1000" aria-label="체력 값">
+            <button type="button" id="vt-hp-go" class="vt-go">현재</button>
+            <button type="button" id="vt-max-go" class="vt-go">최대</button>
+          </div>
+          <div class="vt-row">
+            <button type="button" id="vt-hp-full" class="vt-go wide">전체 회복</button>
+            <button type="button" id="vt-hp-god" class="vt-go wide">무적급</button>
+          </div>
+        </div>
+        <div class="vt-sec">
+          <span class="vt-lab">웨이브 <b id="vt-wave-now">1</b></span>
+          <div class="vt-row">
+            <button type="button" id="vt-wave-next" class="vt-go wide">+1 웨이브</button>
+          </div>
+          <div class="vt-row">
+            <input id="vt-wave" class="vt-in" type="number" inputmode="numeric" min="1" max="30" step="1" value="10" aria-label="웨이브 번호">
+            <button type="button" id="vt-wave-go" class="vt-go">이동</button>
+          </div>
+          <div class="vt-row">
+            <button type="button" class="vt-p" data-wave="10">10</button>
+            <button type="button" class="vt-p" data-wave="15">15</button>
+            <button type="button" class="vt-p" data-wave="20">20</button>
+            <button type="button" class="vt-p" data-wave="25">25</button>
+            <button type="button" class="vt-p" data-wave="30">30</button>
+          </div>
+        </div>
+        <div class="vt-sec">
+          <div class="vt-row">
+            <button type="button" id="vt-lv" class="vt-go wide">⭐ 레벨업</button>
+          </div>
+          <div class="vt-row">
+            <button type="button" id="vt-coin" class="vt-tog" aria-pressed="false">🪙 코인 무한 OFF</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- 연습 더미 모드 전용 패널 -->
     <div id="dummy-panel" class="dummy-panel hidden">
       <div class="dp-head"><span class="dp-ico">🎯</span><b>연습 더미</b><i id="dp-mode">고정</i></div>
@@ -2111,6 +2250,15 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   <!-- ===== 🦇 뱀서류 — 스테이지 선택 (1부만 열려 있다 · #9347) ===== -->
   <div id="vs-stages" class="vs-stages hidden" role="dialog" aria-modal="true" aria-label="스테이지 선택">
     <div class="st-wrap">
+      <!-- 🧪 TEST 코드 입력 (#9442) — «test» 를 넣으면 테스트 모드가 켜진다 -->
+      <div class="st-code">
+        <input id="st-code-in" class="st-code-in" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="off" spellcheck="false" maxlength="24" placeholder="코드 입력"
+               aria-label="테스트 코드 입력">
+        <button type="button" id="st-code-go" class="st-code-go">적용</button>
+      </div>
+      <p id="st-code-msg" class="st-code-msg" role="status"></p>
+      <div id="st-test-badge" class="st-test-badge hidden">🧪 TEST MODE 활성화</div>
       <div class="st-head">
         <b>스테이지 선택</b>
         <span>1부 「팬텀 블러드」만 열려 있다 — 나머지는 준비중</span>
@@ -27278,7 +27426,7 @@ const VSURV = (function () {
      r 은 히트박스이고 그림(foeSprite)도 r 에 맞춰 같이 커지므로
      초상·테두리·체력 바가 한꺼번에 보이는 크기가 된다 (플레이어 공 r≈21px ↔ 시생인 r≈15px). */
   /* 1~4 웨이브 — 사용자가 보낸 그림 3장(1부 시생인 4인조 · 시생인 · 아담스)만 나온다.
-     5웨이브부터는 기존 풀(박쥐·두비의 시생인)에 왕 첸을 더한 무리가 이어진다.
+     5웨이브부터는 기존 풀(박쥐·두비의 시생인)에 엘리트 «왕 첸» 이 섞인다 (#9456).
      coin — 처치했을 때 «경험치 보석과 함께» 오르는 코인 양 (적마다 다르다). */
   const FOES = {
     zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  coin: 1,  col: '#9be7a6', av: 'vs_zombie', mass: .55, early: true },
@@ -27286,9 +27434,11 @@ const VSURV = (function () {
     adams:   { nm: '아담스',        hp: 54,  spd: 96,  dmg: 12, r: 26, xp: 4,  coin: 4,  col: '#ffb0c0', av: 'vs_adams',  mass: .95, early: true },
     bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  coin: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
     brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85 },
+    /* #9456 — 왕 첸은 일반 풀에서 빠지고 «엘리트» 로 나온다 (아래 elite). 정의는 _spawn 용으로 남겨 둔다 */
     wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 24, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8 },
     doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 30, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2 },
-    elite:   { nm: '기사 시생인',   hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#8fd8ff', av: 'vs_ghoul',  mass: 2.4, elite: true },
+    /* 5웨이브부터 나오는 엘리트 — 이름·그림이 «왕 첸» 이다 (#9456) */
+    elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true },
     jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 24, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
     bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 46, xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
     tarkus:  { nm: '타커스',        hp: 1500, spd: 56,  dmg: 26, r: 52, xp: 70, coin: 60, col: '#ffa2c0', av: 'tarkus',     mass: 3.4,  elite: true, midboss: true },
@@ -27525,6 +27675,9 @@ const VSURV = (function () {
       }, 3400);
     }
     spawnBatch(3);
+    /* 🧪 TEST MODE — 새 판에도 «대미지 배율» 을 다시 얹는다 (#9442) */
+    TEST.dmgApplied = 1;
+    testApplyDmg();
     syncSetup();
     syncButtons();
     syncSkillToggle();
@@ -27581,7 +27734,7 @@ const VSURV = (function () {
        · 웨이브마다 «나올 적 수» 가 정해져 있고, 그 수만큼 조금씩 스폰된다.
        · 웨이브가 오를수록 수가 늘고, 체력·공격력·이동·코인이 조금씩 강해진다.
        · 1~4 웨이브 적: 시생인(4인조 그림) · 시생인 · 아담스 세 가지뿐.
-         5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 왕 첸 + 엘리트, 10웨이브마다 DIO.
+         5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 엘리트 «왕 첸», 10웨이브마다 DIO (#9456).
      ============================================================ */
   /* 그 웨이브에 나올 적 총 마릿수 — 웨이브마다 6마리씩 는다 */
   function waveTotal(w) { return Math.min(150, 12 + w * 6); }
@@ -27598,11 +27751,11 @@ const VSURV = (function () {
     if (w === 3) return r < .48 ? 'zombie' : r < .76 ? 'ghoul' : 'adams';
     return r < .40 ? 'zombie' : r < .70 ? 'ghoul' : 'adams';
   }
-  /* 5웨이브부터 — 기존 풀 + 왕 첸.
+  /* 5웨이브부터 — 기존 풀 (#9456 — 왕 첸은 일반 풀에서 빼고 엘리트로 옮겼다).
      15웨이브부터 잭 더 리퍼(#9301), 25웨이브부터 두비(#9323)가 무리에 섞인다. */
   function latePool(w) {
     const pool = [
-      ['zombie', 22], ['ghoul', 18], ['adams', 15], ['bat', 16], ['brawler', 13], ['wangchan', 16]
+      ['zombie', 22], ['ghoul', 18], ['adams', 15], ['bat', 16], ['brawler', 13]
     ];
     if (w >= 15) pool.push(['jack', 14]);
     if (w >= 25) pool.push(['doobie', 12]);
@@ -27710,7 +27863,7 @@ const VSURV = (function () {
       SFX.play('bdstart');
       B.flash = Math.max(B.flash, .2); B.flashColor = '#ff6a86';
     } else if (k.elite) {
-      if (!silent) { UI.banner('⚔ 엘리트 시생인!', 1100); SFX.play('clash'); }
+      if (!silent) { UI.banner('⚔ 엘리트 ' + k.nm + '!', 1100); SFX.play('clash'); }
     }
     return b;
   }
@@ -27766,6 +27919,11 @@ const VSURV = (function () {
       return;
     }
     const B = V.B;
+    /* 🧪 TEST MODE — 코인 무한은 매 프레임 999,999 로 되돌린다 (#9442) */
+    if (TEST.on && TEST.coinInf) {
+      const tp = V.me || V.party[0];
+      if (tp && tp.vs) tp.vs.coin = TEST_COIN;
+    }
     V.t += dt;
     /* 방장 — 게스트에게 전장을 방송한다 */
     if (VN.on && VN.host) {
@@ -29838,6 +29996,133 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🧪 TEST MODE (#9442)
+     ------------------------------------------------------------
+     스테이지 선택 화면 위 코드칸에 «test» 를 넣으면 켜진다 (화면은 67-test.js).
+     전투 중 작은 🧪 TEST 패널에서 이 다섯 가지를 시험한다.
+       · 대미지 배율 — 엔진이 쓰는 atkMul 위에 «테스트 배율» 만 얹는다
+       · 체력 — 현재/최대 지정 · 전체 회복 · 무적급
+       · 웨이브 — +1 · 원하는 웨이브로 이동
+       · 레벨업 — 경험치를 채워 3택 카드를 띄운다
+       · 코인 무한 — 999,999 유지
+     테스트 값은 이 판에만 쓰인다. 새 판을 시작하면 대미지 배율은 다시 얹고,
+     체력·웨이브·코인은 새 판 값으로 돌아간다.
+     ============================================================ */
+  const TEST = { on: false, dmgMul: 1, dmgApplied: 1, coinInf: false };
+  const TEST_COIN = 999999;
+  const TEST_HP_GOD = 99999;
+
+  function testOn() { return TEST.on; }
+  function testSet(on) {
+    TEST.on = !!on;
+    if (!TEST.on) TEST.coinInf = false;
+    return TEST.on;
+  }
+  function testBall() { return V ? (V.me || V.party[0]) : null; }
+
+  /* 대미지 배율 — 상점·카드로 오른 공격력은 그대로 두고 «테스트 배율» 만 갈아 끼운다 */
+  function testApplyDmg() {
+    const b = testBall();
+    if (!b || !b.vs) return TEST.dmgMul;
+    if (TEST.dmgApplied !== TEST.dmgMul) {
+      b.atkMul = b.atkMul * (TEST.dmgMul / TEST.dmgApplied);
+      TEST.dmgApplied = TEST.dmgMul;
+    }
+    return TEST.dmgMul;
+  }
+  function testSetDmg(mul) {
+    const m = clamp(+mul || 1, .1, 1000);
+    TEST.dmgMul = m;
+    testApplyDmg();
+    updateHud();
+    return TEST.dmgMul;
+  }
+
+  /* 체력 — 지금 값만 바꾼다 (판이 끝나면 새 판 체력으로 돌아간다) */
+  function testSetHp(hp, max) {
+    const b = testBall();
+    if (!b || !b.vs) return null;
+    if (max != null) b.maxHp = clamp(Math.round(+max) || 1, 1, 9999999);
+    if (hp != null) b.hp = clamp(Math.round(+hp) || 1, 1, b.maxHp);
+    if (b.hp > b.maxHp) b.hp = b.maxHp;
+    updateHud();
+    return { hp: Math.round(b.hp), maxHp: Math.round(b.maxHp) };
+  }
+  function testHeal() {
+    const b = testBall();
+    if (!b || !b.vs) return null;
+    b.hp = b.maxHp;
+    updateHud();
+    return { hp: Math.round(b.hp), maxHp: Math.round(b.maxHp) };
+  }
+  function testGodHp() { return testSetHp(TEST_HP_GOD, TEST_HP_GOD); }
+
+  /* 지금 화면의 적을 모두 걷어낸다 — 웨이브를 건너뛸 때 */
+  function testClearFoes() {
+    if (!V) return 0;
+    const B = V.B, n = V.foes.length;
+    for (const f of V.foes) {
+      f.dead = true; f.hp = 0; f.koT = 99;
+      const i = B.balls.indexOf(f);
+      if (i >= 0) B.balls.splice(i, 1);
+    }
+    V.foes.length = 0;
+    V.boss = null; V.finalBoss = null; V.pendBossKind = null;
+    return n;
+  }
+  /* 그 웨이브로 바로 이동 — 그 웨이브의 엘리트·보스도 함께 부른다 */
+  function testWave(n) {
+    if (!V || V.over) return 0;
+    n = clamp(Math.round(+n) || 1, 1, FINAL_WAVE);
+    testClearFoes();
+    V.wave = n;
+    V.clearT = 0; V.spawnAcc = 0; V.waveSpawned = 0; V.waveTotal = waveTotal(n);
+    UI.banner('🧪 WAVE ' + n + ' — 테스트 점프', 1100);
+    SFX.play('select');
+    if (waveBossKind(n)) { const p = spawnPos(); spawnAt(waveBossKind(n), p.x, p.y); }
+    if (waveElite(n)) { const p = spawnPos(); spawnAt('elite', p.x, p.y); }
+    spawnBatch(2 + Math.min(8, n));
+    updateHud();
+    return V.wave;
+  }
+  function testNextWave() { return testWave(V ? V.wave + 1 : 1); }
+
+  /* 레벨업 — 경험치를 채우고 3택 카드를 띄운다 */
+  function testLevelUp() {
+    if (!V || V.over) return 0;
+    const b = testBall();
+    if (!b || !b.vs || b.dead) return 0;
+    b.vs.xp = 0;
+    b.vs.lv = (b.vs.lv | 0) + 1;
+    b.vs.need = xpNeed(b.vs.lv);
+    b.vs.queue = (b.vs.queue | 0) + 1;
+    if (!V.remote && !(VN.on && VN.host) && !V.paused) openCards();
+    updateHud();
+    return b.vs.lv;
+  }
+
+  /* 코인 무한 — 켜면 매 프레임 999,999 로 채운다 */
+  function testCoinInf(on) {
+    TEST.coinInf = (on === undefined) ? !TEST.coinInf : !!on;
+    const b = testBall();
+    if (b && b.vs && TEST.coinInf) b.vs.coin = TEST_COIN;
+    updateHud();
+    return TEST.coinInf;
+  }
+
+  function testState() {
+    const b = testBall();
+    return {
+      on: TEST.on, dmgMul: TEST.dmgMul, dmgApplied: TEST.dmgApplied, coinInf: TEST.coinInf,
+      hp: b ? Math.round(b.hp) : 0, maxHp: b ? Math.round(b.maxHp) : 0,
+      atkMul: b ? +(+b.atkMul).toFixed(3) : 0,
+      wave: V ? V.wave : 0, lv: (b && b.vs) ? b.vs.lv : 0,
+      coin: (b && b.vs) ? (b.vs.coin | 0) : 0,
+      paused: V ? !!V.paused : false, cards: !!(b && b.vs && b.vs.cards)
+    };
+  }
+
+  /* ============================================================
      API
      ============================================================ */
   return {
@@ -29876,6 +30161,19 @@ const VSURV = (function () {
       const it = SHOP.find(function (x) { return x.k === k; });
       return (b && it) ? shopCost(b, it) : null;
     },
+    /* 🧪 TEST MODE (#9442) — 화면은 67-test.js 가 맡는다 */
+    testOn: testOn,
+    testSet: testSet,
+    testSetDmg: testSetDmg,
+    testSetHp: testSetHp,
+    testHeal: testHeal,
+    testGodHp: testGodHp,
+    testWave: testWave,
+    testNextWave: testNextWave,
+    testLevelUp: testLevelUp,
+    testCoinInf: testCoinInf,
+    testState: testState,
+    testCoinMax: TEST_COIN,
     /* 👊 내 평타 버튼 (#8929) — 60-ui 의 bindAimButton 이 부른다 */
     holdStart: holdStart,
     holdAim: holdAim,
@@ -29971,6 +30269,7 @@ const VSURV = (function () {
         foes: V.foes.filter(function (f) { return !f.dead; }).length,
         gems: V.gems.length, items: V.items.length,
         paused: V.paused, over: V.over, best: V.best,
+        test: testState(),
         cards: p && p.vs.cards ? p.vs.cards.map(function (c) { return { k: c.k, name: c.name }; }) : null,
         boss: V.boss && !V.boss.dead ? Math.round(V.boss.hp) : 0
       };
@@ -30376,6 +30675,280 @@ const VSURV = (function () {
         return !!(V && V.party[0].vs.cards);
       };
     }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(hook, 0); });
+  else setTimeout(hook, 0);
+})();
+
+/* ==== 67-test.js ==== */
+/* ============================================================
+   🧪 TEST MODE 화면 (#9442)
+   ------------------------------------------------------------
+   66-survive 의 VSURV.test* 를 부르는 «화면» 만 맡는다.
+     · 스테이지 선택 화면 맨 위 코드칸 — «test» 를 넣고 적용하면 켜진다
+       (앞뒤 공백은 무시하고 대소문자도 가리지 않는다 · «off» 로 끈다)
+     · 전투 화면 왼쪽 아래 🧪 TEST — 접었다 펴는 작은 패널
+       대미지 배율 · 체력 · 웨이브 건너뛰기 · 레벨업 · 코인 무한
+   테스트 모드는 이 브라우저 탭에서만 켜지고, 새로 고치면 꺼진다.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  const $ = function (id) { return document.getElementById(id); };
+  const TEST_CODE = 'test';
+  const OFF_CODES = ['off', 'test off', '해제', '끄기'];
+
+  function api() {
+    const v = (typeof VSURV !== 'undefined') ? VSURV : null;
+    return (v && typeof v.testOn === 'function') ? v : null;
+  }
+  function play(id) { try { SFX.play(id); } catch (e) {} }
+  function num(el, dflt) {
+    const v = el ? parseFloat(el.value) : NaN;
+    return isFinite(v) ? v : dflt;
+  }
+  function fmtMul(m) {
+    m = +m || 1;
+    return (Math.abs(m - Math.round(m)) < .001) ? String(Math.round(m)) : String(+m.toFixed(1));
+  }
+  function say(t, kind) {
+    const el = $('st-code-msg');
+    if (!el) return;
+    el.textContent = t || '';
+    el.classList.remove('ok', 'bad');
+    if (kind) el.classList.add(kind);
+  }
+  function bind(id, fn) {
+    const el = $(id);
+    if (!el || el.__vsTestHooked) return;
+    el.__vsTestHooked = true;
+    el.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      fn(ev);
+    });
+  }
+
+  /* ---------------- 스테이지 선택 코드칸 ---------------- */
+  function applyCode() {
+    const v = api();
+    if (!v) return;
+    const inp = $('st-code-in');
+    const code = inp ? String(inp.value || '').trim().toLowerCase() : '';
+    if (!code) {
+      say('코드를 입력해 주세요', 'bad');
+      play('ui');
+      return;
+    }
+    if (code === TEST_CODE) {
+      v.testSet(true);
+      if (inp) { inp.value = TEST_CODE; try { inp.blur(); } catch (e) {} }
+      say('🧪 TEST MODE 활성화 — 전투 화면 왼쪽 아래 🧪 TEST', 'ok');
+      play('buff');
+    } else if (OFF_CODES.indexOf(code) >= 0) {
+      v.testSet(false);
+      if (inp) { inp.value = ''; try { inp.blur(); } catch (e) {} }
+      say('테스트 모드를 껐습니다', 'ok');
+      play('ui');
+    } else {
+      say('코드가 맞지 않습니다 — «test» 를 넣어 보세요', 'bad');
+      play('ui');
+    }
+    sync();
+  }
+
+  /* ---------------- 전투 중 패널 ---------------- */
+  function bodyOpen() {
+    const b = $('vt-body');
+    return !!b && !b.classList.contains('hidden');
+  }
+  function setBody(on) {
+    const b = $('vt-body'), t = $('vt-toggle');
+    if (b) b.classList.toggle('hidden', !on);
+    if (t) {
+      t.setAttribute('aria-expanded', on ? 'true' : 'false');
+      t.textContent = on ? '🧪 TEST ▾' : '🧪 TEST';
+    }
+    if (on) {
+      const v = api();
+      const st = v ? v.testState() : null;
+      /* 열 때만 입력칸을 지금 값으로 맞춘다 (타이핑 중에는 건드리지 않는다) */
+      const hpIn = $('vt-hp');
+      if (st && hpIn && document.activeElement !== hpIn) hpIn.value = String(st.maxHp);
+      const dIn = $('vt-dmg');
+      if (st && dIn && document.activeElement !== dIn) dIn.value = fmtMul(st.dmgMul);
+      refresh();
+    }
+  }
+
+  function refresh() {
+    const v = api();
+    if (!v) return;
+    const st = v.testState();
+    if (!st) return;
+    const dEl = $('vt-dmg-now');
+    if (dEl) dEl.textContent = '×' + fmtMul(st.dmgMul);
+    const hEl = $('vt-hp-now');
+    if (hEl) hEl.textContent = st.hp + ' / ' + st.maxHp;
+    const wEl = $('vt-wave-now');
+    if (wEl) wEl.textContent = String(st.wave) + ' / 30';
+    document.querySelectorAll('.vt-p[data-mul]').forEach(function (el) {
+      el.classList.toggle('on', Math.abs(+el.dataset.mul - st.dmgMul) < .001);
+    });
+    document.querySelectorAll('.vt-p[data-wave]').forEach(function (el) {
+      el.classList.toggle('on', +el.dataset.wave === st.wave);
+    });
+    const cEl = $('vt-coin');
+    if (cEl) {
+      cEl.classList.toggle('on', !!st.coinInf);
+      cEl.textContent = '🪙 코인 무한 ' + (st.coinInf ? '∞ ON' : 'OFF');
+      cEl.setAttribute('aria-pressed', st.coinInf ? 'true' : 'false');
+    }
+  }
+
+  /* 화면을 지금 상태에 맞춘다 — 스테이지 선택 배지 · 전투 패널 표시 */
+  function sync() {
+    const v = api();
+    if (!v) return;
+    const on = v.testOn();
+    const badge = $('st-test-badge');
+    if (badge) badge.classList.toggle('hidden', !on);
+    const box = $('vs-test');
+    if (!box) return;
+    const inBattle = (typeof GS !== 'undefined' && GS && GS.mode === 'survive'
+      && GS.screen === 'battle' && typeof v.isOn === 'function' && v.isOn());
+    const show = !!(on && inBattle);
+    box.classList.toggle('hidden', !show);
+    if (!show) setBody(false);
+    else if (bodyOpen()) refresh();
+  }
+
+  /* ---------------- 연결 ---------------- */
+  function hook() {
+    const v = api();
+    if (!v) return;
+
+    bind('st-code-go', applyCode);
+    const inp = $('st-code-in');
+    if (inp && !inp.__vsTestHooked) {
+      inp.__vsTestHooked = true;
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.keyCode === 13) {
+          ev.preventDefault();
+          applyCode();
+        }
+      });
+      /* 코드칸을 누르는 동안 캐릭터가 움직이지 않게 (전투 화면에서는 안 뜬다) */
+      inp.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+    }
+
+    const tog = $('vt-toggle');
+    if (tog && !tog.__vsTestHooked) {
+      tog.__vsTestHooked = true;
+      tog.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setBody(!bodyOpen());
+        play('ui');
+      });
+    }
+
+    bind('vt-off', function () {
+      v.testSet(false);
+      setBody(false);
+      sync();
+      play('ui');
+    });
+
+    /* 대미지 */
+    bind('vt-dmg-go', function () {
+      v.testSetDmg(num($('vt-dmg'), 10));
+      play('select');
+      refresh();
+    });
+    document.querySelectorAll('.vt-p[data-mul]').forEach(function (el) {
+      if (el.__vsTestHooked) return;
+      el.__vsTestHooked = true;
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        const m = +el.dataset.mul || 1;
+        const dIn = $('vt-dmg');
+        if (dIn) dIn.value = String(m);
+        v.testSetDmg(m);
+        play('select');
+        refresh();
+      });
+    });
+
+    /* 체력 */
+    bind('vt-hp-go', function () {
+      v.testSetHp(num($('vt-hp'), v.testState().maxHp), null);
+      play('select');
+      refresh();
+    });
+    bind('vt-max-go', function () {
+      const m = num($('vt-hp'), 1000);
+      v.testSetHp(null, m);
+      v.testSetHp(m, null);
+      play('select');
+      refresh();
+    });
+    bind('vt-hp-full', function () { v.testHeal(); play('buff'); refresh(); });
+    bind('vt-hp-god', function () { v.testGodHp(); play('buff'); refresh(); });
+
+    /* 웨이브 */
+    bind('vt-wave-next', function () {
+      v.testNextWave();
+      play('select');
+      refresh();
+    });
+    bind('vt-wave-go', function () {
+      v.testWave(num($('vt-wave'), 10));
+      play('select');
+      refresh();
+    });
+    document.querySelectorAll('.vt-p[data-wave]').forEach(function (el) {
+      if (el.__vsTestHooked) return;
+      el.__vsTestHooked = true;
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        const n = +el.dataset.wave || 1;
+        const wIn = $('vt-wave');
+        if (wIn) wIn.value = String(n);
+        v.testWave(n);
+        play('select');
+        refresh();
+      });
+    });
+
+    /* 레벨업 · 코인 무한 */
+    bind('vt-lv', function () {
+      v.testLevelUp();
+      play('buff');
+      refresh();
+    });
+    bind('vt-coin', function () {
+      v.testCoinInf();
+      play('buff');
+      refresh();
+    });
+
+    /* Enter 로 숫자칸 적용 */
+    [['vt-dmg', 'vt-dmg-go'], ['vt-hp', 'vt-hp-go'], ['vt-wave', 'vt-wave-go']].forEach(function (pair) {
+      const el = $(pair[0]);
+      if (!el || el.__vsTestHooked) return;
+      el.__vsTestHooked = true;
+      el.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter' && ev.keyCode !== 13) return;
+        ev.preventDefault();
+        const go = $(pair[1]);
+        if (go) go.click();
+      });
+    });
+
+    sync();
+    setInterval(sync, 400);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(hook, 0); });

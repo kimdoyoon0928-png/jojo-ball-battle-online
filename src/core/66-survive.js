@@ -43,7 +43,7 @@ const VSURV = (function () {
      r 은 히트박스이고 그림(foeSprite)도 r 에 맞춰 같이 커지므로
      초상·테두리·체력 바가 한꺼번에 보이는 크기가 된다 (플레이어 공 r≈21px ↔ 시생인 r≈15px). */
   /* 1~4 웨이브 — 사용자가 보낸 그림 3장(1부 시생인 4인조 · 시생인 · 아담스)만 나온다.
-     5웨이브부터는 기존 풀(박쥐·두비의 시생인)에 왕 첸을 더한 무리가 이어진다.
+     5웨이브부터는 기존 풀(박쥐·두비의 시생인)에 엘리트 «왕 첸» 이 섞인다 (#9456).
      coin — 처치했을 때 «경험치 보석과 함께» 오르는 코인 양 (적마다 다르다). */
   const FOES = {
     zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  coin: 1,  col: '#9be7a6', av: 'vs_zombie', mass: .55, early: true },
@@ -51,9 +51,11 @@ const VSURV = (function () {
     adams:   { nm: '아담스',        hp: 54,  spd: 96,  dmg: 12, r: 26, xp: 4,  coin: 4,  col: '#ffb0c0', av: 'vs_adams',  mass: .95, early: true },
     bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  coin: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
     brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85 },
+    /* #9456 — 왕 첸은 일반 풀에서 빠지고 «엘리트» 로 나온다 (아래 elite). 정의는 _spawn 용으로 남겨 둔다 */
     wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 24, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8 },
     doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 30, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2 },
-    elite:   { nm: '기사 시생인',   hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#8fd8ff', av: 'vs_ghoul',  mass: 2.4, elite: true },
+    /* 5웨이브부터 나오는 엘리트 — 이름·그림이 «왕 첸» 이다 (#9456) */
+    elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true },
     jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 24, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
     bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 46, xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
     tarkus:  { nm: '타커스',        hp: 1500, spd: 56,  dmg: 26, r: 52, xp: 70, coin: 60, col: '#ffa2c0', av: 'tarkus',     mass: 3.4,  elite: true, midboss: true },
@@ -290,6 +292,9 @@ const VSURV = (function () {
       }, 3400);
     }
     spawnBatch(3);
+    /* 🧪 TEST MODE — 새 판에도 «대미지 배율» 을 다시 얹는다 (#9442) */
+    TEST.dmgApplied = 1;
+    testApplyDmg();
     syncSetup();
     syncButtons();
     syncSkillToggle();
@@ -346,7 +351,7 @@ const VSURV = (function () {
        · 웨이브마다 «나올 적 수» 가 정해져 있고, 그 수만큼 조금씩 스폰된다.
        · 웨이브가 오를수록 수가 늘고, 체력·공격력·이동·코인이 조금씩 강해진다.
        · 1~4 웨이브 적: 시생인(4인조 그림) · 시생인 · 아담스 세 가지뿐.
-         5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 왕 첸 + 엘리트, 10웨이브마다 DIO.
+         5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 엘리트 «왕 첸», 10웨이브마다 DIO (#9456).
      ============================================================ */
   /* 그 웨이브에 나올 적 총 마릿수 — 웨이브마다 6마리씩 는다 */
   function waveTotal(w) { return Math.min(150, 12 + w * 6); }
@@ -363,11 +368,11 @@ const VSURV = (function () {
     if (w === 3) return r < .48 ? 'zombie' : r < .76 ? 'ghoul' : 'adams';
     return r < .40 ? 'zombie' : r < .70 ? 'ghoul' : 'adams';
   }
-  /* 5웨이브부터 — 기존 풀 + 왕 첸.
+  /* 5웨이브부터 — 기존 풀 (#9456 — 왕 첸은 일반 풀에서 빼고 엘리트로 옮겼다).
      15웨이브부터 잭 더 리퍼(#9301), 25웨이브부터 두비(#9323)가 무리에 섞인다. */
   function latePool(w) {
     const pool = [
-      ['zombie', 22], ['ghoul', 18], ['adams', 15], ['bat', 16], ['brawler', 13], ['wangchan', 16]
+      ['zombie', 22], ['ghoul', 18], ['adams', 15], ['bat', 16], ['brawler', 13]
     ];
     if (w >= 15) pool.push(['jack', 14]);
     if (w >= 25) pool.push(['doobie', 12]);
@@ -475,7 +480,7 @@ const VSURV = (function () {
       SFX.play('bdstart');
       B.flash = Math.max(B.flash, .2); B.flashColor = '#ff6a86';
     } else if (k.elite) {
-      if (!silent) { UI.banner('⚔ 엘리트 시생인!', 1100); SFX.play('clash'); }
+      if (!silent) { UI.banner('⚔ 엘리트 ' + k.nm + '!', 1100); SFX.play('clash'); }
     }
     return b;
   }
@@ -531,6 +536,11 @@ const VSURV = (function () {
       return;
     }
     const B = V.B;
+    /* 🧪 TEST MODE — 코인 무한은 매 프레임 999,999 로 되돌린다 (#9442) */
+    if (TEST.on && TEST.coinInf) {
+      const tp = V.me || V.party[0];
+      if (tp && tp.vs) tp.vs.coin = TEST_COIN;
+    }
     V.t += dt;
     /* 방장 — 게스트에게 전장을 방송한다 */
     if (VN.on && VN.host) {
@@ -2603,6 +2613,133 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🧪 TEST MODE (#9442)
+     ------------------------------------------------------------
+     스테이지 선택 화면 위 코드칸에 «test» 를 넣으면 켜진다 (화면은 67-test.js).
+     전투 중 작은 🧪 TEST 패널에서 이 다섯 가지를 시험한다.
+       · 대미지 배율 — 엔진이 쓰는 atkMul 위에 «테스트 배율» 만 얹는다
+       · 체력 — 현재/최대 지정 · 전체 회복 · 무적급
+       · 웨이브 — +1 · 원하는 웨이브로 이동
+       · 레벨업 — 경험치를 채워 3택 카드를 띄운다
+       · 코인 무한 — 999,999 유지
+     테스트 값은 이 판에만 쓰인다. 새 판을 시작하면 대미지 배율은 다시 얹고,
+     체력·웨이브·코인은 새 판 값으로 돌아간다.
+     ============================================================ */
+  const TEST = { on: false, dmgMul: 1, dmgApplied: 1, coinInf: false };
+  const TEST_COIN = 999999;
+  const TEST_HP_GOD = 99999;
+
+  function testOn() { return TEST.on; }
+  function testSet(on) {
+    TEST.on = !!on;
+    if (!TEST.on) TEST.coinInf = false;
+    return TEST.on;
+  }
+  function testBall() { return V ? (V.me || V.party[0]) : null; }
+
+  /* 대미지 배율 — 상점·카드로 오른 공격력은 그대로 두고 «테스트 배율» 만 갈아 끼운다 */
+  function testApplyDmg() {
+    const b = testBall();
+    if (!b || !b.vs) return TEST.dmgMul;
+    if (TEST.dmgApplied !== TEST.dmgMul) {
+      b.atkMul = b.atkMul * (TEST.dmgMul / TEST.dmgApplied);
+      TEST.dmgApplied = TEST.dmgMul;
+    }
+    return TEST.dmgMul;
+  }
+  function testSetDmg(mul) {
+    const m = clamp(+mul || 1, .1, 1000);
+    TEST.dmgMul = m;
+    testApplyDmg();
+    updateHud();
+    return TEST.dmgMul;
+  }
+
+  /* 체력 — 지금 값만 바꾼다 (판이 끝나면 새 판 체력으로 돌아간다) */
+  function testSetHp(hp, max) {
+    const b = testBall();
+    if (!b || !b.vs) return null;
+    if (max != null) b.maxHp = clamp(Math.round(+max) || 1, 1, 9999999);
+    if (hp != null) b.hp = clamp(Math.round(+hp) || 1, 1, b.maxHp);
+    if (b.hp > b.maxHp) b.hp = b.maxHp;
+    updateHud();
+    return { hp: Math.round(b.hp), maxHp: Math.round(b.maxHp) };
+  }
+  function testHeal() {
+    const b = testBall();
+    if (!b || !b.vs) return null;
+    b.hp = b.maxHp;
+    updateHud();
+    return { hp: Math.round(b.hp), maxHp: Math.round(b.maxHp) };
+  }
+  function testGodHp() { return testSetHp(TEST_HP_GOD, TEST_HP_GOD); }
+
+  /* 지금 화면의 적을 모두 걷어낸다 — 웨이브를 건너뛸 때 */
+  function testClearFoes() {
+    if (!V) return 0;
+    const B = V.B, n = V.foes.length;
+    for (const f of V.foes) {
+      f.dead = true; f.hp = 0; f.koT = 99;
+      const i = B.balls.indexOf(f);
+      if (i >= 0) B.balls.splice(i, 1);
+    }
+    V.foes.length = 0;
+    V.boss = null; V.finalBoss = null; V.pendBossKind = null;
+    return n;
+  }
+  /* 그 웨이브로 바로 이동 — 그 웨이브의 엘리트·보스도 함께 부른다 */
+  function testWave(n) {
+    if (!V || V.over) return 0;
+    n = clamp(Math.round(+n) || 1, 1, FINAL_WAVE);
+    testClearFoes();
+    V.wave = n;
+    V.clearT = 0; V.spawnAcc = 0; V.waveSpawned = 0; V.waveTotal = waveTotal(n);
+    UI.banner('🧪 WAVE ' + n + ' — 테스트 점프', 1100);
+    SFX.play('select');
+    if (waveBossKind(n)) { const p = spawnPos(); spawnAt(waveBossKind(n), p.x, p.y); }
+    if (waveElite(n)) { const p = spawnPos(); spawnAt('elite', p.x, p.y); }
+    spawnBatch(2 + Math.min(8, n));
+    updateHud();
+    return V.wave;
+  }
+  function testNextWave() { return testWave(V ? V.wave + 1 : 1); }
+
+  /* 레벨업 — 경험치를 채우고 3택 카드를 띄운다 */
+  function testLevelUp() {
+    if (!V || V.over) return 0;
+    const b = testBall();
+    if (!b || !b.vs || b.dead) return 0;
+    b.vs.xp = 0;
+    b.vs.lv = (b.vs.lv | 0) + 1;
+    b.vs.need = xpNeed(b.vs.lv);
+    b.vs.queue = (b.vs.queue | 0) + 1;
+    if (!V.remote && !(VN.on && VN.host) && !V.paused) openCards();
+    updateHud();
+    return b.vs.lv;
+  }
+
+  /* 코인 무한 — 켜면 매 프레임 999,999 로 채운다 */
+  function testCoinInf(on) {
+    TEST.coinInf = (on === undefined) ? !TEST.coinInf : !!on;
+    const b = testBall();
+    if (b && b.vs && TEST.coinInf) b.vs.coin = TEST_COIN;
+    updateHud();
+    return TEST.coinInf;
+  }
+
+  function testState() {
+    const b = testBall();
+    return {
+      on: TEST.on, dmgMul: TEST.dmgMul, dmgApplied: TEST.dmgApplied, coinInf: TEST.coinInf,
+      hp: b ? Math.round(b.hp) : 0, maxHp: b ? Math.round(b.maxHp) : 0,
+      atkMul: b ? +(+b.atkMul).toFixed(3) : 0,
+      wave: V ? V.wave : 0, lv: (b && b.vs) ? b.vs.lv : 0,
+      coin: (b && b.vs) ? (b.vs.coin | 0) : 0,
+      paused: V ? !!V.paused : false, cards: !!(b && b.vs && b.vs.cards)
+    };
+  }
+
+  /* ============================================================
      API
      ============================================================ */
   return {
@@ -2641,6 +2778,19 @@ const VSURV = (function () {
       const it = SHOP.find(function (x) { return x.k === k; });
       return (b && it) ? shopCost(b, it) : null;
     },
+    /* 🧪 TEST MODE (#9442) — 화면은 67-test.js 가 맡는다 */
+    testOn: testOn,
+    testSet: testSet,
+    testSetDmg: testSetDmg,
+    testSetHp: testSetHp,
+    testHeal: testHeal,
+    testGodHp: testGodHp,
+    testWave: testWave,
+    testNextWave: testNextWave,
+    testLevelUp: testLevelUp,
+    testCoinInf: testCoinInf,
+    testState: testState,
+    testCoinMax: TEST_COIN,
     /* 👊 내 평타 버튼 (#8929) — 60-ui 의 bindAimButton 이 부른다 */
     holdStart: holdStart,
     holdAim: holdAim,
@@ -2736,6 +2886,7 @@ const VSURV = (function () {
         foes: V.foes.filter(function (f) { return !f.dead; }).length,
         gems: V.gems.length, items: V.items.length,
         paused: V.paused, over: V.over, best: V.best,
+        test: testState(),
         cards: p && p.vs.cards ? p.vs.cards.map(function (c) { return { k: c.k, name: c.name }; }) : null,
         boss: V.boss && !V.boss.dead ? Math.round(V.boss.hp) : 0
       };
