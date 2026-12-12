@@ -500,13 +500,8 @@ def main():
         view_src['shiza'] = data_uri(p_vv, 'audio/mp4')
     view_js = 'const VIEW_SRC = ' + json.dumps(view_src, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
-    fist = {}
-    for key, fn in (('normal', 'fist_normal.png'), ('hamon', 'fist_hamon.png')):
-        p = os.path.join(ASSETS, 'ref_fists', fn)
-        if os.path.exists(p):
-            fist[key] = data_uri(p, 'image/png')
-    fist_js = 'const FIST_SRC = ' + json.dumps(fist, ensure_ascii=False, separators=(',', ':')) + ';\n'
-
+    # 주먹 스프라이트 — 2026-12-13 #9429 «모든 캐릭터의 주먹을 체팰리 주먹으로» 로
+    #   예전 죠나단 장갑(fist_normal · fist_hamon)은 심지 않는다. 체페리 주먹(zfist) 하나만.
     # 체페리 줌 펀치 주먹 (위에서 본 👊 · 파문 전/후)
     zfist = {}
     for key, fn in (('normal', 'zep_fist_normal.png'), ('hamon', 'zep_fist_hamon.png')):
@@ -571,7 +566,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + snow_js + pile_js + found_js + box_js + fist_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + snow_js + pile_js + found_js + box_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
