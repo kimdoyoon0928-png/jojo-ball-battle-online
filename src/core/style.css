@@ -1186,8 +1186,9 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .vs-skip:active{transform:scale(.96)}
 .vs-skip.hidden{display:none}
 @keyframes vsSkipIn{from{opacity:0;transform:translateY(-5px) scale(.94)}to{opacity:1;transform:none}}
-/* 협동(2인 이상)에서는 파티 칩을 건너뛰기 칩 아래로 내려 겹치지 않게 */
-.hud.vs-skip-on #vs-party{top:calc(env(safe-area-inset-top,0px) + 146px)}
+/* 협동(2인 이상)에서는 파티 칩을 건너뛰기 칩 자리 아래로 내려 겹치지 않게.
+   칩이 나타났다 사라져도 파티가 위아래로 튀지 않도록 뱀서류에서는 늘 같은 자리. */
+.hud.vs #vs-party{top:calc(env(safe-area-inset-top,0px) + 146px)}
 .vh-xp{position:relative;width:100%;height:7px;border-radius:5px;overflow:hidden;
   background:rgba(6,3,10,.7);border:1px solid rgba(255,255,255,.14)}
 .vh-xp i{display:block;height:100%;width:0%;border-radius:4px;
