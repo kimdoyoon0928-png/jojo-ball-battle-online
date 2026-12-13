@@ -311,6 +311,7 @@ const VSURV = (function () {
   /* 판을 접는다 — 선택 화면으로 돌아갈 때 상태·음성을 모두 정리 */
   function stop() {
     V = null;
+    try { spAimReset(); } catch (e) {}        /* ⚔️ 끌어서 조준 중이었으면 닫는다 (#10108) */
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
@@ -866,6 +867,13 @@ const VSURV = (function () {
     tonpetty: { nm: '선도 파문파', short: '선도', ico: '✴', cd: 7, kind: 'beam', mul: 3.4, len: 320, hw: 28 }
   };
   function spOf(id) { return VS_SP[id] || SP_DEF; }
+  /* 조준 각도 — `b.aim.x || 1` 로 두면 «똑바로 위/아래»(x=0)가 45°로 휘었다.
+     0 은 0 으로 두고, 조준이 비어 있을 때만 보는 쪽(face)을 쓴다 (#10108) */
+  function spAimAng(b) {
+    const ax = b && b.aim ? +b.aim.x : 0, ay = b && b.aim ? +b.aim.y : 0;
+    if (Math.abs(ax) + Math.abs(ay) > 1e-6) return Math.atan2(ay, ax);
+    return (b && b.face) || 0;
+  }
   function spDmg(b, spec, k) {
     const cfg = basicOf(b.char.id);
     return Math.max(1, Math.round(cfg.dmg * (spec.mul || 3.2) * (k == null ? 1 : k)));
@@ -888,7 +896,7 @@ const VSURV = (function () {
   /* ⚔️ PLUCK 검 휘두르기 — 넓은 반원 베기 (죠나단) */
   function spPluck(B, b, spec) {
     const S = GS.S;
-    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const ang = spAimAng(b);
     const R = (spec.r || 170) * S * vsReachMul(b);
     const dmg = spDmg(b, spec);
     const hp = b.char.id === 'jonathan';
@@ -952,7 +960,7 @@ const VSURV = (function () {
   /* 👊 전방 연속 타격 (스탠드 러시 · 파문 연격) */
   function spRush(B, b, spec) {
     const S = GS.S;
-    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const ang = spAimAng(b);
     const R = (spec.r || 130) * S * vsReachMul(b);
     const n = spec.hits || 5;
     const dmg = spDmg(b, spec);
@@ -989,7 +997,7 @@ const VSURV = (function () {
   /* 🔪 부채꼴 사격 (나이프 · 메스 · 독침 · 샤본 커터) */
   function spShot(B, b, spec) {
     const S = GS.S;
-    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const ang = spAimAng(b);
     const n = spec.n || 3, spread = spec.spread || .34;
     const dmg = spDmg(b, spec);
     b.face = ang;
@@ -1012,7 +1020,7 @@ const VSURV = (function () {
   /* 🪢 직선 관통 (허밋 퍼플 채찍 · 공열안자경 · 톱니 모자) */
   function spBeam(B, b, spec) {
     const S = GS.S;
-    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const ang = spAimAng(b);
     const L = (spec.len || 320) * S * vsReachMul(b);
     const dmg = spDmg(b, spec);
     b.face = ang;
@@ -1035,7 +1043,7 @@ const VSURV = (function () {
   /* ✨ 전방 강타 (묵직한 한 방) */
   function spHeavy(B, b, spec) {
     const S = GS.S;
-    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const ang = spAimAng(b);
     const L = (spec.len || 118) * S * vsReachMul(b);
     const R = (spec.r || 78) * S;
     const dmg = spDmg(b, spec);
@@ -1109,6 +1117,12 @@ const VSURV = (function () {
   /* 특수 능력 — 게이지 회복/소모 · 누르고 있는 동안 유지 (#9855) */
   function tickSpecial(B, dt) {
     if (!V || !V.party) return;
+    /* ⚔️ 끌어서 조준 중에 iOS 가 pointerup 을 놓쳐도 조준선이 남지 않게 —
+       «화면에 손가락이 하나도 없는데» 아직 조준 중일 때만 닫는다 (#10108) */
+    if (SPAIM.on && SPAIM.pid != null &&
+        typeof PTR !== 'undefined' && PTR && PTR.down && PTR.down.size === 0) {
+      spAimReset();
+    }
     for (const b of V.party) {
       if (!b.vs) continue;
       const spec = spOf(b.char.id);
@@ -1149,10 +1163,13 @@ const VSURV = (function () {
       if (t) b.aim = norm(t.x - b.x, t.y - b.y);
       else if (!b.aim || (!b.aim.x && !b.aim.y)) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
     }
-    /* 게스트 — 판정은 방장이 한다 (방장이 낸 이펙트를 그대로 받는다) */
+    /* 게스트 — 판정은 방장이 한다 (방장이 낸 이펙트를 그대로 받는다).
+       끌어서 조준한 각도도 같이 보낸다 — 방장이 그 방향으로 발동한다 (#10108) */
     if (V.remote) {
       b.cd.vsp = spec.cd;
-      try { remoteCast(b, 'vsp', null); } catch (e) {}
+      const d = (opts && opts.dir && (opts.dir.x || opts.dir.y)) ? opts.dir
+        : ((b.aim && (b.aim.x || b.aim.y)) ? b.aim : null);
+      try { remoteCast(b, 'vsp', d ? { dir: d } : null); } catch (e) {}
       return true;
     }
     b.cd.vsp = spec.cd;
@@ -1166,8 +1183,109 @@ const VSURV = (function () {
     return spHeavy(B, b, spec);
   }
 
+  /* ============================================================
+     ⚔️ 특수 능력 «끌어서 조준» (#10108)
+     ------------------------------------------------------------
+     방향이 있는 특수 능력은 버튼을 «누르는 순간» 나가지 않는다.
+       · 누름  → 조준이 열린다 (처음엔 가장 가까운 적 방향)
+       · 끌기  → 캔버스에 그 기술의 판정 미리보기가 손가락을 따라온다
+       · 뗌    → 그 각도로 발동 (끌지 않은 짧은 탭 = 가장 가까운 적 · 예전과 같다)
+       · 취소  → 드래그 중이면 버린다 (짧은 탭이면 발동 — iOS pointercancel 대비)
+     체페리 «토네이도 오버 드라이브»(kind:'tornado')만 예외다 — 예전 그대로
+     누르면 돌고 떼면 멈춘다 (#9855).
+     ============================================================ */
+  const SPAIM = { on: false, pid: null, dir: null, ox: 0, oy: 0, drag: false };
+  const SP_AIM_DEAD = 9;         /* 이보다 적게 움직이면 «짧은 탭» (자동 조준) */
+
+  /* 조준 시작 방향 — 가장 가까운 적, 없으면 지금 보는 쪽 */
+  function spAimAutoDir(b) {
+    const t = b ? nearestFoeTo(b.x, b.y) : null;
+    if (t) { const n = norm(t.x - b.x, t.y - b.y); if (n.x || n.y) return { x: n.x, y: n.y }; }
+    if (b && b.aim && (b.aim.x || b.aim.y)) { const n = norm(b.aim.x, b.aim.y); return { x: n.x, y: n.y }; }
+    const a = (b && b.face) || 0;
+    return { x: Math.cos(a), y: Math.sin(a) };
+  }
+  /* 다른 스킬 버튼이 드래그 조준 중이면 특수 조준은 시작하지 않는다 */
+  function spAimBusy() {
+    return typeof AIM !== 'undefined' && AIM && AIM.active && AIM.slot && AIM.slot !== 'vsp';
+  }
+  /* 캔버스 조준 안내가 «다른 스킬과 같은 길»(AIM)로 그려지게 맞춰 둔다 —
+     조준 중에는 캐릭터도 손가락 쪽을 본다 (30-engine updateAim) */
+  function spAimSync() {
+    if (typeof AIM === 'undefined' || !AIM) return;
+    if (SPAIM.on) {
+      AIM.active = true; AIM.pid = SPAIM.pid; AIM.slot = 'vsp';
+      AIM.dir = SPAIM.dir; AIM.ox = SPAIM.ox; AIM.oy = SPAIM.oy;
+    } else if (AIM.slot === 'vsp') {                 /* 내가 잡아 둔 것만 놓는다 */
+      AIM.active = false; AIM.pid = null; AIM.slot = null; AIM.dir = null;
+    }
+  }
+  function spAimReset() {
+    SPAIM.on = false; SPAIM.pid = null; SPAIM.dir = null; SPAIM.drag = false;
+    spAimSync();
+  }
+
+  /* 누름 — 조준을 연다 (발동하지 않는다) */
+  function specialAimDown(pid, x, y) {
+    const B = V && V.B, b = V && V.me;
+    if (!B || !b || !b.vs || b.dead) return false;
+    if (!B.started || B.over || V.over || V.paused) return false;
+    if (spOf(b.char.id).kind === 'tornado') return false;     /* 홀드형은 조준을 안 쓴다 */
+    if ((b.cd.vsp || 0) > 0) return false;                    /* 쿨 중 — 미리보기도 띄우지 않는다 */
+    if (b.stun > 0 || b.bdLock || b.dioS3Root || b.charge) return false;
+    if (spAimBusy()) return false;
+    SPAIM.on = true;
+    SPAIM.pid = (typeof pid === 'number') ? pid : null;
+    SPAIM.ox = +x || 0; SPAIM.oy = +y || 0; SPAIM.drag = false;
+    SPAIM.dir = spAimAutoDir(b);
+    spAimSync();
+    return true;
+  }
+  /* 끌기 — 손가락 방향으로 조준선을 돌린다 */
+  function specialAimMove(pid, x, y) {
+    if (!SPAIM.on) return false;
+    if (typeof pid === 'number' && SPAIM.pid != null && pid !== SPAIM.pid) return false;
+    const b = V && V.me;
+    const dx = (+x || 0) - SPAIM.ox, dy = (+y || 0) - SPAIM.oy;
+    const d = Math.hypot(dx, dy);
+    if (d > SP_AIM_DEAD) { SPAIM.dir = { x: dx / d, y: dy / d }; SPAIM.drag = true; }
+    else { SPAIM.dir = spAimAutoDir(b); SPAIM.drag = false; }
+    spAimSync();
+    return true;
+  }
+  /* 뗌 — 그 각도로 발동 (짧은 탭이면 자동 조준) */
+  function specialAimUp(pid, canceled) {
+    if (!SPAIM.on) return false;
+    if (typeof pid === 'number' && SPAIM.pid != null && pid !== SPAIM.pid) return false;
+    const dir = SPAIM.drag ? SPAIM.dir : null;
+    const wasTap = !SPAIM.drag;
+    spAimReset();
+    if (canceled && !wasTap) return false;                    /* 드래그 취소 — 발동하지 않는다 */
+    const B = V && V.B, b = V && V.me;
+    if (!B || !b) return false;
+    return specialCast(B, b, dir ? { dir: dir } : null);
+  }
+  /* 캔버스 미리보기용 — 지금 캐릭터 특수 능력의 판정 모양 (월드 좌표) */
+  function specialAimState() {
+    const p = V && (V.me || (V.party && V.party[0]));
+    if (!p || !p.vs || !SPAIM.on) return null;
+    const spec = spOf(p.char.id);
+    const S = GS.S, rm = vsReachMul(p);
+    return {
+      on: true, drag: !!SPAIM.drag, kind: spec.kind, nm: spec.nm, ico: spec.ico,
+      dir: SPAIM.dir ? { x: SPAIM.dir.x, y: SPAIM.dir.y } : { x: Math.cos(p.face || 0), y: Math.sin(p.face || 0) },
+      r: (spec.r || 0) * S * rm,
+      len: (spec.len || 0) * S * rm,
+      hw: (spec.hw || 26) * S,
+      n: spec.n || 3, spread: spec.spread || 0,
+      spd: (spec.spd || 820) * S * rm, pr: (spec.pr || 9) * S,
+      col: p.char.id === 'jonathan' ? '#fff6cf' : p.char.color,
+      hitHalf: Math.PI * .58
+    };
+  }
+
   /* 「특수」 버튼 — 누름 */
-  function specialDown(pid) {
+  function specialDown(pid, x, y) {
     const B = V && V.B, b = V && V.me;
     if (!B || !b || b.dead || V.over || V.paused) return false;
     const spec = spOf(b.char.id);
@@ -1178,17 +1296,23 @@ const VSURV = (function () {
       spHoldSet(b, true);
       return true;
     }
-    return specialCast(B, b, null);
+    /* 나머지는 «끌어서 조준» — 누른 순간에는 나가지 않는다 (#10108) */
+    return specialAimDown(pid, x, y);
   }
-  /* 「특수」 버튼 — 뗌 */
-  function specialUp() {
+  /* 「특수」 버튼 — 움직임 (끌어서 조준) */
+  function specialMove(pid, x, y) {
+    return specialAimMove(pid, x, y);
+  }
+  /* 「특수」 버튼 — 뗌 (발동 · 홀드형은 정지) */
+  function specialUp(pid, canceled) {
     const b = V && V.me;
-    if (!b || !b.vs) return;
-    if (spOf(b.char.id).kind !== 'tornado') return;
-    if (!b.vs.spHold) return;
+    if (!b || !b.vs) return false;
+    if (spOf(b.char.id).kind !== 'tornado') return specialAimUp(pid, !!canceled);
+    if (!b.vs.spHold) return false;
     if (V.remote) { try { vsNetSend('vsi', { k: vsMyKey(), c: 'vsphoff' }); } catch (e) {} }
     b.vs.spPid = null;
     spHoldSet(b, false);
+    return true;
   }
 
   /* 버튼에 «이 캐릭터의 특수 능력» 을 그려 넣고 쿨·게이지를 보여 준다 */
@@ -3495,10 +3619,13 @@ const VSURV = (function () {
     holdAim: holdAim,
     holdEnd: holdEnd,
     holdOn: function () { return MB.on; },
-    /* ⚔️ 특수 능력 버튼 (#9842 · #9855) — 60-ui 가 부른다 */
+    /* ⚔️ 특수 능력 버튼 (#9842 · #9855 · #10108) — 60-ui 가 부른다 */
     specialCast: specialCast,
     specialDown: specialDown,
+    specialMove: specialMove,
     specialUp: specialUp,
+    specialAim: specialAimState,
+    specialAiming: function () { return !!SPAIM.on; },
     specialInfo: function (id) {
       const p = V && (V.me || V.party[0]);
       const spec = spOf(id || (p && p.char.id) || '');

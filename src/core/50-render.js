@@ -466,6 +466,7 @@ function render() {
   drawOraButtons(c, B);
   drawWaterBack(c, B);
   drawAimGuide(c, B);
+  drawVspAim(c, B);
   drawStands(c, B);
   drawProjectiles(c, B);
   if (typeof VSURV !== 'undefined' && VSURV.isOn() && B.mode === 'survive') VSURV.drawEntities(c, B);
@@ -2708,9 +2709,72 @@ function drawPluckRecastAim(c, B, p, tgt, S) {
   aimTag(c, B, tgt.x, tgt.y - R - 15 * S, 'PLUCK 재시전 · 내려찍기', '#ffe38a', S);
 }
 
+/* ⚔️ 뱀서류 «특수 능력» — 끌어서 조준 미리보기 (#10108)
+   숫자는 그 기술의 실제 판정(66-survive 의 spPluck·spNova·spRush·spShot·spBeam·spHeavy)과
+   같은 값을 VSURV.specialAim() 이 월드 좌표로 넘겨 준다 — 보이는 범위가 곧 맞는 범위. */
+function drawVspAim(c, B) {
+  if (typeof VSURV === 'undefined' || !VSURV || typeof VSURV.specialAim !== 'function') return;
+  const st = VSURV.specialAim();
+  if (!st || !st.on) return;
+  const p = B.player;
+  if (!p || p.dead || B.bd) return;
+  const S = GS.S, bx = B.bounds, phase = B.t;
+  const col = st.col || p.char.color;
+  const ang = (Math.abs(st.dir.x) + Math.abs(st.dir.y) > 1e-6) ? Math.atan2(st.dir.y, st.dir.x) : (p.face || 0);
+  c.save();
+  c.beginPath(); c.rect(bx.x, bx.y, bx.w, bx.h); c.clip();
+  /* 안내 글자는 «내 공 아래» — 조준선·공을 가리지 않게 (aimTag 는 가운데 정렬이라
+     반대쪽에 두면 공에 걸친다). 끌기 시작하면 글자는 걷고 판정 모양만 남긴다 —
+     손가락 밑에서 미리보기가 따라오는 것만으로 충분하고, 전장이 가려지지 않는다. */
+  const tagX = p.x;
+  const tagY = p.y + p.r + 26 * S;
+  const hintOn = !st.drag;
+  const hint = st.nm + ' · 끌어서 조준';
+
+  if (st.kind === 'pluck' || st.kind === 'rush') {
+    /* 넓은 반원 베기 — 실제 판정과 같은 각도(±π·0.58)·거리 */
+    aimSector(c, p.x, p.y, st.r, ang, st.hitHalf, col, S, phase);
+    c.save();
+    c.globalAlpha = .85; c.strokeStyle = col; c.lineWidth = 2.2 * S;
+    if (c.setLineDash) c.setLineDash([9 * S, 7 * S]);
+    c.lineDashOffset = -phase * 46 * S;
+    c.beginPath(); c.arc(p.x, p.y, st.r, ang - st.hitHalf, ang + st.hitHalf); c.stroke();
+    if (c.setLineDash) c.setLineDash([]);
+    c.restore();
+    if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
+  } else if (st.kind === 'nova') {
+    /* 내 둘레를 한 번에 — 방향은 없고 범위만 보여 준다 */
+    aimCircleArea(c, p.x, p.y, st.r, col, S, phase, true);
+    if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
+  } else if (st.kind === 'shot') {
+    /* 부채꼴 사격 — 발 수만큼 가는 길을 그대로 */
+    const n = Math.max(1, st.n | 0);
+    for (let i = 0; i < n; i++) {
+      const off = n === 1 ? 0 : (i / (n - 1) - .5) * st.spread * 2;
+      drawAimCorridor(c, B, p, ang + off, p.r + 6 * S, st.spd, st.pr, col, S,
+        { margin: 0, bounces: 0, phase: phase * 200, arrow: n === 1 || i === (n >> 1) });
+    }
+    if (hintOn) aimTag(c, B, tagX, tagY, hint + ' · ' + n + '발', col, S);
+  } else if (st.kind === 'beam') {
+    /* 직선 관통 */
+    drawAimCorridor(c, B, p, ang, p.r * .5, st.len, st.hw, col, S,
+      { margin: 0, bounces: 0, phase: phase * 220, arrow: true });
+    if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
+  } else {
+    /* heavy — 앞 «len» 지점에 떨어지는 한 방 */
+    const px = p.x + Math.cos(ang) * st.len, py = p.y + Math.sin(ang) * st.len;
+    drawAimCorridor(c, B, p, ang, p.r * .5, Math.max(10, st.len), Math.max(3 * S, st.hw * .45), col, S,
+      { margin: 0, bounces: 0, phase: phase * 190, arrow: false, alpha: .45 });
+    aimCircleArea(c, px, py, st.r, col, S, phase, true);
+    if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
+  }
+  c.restore();
+}
+
 function drawAimGuide(c, B) {
   const p = B.player;
   if (!p || p.dead || !AIM.active || B.bd) return;
+  if (AIM.slot === 'vsp') return;      /* ⚔️ 특수 능력 조준 — drawVspAim 이 맡는다 (#10108) */
   const S = GS.S, slot = AIM.slot, bx = B.bounds;
   const dv = AIM.dir || (Math.hypot(p.aim.x, p.aim.y) > .01 ? norm(p.aim.x, p.aim.y) : null);
   if (!dv) return;
