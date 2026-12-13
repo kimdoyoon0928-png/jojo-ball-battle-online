@@ -999,6 +999,15 @@ function m1ZoomFx(B, b, ang, step, L, S, pow) {
    스탠드 사용자(3·4·5·6부)는 b.char.stand 로 한 번에 걸러낸다. */
 const M1_FIST_IDS = ['jonathan', 'dio', 'joseph2', 'joseph3', 'joseph4', 'caesar', 'jolyne', 'lisalisa'];
 
+/* 🦇 뱀서류 — «갈래 주먹» (#9792)
+   vs.fork 0 = 1갈래(그대로) · 1 = 2갈래(조준 좌우) · 2 = 3갈래(중앙 + 양옆).
+   갈래마다 판정·주먹 효과를 따로 내고, 쿨·콤보 스텝은 한 번만 오른다. */
+function vsForkArcs(b) {
+  const n = (b && b.vs && (b.vs.fork | 0)) || 0;
+  if (n <= 0) return [0];
+  return n >= 2 ? [-.28, 0, .28] : [-.22, .22];
+}
+
 function m1SwingFx(B, b, ang, step, L, S, pow) {
   const col = b.char.color;
   /* 주먹 — 죠나단·디오·스탠드·파문 전사·죠린·리사리사 */
@@ -1081,10 +1090,27 @@ function castBasic(B, b, o) {
     const hp = specialHamonM1(b) ? 1 : 0;
     const dmg = Math.round(cfg.dmg * P.dmgMul * (hp ? specialM1Mul(b) : 1));
     const hx = b.x + a.x * L * .7, hy = b.y + a.y * L * .7;
-    const hits = lineHit(B, b, b.x + a.x * b.r * .45, b.y + a.y * b.r * .45,
-      b.x + a.x * L, b.y + a.y * L, P.halfW * S, dmg,
-      { knock: P.knock * (hp ? 1.15 : 1), stun: P.stun, defPierce: step >= 4 ? .25 : 0 });
-    m1SwingFx(B, b, ang, step, LV, S, hp ? cfg.dmg * P.dmgMul * .6 : 0);
+    /* #9792 — 갈래 주먹: 한 번의 평타가 부채꼴 여러 갈래로 나간다.
+       Lv.1 = ang±0.22 두 갈래 · Lv.2(최대) = ang-0.28 · ang · ang+0.28 세 갈래.
+       쿨·콤보 스텝·돌진은 한 번만, 판정·주먹 효과는 갈래마다 따로. */
+    const arcs = vsForkArcs(b);
+    const hasCenter = arcs.indexOf(0) >= 0;
+    let hits = 0;
+    if (hasCenter) {
+      hits = lineHit(B, b, b.x + a.x * b.r * .45, b.y + a.y * b.r * .45,
+        b.x + a.x * L, b.y + a.y * L, P.halfW * S, dmg,
+        { knock: P.knock * (hp ? 1.15 : 1), stun: P.stun, defPierce: step >= 4 ? .25 : 0 });
+      m1SwingFx(B, b, ang, step, LV, S, hp ? cfg.dmg * P.dmgMul * .6 : 0);
+    }
+    const fd = Math.max(1, Math.round(dmg * .8));
+    for (const off of arcs) {
+      if (!off) continue;                      /* 중앙 갈래는 위에서 나갔다 */
+      const aa = ang + off, ca = Math.cos(aa), sa = Math.sin(aa);
+      hits += lineHit(B, b, b.x + ca * b.r * .45, b.y + sa * b.r * .45,
+        b.x + ca * L, b.y + sa * L, P.halfW * S, fd,
+        { knock: P.knock * (hp ? 1.15 : 1), stun: P.stun, defPierce: step >= 4 ? .25 : 0 });
+      m1SwingFx(B, b, aa, step, LV, S, 0);
+    }
     if (hits && hp) {
       /* 파문 화상 — 맞은 적에게 지속 피해를 남긴다 */
       for (const t of enemiesOf(B, b)) {
@@ -1130,12 +1156,18 @@ function castBasic(B, b, o) {
     b.m1Step = 0; b.m1T = 0;
     /* 🦇 뱀서류 — «사거리» 업그레이드는 날아가는 평타의 비행 거리도 늘린다 (#9558) */
     const rm = vsReachMul(b);
-    addProj(B, {
-      kind: cfg.proj || 'cutter', x: b.x + a.x * (b.r + 6), y: b.y + a.y * (b.r + 6),
-      vx: a.x * (cfg.speed || 760) * S, vy: a.y * (cfg.speed || 760) * S,
-      dmg: cfg.dmg, owner: b, color: b.char.color, life: (cfg.life || 1.05) * rm,
-      r: (cfg.r || 8) * S, pierce: 0, bounces: 0, knock: 130
-    });
+    /* #9792 — 날아가는 평타도 «갈래 주먹» 처럼 부채꼴로 나간다 */
+    const arcs = vsForkArcs(b);
+    for (const off of arcs) {
+      const aa = ang + off;
+      addProj(B, {
+        kind: cfg.proj || 'cutter', x: b.x + Math.cos(aa) * (b.r + 6), y: b.y + Math.sin(aa) * (b.r + 6),
+        vx: Math.cos(aa) * (cfg.speed || 760) * S, vy: Math.sin(aa) * (cfg.speed || 760) * S,
+        dmg: off ? Math.max(1, Math.round(cfg.dmg * .8)) : cfg.dmg, owner: b, color: b.char.color,
+        life: (cfg.life || 1.05) * rm,
+        r: (cfg.r || 8) * S, pierce: 0, bounces: 0, knock: 130
+      });
+    }
     addFx(B, { t: 'ring', x: b.x + a.x * b.r, y: b.y + a.y * b.r, r: 3, r2: 17 * S, life: .15, dur: .15, color: b.char.color, w: 2 * S });
     SFX.play('shoot');
   }

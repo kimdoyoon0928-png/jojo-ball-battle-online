@@ -25,6 +25,7 @@ const VSURV = (function () {
     eliteSec: 30,         /* 예전 엘리트 주기 — 이제는 웨이브마다 배정한다 */
     bossSec: 78,          /* 예전 보스 주기 — 이제는 웨이브마다 배정한다 */
     clearDelay: 1.5,      /* 웨이브의 적을 다 잡은 뒤 «WAVE CLEAR» 를 보여 주는 시간(초) */
+    skipSec: 10,          /* #9721 — 웨이브 시작 후 이 시간이 지나면 «다음 웨이브» 건너뛰기가 나타난다 */
     spawnMin: .22,
     /* 적이 1.5배 커진 만큼 화면이 «몸» 으로 꽉 차지 않게 동시 마릿수를 조금 줄였다 (#9026) */
     maxFoesBase: 58,
@@ -165,9 +166,9 @@ const VSURV = (function () {
          unlock 은 예전 세이브·온라인 스냅샷 모양을 맞추려고 남겨 둔다(항상 false). */
       noSkill: true,
       unlock: { s1: false, s2: false, s3: false, awk: false },
-      up: { baspd: 0, barng: 0, bamul: 0, atk: 0, move: 0, hp: 0, magnet: 0, xpup: 0, cdown: 0, s1cd: 0, s2cd: 0, ultcd: 0 },
+      up: { baspd: 0, barng: 0, bamul: 0, atk: 0, move: 0, hp: 0, magnet: 0, xpup: 0, cdown: 0, s1cd: 0, s2cd: 0, ultcd: 0, fork: 0 },
       cdMul: { s1: 1, s2: 1, ult: 1, basic: 1 },
-      reach: 1, multi: 0, magnet: CFG.magnetBase,
+      reach: 1, multi: 0, fork: 0, magnet: CFG.magnetBase,
       xpMul: 1, skillPow: 1, reviveT: 0, dmgTaken: 0
     };
     if (human) ball.isPlayer = true;
@@ -223,6 +224,7 @@ const VSURV = (function () {
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
+      skipCd: CFG.skipSec, skips: 0,
       waveT: CFG.waveSec, paused: false, over: false, deadT: 0, best: loadBest(),
       hitT: 0, boss: null, bannerT: 0, seeds: 0,
       /* 검증용 계수 — 자동으로 나간 스킬 수 (#9001) */
@@ -354,9 +356,12 @@ const VSURV = (function () {
        · 웨이브가 오를수록 수가 늘고, 체력·공격력·이동·코인이 조금씩 강해진다.
        · 1~4 웨이브 적: 시생인(4인조 그림) · 시생인 · 아담스 세 가지뿐.
          5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 엘리트 «왕 첸», 10웨이브마다 DIO (#9456).
+     #9707 — 보스 웨이브(10 브루포드 · 20 타커스 · 30 최종보스 DIO)는 잡몹·엘리트 없이
+       «보스 한 마리만» 나온다. 그 웨이브의 적 수는 1 이라, 보스를 잡으면 바로 CLEAR 다.
      ============================================================ */
-  /* 그 웨이브에 나올 적 총 마릿수 — 웨이브마다 6마리씩 는다 */
-  function waveTotal(w) { return Math.min(150, 12 + w * 6); }
+  /* 그 웨이브에 나올 적 총 마릿수 — 웨이브마다 6마리씩 는다.
+     보스 웨이브는 보스 단독이라 1 (#9707) */
+  function waveTotal(w) { return isBossWave(w) ? 1 : Math.min(150, 12 + w * 6); }
   /* 웨이브 하나의 «강해지는 정도» — 조금씩 */
   function waveMul(w) {
     const k = Math.max(0, w - 1);
@@ -394,13 +399,15 @@ const VSURV = (function () {
   }
   /* 웨이브에 붙는 엘리트·보스 — 5웨이브부터 엘리트 1,
      10웨이브 중간보스 브루포드 · 20웨이브 타커스 · 30웨이브부터 10웨이브마다 DIO (#9301 · #9312) */
-  function waveElite(w) { return (w >= 5 && w !== 10 && w !== 20) ? 1 : 0; }   /* 보스 웨이브는 보스에 집중 */
+  function waveElite(w) { return (w >= 5 && !waveBossKind(w)) ? 1 : 0; }   /* 보스 웨이브는 보스만 단독 (#9707) */
   function waveBossKind(w) {
     if (w === 10) return 'bruford';
     if (w === 20) return 'tarkus';
     if (w >= 30) return 'diofinal';      /* 30웨이브 — 최종보스 DIO (#9334) */
     return null;
   }
+  /* #9707 — 보스 웨이브인가 (10 · 20 · 30) */
+  function isBossWave(w) { return !!waveBossKind(w); }
   const FINAL_WAVE = 30;                  /* 이 웨이브를 다 잡으면 «스테이지 클리어» */
   function spawnBatch(n) {
     if (!V || V.over) return 0;
@@ -494,21 +501,66 @@ const VSURV = (function () {
     V.spawnAcc = 0;
     V.waveSpawned = 0;
     V.waveTotal = waveTotal(V.wave);
+    V.skipCd = CFG.skipSec;         /* 새 웨이브 — 건너뛰기는 다시 10초 뒤에 (#9721) */
+    const bk = waveBossKind(V.wave);
+    if (bk) {
+      /* #9707 — 보스 웨이브는 보스 한 마리만 단독으로. 잡몹도 엘리트도 부르지 않는다.
+         보스를 잡으면 남은 적이 0 이라 그대로 WAVE CLEAR → 다음 웨이브(30웨이브는 클리어) */
+      UI.banner('WAVE ' + V.wave + '  ·  보스', 1200);
+      SFX.play('select');
+      const p = spawnPos();
+      spawnAt(bk, p.x, p.y);
+      V.waveSpawned = 1;              /* 보스 한 마리가 그 웨이브의 전부 */
+      V.pendBossKind = null;
+      return;
+    }
     UI.banner('WAVE ' + V.wave + '  ·  적 ' + V.waveTotal + '마리', 1200);
     SFX.play('select');
-    /* 웨이브에 붙은 엘리트·보스 — 시작하자마자 등장 */
-    if (waveBossKind(V.wave)) V.pendBossKind = waveBossKind(V.wave);
+    /* 웨이브에 붙은 엘리트 — 시작하자마자 등장 */
     if (waveElite(V.wave)) {
       const p = spawnPos();
       spawnAt('elite', p.x, p.y);
     }
-    if (V.pendBossKind) {
-      const p = spawnPos();
-      spawnAt(V.pendBossKind, p.x, p.y);
-      V.pendBossKind = null;
-    }
     /* 첫 무리는 바로 보이게 */
     spawnBatch(2 + Math.min(8, V.wave));
+  }
+
+  /* #9721 — «다음 웨이브» 건너뛰기.
+     · 지금 필드에 살아 있는 적(보스·잡몹)은 그대로 둔다 — 지우지 않는다.
+     · 웨이브 번호만 다음으로 올리고, 다음 웨이브의 적을 «위에 더» 부른다.
+     · 그 웨이브의 적 수(waveTotal)에도 다음 웨이브 몫을 더해,
+       남은 원래 적 + 새로 나온 적을 «모두» 잡아야 그다음 웨이브로 넘어간다.
+       (연속으로 여러 번 건너뛰어도 더해진 총합만큼만 스폰되므로 수가 꼬이지 않는다.)
+     · 온라인에서는 방장만 — 게스트는 방장 스냅샷으로 따라온다. */
+  function canSkipWave() {
+    if (!V || V.over || V.paused) return false;
+    if (V.remote) return false;                    /* 게스트 */
+    if (VN.on && !VN.host) return false;           /* 협동 — 방장만 */
+    if (V.wave >= FINAL_WAVE) return false;        /* 30웨이브 — 다음이 없다 */
+    if (V.clearT > 0) return false;                /* 이미 CLEAR — 곧 넘어간다 */
+    return V.skipCd <= 0;                          /* 웨이브 시작 10초 대기 (#9721) */
+  }
+  function skipWave() {
+    if (!canSkipWave()) return 0;
+    const n = V.wave + 1;
+    V.wave = n;
+    V.skipCd = CFG.skipSec;
+    V.skips = (V.skips | 0) + 1;
+    /* 살아 있는 적은 그대로 — 다음 웨이브 몫만 큐에 더한다 */
+    V.waveTotal += waveTotal(n);
+    UI.banner('WAVE ' + n + '  ·  건너뛰기', 1200);
+    SFX.play('select');
+    const bk = waveBossKind(n);
+    if (bk) {
+      /* 다음이 보스 웨이브라면 보스 한 마리만 추가 (#9707) */
+      const p = spawnPos();
+      spawnAt(bk, p.x, p.y);
+      V.waveSpawned += 1;
+    } else {
+      spawnBatch(2 + Math.min(8, n));
+    }
+    updateHud();
+    return V.wave;
   }
 
   /* ============================================================
@@ -544,6 +596,8 @@ const VSURV = (function () {
       if (tp && tp.vs) tp.vs.coin = TEST_COIN;
     }
     V.t += dt;
+    /* #9721 — 웨이브 시작 후 10초가 지나면 «다음 웨이브» 건너뛰기가 나타난다 */
+    if (V.skipCd > 0) V.skipCd = Math.max(0, V.skipCd - dt);
     /* 방장 — 게스트에게 전장을 방송한다 */
     if (VN.on && VN.host) {
       VN.sendT -= dt;
@@ -1149,6 +1203,8 @@ const VSURV = (function () {
     out.push({ k: 'baspd', ico: '⚡', name: '파문 호흡', desc: '기본 공격 속도 +18%', max: 6 });
     out.push({ k: 'barng', ico: '📏', name: '긴 팔', desc: '기본 공격 사거리 +20%', max: 4 });
     out.push({ k: 'bamul', ico: '👊', name: '연격', desc: '기본 공격이 근처의 적을 하나 더 친다', max: 4 });
+    /* #9792 — «갈래 주먹»: 한 번 골라 2갈래, 두 번 고르면 3갈래(최대) */
+    out.push({ k: 'fork', ico: '👊', name: '갈래 주먹', desc: '평타가 2갈래로 나간다 (한 번 더 고르면 3갈래)', max: 2, fork: true });
     out.push({ k: 'atk', ico: '🔥', name: '공격력 강화', desc: '모든 공격의 위력 +12%', max: 9 });
     /* 3) 생존 */
     out.push({ k: 'move', ico: '👟', name: '빠른 발', desc: '이동 속도 +10%', max: 5 });
@@ -1217,6 +1273,8 @@ const VSURV = (function () {
     switch (card.k) {
       case 'baspd': vs.cdMul.basic *= .82; break;
       case 'barng': vs.reach *= 1.2; break;
+      /* #9792 — 갈래 주먹: 1단계 2갈래 · 2단계(최대) 3갈래 */
+      case 'fork': vs.fork = Math.min(2, (vs.fork | 0) + 1); break;
       case 'bamul': vs.multi = Math.min(6, vs.multi + 1); break;
       case 'atk': b.atkMul *= 1.12; break;
       case 'move': b.spdMul = Math.min(1.9, b.spdMul * 1.1); break;
@@ -1490,12 +1548,27 @@ const VSURV = (function () {
     const wm = $('vs-wave-cap'); if (wm) wm.textContent = V.waveSpawned + '/' + V.waveTotal;
     const wf = $('vs-wave-fill');
     if (wf) wf.style.width = clamp(V.waveTotal ? V.waveSpawned / V.waveTotal : 0, 0, 1) * 100 + '%';
+    syncSkip();
     const xp = $('vs-xp');
     if (xp && p) xp.style.width = clamp(p.vs.xp / p.vs.need, 0, 1) * 100 + '%';
     const xt = $('vs-xp-txt');
     if (xt && p) xt.textContent = Math.floor(p.vs.xp) + ' / ' + p.vs.need;
     syncButtons();
     syncSkillToggle();
+  }
+
+  /* #9721 — «다음 웨이브» 건너뛰기 칩 보이기/숨기기.
+     웨이브가 바뀌면 다시 10초를 기다리고, 마지막 웨이브에서는 숨긴다. */
+  function syncSkip() {
+    const el = $('vs-skip');
+    if (!el || !V) return;
+    const show = canSkipWave();
+    const hidden = el.classList.contains('hidden');
+    if (show === hidden) {                 /* 상태가 바뀔 때만 DOM 을 건드린다 */
+      el.classList.toggle('hidden', !show);
+      const hud = $('hud');
+      if (hud) hud.classList.toggle('vs-skip-on', show);
+    }
   }
 
   /* 스킬 버튼 — 잠김일 때는 자물쇠, 열렸을 때는 진짜 기술 이름 */
@@ -1734,7 +1807,9 @@ const VSURV = (function () {
     c.font = '900 ' + Math.max(9, Math.round(10 * S)) + 'px system-ui,-apple-system,sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'bottom';
     c.fillStyle = mid ? '#dff2ff' : '#ffdfe6';
-    c.fillText((boss.char.name || 'DIO') + (mid ? ' · 중간보스  ' : '  ') + Math.max(0, Math.ceil(boss.hp)),
+    /* #9732 — 이름 + 남은 체력 / 최대 체력 */
+    c.fillText((boss.char.name || 'DIO') + (mid ? ' · 중간보스' : '')
+      + '   HP ' + fmtHp(boss.hp) + ' / ' + fmtHp(boss.maxHp),
       x + w / 2, y - 1 * S);
     c.restore();
   }
@@ -1853,6 +1928,157 @@ const VSURV = (function () {
     return cv;
   }
 
+  /* ============================================================
+     #9732 — 보스 아우라 · 이름표
+     보스마다 캐릭터에 맞는 빛깔로 «한눈에 보스» 임을 알린다.
+     색은 'r,g,b' 문자열로 두고 투명도를 붙여 쓴다.
+     ============================================================ */
+  const BOSS_AURA = {
+    /* 부루포드 — 흑기사의 푸른 서리 기운 */
+    bruford:  { a: '150,226,255', b: '58,104,255', ring: '176,232,255', spark: '224,246,255', kind: 'frost' },
+    /* 타커스 — 묵직한 황동빛 강철 */
+    tarkus:   { a: '255,178,96',  b: '176,52,24',  ring: '255,205,140', spark: '255,226,176', kind: 'steel' },
+    /* 두비 — 독기 */
+    doobie:   { a: '226,122,210', b: '106,26,106', ring: '255,160,240', spark: '255,198,244', kind: 'poison' },
+    /* DIO — 진홍 */
+    boss:     { a: '255,138,154', b: '122,16,48',  ring: '255,180,195', spark: '255,208,216', kind: 'vamp' },
+    /* 최종보스 DIO — 황금 + 진홍 */
+    diofinal: { a: '255,215,94',  b: '212,20,47',  ring: '255,227,138', spark: '255,154,168', kind: 'vamp' }
+  };
+  function rgba(a, al) { return 'rgba(' + a + ',' + (Math.max(0, Math.min(1, al))).toFixed(3) + ')'; }
+  /* 카메라 — 세계 좌표 ↔ 화면 좌표 (50-render 의 변환과 같은 식) */
+  function camNow() { return GS.cam || { x: GS.W / 2, y: GS.H / 2, z: 1, px: 0, py: 0 }; }
+  function scrX(wx) { const q = camNow(), z = q.z || 1; return (wx - q.x) * z + q.x + (q.px || 0); }
+  function scrY(wy) { const q = camNow(), z = q.z || 1; return (wy - q.y) * z + q.y + (q.py || 0); }
+  function wldX(sx) { const q = camNow(), z = q.z || 1; return (sx - q.x - (q.px || 0)) / z + q.x; }
+  function wldY(sy) { const q = camNow(), z = q.z || 1; return (sy - q.y - (q.py || 0)) / z + q.y; }
+  /* 1234 → «1,234» */
+  function fmtHp(n) {
+    return String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function bossAuraOf(f) { return BOSS_AURA[f.kind] || BOSS_AURA.boss; }
+
+  /* 보스 몸을 감싸는 빛무리 · 도는 고리 · 발밑 고리 · 떠오르는 빛 */
+  function drawBossAura(c, B, f, r) {
+    const S = GS.S, k = bossAuraOf(f), t = B.t + (f.seed || 0);
+    const isFinal = (f.kind === 'diofinal' || !!f.final);
+    const pulse = .5 + .5 * Math.sin(t * 3.2);
+    const big = isFinal ? 1.18 : 1;
+    c.save();
+    /* 1. 몸 전체를 감싸는 빛무리 */
+    const R = r * (2.35 + pulse * .35) * big;
+    const g = c.createRadialGradient(f.x, f.y, r * .3, f.x, f.y, R);
+    g.addColorStop(0, rgba(k.a, .34 + pulse * .14));
+    g.addColorStop(.45, rgba(k.b, .26));
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(f.x, f.y, R, 0, TAU); c.fill();
+    /* 2. 발밑 고리 — 땅에 서 있는 느낌 */
+    c.strokeStyle = rgba(k.ring, .42 + .22 * pulse);
+    c.lineWidth = 2 * S;
+    c.beginPath(); c.ellipse(f.x, f.y + r * .62, r * (1.45 + pulse * .1) * big, r * .5 * big, 0, 0, TAU); c.stroke();
+    /* 3. 몸 주위를 도는 두 겁 고리 (보스마다 속도·각도 다름) */
+    for (let i = 0; i < 2; i++) {
+      const ph = (t * (i ? 1.9 : 1.15) + i * 2.1) % TAU;
+      c.strokeStyle = rgba(i ? k.a : k.ring, (i ? .38 : .55) * (.7 + .3 * pulse));
+      c.lineWidth = (i ? 1.3 : 1.9) * S;
+      c.beginPath();
+      c.arc(f.x, f.y, r * (1.3 + i * .22) * big, ph, ph + Math.PI * (1.1 - i * .3));
+      c.stroke();
+    }
+    /* 4. 떠오르는 작은 빛 */
+    const n = isFinal ? 9 : 6;
+    for (let i = 0; i < n; i++) {
+      const ph = (t * .5 + i / n) % 1;
+      const ang = i * 2.399 + t * .45;
+      const rad = r * (1.1 + .5 * (.5 + .5 * Math.sin(i * 3.1 + t * 1.7))) * big;
+      const px = f.x + Math.cos(ang) * rad;
+      const py = f.y + Math.sin(ang) * rad * .78 - ph * r * 1.5;
+      c.fillStyle = rgba(k.spark, (1 - ph) * .8);
+      c.beginPath(); c.arc(px, py, (1.5 + (isFinal ? .9 : 0)) * S * (1 - ph * .45), 0, TAU); c.fill();
+    }
+    /* 5. 결이 다른 보스의 표식 */
+    if (k.kind === 'vamp') {
+      /* DIO — «고고고» 일렁임: 주기적으로 퍼지는 진동 고리 */
+      const rg = (t * .75) % 1;
+      c.strokeStyle = rgba(k.a, .5 * (1 - rg));
+      c.lineWidth = 2.4 * S * (1 - rg * .55);
+      c.beginPath(); c.arc(f.x, f.y, r * (1.15 + rg * 1.6) * big, 0, TAU); c.stroke();
+    } else if (k.kind === 'steel') {
+      /* 타커스 — 묵직한 강철 반짝임 */
+      const sh = .5 + .5 * Math.sin(t * 5.4);
+      c.strokeStyle = rgba(k.spark, .16 + .3 * sh);
+      c.lineWidth = 3.2 * S;
+      c.beginPath(); c.moveTo(f.x - r * 1.15, f.y - r * .5); c.lineTo(f.x - r * .45, f.y - r * .95); c.stroke();
+      c.beginPath(); c.moveTo(f.x + r * 1.15, f.y - r * .5); c.lineTo(f.x + r * .45, f.y - r * .95); c.stroke();
+    } else if (k.kind === 'frost') {
+      /* 부루포드 — 발밑에 서리 결정 */
+      c.strokeStyle = rgba(k.spark, .3 + .25 * pulse);
+      c.lineWidth = 1.6 * S;
+      for (let i = 0; i < 4; i++) {
+        const a2 = i * Math.PI / 2 + t * .3;
+        const x0 = f.x + Math.cos(a2) * r * 1.15, y0 = f.y + Math.sin(a2) * r * .55 + r * .5;
+        c.beginPath(); c.moveTo(x0, y0);
+        c.lineTo(x0 + Math.cos(a2) * r * .3, y0 + Math.sin(a2) * r * .3); c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  /* 보스 머리 위 이름표 — 이름 + 남은 체력 숫자 + 얇은 체력 굵기 (#9732) */
+  function drawBossPlate(c, B, f, r) {
+    const S = GS.S, mid = !!f.midboss;
+    const isFinal = (f.kind === 'diofinal' || !!f.final);
+    const k = bossAuraOf(f);
+    const nm = (isFinal ? '👑 ' : mid ? '💀 ' : '') + (f.char.name || 'DIO');
+    const hp = Math.max(0, Math.ceil(f.hp)), mx = Math.max(1, Math.round(f.maxHp));
+    const fsN = Math.max(11, Math.round(12 * S));
+    const fsH = Math.max(10, Math.round(9.5 * S));
+    const hpTxt = 'HP ' + fmtHp(hp) + ' / ' + fmtHp(mx);
+    c.save();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '900 ' + fsN + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+    const wN = c.measureText(nm).width;
+    c.font = '900 ' + fsH + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+    const wH = c.measureText(hpTxt).width;
+    const pad = 6 * S;
+    const w = Math.max(wN, wH) + pad * 2;
+    const h = fsN + fsH + 5 * S;
+    /* 화면 밖으로 나가지 않게 붙잡는다 — 보스가 화면 가까이 왔을 때 이름이 잘리지 않게 (#9732) */
+    const sx0 = scrX(f.x), sy0 = scrY(f.y);
+    if (sx0 < -60 || sx0 > GS.W + 60 || sy0 < -60 || sy0 > GS.H + 60) { c.restore(); return; }
+    const half = w / 2;
+    const csx = Math.min(Math.max(sx0, half + 5), GS.W - half - 5);
+    /* 위쪽 HUD·보스 바 자리면 머리 위 대신 발밑에 단다 */
+    const topSafe = (V && V.party && V.party.length > 1) ? 198 : 176;
+    let csy = sy0 - r - 11 * S;                 /* 이름표 바닥 (스크린 좌표) */
+    if (csy - h < topSafe) csy = sy0 + r + 12 * S + h;
+    const cx = wldX(csx), by = wldY(csy);
+    const x = cx - w / 2, y = by - h;
+    /* 판 */
+    c.fillStyle = 'rgba(8,4,14,.78)';
+    roundRect(c, x, y, w, h, 5 * S); c.fill();
+    c.strokeStyle = rgba(k.ring, .85);
+    c.lineWidth = 1.3 * S;
+    roundRect(c, x, y, w, h, 5 * S); c.stroke();
+    /* 남은 체력 줄 — 판 아래쪽 테두리 */
+    const frac = Math.max(0, Math.min(1, f.hp / mx));
+    c.fillStyle = 'rgba(255,255,255,.12)';
+    roundRect(c, x + 1.5 * S, y + h - 3 * S, w - 3 * S, 2 * S, 1 * S); c.fill();
+    c.fillStyle = rgba(k.a, .95);
+    roundRect(c, x + 1.5 * S, y + h - 3 * S, Math.max(1, (w - 3 * S) * frac), 2 * S, 1 * S); c.fill();
+    /* 이름 */
+    c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3 * S;
+    c.fillStyle = rgba(k.ring, 1);
+    c.font = '900 ' + fsN + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+    c.fillText(nm, cx, y + fsN * .5 + 2 * S);
+    /* 남은 체력 숫자 */
+    c.fillStyle = '#fff';
+    c.font = '900 ' + fsH + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+    c.fillText(hpTxt, cx, y + fsN + fsH * .5 + 3 * S);
+    c.restore();
+  }
+
   function drawFoe(c, B, f) {
     const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
@@ -1861,6 +2087,7 @@ const VSURV = (function () {
     const spr = foeSprite(f.kind);
 
     c.globalAlpha = alpha;
+    if (f.boss || f.midboss) drawBossAura(c, B, f, r);   /* #9732 — 보스 아우라 */
     if (f.boss || f.elite) {
       const pulse = .5 + .5 * Math.sin(B.t * 4.2 + f.seed);
       const rg = c.createRadialGradient(f.x, f.y, r * .6, f.x, f.y, r * (2.1 + pulse * .3));
@@ -1919,6 +2146,8 @@ const VSURV = (function () {
       c.fillStyle = f.boss ? '#ff6a86' : f.elite ? '#8fd8ff' : '#7bf5a0';
       c.fillRect(bx2, by2, bw * clamp(f.hp / f.maxHp, 0, 1), bh);
     }
+    /* #9732 — 보스 머리 위 이름표 (이름 + 남은 체력) */
+    if (!f.dead && (f.boss || f.midboss)) drawBossPlate(c, B, f, r);
     c.globalAlpha = 1;
   }
 
@@ -2169,7 +2398,10 @@ const VSURV = (function () {
       const u = (b.vs.unlock.s1 ? 1 : 0) | (b.vs.unlock.s2 ? 2 : 0) | (b.vs.unlock.s3 ? 4 : 0) | (b.vs.unlock.awk ? 8 : 0);
       s.p.push([Math.round(b.x), Math.round(b.y), Math.round(b.hp), Math.round(b.maxHp),
         b.dead ? 1 : 0, b.vs.lv, Math.round(b.vs.xp), b.vs.need, u, b.awkT > 0 ? 1 : 0,
-        b.vs.coin | 0, shopPack(b)]);
+        b.vs.coin | 0, shopPack(b),
+        /* #9751 — «사거리» 업그레이드와 «공격력» 배율도 같이 보낸다.
+           이겆 빼먹으면 게스트 화면에서 상점·카드로 올린 사거리·공격력이 안 보인다. */
+        Math.round(b.vs.reach * 100), Math.round(b.atkMul * 100), b.vs.up.barng | 0, b.vs.fork | 0]);
     });
     for (const f of V.foes) {
       if (f.dead) continue;
@@ -2221,6 +2453,11 @@ const VSURV = (function () {
       /* 🪙 코인 · 상점 레벨 — 방장이 가지는 값 그대로 (#9288) */
       if (typeof a[10] === 'number') b.vs.coin = a[10];
       if (typeof a[11] === 'number') b.vs.shop = shopUnpack(a[11]);
+      /* #9751 — 사거리 · 공격력 배율 · «긴 팔» 단계도 방장 값을 따라간다 */
+      if (typeof a[12] === 'number' && a[12] > 0) b.vs.reach = a[12] / 100;
+      if (typeof a[13] === 'number' && a[13] > 0) b.atkMul = a[13] / 100;
+      if (typeof a[14] === 'number') { if (!b.vs.up) b.vs.up = {}; b.vs.up.barng = a[14] | 0; }
+      if (typeof a[15] === 'number') { b.vs.fork = a[15] | 0; b.vs.up.fork = b.vs.fork; }
     });
     /* 상점을 열어 둔 채로 코인·레벨이 바뀌면 바로 다시 그린다 (#9288) */
     try { if (!$('vs-shop').classList.contains('hidden')) renderShop(); } catch (e) {}
@@ -2701,16 +2938,25 @@ const VSURV = (function () {
     V.boss = null; V.finalBoss = null; V.pendBossKind = null;
     return n;
   }
-  /* 그 웨이브로 바로 이동 — 그 웨이브의 엘리트·보스도 함께 부른다 */
+  /* 그 웨이브로 바로 이동 — 그 웨이브의 엘리트·보스도 함께 부른다 (보스 웨이브는 보스 단독, #9707) */
   function testWave(n) {
     if (!V || V.over) return 0;
     n = clamp(Math.round(+n) || 1, 1, FINAL_WAVE);
     testClearFoes();
     V.wave = n;
     V.clearT = 0; V.spawnAcc = 0; V.waveSpawned = 0; V.waveTotal = waveTotal(n);
+    V.skipCd = CFG.skipSec;
     UI.banner('🧪 WAVE ' + n + ' — 테스트 점프', 1100);
     SFX.play('select');
-    if (waveBossKind(n)) { const p = spawnPos(); spawnAt(waveBossKind(n), p.x, p.y); }
+    const bk = waveBossKind(n);
+    if (bk) {
+      /* #9707 — 보스 웨이브는 보스 한 마리만 */
+      const p = spawnPos();
+      spawnAt(bk, p.x, p.y);
+      V.waveSpawned = 1;
+      updateHud();
+      return V.wave;
+    }
     if (waveElite(n)) { const p = spawnPos(); spawnAt('elite', p.x, p.y); }
     spawnBatch(2 + Math.min(8, n));
     updateHud();
@@ -2801,6 +3047,9 @@ const VSURV = (function () {
     testGodHp: testGodHp,
     testWave: testWave,
     testNextWave: testNextWave,
+    /* #9721 — «다음 웨이브» 건너뛰기 */
+    skipWave: skipWave,
+    canSkipWave: canSkipWave,
     testLevelUp: testLevelUp,
     testCoinInf: testCoinInf,
     testState: testState,
@@ -3133,9 +3382,18 @@ const VSURV = (function () {
       shopClose.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); VSURV.closeShop(); SFX.play('ui'); });
     }
 
+    /* #9721 — «다음 웨이브» 건너뛰기 칩 */
+    const skipEl = document.getElementById('vs-skip');
+    if (skipEl && !skipEl.__vsHooked) {
+      skipEl.__vsHooked = true;
+      skipEl.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        if (VSURV.skipWave()) SFX.play('ui');
+      });
+    }
+
     /* ✦ 스킬자동 토글 (#9001) — HUD 칩을 누르면 켜고 끈다 */
-    const ska = document.getElementById('vs-ska');
-    if (ska && !ska.__vsHooked) {
+    const ska = document.getElementById('vs-ska');    if (ska && !ska.__vsHooked) {
       ska.__vsHooked = true;
       ska.addEventListener('click', function (ev) {
         ev.preventDefault(); ev.stopPropagation();
