@@ -1204,6 +1204,21 @@ const PART1_CHARS = () => CHARS.filter(c => (c.part || 1) === 1 && SUMMON_IDS.in
 const ALL_CHARS = () => CHARS.filter(c => c.id !== 'dummy' && SUMMON_IDS.indexOf(c.id) < 0 && RETIRED1_IDS.indexOf(c.id) < 0);
 const PART_OF = id => { const c = CHAR_BY_ID[id]; return c ? (isSpecialChar(c) ? 'special' : (c.part || 1)) : 1; };
 const LOCK_TEXT = '잠김';
+/* ============================================================
+   «미완성» 표시 (#10329)
+   사용자 요청: "죠나단 체팰리 스피드왜건 디오 그리고 역대 죠죠들 빼고는 미완성 표시 넣어줘"
+   · 완성 취급(배지 없음) — 1부 4인방(죠나단 · 체페리 · 스피드왜건 · 디오) + 역대 죠죠 전원.
+     역대 죠죠는 부별 바리에이션까지 함께 본다 — 죠셉(2·3·4부) · 죠타로(3·4·5·6부) · 죠스케 · 죠르노 · 죠린.
+   · 그 밖의 선택창 캐릭터는 카드·상세 카드에 «미완성» 배지를 단다(브루포드 · 타커스 · 시저 ·
+     스트레이초(2부) · 리사리사 · 3부 DIO · 6부 DIO).
+   · 표시만 한다 — 잠금이 아니라서 예전처럼 고르고 싸울 수 있다.
+   · 3부 DIO · 6부 DIO 는 1부 4인방의 «디오» 가 아니라 부별 바리에이션이라 배지를 단다.
+   ============================================================ */
+const DONE_IDS = ['jonathan', 'zeppeli', 'speedwagon', 'dio',
+  'joseph2', 'joseph3', 'joseph4', 'jotaro', 'jotaro4', 'jotaro5', 'jotaro6',
+  'josuke', 'giorno', 'jolyne'];
+const isWipChar = id => DONE_IDS.indexOf(id) < 0 && CHARS.some(c => c.id === id);
+const WIP_TEXT = '미완성';
 
 /* ============================================================
    디오 각성 2번 «시생인 소환» — 잭 · 두비 · 왕첸 (사용자 요청 #4421)

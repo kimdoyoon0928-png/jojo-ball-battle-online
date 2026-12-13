@@ -352,13 +352,14 @@ const UI = {
     roster.forEach(c => {
       const btn = document.createElement('button');
       const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
-      btn.className = 'card' + (locked ? ' locked' : '');
+      const wip = (typeof isWipChar === 'function') && isWipChar(c.id);
+      btn.className = 'card' + (locked ? ' locked' : '') + (wip ? ' wip' : '');
       btn.dataset.id = c.id;
       btn.style.setProperty('--c', c.color);
-      btn.title = locked ? c.name + ' — 잠김' : c.name;
+      btn.title = locked ? c.name + ' — 잠김' : (wip ? c.name + ' — 미완성' : c.name);
       btn.innerHTML =
         `<span class="rolechip">${c.role}</span>` +
-        `<span class="ring"><img alt="${c.name}" src="${AVATARS[c.id]}"></span>` +
+        `<span class="ring"><img alt="${c.name}" src="${AVATARS[c.id]}">${wip ? `<i class="wipbadge">${WIP_TEXT}</i>` : ''}</span>` +
         `<span class="nm">${c.short || c.name}</span><span class="tt">${c.title}</span>` +
         (locked ? `<span class="lockbadge">🔒</span><span class="locklb">잠김</span>` : '');
       if (locked) {
@@ -394,11 +395,13 @@ const UI = {
   detailMarkup(id) {
     const c = CHAR_BY_ID[id];
     if (!c) return '';
+    const wip = (typeof isWipChar === 'function') && isWipChar(c.id);
     return `
       <div class="d-head">
          <div class="d-face"><img alt="${c.name}" src="${AVATARS[c.id]}"></div>
          <div class="d-id">
            <h3 class="d-name">${c.name}<small>${c.en}</small></h3>
+           ${wip ? `<span class="dwip">${WIP_TEXT}</span>` : ''}
            <p class="d-quote">${c.quote}</p>
          </div>
        </div>
@@ -470,7 +473,9 @@ const UI = {
 
     wrap.innerHTML = `<p class="opp-title">상대 선택</p><div class="opp-grid">
       ${others.map(c => `<button class="opp ${c.id === this.oppId ? 'active' : ''}" data-id="${c.id}" style="--c:${c.color}">
-          <img alt="${c.name}" src="${AVATARS[c.id]}"><span>${c.short || c.name}</span></button>`).join('')}
+          <img alt="${c.name}" src="${AVATARS[c.id]}"><span>${c.short || c.name}</span>` +
+          (((typeof isWipChar === 'function') && isWipChar(c.id)) ? `<i class="pwip">${WIP_TEXT}</i>` : '') +
+          `</button>`).join('')}
       <button class="opp rand ${this.oppId === 'random' ? 'active' : ''}" data-id="random" style="--c:#f2c230">
         <span class="q">?</span><span>랜덤</span></button>
     </div>`;
@@ -566,7 +571,8 @@ const UI = {
     pick.innerHTML = `<div class="ts-pick-top"><b>${label} 자리 캐릭터</b>` +
       `<button type="button" id="ts-rand">🎲 자동 배정</button></div><div class="ts-pick-grid">` +
       roster.map(c => `<button type="button" class="ts-p${this.team[slot] === c.id ? ' on' : ''}" data-id="${c.id}" style="--c:${c.color}">` +
-        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span>${this.teamCharName(c)}</span></button>`).join('') +
+        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span>${this.teamCharName(c)}</span>` +
+        (((typeof isWipChar === 'function') && isWipChar(c.id)) ? `<i class="pwip">${WIP_TEXT}</i>` : '') + '</button>').join('') +
       '</div>';
     pick.querySelectorAll('.ts-p').forEach(b => b.addEventListener('click', () => {
       this.setTeamChar(slot, b.dataset.id);

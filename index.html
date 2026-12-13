@@ -82,9 +82,24 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .card .lockbadge{position:absolute;top:6px;left:7px;font-size:11px;line-height:1;padding:3px 4px;border-radius:7px;
   background:rgba(8,4,12,.82);border:1px solid rgba(255,255,255,.18);box-shadow:0 2px 8px rgba(0,0,0,.5)}
 .card .locklb{position:absolute;top:32%;left:50%;transform:translate(-50%,-50%);padding:3px 8px;border-radius:999px;
-  font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#e7dcf5;
+  font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#e7dcf5;white-space:nowrap;
   background:rgba(6,3,10,.82);border:1px solid rgba(255,255,255,.22);box-shadow:0 2px 10px rgba(0,0,0,.6)}
 .card.locked .tt{visibility:hidden}
+
+/* «미완성» 배지 (#10329) — 완성된 캐릭터(1부 4인방 · 역대 죠죠)를 뺀 카드에만 붙는다.
+   잠김(자물쇠)·부 표시(pchip)·역할 칩(rolechip)·선택 ✓ 와 자리가 겹치지 않게
+   초상 원(.ring) 아래쪽에 테이프처럼 붙인다. */
+.card .ring .wipbadge{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);z-index:2;
+  font-style:normal;font-size:8px;font-weight:900;line-height:1;letter-spacing:-.03em;white-space:nowrap;
+  padding:2.5px 5px;border-radius:999px;color:#3a2000;pointer-events:none;
+  background:linear-gradient(180deg,#ffd968,#eda019);
+  border:1px solid rgba(40,20,0,.55);box-shadow:0 2px 8px -3px #000,0 0 10px -4px #ffc040}
+/* 전체 탭(4칸) · 뱀서류 선택(3칸)처럼 카드가 작은 자리에서는 한 단계 더 작게 */
+.char-grid.p345-all .card .ring .wipbadge{font-size:7px;padding:2px 4px}
+.vp-grid .card .ring .wipbadge{font-size:7.5px;padding:2px 4.5px}
+/* 잠긴 카드는 카드 전체가 흑백으로 죽으므로 배지도 무채색으로 맞춘다 */
+.card.locked .ring .wipbadge{background:linear-gradient(180deg,#efeaf7,#b7aec8);color:#241a30;
+  border-color:rgba(255,255,255,.3);box-shadow:none}
 
 /* detail */
 .detail{margin-top:11px;border-radius:18px;padding:13px;border:1.5px solid rgba(242,194,48,.28);
@@ -100,6 +115,11 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .d-name small{display:block;font-size:9px;letter-spacing:.16em;color:var(--c);font-weight:800;margin-top:1px}
 .d-quote{margin:5px 0 0;font-size:11px;color:#cbb8de;font-style:italic;line-height:1.35}
 .d-quote::before{content:'“'}.d-quote::after{content:'”'}
+/* 상세 카드 상단의 «미완성» 표시 — 카드 배지와 같은 색 */
+.dwip{display:inline-flex;align-items:center;margin-top:5px;font-size:9px;font-weight:900;line-height:1;
+  letter-spacing:-.01em;padding:3px 8px;border-radius:999px;color:#3a2000;
+  background:linear-gradient(180deg,#ffd968,#eda019);border:1px solid rgba(40,20,0,.5);
+  box-shadow:0 0 12px -4px #ffc040}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;margin:12px 0 4px}
 .stat{display:flex;align-items:center;gap:7px;font-size:10px;color:#bda9d0}
 .stat b{width:32px;flex:0 0 32px;font-weight:800;color:#e8d9f7;font-size:9.5px;letter-spacing:.02em;white-space:nowrap}
@@ -1635,6 +1655,11 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .ts-p img{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1.5px var(--c,#fff)}
 .ts-p span{font-size:7.5px;font-weight:700;white-space:nowrap;letter-spacing:-.02em}
 .ts-p.on{border-color:#ffe38a;background:rgba(242,194,48,.18)}
+/* 캐릭터 칩(2:2 편성 · 온라인 방)에 붙는 «미완성» — 카드 배지와 같은 색의 작은 표 */
+.pwip{font-style:normal;display:block;font-size:6.5px;font-weight:900;line-height:1;letter-spacing:-.03em;
+  white-space:nowrap;padding:2px 4px;margin-top:1px;border-radius:999px;color:#3a2000;
+  background:linear-gradient(180deg,#ffd968,#eda019);border:1px solid rgba(40,20,0,.5)}
+.ts-p .pwip{font-size:6px;padding:1.5px 3.5px}
 
 /* ---- 상단 팀 HUD — BLUE 2명 · RED 2명 + 판 스코어 ---- */
 .hud-teams{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 51px);
@@ -3870,6 +3895,21 @@ const PART1_CHARS = () => CHARS.filter(c => (c.part || 1) === 1 && SUMMON_IDS.in
 const ALL_CHARS = () => CHARS.filter(c => c.id !== 'dummy' && SUMMON_IDS.indexOf(c.id) < 0 && RETIRED1_IDS.indexOf(c.id) < 0);
 const PART_OF = id => { const c = CHAR_BY_ID[id]; return c ? (isSpecialChar(c) ? 'special' : (c.part || 1)) : 1; };
 const LOCK_TEXT = '잠김';
+/* ============================================================
+   «미완성» 표시 (#10329)
+   사용자 요청: "죠나단 체팰리 스피드왜건 디오 그리고 역대 죠죠들 빼고는 미완성 표시 넣어줘"
+   · 완성 취급(배지 없음) — 1부 4인방(죠나단 · 체페리 · 스피드왜건 · 디오) + 역대 죠죠 전원.
+     역대 죠죠는 부별 바리에이션까지 함께 본다 — 죠셉(2·3·4부) · 죠타로(3·4·5·6부) · 죠스케 · 죠르노 · 죠린.
+   · 그 밖의 선택창 캐릭터는 카드·상세 카드에 «미완성» 배지를 단다(브루포드 · 타커스 · 시저 ·
+     스트레이초(2부) · 리사리사 · 3부 DIO · 6부 DIO).
+   · 표시만 한다 — 잠금이 아니라서 예전처럼 고르고 싸울 수 있다.
+   · 3부 DIO · 6부 DIO 는 1부 4인방의 «디오» 가 아니라 부별 바리에이션이라 배지를 단다.
+   ============================================================ */
+const DONE_IDS = ['jonathan', 'zeppeli', 'speedwagon', 'dio',
+  'joseph2', 'joseph3', 'joseph4', 'jotaro', 'jotaro4', 'jotaro5', 'jotaro6',
+  'josuke', 'giorno', 'jolyne'];
+const isWipChar = id => DONE_IDS.indexOf(id) < 0 && CHARS.some(c => c.id === id);
+const WIP_TEXT = '미완성';
 
 /* ============================================================
    디오 각성 2번 «시생인 소환» — 잭 · 두비 · 왕첸 (사용자 요청 #4421)
@@ -24495,13 +24535,14 @@ const UI = {
     roster.forEach(c => {
       const btn = document.createElement('button');
       const locked = (typeof isUnlocked === 'function') && !isUnlocked(c.id);
-      btn.className = 'card' + (locked ? ' locked' : '');
+      const wip = (typeof isWipChar === 'function') && isWipChar(c.id);
+      btn.className = 'card' + (locked ? ' locked' : '') + (wip ? ' wip' : '');
       btn.dataset.id = c.id;
       btn.style.setProperty('--c', c.color);
-      btn.title = locked ? c.name + ' — 잠김' : c.name;
+      btn.title = locked ? c.name + ' — 잠김' : (wip ? c.name + ' — 미완성' : c.name);
       btn.innerHTML =
         `<span class="rolechip">${c.role}</span>` +
-        `<span class="ring"><img alt="${c.name}" src="${AVATARS[c.id]}"></span>` +
+        `<span class="ring"><img alt="${c.name}" src="${AVATARS[c.id]}">${wip ? `<i class="wipbadge">${WIP_TEXT}</i>` : ''}</span>` +
         `<span class="nm">${c.short || c.name}</span><span class="tt">${c.title}</span>` +
         (locked ? `<span class="lockbadge">🔒</span><span class="locklb">잠김</span>` : '');
       if (locked) {
@@ -24537,11 +24578,13 @@ const UI = {
   detailMarkup(id) {
     const c = CHAR_BY_ID[id];
     if (!c) return '';
+    const wip = (typeof isWipChar === 'function') && isWipChar(c.id);
     return `
       <div class="d-head">
          <div class="d-face"><img alt="${c.name}" src="${AVATARS[c.id]}"></div>
          <div class="d-id">
            <h3 class="d-name">${c.name}<small>${c.en}</small></h3>
+           ${wip ? `<span class="dwip">${WIP_TEXT}</span>` : ''}
            <p class="d-quote">${c.quote}</p>
          </div>
        </div>
@@ -24613,7 +24656,9 @@ const UI = {
 
     wrap.innerHTML = `<p class="opp-title">상대 선택</p><div class="opp-grid">
       ${others.map(c => `<button class="opp ${c.id === this.oppId ? 'active' : ''}" data-id="${c.id}" style="--c:${c.color}">
-          <img alt="${c.name}" src="${AVATARS[c.id]}"><span>${c.short || c.name}</span></button>`).join('')}
+          <img alt="${c.name}" src="${AVATARS[c.id]}"><span>${c.short || c.name}</span>` +
+          (((typeof isWipChar === 'function') && isWipChar(c.id)) ? `<i class="pwip">${WIP_TEXT}</i>` : '') +
+          `</button>`).join('')}
       <button class="opp rand ${this.oppId === 'random' ? 'active' : ''}" data-id="random" style="--c:#f2c230">
         <span class="q">?</span><span>랜덤</span></button>
     </div>`;
@@ -24709,7 +24754,8 @@ const UI = {
     pick.innerHTML = `<div class="ts-pick-top"><b>${label} 자리 캐릭터</b>` +
       `<button type="button" id="ts-rand">🎲 자동 배정</button></div><div class="ts-pick-grid">` +
       roster.map(c => `<button type="button" class="ts-p${this.team[slot] === c.id ? ' on' : ''}" data-id="${c.id}" style="--c:${c.color}">` +
-        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span>${this.teamCharName(c)}</span></button>`).join('') +
+        `<img alt="${c.name}" src="${AVATARS[c.id] || ''}"><span>${this.teamCharName(c)}</span>` +
+        (((typeof isWipChar === 'function') && isWipChar(c.id)) ? `<i class="pwip">${WIP_TEXT}</i>` : '') + '</button>').join('') +
       '</div>';
     pick.querySelectorAll('.ts-p').forEach(b => b.addEventListener('click', () => {
       this.setTeamChar(slot, b.dataset.id);
@@ -27677,12 +27723,15 @@ var P345 = (function () {
   function cardHTML(c, sel, badge) {
     if (!c) return '';
     var isSel = c.id === sel, locked = lockedOf(c.id);
-    return '<button class="card' + (isSel ? ' sel' : '') + (locked ? ' locked' : '') + (badge ? ' chipped' : '') + '" type="button" data-id="' + c.id + '" ' +
+    var wip = (typeof isWipChar === 'function') && isWipChar(c.id);
+    return '<button class="card' + (isSel ? ' sel' : '') + (locked ? ' locked' : '') + (wip ? ' wip' : '') + (badge ? ' chipped' : '') + '" type="button" data-id="' + c.id + '" ' +
       'style="--c:' + c.color + '" aria-pressed="' + (isSel ? 'true' : 'false') + '"' +
       (locked ? ' disabled aria-disabled="true"' : '') +
-      ' title="' + c.name + (locked ? ' — 잠김' : '') + '">' +
+      ' title="' + c.name + (locked ? ' — 잠김' : (wip ? ' — 미완성' : '')) + '">' +
       '<span class="rolechip">' + c.role + '</span>' +
-      '<span class="ring"><img alt="' + c.name + '" src="' + av(c.id) + '"></span>' +
+      '<span class="ring"><img alt="' + c.name + '" src="' + av(c.id) + '">' +
+      (wip ? '<i class="wipbadge">' + ((typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성') + '</i>' : '') +
+      '</span>' +
       '<span class="nm">' + (c.short || c.name) + '</span><span class="tt">' + c.title + '</span>' +
       (locked ? '<span class="lockbadge">🔒</span><span class="locklb">잠김</span>' : '') +
       (badge ? '<span class="pchip" style="--pc:' + badge[1] + '">' + badge[0] + '</span>' : '') +
@@ -27746,7 +27795,9 @@ var P345 = (function () {
         var c = charOf(id);
         if (!c) return '';
         return '<button class="opp' + (pick[part].r === id ? ' active' : '') + '" type="button" data-id="' + id +
-          '" style="--c:' + c.color + '"><img alt="' + c.name + '" src="' + av(id) + '"><span>' + (c.short || c.name) + '</span></button>';
+          '" style="--c:' + c.color + '"><img alt="' + c.name + '" src="' + av(id) + '"><span>' + (c.short || c.name) + '</span>' +
+          (((typeof isWipChar === 'function') && isWipChar(id)) ? '<i class="pwip">' + ((typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성') + '</i>' : '') +
+          '</button>';
       }).join('') +
       '<button class="opp rand' + (pick[part].r === 'random' ? ' active' : '') + '" type="button" data-id="random" style="--c:#f2c230">' +
       '<span class="q">?</span><span>랜덤</span></button></div>';
@@ -32601,11 +32652,14 @@ var VSPICK = (function () {
       var c = charOf(id);
       if (!c) return '';
       var locked = lockedOf(id), on = id === sel;
-      return '<button type="button" class="card' + (on ? ' sel' : '') + (locked ? ' locked' : '') + '"' +
+      var wip = (typeof isWipChar === 'function') && isWipChar(id);
+      return '<button type="button" class="card' + (on ? ' sel' : '') + (locked ? ' locked' : '') + (wip ? ' wip' : '') + '"' +
         ' data-id="' + id + '" style="--c:' + c.color + '" aria-pressed="' + (on ? 'true' : 'false') + '"' +
-        ' title="' + c.name + (locked ? ' — 잠김' : '') + '"' +
+        ' title="' + c.name + (locked ? ' — 잠김' : (wip ? ' — 미완성' : '')) + '"' +
         (locked ? ' disabled aria-disabled="true"' : '') + '>' +
-        '<span class="ring"><img alt="' + c.name + '" src="' + av(id) + '"></span>' +
+        '<span class="ring"><img alt="' + c.name + '" src="' + av(id) + '">' +
+        (wip ? '<i class="wipbadge">' + ((typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성') + '</i>' : '') +
+        '</span>' +
         '<span class="nm">' + labelOf(c) + '</span>' +
         (locked ? '<span class="lockbadge">🔒</span><span class="locklb">잠김</span>' : '') +
         '</button>';
@@ -35300,9 +35354,11 @@ const NETUI = {
         const c = CHAR_BY_ID[id];
         const locked = (typeof isUnlocked === 'function') && !isUnlocked(id);
         const nm = this.pickName(c);
-        return `<button class="pick${locked ? ' locked' : ''}" data-id="${id}" style="--c:${c.color}"` +
-          ` title="${locked ? c.name + ' — 잠김' : nm}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
+        const wip = (typeof isWipChar === 'function') && isWipChar(id);
+        return `<button class="pick${locked ? ' locked' : ''}${wip ? ' wip' : ''}" data-id="${id}" style="--c:${c.color}"` +
+          ` title="${locked ? c.name + ' — 잠김' : (wip ? c.name + ' — 미완성' : nm)}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
           `<img alt="${c.name}" src="${AVATARS[id]}"><span>${nm}</span>` +
+          (wip ? `<i class="pwip">${(typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성'}</i>` : '') +
           (locked ? '<i class="plock">🔒</i>' : '') +
           `</button>`;
       }).join('');

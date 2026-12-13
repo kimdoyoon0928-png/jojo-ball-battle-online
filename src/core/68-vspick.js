@@ -98,11 +98,14 @@ var VSPICK = (function () {
       var c = charOf(id);
       if (!c) return '';
       var locked = lockedOf(id), on = id === sel;
-      return '<button type="button" class="card' + (on ? ' sel' : '') + (locked ? ' locked' : '') + '"' +
+      var wip = (typeof isWipChar === 'function') && isWipChar(id);
+      return '<button type="button" class="card' + (on ? ' sel' : '') + (locked ? ' locked' : '') + (wip ? ' wip' : '') + '"' +
         ' data-id="' + id + '" style="--c:' + c.color + '" aria-pressed="' + (on ? 'true' : 'false') + '"' +
-        ' title="' + c.name + (locked ? ' — 잠김' : '') + '"' +
+        ' title="' + c.name + (locked ? ' — 잠김' : (wip ? ' — 미완성' : '')) + '"' +
         (locked ? ' disabled aria-disabled="true"' : '') + '>' +
-        '<span class="ring"><img alt="' + c.name + '" src="' + av(id) + '"></span>' +
+        '<span class="ring"><img alt="' + c.name + '" src="' + av(id) + '">' +
+        (wip ? '<i class="wipbadge">' + ((typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성') + '</i>' : '') +
+        '</span>' +
         '<span class="nm">' + labelOf(c) + '</span>' +
         (locked ? '<span class="lockbadge">🔒</span><span class="locklb">잠김</span>' : '') +
         '</button>';

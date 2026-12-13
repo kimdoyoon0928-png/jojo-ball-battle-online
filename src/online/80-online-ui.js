@@ -334,9 +334,11 @@ const NETUI = {
         const c = CHAR_BY_ID[id];
         const locked = (typeof isUnlocked === 'function') && !isUnlocked(id);
         const nm = this.pickName(c);
-        return `<button class="pick${locked ? ' locked' : ''}" data-id="${id}" style="--c:${c.color}"` +
-          ` title="${locked ? c.name + ' — 잠김' : nm}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
+        const wip = (typeof isWipChar === 'function') && isWipChar(id);
+        return `<button class="pick${locked ? ' locked' : ''}${wip ? ' wip' : ''}" data-id="${id}" style="--c:${c.color}"` +
+          ` title="${locked ? c.name + ' — 잠김' : (wip ? c.name + ' — 미완성' : nm)}"${locked ? ' disabled aria-disabled="true"' : ''}>` +
           `<img alt="${c.name}" src="${AVATARS[id]}"><span>${nm}</span>` +
+          (wip ? `<i class="pwip">${(typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성'}</i>` : '') +
           (locked ? '<i class="plock">🔒</i>' : '') +
           `</button>`;
       }).join('');
