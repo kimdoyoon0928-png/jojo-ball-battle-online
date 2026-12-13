@@ -1360,24 +1360,27 @@ const VILLAIN_IDS = ['dio','bruford','tarkus','jack','wangchan','doobie','straiz
    기본 공격 — 쿨 0.4초대의 짧은 견제기. 12인 전원에게 하나씩.
      kind:'melee' → 전방 짧은 타격 (reach = 사거리 px, halfW = 판정 두께)
      kind:'shot'  → 짧은 탄 (proj = 기존 탄 렌더러 종류)
+   cd — 기본 공격 간격. 전 캐릭터가 체페리 «줌 펀치» 와 같은 0.42초 (#10160).
+        근접 4연타는 1~3타 0.42초 · 막타 0.58초로 30-engine 의 M1 이 이 값을 쓴다.
+        (HUD·캐릭터 정보에 보이는 쿨과 실제 타 간격이 같은 값이 되도록 맞춰 둔다)
    ============================================================ */
 const BASIC_INFO = {
   jonathan:  {ico:'👊', name:'파문 잽',    label:'파문잽', kind:'melee', dmg:9,  cd:.42, reach:76,  halfW:22, knock:230, hamon:5},
   zeppeli:   {ico:'✊',  name:'줌 펀치',    label:'줌펀치', kind:'melee', dmg:10, cd:.42, reach:150, halfW:24, knock:250, hamon:5},
-  speedwagon:{ico:'🎩', name:'모자 치기',   label:'모자',   kind:'melee', dmg:8,  cd:.44, reach:116, halfW:30, knock:230},
+  speedwagon:{ico:'🎩', name:'모자 치기',   label:'모자',   kind:'melee', dmg:8,  cd:.42, reach:116, halfW:30, knock:230},
   dire:      {ico:'🗡', name:'파문 찌르기', label:'찌르기', kind:'melee', dmg:9,  cd:.42, reach:120, halfW:26, knock:220},
-  straizo:   {ico:'✳',  name:'파문 파편',   label:'파편',   kind:'shot',  dmg:7,  cd:.46, proj:'needle',  speed:820, r:7,  life:.95},
-  tonpetty:  {ico:'✴',  name:'파문 구슬',   label:'구슬',   kind:'shot',  dmg:7,  cd:.5,  proj:'cutter',  speed:640, r:10, life:1.15},
+  straizo:   {ico:'✳',  name:'파문 파편',   label:'파편',   kind:'shot',  dmg:7,  cd:.42, proj:'needle',  speed:820, r:7,  life:.95},
+  tonpetty:  {ico:'✴',  name:'파문 구슬',   label:'구슬',   kind:'shot',  dmg:7,  cd:.42, proj:'cutter',  speed:640, r:10, life:1.15},
   /* 디오 평타 — 4연타 주먹 콤보 (1~3타 punch 소리, 4타는 비어 있음). 나이프는 1번 스킬로 옮겼다 */
-  dio:       {ico:'👊', name:'흡혈귀 주먹', label:'주먹', kind:'melee', dmg:10, cd:.44, reach:106, halfW:30, knock:250},
-  bruford:   {ico:'🩸', name:'흑기 찌르기', label:'흑기',   kind:'melee', dmg:9,  cd:.44, reach:126, halfW:30, knock:240},
-  tarkus:    {ico:'✊', name:'철권',        label:'철권',   kind:'melee', dmg:11, cd:.56, reach:112, halfW:38, knock:300},
-  jack:      {ico:'🔪', name:'메스 투척',   label:'메스',   kind:'shot',  dmg:8,  cd:.44, proj:'scalpel', speed:860, r:8,  life:.9},
-  wangchan:  {ico:'☠',  name:'독침 사출',   label:'독침',   kind:'shot',  dmg:7,  cd:.44, proj:'needle',  speed:760, r:7,  life:1.0},
-  doobie:    {ico:'🐍', name:'뱀 이빨',     label:'이빨',   kind:'melee', dmg:8,  cd:.46, reach:114, halfW:30, knock:230},
+  dio:       {ico:'👊', name:'흡혈귀 주먹', label:'주먹', kind:'melee', dmg:10, cd:.42, reach:106, halfW:30, knock:250},
+  bruford:   {ico:'🩸', name:'흑기 찌르기', label:'흑기',   kind:'melee', dmg:9,  cd:.42, reach:126, halfW:30, knock:240},
+  tarkus:    {ico:'✊', name:'철권',        label:'철권',   kind:'melee', dmg:11, cd:.42, reach:112, halfW:38, knock:300},
+  jack:      {ico:'🔪', name:'메스 투척',   label:'메스',   kind:'shot',  dmg:8,  cd:.42, proj:'scalpel', speed:860, r:8,  life:.9},
+  wangchan:  {ico:'☠',  name:'독침 사출',   label:'독침',   kind:'shot',  dmg:7,  cd:.42, proj:'needle',  speed:760, r:7,  life:1.0},
+  doobie:    {ico:'🐍', name:'뱀 이빨',     label:'이빨',   kind:'melee', dmg:8,  cd:.42, reach:114, halfW:30, knock:230},
   /* 오거 스트리트의 건달 — 소환 전용, 스스로는 평타를 쓰지 않는다(전용 동작) */
-  tattoo:    {ico:'💢', name:'박치기',      label:'박치기', kind:'melee', dmg:40, cd:.9,  reach:96,  halfW:34, knock:900},
-  amato:     {ico:'👊', name:'연타',        label:'연타',   kind:'melee', dmg:6,  cd:.5,  reach:92,  halfW:30, knock:200},
+  tattoo:    {ico:'💢', name:'박치기',      label:'박치기', kind:'melee', dmg:40, cd:.42, reach:96,  halfW:34, knock:900},
+  amato:     {ico:'👊', name:'연타',        label:'연타',   kind:'melee', dmg:6,  cd:.42, reach:92,  halfW:30, knock:200},
   /* 3·4·5부 — 스탠드 주먹 4연타 (엔진의 m1 4연타 콤보를 그대로 쓴다) */
   jotaro:    {ico:'👊', name:'스타 플래티나 러시', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:32, knock:240},
   dio3:      {ico:'👊', name:'더 월드 러시',      label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:32, knock:240},
@@ -1396,7 +1399,7 @@ const BASIC_INFO = {
   joseph4:   {ico:'👊', name:'파문 주먹', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:106, halfW:30, knock:240, hamon:5},
   caesar:    {ico:'👊', name:'파문 주먹', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:104, halfW:30, knock:240, hamon:5},
   /* 2부 추가(#5075) */
-  straizo2:  {ico:'✴', name:'공열 파문', label:'광격', kind:'shot', dmg:7, cd:.5, proj:'cutter', speed:680, r:10, life:1.15},
+  straizo2:  {ico:'✴', name:'공열 파문', label:'광격', kind:'shot', dmg:7, cd:.42, proj:'cutter', speed:680, r:10, life:1.15},
   lisalisa:  {ico:'👊', name:'파문 주먹', label:'주먹', kind:'melee', dmg:9, cd:.42, reach:106, halfW:30, knock:240, hamon:5}
 };
 const basicOf = id => BASIC_INFO[id] || BASIC_INFO.jonathan;
