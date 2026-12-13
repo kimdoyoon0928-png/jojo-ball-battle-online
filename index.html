@@ -6911,9 +6911,7 @@ function vsJonSlam(B, b, ang, P, cfg, hp) {
   if (forkN > 0) addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: R * 1.7, life: .5, dur: .5, color: '#ffe38a' });
   sparks(B, b.x, b.y, 26, '#ffd23f', 2.1);
   sparks(B, b.x, b.y, 12, '#fff6cf', 1.6);
-  /* 내리치는 주먹 — 머리 위에서 발밑으로 내려꽂힌다 */
-  addFx(B, { t: 'fist', x: b.x, y: b.y - 54 * S, ang: Math.PI / 2, len: 56 * S, sr: b.r,
-    step: 4, fin: 1, hamon: 1, sc: 1.45, life: .34, dur: .34, color: '#ffe38a' });
+  /* #10481 — 내리치는 «주먹 그림» 은 뺐다. 충격파·링·피해·넉백은 그대로. */
   /* 내려오는 자취 — 위에서 발밑까지 수직으로 */
   for (let i = 1; i <= 5; i++) {
     const q = i / 6;
@@ -28348,6 +28346,7 @@ const VSURV = (function () {
     V = {
       B, party: [p], foes: [], gems: [], items: [],
       hats: [],                    /* 🎩 스피드왜건 «칼날 모자» — 날거나 적에게 붙어 도는 중 (#10401) */
+      beams: [],                   /* 👁 디오 «공열안자경» — 끊기지 않는 관통 빔 (#10469) */
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
@@ -28765,6 +28764,7 @@ const VSURV = (function () {
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
     updateBattle(B, dt);
     updateHats(B, dt);           /* 🎩 스피드왜건 칼날 모자 — 날기 · 붙어 돌기 · 옮겨붙기 (#10401) */
+    updateBeams(B, dt);          /* 👁 디오 공열안자경 — 집중 조준 · 사망 시 전환 · 관통 피해 (#10469) */
 
     /* 우리 몫 — 자동 공격 · 자동 스킬 · 경험치 보석 · 동료 부활 */
     for (const b of V.party) {
@@ -28961,10 +28961,11 @@ const VSURV = (function () {
          nova   내 몸 둘레를 한 번에    (토네이도 · 대지 분쇄 · 파문 폭발)
          rush   전방 연속 타격          (스탠드 러시 · 파문 연격)
          shot   부채꼴 사격             (나이프 · 메스 · 독침)
-         beam   직선 관통               (허밋 퍼플 채찍 · 공열안자경)
+         beam   직선 관통               (허밋 퍼플 채찍 · 광격)
          heavy  전방 강타               (묵직한 한 방)
          tornado 게이지를 쓰며 «꾹 누르기» 회오리 — 체페리 전용 (#9855)
          hatglaive 톱니 모자를 던져 적에게 «붙여» 돌린다 — 스피드왜건 전용 (#10401)
+         dioeye 끊기지 않는 관통 빔 — 처음 맞은 적을 집중, 죽으면 가장 가까운 적으로 — 디오 전용 (#10469)
      ============================================================ */
   const SP_DEF = { nm: '필살 강타', short: '필살', ico: '✨', cd: 7, kind: 'heavy', mul: 3.2, r: 78, len: 118 };
   /* 체페리 토네이도 — 쿨이 아니라 «게이지» 로 제한된다 (#9855) */
@@ -28982,7 +28983,12 @@ const VSURV = (function () {
       mul: 1.4, spd: 880, pr: 13, flyT: 3, tick: .27, tickMul: .55,
       orbit: 11, stay: 3, maxLife: 12, xferCd: .25, xferMul: 1.5
     },
-    dio: { nm: '나이프 투척', short: '나이프', ico: '🔪', cd: 6.5, kind: 'shot', mul: 1.9, n: 5, spread: .44, spd: 880, proj: 'knife', pr: 9 },
+    /* 👁 «공열안자경» (#10469) — 눈에서 3.8초 동안 끊기지 않고 나가는 관통 빔.
+       판정은 spDioEye · updateBeams 가 맡는다 (빔 자체는 V.beams 에 산다). */
+    dio: {
+      nm: '공열안자경', short: '안자경', ico: '👁', cd: 6.5, kind: 'dioeye',
+      mul: .42, dur: 3.8, tick: .16, len: 1100, hw: 24, turn: 14, knock: 34
+    },
     dio3: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
     dio6: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
     bruford: { nm: '흑기사의 검격', short: '흑기', ico: '🩸', cd: 7, kind: 'pluck', mul: 3.9, r: 160 },
@@ -29358,6 +29364,186 @@ const VSURV = (function () {
     }
   }
 
+  /* ============================================================
+     👁 디오 «공열안자경» — 끊기지 않는 관통 빔 (#10469)
+     ------------------------------------------------------------
+     사용자 요청: "디오는 적을 관통하는 공열안자경을 쏴서 처음 맞은 적을
+     집중공격하다가 그 적이 죽으면 가장가까운적을 쏘게해줘 쏘는건 계속
+     쭈우우욱하고 쏘는걸로"
+
+       계속 쏜다 : 3.8초 동안 눈에서 고압 체액 레이저가 «끊기지 않고» 나간다.
+                   쏘는 동안에도 조이스틱으로 디오는 걸어 다닌다.
+       관통      : 디오 눈에서 맵 끝까지 한 줄기 — 지나는 적 «전부» 가 0.16초마다 맞는다.
+       집중      : 빔에 처음 걸린 적 하나를 lock 으로 잡고 그 적을 계속 조준한다
+                   (디오가 움직여도 빔이 그 적을 따라 돈다 · 관통이라 뒤쪽 적도 같이 맞는다).
+       전환      : 그 적이 죽으면 빔을 끄지 않고 «가장 가까운» 살아 있는 적으로 꺾는다.
+                   아직 아무도 못 맞혔으면 마지막 조준 각도 그대로 쭈욱 쏘며,
+                   빔에 닿는 첫 적을 그때 잡는다.
+     판정은 방장 몫이다 — 손님 화면에는 vsPack 의 «bm» 으로 줄기 양 끝만 보내
+     같은 자리에 빔을 그린다 (피해는 방장이 낸다).
+     ============================================================ */
+  const SP_EYE = {
+    dur: 3.8,        /* 계속 쏘는 시간 (초) */
+    tick: .16,       /* 판정 주기 (초) */
+    mul: .42,        /* 한 틱 피해 = 기본 공격 피해 × 이 값 */
+    len: 1100,       /* 사거리 — 맵 끝까지 (무대 밖은 잘라 낸다) */
+    hw: 24,          /* 빔 절반 폭 */
+    turn: 14,        /* 다른 적으로 꺾는 각속도 (rad/s) — 거의 «즉시» 지만 툭 튀지 않게 */
+    knock: 34
+  };
+  let BEAM_UID = 0;
+
+  /* 눈 위치 — 몸 중심에서 조준 쪽으로 조금, 머리 높이로 조금 올린다 */
+  function eyeOf(b, ang) {
+    return { x: b.x + Math.cos(ang) * b.r * .46, y: b.y - b.r * .26 + Math.sin(ang) * b.r * .46 };
+  }
+  /* 조준 방향으로 뻗다가 무대 벽에 닿는 거리 */
+  function beamReach(B, x, y, ang, maxL) {
+    const bx = B.bounds, dx = Math.cos(ang), dy = Math.sin(ang);
+    let L = maxL;
+    if (dx > 1e-6) L = Math.min(L, (bx.x + bx.w - x) / dx);
+    else if (dx < -1e-6) L = Math.min(L, (bx.x - x) / dx);
+    if (dy > 1e-6) L = Math.min(L, (bx.y + bx.h - y) / dy);
+    else if (dy < -1e-6) L = Math.min(L, (bx.y - y) / dy);
+    return Math.max(16 * GS.S, L);
+  }
+  /* 지금 각도로 줄기 양 끝을 다시 잡는다 */
+  function beamGeom(B, bm) {
+    const b = bm.owner;
+    const o = eyeOf(b, bm.ang);
+    bm.x1 = o.x; bm.y1 = o.y;
+    const L = beamReach(B, o.x, o.y, bm.ang, bm.H.len * GS.S * vsReachMul(b));
+    bm.x2 = o.x + Math.cos(bm.ang) * L;
+    bm.y2 = o.y + Math.sin(bm.ang) * L;
+    bm.L = L;
+  }
+
+  /* 발동 — 조준한 방향(짧은 탭이면 가장 가까운 적)으로 빔이 켜진다 */
+  function spDioEye(B, b, spec) {
+    const S = GS.S;
+    const ang = spAimAng(b);
+    b.face = ang;
+    const bm = {
+      id: ++BEAM_UID, owner: b, ang: ang, age: 0, sfxT: 0, trailT: 0,
+      dur: spec.dur || SP_EYE.dur, tickT: 0, ticks: 0,
+      lock: null,
+      dmg: Math.max(1, Math.round(basicOf(b.char.id).dmg * (spec.mul || SP_EYE.mul))),
+      w: (spec.hw || SP_EYE.hw) * S,
+      H: { len: spec.len || SP_EYE.len, tick: spec.tick || SP_EYE.tick, turn: spec.turn || SP_EYE.turn }
+    };
+    beamGeom(B, bm);
+    if (!V.beams) V.beams = [];
+    V.beams.push(bm);
+    /* 눈에서 «캬아» 하고 켜지는 순간 */
+    const o = eyeOf(b, ang);
+    addFx(B, { t: 'ring', x: o.x, y: o.y, r: b.r * .5, r2: b.r * 2.6, life: .3, dur: .3, color: '#c9a6ff', w: 3.2 * S });
+    addFx(B, { t: 'spark', x: o.x, y: o.y, vx: 0, vy: 0, size: 22 * S, life: .26, dur: .26, color: '#e8dcff' });
+    sparks(B, o.x, o.y, 12, '#c9a6ff', 1.3);
+    B.shake = Math.max(B.shake, 6 * S);
+    B.flash = Math.max(B.flash, .08); B.flashColor = '#d9c6ff';
+    SFX.play('zap');
+    /* 켜진 그 프레임에 바로 한 번 — 손맛이 밀리지 않게 */
+    beamTickDmg(B, bm);
+    return true;
+  }
+
+  /* 지금 줄기에 닿은 적 — 진행 방향으로 «가장 먼저 만나는» 하나 (처음 집중할 적) */
+  function beamFirstHit(B, bm) {
+    const b = bm.owner, dx = Math.cos(bm.ang), dy = Math.sin(bm.ang);
+    let best = null, bd = Infinity;
+    for (const t of enemiesOf(B, b)) {
+      if (t.dead) continue;
+      if (distToSegment(t.x, t.y, bm.x1, bm.y1, bm.x2, bm.y2) > t.r + bm.w) continue;
+      const along = (t.x - bm.x1) * dx + (t.y - bm.y1) * dy;
+      if (along < bd) { bd = along; best = t; }
+    }
+    return best;
+  }
+
+  /* 한 틱 — 빔이 지나는 적 «전부» 가 맞는다 (관통) */
+  function beamTickDmg(B, bm) {
+    const S = GS.S, b = bm.owner;
+    if (!b || b.dead) return;
+    const dx = Math.cos(bm.ang), dy = Math.sin(bm.ang);
+    const num = (bm.ticks % 3 === 0);          /* 피해 숫자는 세 틱에 한 번만 */
+    let hit = 0;
+    for (const t of enemiesOf(B, b)) {
+      if (t.dead) continue;
+      if (distToSegment(t.x, t.y, bm.x1, bm.y1, bm.x2, bm.y2) > t.r + bm.w) continue;
+      dealDamage(B, t, bm.dmg, b, { tag: 'vsbeam', defPierce: .18, silent: true, noNum: !num });
+      if (!t.dead) pushBall(t, dx, dy, SP_EYE.knock * S);   /* 줄기 방향으로 살짝 밀린다 */
+      sparks(B, t.x, t.y, 3, '#dcc6ff', 1.0);
+      addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .5, r2: t.r * 1.8, life: .18, dur: .18, color: '#bfa4ff', w: 2.2 * S });
+      hit++;
+    }
+    bm.ticks++;
+    if (hit) {
+      B.shake = Math.max(B.shake, 2.4 * S);
+      B.hitStop = Math.max(B.hitStop, .012);
+      if (bm.ticks % 2) SFX.play('hit');
+    }
+  }
+
+  /* 매 프레임 — 집중 조준 · 사망 시 가장 가까운 적으로 전환 · 피해 틱 */
+  function updateBeams(B, dt) {
+    if (!V || !V.beams || !V.beams.length) return;
+    const S = GS.S;
+    for (let i = V.beams.length - 1; i >= 0; i--) {
+      const bm = V.beams[i];
+      const b = bm.owner;
+      if (!b || b.dead || B.over || V.over) { V.beams.splice(i, 1); continue; }
+      bm.age += dt;
+      if (bm.age >= bm.dur) {
+        /* 끄는 순간 — 눈가에 남는 잔광 */
+        addFx(B, { t: 'ring', x: bm.x1, y: bm.y1, r: bm.w * .6, r2: bm.w * 3.2, life: .22, dur: .22, color: '#c9a6ff', w: 2.6 * S });
+        sparks(B, bm.x1, bm.y1, 6, '#c9a6ff', .9);
+        V.beams.splice(i, 1);
+        continue;
+      }
+      /* --- 누구를 집중하나 --- */
+      let lock = (bm.lock && !bm.lock.dead && bm.lock.hp > 0) ? bm.lock : null;
+      if (bm.lock && !lock) {
+        /* 집중하던 적이 죽었다 — 빔을 끄지 않고 «가장 가까운» 살아 있는 적으로 */
+        bm.lock = null;
+        lock = nearestFoeTo(b.x, b.y);
+        if (lock) bm.lock = lock;
+      }
+      if (!lock) {
+        /* 아직 아무도 못 맞혔다 — 지금 줄기에 닿는 첫 적을 잡는다 */
+        lock = beamFirstHit(B, bm);
+        if (lock) bm.lock = lock;
+      }
+      /* --- 방향 : 집중 중이면 그 적을 따라 돈다 --- */
+      if (lock) {
+        const o = eyeOf(b, bm.ang);
+        const want = Math.atan2(lock.y - o.y, lock.x - o.x);
+        let d = want - bm.ang;
+        while (d > Math.PI) d -= TAU;
+        while (d < -Math.PI) d += TAU;
+        const mx = bm.H.turn * dt;
+        bm.ang = (Math.abs(d) <= mx) ? want : bm.ang + (d > 0 ? mx : -mx);
+      }
+      b.face = bm.ang;
+      beamGeom(B, bm);
+      /* --- 피해 틱 --- */
+      bm.tickT -= dt;
+      let guard = 0;
+      while (bm.tickT <= 0 && guard++ < 3) {
+        bm.tickT += bm.H.tick;
+        beamTickDmg(B, bm);
+      }
+      /* --- «쭈우욱» 소리 · 눈가 잔불 --- */
+      bm.sfxT += dt;
+      if (bm.sfxT >= .55) { bm.sfxT = 0; SFX.play('beam'); }
+      bm.trailT += dt;
+      if (bm.trailT >= .1) {
+        bm.trailT = 0;
+        const o = eyeOf(b, bm.ang);
+        addFx(B, { t: 'spark', x: o.x, y: o.y, vx: Math.cos(bm.ang) * 150 * S, vy: Math.sin(bm.ang) * 150 * S, size: 9 * S, life: .16, dur: .16, color: '#dcc6ff' });
+      }
+    }
+  }
+
   /* ✨ 전방 강타 (묵직한 한 방) */
   function spHeavy(B, b, spec) {
     const S = GS.S;
@@ -29494,6 +29680,7 @@ const VSURV = (function () {
     b.castFlash = Math.max(b.castFlash || 0, .18);
     b.atkAnimT = .22;
     if (spec.kind === 'hatglaive') return spHatThrow(B, b, spec);
+    if (spec.kind === 'dioeye') return spDioEye(B, b, spec);
     if (spec.kind === 'pluck') return spPluck(B, b, spec);
     if (spec.kind === 'nova') return spNova(B, b, spec);
     if (spec.kind === 'rush') return spRush(B, b, spec);
@@ -29590,8 +29777,9 @@ const VSURV = (function () {
     if (!p || !p.vs || !SPAIM.on) return null;
     const spec = spOf(p.char.id);
     const S = GS.S, rm = vsReachMul(p);
-    /* 🎩 칼날 모자 — 날아가는 길을 «직선 통로» 로 보여 준다 (끝에 붙어 도는 것은 표시하지 않는다) */
-    const kind = spec.kind === 'hatglaive' ? 'beam' : spec.kind;
+    /* 🎩 칼날 모자 — 날아가는 길을 «직선 통로» 로 보여 준다 (끝에 붙어 도는 것은 표시하지 않는다)
+       👁 공열안자경 — 관통 빔도 같은 직선 통로로 (사거리는 맵 끝까지) */
+    const kind = (spec.kind === 'hatglaive' || spec.kind === 'dioeye') ? 'beam' : spec.kind;
     return {
       on: true, drag: !!SPAIM.drag, kind: kind, nm: spec.nm, ico: spec.ico,
       dir: SPAIM.dir ? { x: SPAIM.dir.x, y: SPAIM.dir.y } : { x: Math.cos(p.face || 0), y: Math.sin(p.face || 0) },
@@ -30735,6 +30923,8 @@ const VSURV = (function () {
     drawSummonPlates(c, B);
     /* 🎩 스피드왜건 칼날 모자 — 적 위에 그린다 (#10401) */
     drawHats(c, B);
+    /* 👁 디오 공열안자경 빔 — 캐릭터 위에 (관통하는 줄기가 잘 보이게) (#10469) */
+    drawBeams(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
     drawBossBar(c, B);
     /* 동료 이름표 */
@@ -30787,6 +30977,89 @@ const VSURV = (function () {
     c.strokeStyle = 'rgba(255,246,207,.92)'; c.lineWidth = 1.5 * S;
     c.beginPath(); c.arc(0, 0, r * 1.32, -.85, .85); c.stroke();
     c.beginPath(); c.arc(0, 0, r * 1.32, Math.PI - .85, Math.PI + .85); c.stroke();
+    c.restore();
+  }
+
+  /* ============================================================
+     👁 공열안자경 빔 그리기 (#10469)
+     ------------------------------------------------------------
+     보랏빛 바깥 번짐 + 청백 줄기 + 백색 코어 + 금빛으로 «흘러가는» 결.
+     3.8초 동안 끊기지 않고 켜져 있으므로 이펙트가 아니라 «매 프레임» 그린다.
+     ============================================================ */
+  function drawBeams(c, B) {
+    if (!V || !V.beams || !V.beams.length) return;
+    const S = GS.S, t = B.t || 0;
+    c.save();
+    c.beginPath(); c.rect(B.bounds.x, B.bounds.y, B.bounds.w, B.bounds.h); c.clip();
+    for (const bm of V.beams) {
+      if (!bm || bm.x1 == null || bm.x2 == null) continue;
+      const L = Math.max(10, Math.hypot(bm.x2 - bm.x1, bm.y2 - bm.y1));
+      const w = bm.w || 22 * S;
+      const ang = (bm.ang == null) ? Math.atan2(bm.y2 - bm.y1, bm.x2 - bm.x1) : bm.ang;
+      /* 켜질 때 살짝 번쩍이고, 끝나기 직전에 살짝 가라앉는다 */
+      const fin = Math.min(1, (bm.age || 0) / .08);
+      const fout = bm.dur ? clamp((bm.dur - (bm.age || 0)) / .18, 0, 1) * .55 + .45 : 1;
+      const fade = fin * fout;
+      const pulse = .92 + .08 * Math.sin(t * 30);
+      c.save();
+      c.translate(bm.x1, bm.y1); c.rotate(ang);
+      c.lineCap = 'round';
+      /* 1) 바깥 번짐 — 눈에서 굵게 시작해 끝으로 갈수록 가늘어지는 보랏빛 */
+      const g1 = c.createLinearGradient(0, 0, L, 0);
+      g1.addColorStop(0, 'rgba(196,150,255,.52)');
+      g1.addColorStop(.35, 'rgba(150,100,255,.32)');
+      g1.addColorStop(1, 'rgba(90,40,190,.06)');
+      c.globalAlpha = fade; c.fillStyle = g1;
+      c.beginPath();
+      c.moveTo(0, -w * 1.9 * pulse); c.lineTo(L, -w * .34);
+      c.lineTo(L, w * .34); c.lineTo(0, w * 1.9 * pulse);
+      c.closePath(); c.fill();
+      /* 2) 줄기 — 청백번짐 */
+      c.shadowColor = '#a97bff'; c.shadowBlur = 26 * S;
+      const g2 = c.createLinearGradient(0, 0, L, 0);
+      g2.addColorStop(0, 'rgba(226,214,255,.95)');
+      g2.addColorStop(.2, 'rgba(176,140,255,.85)');
+      g2.addColorStop(1, 'rgba(120,80,230,.32)');
+      c.strokeStyle = g2; c.lineWidth = w * 1.15 * pulse;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke();
+      /* 3) 코어 — 아주 밝은 심 */
+      c.shadowBlur = 12 * S; c.shadowColor = '#ffffff';
+      c.strokeStyle = 'rgba(255,255,255,.96)'; c.lineWidth = w * .42;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke();
+      /* 4) 금빛으로 흐르는 결 — 어느 쪽으로 나가는지가 보인다 */
+      c.shadowBlur = 8 * S; c.shadowColor = '#ffd76a';
+      c.strokeStyle = 'rgba(255,224,140,.72)'; c.lineWidth = w * .16;
+      if (c.setLineDash) { c.setLineDash([18 * S, 26 * S]); c.lineDashOffset = -t * 520 * S; }
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke();
+      if (c.setLineDash) c.setLineDash([]);
+      /* 5) 두 갈래 잔결 — 빔이 살아 움직이는 느낌 */
+      c.globalAlpha = fade * .45; c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(210,190,255,.9)'; c.lineWidth = w * .1;
+      for (const sg of [-1, 1]) {
+        const off = Math.sin(t * 9 + sg) * w * .55 * sg;
+        c.beginPath();
+        c.moveTo(w * .8, off);
+        c.lineTo(L * .96, off * .25);
+        c.stroke();
+      }
+      /* 6) 끝의 열점 — 벽에 닿은 자리 */
+      const tip = w * (2.4 + .5 * pulse);
+      const ge = c.createRadialGradient(L, 0, 0, L, 0, tip * 1.6);
+      ge.addColorStop(0, 'rgba(255,255,255,.85)');
+      ge.addColorStop(.32, 'rgba(196,150,255,.55)');
+      ge.addColorStop(1, 'rgba(110,60,220,0)');
+      c.globalAlpha = fade * .9; c.fillStyle = ge;
+      c.beginPath(); c.arc(L, 0, tip * 1.6, 0, TAU); c.fill();
+      /* 7) 눈에서 터지는 섬광 */
+      const eye = w * (3.6 + .6 * pulse);
+      const g3 = c.createRadialGradient(0, 0, 0, 0, 0, eye);
+      g3.addColorStop(0, 'rgba(255,255,255,.95)');
+      g3.addColorStop(.3, 'rgba(200,160,255,.78)');
+      g3.addColorStop(1, 'rgba(120,60,220,0)');
+      c.globalAlpha = fade; c.shadowBlur = 0; c.fillStyle = g3;
+      c.beginPath(); c.arc(0, 0, eye, 0, TAU); c.fill();
+      c.restore();
+    }
     c.restore();
   }
 
@@ -31380,6 +31653,15 @@ const VSURV = (function () {
         Math.round((h.spin % TAU) * 100), h.st === 'orbit' ? 1 : 0, Math.round(h.r)]);
       if (s.ht.length >= 8) break;
     }
+    /* 👁 디오 «공열안자경» 지속 빔 (#10469) — 손님 화면에도 같은 줄기를 그린다.
+       [id, x1, y1, x2, y2, 절반폭×10, 나이×100, 지속×100] */
+    s.bm = [];
+    for (const bm of (V.beams || [])) {
+      if (!bm || bm.x1 == null || bm.x2 == null) continue;
+      s.bm.push([bm.id, Math.round(bm.x1), Math.round(bm.y1), Math.round(bm.x2), Math.round(bm.y2),
+        Math.round((bm.w || 0) * 10), Math.round((bm.age || 0) * 100), Math.round((bm.dur || 0) * 100)]);
+      if (s.bm.length >= 8) break;
+    }
     return s;
   }
 
@@ -31499,6 +31781,28 @@ const VSURV = (function () {
       }
       V.hats = V.hats.filter(function (o) { return hseen[o.id]; });
     }
+    /* 👁 공열안자경 빔 (#10469) — 방장이 보낸 줄기 양 끝을 옮겨 그린다.
+       판정은 방장 몫이라 여기서는 그리기만 하고, 좌표는 부드럽게 따라간다(remoteTick) */
+    if (Array.isArray(s.bm)) {
+      if (!V.beams) V.beams = [];
+      const bseen = {};
+      const kb = (kx + ky) * .5;
+      for (const a of s.bm) {
+        bseen[a[0]] = 1;
+        let o = null;
+        for (const x of V.beams) { if (x.id === a[0]) { o = x; break; } }
+        if (!o) {
+          o = { id: a[0], owner: null, ghost: 1, ang: 0, age: 0, dur: 1, w: 22 };
+          V.beams.push(o);
+        }
+        o.tx1 = MX(a[1]); o.ty1 = MY(a[2]); o.tx2 = MX(a[3]); o.ty2 = MY(a[4]);
+        if (o.x1 == null) { o.x1 = o.tx1; o.y1 = o.ty1; o.x2 = o.tx2; o.y2 = o.ty2; }
+        o.w = Math.max(6, (a[5] || 220) / 10) * kb;
+        o.age = (a[6] || 0) / 100; o.dur = Math.max(.1, (a[7] || 380) / 100);
+        o.ang = Math.atan2(o.ty2 - o.ty1, o.tx2 - o.tx1);
+      }
+      V.beams = V.beams.filter(function (o) { return bseen[o.id]; });
+    }
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -31565,6 +31869,16 @@ const VSURV = (function () {
         }
         /* 원 궤도를 도는 중이면 그 적 둘레의 «지금 각도» 를 다시 잡아 준다 (잔상이 뒤로 늘어서게) */
         if (h.st === 'orbit' && typeof h.cx === 'number') h.orbA = Math.atan2(h.y - h.cy, h.x - h.cx);
+      }
+    }
+    /* 👁 공열안자경 빔 (#10469) — 12Hz 스냅샷 사이를 메워 줄기가 튀지 않게 따라간다 */
+    if (V.beams && V.beams.length) {
+      for (const bm of V.beams) {
+        if (typeof bm.tx1 !== 'number') continue;
+        const k = Math.min(1, dt * 18);
+        bm.x1 += (bm.tx1 - bm.x1) * k; bm.y1 += (bm.ty1 - bm.y1) * k;
+        bm.x2 += (bm.tx2 - bm.x2) * k; bm.y2 += (bm.ty2 - bm.y2) * k;
+        bm.ang = Math.atan2(bm.y2 - bm.y1, bm.x2 - bm.x1);
       }
     }
     VN.inT -= dt;

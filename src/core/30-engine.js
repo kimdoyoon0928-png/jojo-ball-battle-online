@@ -1010,9 +1010,7 @@ function vsJonSlam(B, b, ang, P, cfg, hp) {
   if (forkN > 0) addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: R * 1.7, life: .5, dur: .5, color: '#ffe38a' });
   sparks(B, b.x, b.y, 26, '#ffd23f', 2.1);
   sparks(B, b.x, b.y, 12, '#fff6cf', 1.6);
-  /* 내리치는 주먹 — 머리 위에서 발밑으로 내려꽂힌다 */
-  addFx(B, { t: 'fist', x: b.x, y: b.y - 54 * S, ang: Math.PI / 2, len: 56 * S, sr: b.r,
-    step: 4, fin: 1, hamon: 1, sc: 1.45, life: .34, dur: .34, color: '#ffe38a' });
+  /* #10481 — 내리치는 «주먹 그림» 은 뺐다. 충격파·링·피해·넉백은 그대로. */
   /* 내려오는 자취 — 위에서 발밑까지 수직으로 */
   for (let i = 1; i <= 5; i++) {
     const q = i / 6;
