@@ -1157,7 +1157,9 @@ function castBasic(B, b, o) {
       b.m1Step = step;
       b.m1T = .5;
       b.cd.basic = M1.finCd * vsCd;      /* 막타 회복 0.58초 — 콤보가 끊기지 않게 */
-      zeppeliS3(B, b, true, true);       /* noVoice · fast — 뱀서류 4타용 */
+      /* #10223 — 이번 타에 정해진 조준 각도(끌어서 조준한 손가락 방향 · 탭이면 가장 가까운 적)를
+         그대로 넘긴다. 넘기지 않으면 zeppeliS3 이 안에서 적을 다시 찾아 «마음대로» 나갔다. */
+      zeppeliS3(B, b, true, true, ang);  /* noVoice · fast · lockAng — 뱀서류 4타용 */
       if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
       return true;
     }
@@ -3207,15 +3209,19 @@ function zepS3AimCenter(b, ang, fast) {
   return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d, travel };
 }
 
-function zeppeliS3(B, b, noVoice, fast) {
+/* aimAng — 발동 시점에 정해 둔 조준 각도(라디안). 넘기면 그 각도로 «고정» 하고
+   안에서 적을 다시 찾지 않는다 (#10223 뱀서류 4타 · 드래그 조준). 넘기지 않으면
+   예전처럼 누른 순간 가장 가까운 적을 향한다. */
+function zeppeliS3(B, b, noVoice, fast, aimAng) {
   const S = GS.S, a = aimOf(b);
+  const lock = isFinite(aimAng);
   /* 자동 조준 — 누른 순간 가장 가까운 적을 향해 손끝 파문을 모은다 */
-  const tgt = nearestEnemy(B, b, 1000 * S);
-  const ang = tgt ? Math.atan2(tgt.y - b.y, tgt.x - b.x) : Math.atan2(a.y, a.x);
+  const tgt = lock ? null : nearestEnemy(B, b, 1000 * S);
+  const ang = lock ? aimAng : (tgt ? Math.atan2(tgt.y - b.y, tgt.x - b.x) : Math.atan2(a.y, a.x));
   b.face = ang;
   b.castFlash = Math.max(b.castFlash, .34);
   if (b.guard) lowerGuard(b);
-  b.zepS3 = { el: 0, step: 0, ang, dir: { x: a.x, y: a.y }, spin: 0, hits: 0, fast: !!fast };
+  b.zepS3 = { el: 0, step: 0, ang, lock, dir: { x: a.x, y: a.y }, spin: 0, hits: 0, fast: !!fast };
   /* 🦇 뱀서류 평타 4타(#9874) — 성우 음성만 빼고 그대로 쓴다.
      소리가 없으면 updateZepS3 이 경과 시간으로 2.25/2.32/3.45초를 잰다. */
   if (!noVoice) ZEPVOICE.play('s3');     /* 0ms — “선라이트 옐로우 오버 드라이브!” */
@@ -3239,6 +3245,15 @@ function updateZepS3(B, dt) {
     const at = (!st.fast && ZEPVOICE.isPlaying('s3')) ? ZEPVOICE.time('s3') : -1;
     const t = at >= 0 ? at : st.el + (st.fast ? 0 : ZEP_S3.skip);
     const S = GS.S;
+    /* 🦇 뱀서류 4타(#10223) — 발동 각도를 고정했더라도, 손을 내지르기 전(0.16초)까지는
+       손가락이 끌고 있는 방향을 따라간다. 4타는 누른 «그 순간» 나가므로 조준을 끌기
+       시작하는 몇십 ms 사이에 각도가 굳어 버리면 조준 표시와 실제 방전이 어긋난다.
+       (원격 동료의 공은 내 손가락을 따라가면 안 된다) */
+    if (st.lock && st.step === 0 && b.isPlayer && !(b.vs && b.vs.remote) &&
+        typeof VSURV !== 'undefined' && VSURV && typeof VSURV.holdDir === 'function') {
+      const d = VSURV.holdDir();
+      if (d) { st.ang = Math.atan2(d.y, d.x); b.face = st.ang; }
+    }
     /* 손끝에 모이는 황금 파문 — 내지르기 전까지 계속 튄다 */
     if (st.step === 0 && t < T.thrust) {
       st.spin -= dt;
@@ -3272,9 +3287,12 @@ function zepS3Thrust(B, b, st) {
 /* 2.32 — 파문 방전 · 근거리 판정 · 맞은 적에게 전류가 붙는다 */
 function zepS3Strike(B, b, st) {
   const S = GS.S;
-  /* 내지르는 순간에도 적 쪽으로 다시 조준 — 그 사이 적이 움직였어도 따라간다 */
-  const tgt = nearestEnemy(B, b, 1000 * S);
-  if (tgt) { st.ang = Math.atan2(tgt.y - b.y, tgt.x - b.x); b.face = st.ang; }
+  /* 내지르는 순간에도 적 쪽으로 다시 조준 — 그 사이 적이 움직였어도 따라간다.
+     단, 조준 각도를 넘겨받아 «고정» 한 발(뱀서류 4타 · 드래그 조준)은 다시 찾지 않는다 (#10223) */
+  if (!st.lock) {
+    const tgt = nearestEnemy(B, b, 1000 * S);
+    if (tgt) { st.ang = Math.atan2(tgt.y - b.y, tgt.x - b.x); b.face = st.ang; }
+  }
   const ang = st.ang;
   const ctr = zepS3AimCenter(b, ang, st.fast);
   const R = ZEP_S3.radius * S * vsReachMul(b);   /* 🦇 뱀서류 «사거리» 업그레이드 반영 (#9874) */
@@ -7334,7 +7352,11 @@ const SKILLS = {
       ZEPVOICE.play('s2');                     /* 0ms — 외침부터 바로 */
     },
     /* 3번 (각성 전) — 선라이트 옐로우 오버 드라이브 (근거리 방전 + 감전 연결) */
-    s3(B, b) { zeppeliS3(B, b); },
+    /* 1:1 3번 — 끌어서 조준했으면(opts.drag) 그 방향으로 고정, 탭이면 가장 가까운 적 (#10223) */
+    s3(B, b, opts) {
+      const drag = !!(opts && opts.drag && opts.dir && (opts.dir.x || opts.dir.y));
+      zeppeliS3(B, b, false, false, drag ? Math.atan2(opts.dir.y, opts.dir.x) : NaN);
+    },
     /* 각성 1번 — 생명 파문 오버드라이브 (나뭇잎 더미 내리꽂기) */
     awS1(B, b) { return leafAwS1(B, b); },
     /* S2 (각성 중) — 선도 웨이브 킥 : 전체 클립 컷신 → 발차기 한 방 */

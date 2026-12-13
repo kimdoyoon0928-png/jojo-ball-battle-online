@@ -803,6 +803,12 @@ const VSURV = (function () {
     MB.pid = null;
     MB.dir = null;
   }
+  /* 지금 손가락이 끌고 있는 조준 방향 — 없으면 null (#10223 선라이트 4타의 발동 각도) */
+  function holdDir() {
+    if (!MB.on || !MB.dir) return null;
+    if (Math.abs(MB.dir.x) + Math.abs(MB.dir.y) < .01) return null;
+    return { x: MB.dir.x, y: MB.dir.y };
+  }
   /* iOS 가 pointerup 을 놓쳐도 평타가 영원히 나가지 않게 — 손가락이 화면에 없으면 끝낸다 */
   function holdWatch() {
     if (!MB.on) return false;
@@ -3618,6 +3624,7 @@ const VSURV = (function () {
     holdStart: holdStart,
     holdAim: holdAim,
     holdEnd: holdEnd,
+    holdDir: holdDir,
     holdOn: function () { return MB.on; },
     /* ⚔️ 특수 능력 버튼 (#9842 · #9855 · #10108) — 60-ui 가 부른다 */
     specialCast: specialCast,

@@ -2812,7 +2812,15 @@ function drawAimGuide(c, B) {
   if (!p || p.dead || !AIM.active || B.bd) return;
   if (AIM.slot === 'vsp') return;      /* ⚔️ 특수 능력 조준 — drawVspAim 이 맡는다 (#10108) */
   const S = GS.S, slot = AIM.slot, bx = B.bounds;
-  const dv = AIM.dir || (Math.hypot(p.aim.x, p.aim.y) > .01 ? norm(p.aim.x, p.aim.y) : null);
+  /* 🦇 뱀서류 체페리 4타(선라이트) — 끌지 않고 누르고 있으면 실제로는 «가장 가까운 적»
+     쪽으로 나간다(manualBasic 과 같은 규칙). 표시도 같은 방향을 그려야 조준선과 방전이 맞는다 (#10223) */
+  const zepZap4 = (slot === 'basic' && GS.mode === 'survive' && p.char.id === 'zeppeli' && m1NextStep(p) >= 4);
+  let dv = AIM.dir;
+  if (!dv && zepZap4) {
+    const t = nearestEnemy(B, p);
+    if (t) { const n = norm(t.x - p.x, t.y - p.y); if (n.x || n.y) dv = n; }
+  }
+  if (!dv) dv = (Math.hypot(p.aim.x, p.aim.y) > .01 ? norm(p.aim.x, p.aim.y) : null);
   if (!dv) return;
   const ang = Math.atan2(dv.y, dv.x);
   const col = p.char.color;
