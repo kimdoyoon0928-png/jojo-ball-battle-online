@@ -1110,7 +1110,8 @@ const UI = {
         this.pulse('s1');
         return;
       }
-      castSkill(GS.B, p, slot, placeAt ? { dir: aimDir, at: placeAt } : { dir: aimDir });
+      /* drag — 손가락으로 직접 끌어 정한 방향인지 (#10223: 체페리 3번이 이 방향으로 나간다) */
+      castSkill(GS.B, p, slot, placeAt ? { dir: aimDir, at: placeAt, drag: !!usedDir } : { dir: aimDir, drag: !!usedDir });
       if (p.cd[slot] > 0) this.pulse(slot);
     };
 
