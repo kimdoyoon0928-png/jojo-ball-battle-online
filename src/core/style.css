@@ -72,9 +72,24 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .card .lockbadge{position:absolute;top:6px;left:7px;font-size:11px;line-height:1;padding:3px 4px;border-radius:7px;
   background:rgba(8,4,12,.82);border:1px solid rgba(255,255,255,.18);box-shadow:0 2px 8px rgba(0,0,0,.5)}
 .card .locklb{position:absolute;top:32%;left:50%;transform:translate(-50%,-50%);padding:3px 8px;border-radius:999px;
-  font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#e7dcf5;
+  font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#e7dcf5;white-space:nowrap;
   background:rgba(6,3,10,.82);border:1px solid rgba(255,255,255,.22);box-shadow:0 2px 10px rgba(0,0,0,.6)}
 .card.locked .tt{visibility:hidden}
+
+/* «미완성» 배지 (#10329) — 완성된 캐릭터(1부 4인방 · 역대 죠죠)를 뺀 카드에만 붙는다.
+   잠김(자물쇠)·부 표시(pchip)·역할 칩(rolechip)·선택 ✓ 와 자리가 겹치지 않게
+   초상 원(.ring) 아래쪽에 테이프처럼 붙인다. */
+.card .ring .wipbadge{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);z-index:2;
+  font-style:normal;font-size:8px;font-weight:900;line-height:1;letter-spacing:-.03em;white-space:nowrap;
+  padding:2.5px 5px;border-radius:999px;color:#3a2000;pointer-events:none;
+  background:linear-gradient(180deg,#ffd968,#eda019);
+  border:1px solid rgba(40,20,0,.55);box-shadow:0 2px 8px -3px #000,0 0 10px -4px #ffc040}
+/* 전체 탭(4칸) · 뱀서류 선택(3칸)처럼 카드가 작은 자리에서는 한 단계 더 작게 */
+.char-grid.p345-all .card .ring .wipbadge{font-size:7px;padding:2px 4px}
+.vp-grid .card .ring .wipbadge{font-size:7.5px;padding:2px 4.5px}
+/* 잠긴 카드는 카드 전체가 흑백으로 죽으므로 배지도 무채색으로 맞춘다 */
+.card.locked .ring .wipbadge{background:linear-gradient(180deg,#efeaf7,#b7aec8);color:#241a30;
+  border-color:rgba(255,255,255,.3);box-shadow:none}
 
 /* detail */
 .detail{margin-top:11px;border-radius:18px;padding:13px;border:1.5px solid rgba(242,194,48,.28);
@@ -90,6 +105,11 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 .d-name small{display:block;font-size:9px;letter-spacing:.16em;color:var(--c);font-weight:800;margin-top:1px}
 .d-quote{margin:5px 0 0;font-size:11px;color:#cbb8de;font-style:italic;line-height:1.35}
 .d-quote::before{content:'“'}.d-quote::after{content:'”'}
+/* 상세 카드 상단의 «미완성» 표시 — 카드 배지와 같은 색 */
+.dwip{display:inline-flex;align-items:center;margin-top:5px;font-size:9px;font-weight:900;line-height:1;
+  letter-spacing:-.01em;padding:3px 8px;border-radius:999px;color:#3a2000;
+  background:linear-gradient(180deg,#ffd968,#eda019);border:1px solid rgba(40,20,0,.5);
+  box-shadow:0 0 12px -4px #ffc040}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px;margin:12px 0 4px}
 .stat{display:flex;align-items:center;gap:7px;font-size:10px;color:#bda9d0}
 .stat b{width:32px;flex:0 0 32px;font-weight:800;color:#e8d9f7;font-size:9.5px;letter-spacing:.02em;white-space:nowrap}
@@ -1625,6 +1645,11 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .ts-p img{width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 1.5px var(--c,#fff)}
 .ts-p span{font-size:7.5px;font-weight:700;white-space:nowrap;letter-spacing:-.02em}
 .ts-p.on{border-color:#ffe38a;background:rgba(242,194,48,.18)}
+/* 캐릭터 칩(2:2 편성 · 온라인 방)에 붙는 «미완성» — 카드 배지와 같은 색의 작은 표 */
+.pwip{font-style:normal;display:block;font-size:6.5px;font-weight:900;line-height:1;letter-spacing:-.03em;
+  white-space:nowrap;padding:2px 4px;margin-top:1px;border-radius:999px;color:#3a2000;
+  background:linear-gradient(180deg,#ffd968,#eda019);border:1px solid rgba(40,20,0,.5)}
+.ts-p .pwip{font-size:6px;padding:1.5px 3.5px}
 
 /* ---- 상단 팀 HUD — BLUE 2명 · RED 2명 + 판 스코어 ---- */
 .hud-teams{position:absolute;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 51px);

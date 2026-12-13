@@ -170,12 +170,15 @@ var P345 = (function () {
   function cardHTML(c, sel, badge) {
     if (!c) return '';
     var isSel = c.id === sel, locked = lockedOf(c.id);
-    return '<button class="card' + (isSel ? ' sel' : '') + (locked ? ' locked' : '') + (badge ? ' chipped' : '') + '" type="button" data-id="' + c.id + '" ' +
+    var wip = (typeof isWipChar === 'function') && isWipChar(c.id);
+    return '<button class="card' + (isSel ? ' sel' : '') + (locked ? ' locked' : '') + (wip ? ' wip' : '') + (badge ? ' chipped' : '') + '" type="button" data-id="' + c.id + '" ' +
       'style="--c:' + c.color + '" aria-pressed="' + (isSel ? 'true' : 'false') + '"' +
       (locked ? ' disabled aria-disabled="true"' : '') +
-      ' title="' + c.name + (locked ? ' — 잠김' : '') + '">' +
+      ' title="' + c.name + (locked ? ' — 잠김' : (wip ? ' — 미완성' : '')) + '">' +
       '<span class="rolechip">' + c.role + '</span>' +
-      '<span class="ring"><img alt="' + c.name + '" src="' + av(c.id) + '"></span>' +
+      '<span class="ring"><img alt="' + c.name + '" src="' + av(c.id) + '">' +
+      (wip ? '<i class="wipbadge">' + ((typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성') + '</i>' : '') +
+      '</span>' +
       '<span class="nm">' + (c.short || c.name) + '</span><span class="tt">' + c.title + '</span>' +
       (locked ? '<span class="lockbadge">🔒</span><span class="locklb">잠김</span>' : '') +
       (badge ? '<span class="pchip" style="--pc:' + badge[1] + '">' + badge[0] + '</span>' : '') +
@@ -239,7 +242,9 @@ var P345 = (function () {
         var c = charOf(id);
         if (!c) return '';
         return '<button class="opp' + (pick[part].r === id ? ' active' : '') + '" type="button" data-id="' + id +
-          '" style="--c:' + c.color + '"><img alt="' + c.name + '" src="' + av(id) + '"><span>' + (c.short || c.name) + '</span></button>';
+          '" style="--c:' + c.color + '"><img alt="' + c.name + '" src="' + av(id) + '"><span>' + (c.short || c.name) + '</span>' +
+          (((typeof isWipChar === 'function') && isWipChar(id)) ? '<i class="pwip">' + ((typeof WIP_TEXT !== 'undefined') ? WIP_TEXT : '미완성') + '</i>' : '') +
+          '</button>';
       }).join('') +
       '<button class="opp rand' + (pick[part].r === 'random' ? ' active' : '') + '" type="button" data-id="random" style="--c:#f2c230">' +
       '<span class="q">?</span><span>랜덤</span></button></div>';
