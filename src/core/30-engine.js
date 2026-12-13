@@ -883,15 +883,15 @@ function foresightCounter(B, seer, attacker, nx, ny) {
    근접 기본 공격에만 적용되고, 원거리 기본 공격은 단발 유지. */
 const M1 = {
   window: .95,     // 다음 타를 잇는 콤보 입력 창 (초)
-  cd: .24,         // 1→2→3 빠른 후딜
-  finCd: .66       // 막타 후 회복
+  cd: .42,         // 1→2→3 타 간격 — 전 캐릭터 체페리 «줌 펀치» 기준 (#10160)
+  finCd: .58       // 막타 후 회복 (같은 기준)
 };
-/* 캐릭터별 4연타 타격 간격 — BASIC_INFO.cd 를 실제 타 간격으로 쓰는 캐릭터만 적는다.
-   (기본은 M1.cd/M1.finCd 로 빠르게. 체페리 줌펀치만 표시되는 기본 쿨이 실제 타 간격이 되게
-    잡아 둔다 — #5444. 2026-12-13 #10120 으로 0.62 → 0.52 → 0.42초(막타 0.71 → 0.58초)까지 당겼다) */
-const M1_STEP_CD = {
-  zeppeli: { cd: .42, finCd: .58 }
-};
+/* 캐릭터별 4연타 타격 간격 — 이제 전 캐릭터가 위 M1.cd/M1.finCd(= 체페리 0.42/0.58초)를 쓴다.
+   BASIC_INFO.cd 와 같은 값이라 HUD 에 보이는 기본 공격 쿨과 실제 타 간격이 일치한다.
+   (#10160 으로 전원 통일 · 예전에는 체페리만 M1_STEP_CD 에 느리게 잡아 두었고
+    나머지는 M1 기본값 0.24/0.66초로 더 빨랐다)
+   특정 캐릭터만 다르게 할 일이 생기면 여기에 { cd, finCd } 를 적어 덮어쓴다. */
+const M1_STEP_CD = {};
 function m1NextStep(b) {
   return (b.m1T > 0 && b.m1Step >= 1 && b.m1Step < 4) ? b.m1Step + 1 : 1;
 }
@@ -900,7 +900,9 @@ function m1Params(cfg, step, mul) {
   const halfK = [0, .88, .94, 1.02, 1.20][step] || .88;
   const dmgK = [0, 1, 1, 1.45, 2.3][step] || 1;
   const knock = [0, 80, 80, 190, 1000][step] || 80;
-  /* 기본 4연타 경직 — 다음 M1(0.24초)보다 길게 잡아 진짜 콤보 락이 되게 한다 */
+  /* 기본 4연타 경직 — 4연타가 이어지는 동안 콤보 락이 되게 잡아 둔다.
+     (#10160 이후 타 간격이 0.42초 — 1~3타 경직 0.35초는 그보다 짧아서
+      딱 붙는 락은 아니고, 한 대 맞고 0.07초 틈이 생긴다. 타격감·피해는 그대로.) */
   const stun = [0, .35, .36, .36, .34][step] || .35;
   const lunge = [0, 160, 180, 220, 330][step] || 160;
   /* mul — 🦇 뱀서류 «사거리» 업그레이드 배율 (#9558). 실제 판정과 화면의 사거리 표시가
@@ -1147,13 +1149,15 @@ function castBasic(B, b, o) {
     }
     /* 🦇 뱀서류 — 체페리 4타는 «선라이트 옐로우 오버 드라이브» (#9874)
        원래 게임 3번 스킬(zeppeliS3)을 성우 음성만 빼고 그대로 발동한다.
-       1~3타는 기존 주먹이고, 컷신·궁 연출 잠금 없이 효과·판정·전류만 돈다. */
+       1~3타는 기존 주먹이고, 컷신·궁 연출 잠금 없이 효과·판정·전류만 돈다.
+       #10172 — 1:1 의 2.25초 모으기를 그대로 쓰면 4타가 2.25초 뒤에야 터져서
+       앞 타와 겹쳤다. 뱀서류만 «빠른 발동»(0.22초 선딜)으로 찍고, 막타 쿨도
+       다른 캐릭터 막타와 같은 0.58초로 짧게 둔다. 1:1 의 3번 스킬은 그대로. */
     if (B.mode === 'survive' && b.char.id === 'zeppeli' && step >= 4) {
       b.m1Step = step;
       b.m1T = .5;
-      /* 방전(2.32초)·전류(3.6초)가 끝나기 전에 또 찍지 않도록 막타 쿨을 길게 */
-      b.cd.basic = 2.4 * vsCd;
-      zeppeliS3(B, b, true);      /* noVoice — 성우 음성 없이 */
+      b.cd.basic = M1.finCd * vsCd;      /* 막타 회복 0.58초 — 콤보가 끊기지 않게 */
+      zeppeliS3(B, b, true, true);       /* noVoice · fast — 뱀서류 4타용 */
       if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
       return true;
     }
@@ -3182,6 +3186,10 @@ const ZEP_S3 = {
   strike: 2.32,         /* 방전 — 여기서 판정이 들어간다 */
   flash: 3.45,          /* 클립 마지막 “번쩍!” */
   end: 3.78,            /* 음원 길이(3.83초)에 맞춰 끝 */
+  /* 🦇 뱀서류 기본 4타(#10172) — 성우 음성 없이 쓰는 «빠른 발동» 박자.
+     원작 2.25초 모으기를 기다리면 4타가 뒤늦게 터져 앞 타와 겹쳤다.
+     0.16초에 손을 내지르고 0.22초에 방전 — 선딜 0.22초 안에 찌르기+황금 파문. */
+  fast: { thrust: .16, strike: .22, flash: .5, end: .9 },
   /* --- 판정 모양 (조준 표시와 판정이 같은 값을 쓴다) --- */
   radius: 124, half: 1.02, center: .92,
   lunge: 260,            /* 2.25초 손을 내지를 때 앞으로 밀리는 힘 — 2.32초 판정 때까지 앞으로 ~16px */
@@ -3191,15 +3199,15 @@ const ZEP_S3 = {
 };
 
 /* 조준 표시용 — 방전이 터질 자리(손끝 앞)의 중심. 내지르며 앞으로 미끄러지는 거리까지 더한다 */
-function zepS3AimCenter(b, ang) {
-  const S = GS.S;
-  const dt = Math.max(0, ZEP_S3.strike - ZEP_S3.thrust);
+function zepS3AimCenter(b, ang, fast) {
+  const S = GS.S, T = fast ? ZEP_S3.fast : ZEP_S3;
+  const dt = Math.max(0, T.strike - T.thrust);
   const travel = (ZEP_S3.lunge * S / DRAG) * (1 - Math.exp(-DRAG * dt));
   const d = b.r * ZEP_S3.center + travel;
   return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d, travel };
 }
 
-function zeppeliS3(B, b, noVoice) {
+function zeppeliS3(B, b, noVoice, fast) {
   const S = GS.S, a = aimOf(b);
   /* 자동 조준 — 누른 순간 가장 가까운 적을 향해 손끝 파문을 모은다 */
   const tgt = nearestEnemy(B, b, 1000 * S);
@@ -3207,7 +3215,7 @@ function zeppeliS3(B, b, noVoice) {
   b.face = ang;
   b.castFlash = Math.max(b.castFlash, .34);
   if (b.guard) lowerGuard(b);
-  b.zepS3 = { el: 0, step: 0, ang, dir: { x: a.x, y: a.y }, spin: 0, hits: 0 };
+  b.zepS3 = { el: 0, step: 0, ang, dir: { x: a.x, y: a.y }, spin: 0, hits: 0, fast: !!fast };
   /* 🦇 뱀서류 평타 4타(#9874) — 성우 음성만 빼고 그대로 쓴다.
      소리가 없으면 updateZepS3 이 경과 시간으로 2.25/2.32/3.45초를 잰다. */
   if (!noVoice) ZEPVOICE.play('s3');     /* 0ms — “선라이트 옐로우 오버 드라이브!” */
@@ -3226,11 +3234,13 @@ function updateZepS3(B, dt) {
     if (!st) continue;
     if (b.dead || B.over) { b.zepS3 = null; continue; }
     st.el += dt;
-    const at = ZEPVOICE.isPlaying('s3') ? ZEPVOICE.time('s3') : -1;
-    const t = at >= 0 ? at : st.el + ZEP_S3.skip;
+    /* 뱀서류 4타(fast)는 음성 없이 경과 시간으로만 잰다 */
+    const T = st.fast ? ZEP_S3.fast : ZEP_S3;
+    const at = (!st.fast && ZEPVOICE.isPlaying('s3')) ? ZEPVOICE.time('s3') : -1;
+    const t = at >= 0 ? at : st.el + (st.fast ? 0 : ZEP_S3.skip);
     const S = GS.S;
     /* 손끝에 모이는 황금 파문 — 내지르기 전까지 계속 튄다 */
-    if (st.step === 0 && t < ZEP_S3.thrust) {
+    if (st.step === 0 && t < T.thrust) {
       st.spin -= dt;
       if (st.spin <= 0) {
         st.spin = .07;
@@ -3241,10 +3251,10 @@ function updateZepS3(B, dt) {
           vx: rnd(-40, 40), vy: -rnd(30, 80), life: .34, dur: .34, color: '#ffe38a' });
       }
     }
-    if (st.step < 1 && t >= ZEP_S3.thrust) { st.step = 1; zepS3Thrust(B, b, st); }
-    if (st.step < 2 && t >= ZEP_S3.strike) { st.step = 2; zepS3Strike(B, b, st); }
-    if (st.step < 3 && t >= ZEP_S3.flash) { st.step = 3; zepS3Flash(B, b, st); }
-    if (st.step >= 3 && (!ZEPVOICE.isPlaying('s3') || t > ZEP_S3.end)) b.zepS3 = null;
+    if (st.step < 1 && t >= T.thrust) { st.step = 1; zepS3Thrust(B, b, st); }
+    if (st.step < 2 && t >= T.strike) { st.step = 2; zepS3Strike(B, b, st); }
+    if (st.step < 3 && t >= T.flash) { st.step = 3; zepS3Flash(B, b, st); }
+    if (st.step >= 3 && (st.fast || !ZEPVOICE.isPlaying('s3') || t > T.end)) b.zepS3 = null;
   }
 }
 
@@ -3266,7 +3276,7 @@ function zepS3Strike(B, b, st) {
   const tgt = nearestEnemy(B, b, 1000 * S);
   if (tgt) { st.ang = Math.atan2(tgt.y - b.y, tgt.x - b.x); b.face = st.ang; }
   const ang = st.ang;
-  const ctr = zepS3AimCenter(b, ang);
+  const ctr = zepS3AimCenter(b, ang, st.fast);
   const R = ZEP_S3.radius * S * vsReachMul(b);   /* 🦇 뱀서류 «사거리» 업그레이드 반영 (#9874) */
   /* “푸화악” 황금 번개 */
   addFx(B, { t: 'shockwave', x: ctr.x, y: ctr.y, r: R * .95, life: .5, dur: .5, color: '#ffe38a' });

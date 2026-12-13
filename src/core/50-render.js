@@ -2379,6 +2379,42 @@ function aimRGBA(hex, a) {
   return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
 }
 
+/* 체페리 «선라이트 옐로우 오버 드라이브» 방전 조준 표시.
+   손끝 앞을 중심으로 R124 · 앞 117°(±1.02rad) 부채꼴 — 엔진의 ZEP_S3 · zepS3AimCenter 와
+   같은 값을 쓴다. 각성 전 3번 스킬과 🦇 뱀서류 기본 4타(#10172)가 같은 그림을 쓴다.
+     fast — 뱀서류 4타(0.22초 선딜). mul — 뱀서류 «사거리» 업그레이드 배율. */
+function drawZepS3Aim(c, B, p, ang, S, phase, fast, mul, tag) {
+  const rm = (isFinite(mul) && mul > 0) ? mul : 1;
+  const R = ZEP_S3.radius * S * rm, half = ZEP_S3.half;
+  const ctr = zepS3AimCenter(p, ang, fast);
+  const gold = '#ffe38a';
+  aimSector(c, ctr.x, ctr.y, R, ang, half, gold, S, phase);
+  /* 테두리에서 튀는 잔가지 — 전기라는 걸 한눈에 */
+  c.save();
+  c.lineCap = 'round';
+  c.shadowColor = '#ffd23f'; c.shadowBlur = 10 * S;
+  for (let i = 0; i < 5; i++) {
+    const a2 = ang + (i / 4 - .5) * 2 * half * .9;
+    const r0 = R * .82, r1 = R * (.94 + .1 * Math.sin(phase * 9 + i));
+    const bx = ctr.x + Math.cos(a2) * r0, by = ctr.y + Math.sin(a2) * r0;
+    c.beginPath();
+    c.moveTo(bx, by);
+    c.lineTo(ctr.x + Math.cos(a2 + .12) * (r0 + (r1 - r0) * .5), ctr.y + Math.sin(a2 + .12) * (r0 + (r1 - r0) * .5));
+    c.lineTo(ctr.x + Math.cos(a2) * r1, ctr.y + Math.sin(a2) * r1);
+    c.globalAlpha = .55 + .35 * Math.sin(phase * 13 + i * 1.7);
+    c.strokeStyle = i % 2 ? gold : '#fffdf5'; c.lineWidth = 1.9 * S;
+    c.stroke();
+  }
+  c.restore();
+  /* 손끝의 파문 구슬 */
+  c.save();
+  c.globalAlpha = .6 + .25 * Math.sin(phase * 10);
+  c.strokeStyle = '#fff6cf'; c.lineWidth = 2.6 * S;
+  c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .46, 0, TAU); c.stroke();
+  c.restore();
+  aimTag(c, B, p.x, p.y + p.r + 26 * S, tag, gold, S);
+}
+
 /* 조준 방향으로 len만큼 진행하며 벽(마진=margin)에 닿으면 최대 maxB번 반사한 경로 */
 function aimTrace(x0, y0, ang, len, margin, bx, maxB) {
   const pts = [{ x: x0, y: y0 }], bounces = [];
@@ -2809,7 +2845,13 @@ function drawAimGuide(c, B) {
       const tagX = p.x - Math.cos(ang) * (p.r + 34 * S);
       const tagY = p.y - Math.sin(ang) * (p.r + 34 * S);
       const slam = (GS.mode === 'survive' && p.char.id === 'jonathan' && step >= 4);
-      if (slam) {
+      /* 🦇 뱀서류 — 체페리 4타는 «선라이트 옐로우 오버 드라이브»(#9874)
+         실제 판정(손끝 앞 R124 부채꼴 방전)을 그대로 보여 준다 (#10172). */
+      const zepZap = (GS.mode === 'survive' && p.char.id === 'zeppeli' && step >= 4);
+      if (zepZap) {
+        drawZepS3Aim(c, B, p, ang, S, phase, true, rm,
+          '4타 · 선라이트 옐로우' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
+      } else if (slam) {
         /* 4타 내려찍기 — 착지점을 중심으로 한 «원» 이 실제 맞는 범위다 */
         const L = P.reach * S * .96, R = 66 * S;
         for (const off of arcs) {
@@ -3088,36 +3130,9 @@ function drawAimGuide(c, B) {
       'WRYYYY · 반경 ' + Math.round(DIO_S3.radius) + ' · ' + DIO_S3.hits + '연타 · 넉백 없음', vi, S);
   } else if (sh.t === 'zapsector') {
     /* 체페리 · 각성 전 3번 '선라이트 옐로우 오버 드라이브' — 근거리 방전 판정 그대로.
-       손끝 앞을 중심으로 R124 · 앞 117°(±1.02rad) 부채꼴. 엔진의 ZEP_S3 에서 읽는다.
        (각성 후 3번은 원래 궁극기 — 벽튕김 돌진 궤적을 그린다) */
-    const R = ZEP_S3.radius * S, half = ZEP_S3.half;
-    const ctr = zepS3AimCenter(p, ang);
-    const gold = '#ffe38a';
-    aimSector(c, ctr.x, ctr.y, R, ang, half, gold, S, phase);
-    /* 테두리에서 튀는 잔가지 — 전기라는 걸 한눈에 */
-    c.save();
-    c.lineCap = 'round';
-    c.shadowColor = '#ffd23f'; c.shadowBlur = 10 * S;
-    for (let i = 0; i < 5; i++) {
-      const a2 = ang + (i / 4 - .5) * 2 * half * .9;
-      const r0 = R * .82, r1 = R * (.94 + .1 * Math.sin(phase * 9 + i));
-      const bx = ctr.x + Math.cos(a2) * r0, by = ctr.y + Math.sin(a2) * r0;
-      c.beginPath();
-      c.moveTo(bx, by);
-      c.lineTo(ctr.x + Math.cos(a2 + .12) * (r0 + (r1 - r0) * .5), ctr.y + Math.sin(a2 + .12) * (r0 + (r1 - r0) * .5));
-      c.lineTo(ctr.x + Math.cos(a2) * r1, ctr.y + Math.sin(a2) * r1);
-      c.globalAlpha = .55 + .35 * Math.sin(phase * 13 + i * 1.7);
-      c.strokeStyle = i % 2 ? gold : '#fffdf5'; c.lineWidth = 1.9 * S;
-      c.stroke();
-    }
-    c.restore();
-    /* 손끝의 파문 구슬 */
-    c.save();
-    c.globalAlpha = .6 + .25 * Math.sin(phase * 10);
-    c.strokeStyle = '#fff6cf'; c.lineWidth = 2.6 * S;
-    c.beginPath(); c.arc(ctr.x, ctr.y, p.r * .46, 0, TAU); c.stroke();
-    c.restore();
-    aimTag(c, B, p.x, p.y + p.r + 26 * S, '선라이트 · R' + Math.round(ZEP_S3.radius) + ' · 맞으면 감전', gold, S);
+    drawZepS3Aim(c, B, p, ang, S, phase, false, 1,
+      '선라이트 · R' + Math.round(ZEP_S3.radius) + ' · 맞으면 감전');
   } else if (sh.t === 'zepcutter') {
     /* 체페리 S1 파문 커터 — 칼날은 조준에 보이는 세 갈래 선을 그대로 쓴다.
        1번선 −.18 · 2번선 0 · 3번선 +.18 (앞 세 번은 1 → 2 → 3번선으로 한 자루씩,
