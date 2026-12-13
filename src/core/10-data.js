@@ -1363,7 +1363,7 @@ const VILLAIN_IDS = ['dio','bruford','tarkus','jack','wangchan','doobie','straiz
    ============================================================ */
 const BASIC_INFO = {
   jonathan:  {ico:'👊', name:'파문 잽',    label:'파문잽', kind:'melee', dmg:9,  cd:.42, reach:76,  halfW:22, knock:230, hamon:5},
-  zeppeli:   {ico:'✊',  name:'줌 펀치',    label:'줌펀치', kind:'melee', dmg:10, cd:.62, reach:150, halfW:24, knock:250, hamon:5},
+  zeppeli:   {ico:'✊',  name:'줌 펀치',    label:'줌펀치', kind:'melee', dmg:10, cd:.52, reach:150, halfW:24, knock:250, hamon:5},
   speedwagon:{ico:'🎩', name:'모자 치기',   label:'모자',   kind:'melee', dmg:8,  cd:.44, reach:116, halfW:30, knock:230},
   dire:      {ico:'🗡', name:'파문 찌르기', label:'찌르기', kind:'melee', dmg:9,  cd:.42, reach:120, halfW:26, knock:220},
   straizo:   {ico:'✳',  name:'파문 파편',   label:'파편',   kind:'shot',  dmg:7,  cd:.46, proj:'needle',  speed:820, r:7,  life:.95},

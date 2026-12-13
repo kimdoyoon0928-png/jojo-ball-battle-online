@@ -2738,10 +2738,81 @@ function drawAimGuide(c, B) {
       const P = m1Params(cfg, step, rm);
       const halfW = P.halfW * S, start = p.r * .45;
       const len = Math.max(10, P.reach * S - start);
-      drawAimCorridor(c, B, p, ang, start, len, halfW, step >= 4 ? '#ff7a3a' : col, S,
-        { margin: 0, bounces: 0, phase: phase * 150, arrow: true });
-      aimTag(c, B, p.x, p.y + p.r + 26 * S,
-        step >= 4 ? '4타 막타 · 강제 날리기' : step + '타 / 4', step >= 4 ? '#ffb03a' : '#ffe38a', S);
+      /* 🦇 뱀서류 «갈래 주먹»(#9792) — 갈래 수만큼 범위 표시도 같이 늘어난다 (#9895)
+         Lv.1 = ang±0.22 두 갈래 · Lv.2 = ang-0.28 · ang · ang+0.28 세 갈래 */
+      const arcs = (typeof vsForkArcs === 'function') ? vsForkArcs(p) : [0];
+      /* 안내 글자는 «조준 반대쪽» 에 — 부채꼴/원을 가리지 않게 */
+      const tagX = p.x - Math.cos(ang) * (p.r + 34 * S);
+      const tagY = p.y - Math.sin(ang) * (p.r + 34 * S);
+      const slam = (GS.mode === 'survive' && p.char.id === 'jonathan' && step >= 4);
+      if (slam) {
+        /* 4타 내려찍기 — 착지점을 중심으로 한 «원» 이 실제 맞는 범위다 */
+        const L = P.reach * S * .96, R = 66 * S;
+        for (const off of arcs) {
+          const aa = ang + off, cx = p.x + Math.cos(aa) * L, cy = p.y + Math.sin(aa) * L;
+          c.save();
+          c.fillStyle = 'rgba(255,122,58,.16)';
+          c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
+          c.globalAlpha = .95; c.strokeStyle = off ? 'rgba(255,176,58,.8)' : '#ff7a3a';
+          c.lineWidth = 2.6 * S;
+          if (c.setLineDash) c.setLineDash([7 * S, 6 * S]);
+          c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
+          if (c.setLineDash) c.setLineDash([]);
+          /* 바닥 균열 표시 — 내려찍는 자리라는 것을 한 눈에 */
+          c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
+          c.strokeStyle = '#ffb03a'; c.lineWidth = 1.8 * S;
+          for (let i = 0; i < 6; i++) {
+            const a2 = i / 6 * TAU + .3;
+            c.beginPath();
+            c.moveTo(cx + Math.cos(a2) * R * .45, cy + Math.sin(a2) * R * .45);
+            c.lineTo(cx + Math.cos(a2) * R * 1.1, cy + Math.sin(a2) * R * 1.1);
+            c.stroke();
+          }
+          c.restore();
+        }
+        aimTag(c, B, tagX, tagY,
+          '4타 · 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffb03a', S);
+      } else {
+        if (arcs.length > 1) {
+          /* 갈래가 늘면 «부채꼴 여러 갈래» 로 그린다 — 어느 방향까지 닿는지 한눈에 (#9895) */
+          const R = P.reach * S;
+          for (const off of arcs) {
+            const aa = ang + off;
+            aimSector(c, p.x, p.y, R, aa, .17, off ? '#ffe9a8' : col, S, phase);
+            /* 갈래 끝 표시 — 세 갈래가 각각 어디까지 닿는지 보이게 */
+            if (off) {
+              c.save();
+              c.globalAlpha = .95; c.fillStyle = '#ffe9a8';
+              c.beginPath(); c.arc(p.x + Math.cos(aa) * R, p.y + Math.sin(aa) * R, 3.4 * S, 0, TAU); c.fill();
+              c.globalAlpha = .55; c.strokeStyle = '#ffe38a'; c.lineWidth = 1.6 * S;
+              c.beginPath();
+              c.moveTo(p.x + Math.cos(aa) * R * .3, p.y + Math.sin(aa) * R * .3);
+              c.lineTo(p.x + Math.cos(aa) * R, p.y + Math.sin(aa) * R);
+              c.stroke();
+              c.restore();
+            }
+          }
+          /* 갈래 전체를 묶는 바깥 호 */
+          const spread = Math.abs(arcs[0]) + .17;
+          c.save();
+          c.globalAlpha = .55; c.strokeStyle = col; c.lineWidth = 2 * S;
+          c.setLineDash([8 * S, 7 * S]);
+          c.lineDashOffset = -phase * 40 * S;
+          c.beginPath(); c.arc(p.x, p.y, R, ang - spread, ang + spread); c.stroke();
+          c.setLineDash([]);
+          c.globalAlpha = .5; c.fillStyle = col;
+          c.beginPath(); c.moveTo(p.x, p.y);
+          c.arc(p.x, p.y, R, ang - spread, ang + spread);
+          c.closePath(); c.globalAlpha = .07; c.fill();
+          c.restore();
+        } else {
+          drawAimCorridor(c, B, p, ang, start, len, halfW, col, S,
+            { margin: 0, bounces: 0, phase: phase * 150, arrow: true });
+        }
+        aimTag(c, B, tagX, tagY,
+          (step >= 4 ? '4타 막타 · 강제 날리기' : step + '타 / 4') + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''),
+          step >= 4 ? '#ffb03a' : '#ffe38a', S);
+      }
     } else {
       const halfW = (cfg.r || 8) * S;
       const len = (cfg.speed || 760) * (cfg.life || 1.05) * S * rm;

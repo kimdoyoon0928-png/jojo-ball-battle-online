@@ -277,6 +277,10 @@ const VSURV = (function () {
   function begin() {
     GS.mode = 'survive';
     GS.screen = 'battle';
+    /* 새 판을 시작할 때마다 «뱀서류 HUD» 를 다시 확실하게 켜 둔다.
+       (판을 꺼다가 다시 시작하면 stop() 이 이 클래스를 지운 뒤라
+        1:1 스킬 버튼이 그대로 보이는 일이 있었다) */
+    try { UI.el.hud.classList.add('vs'); } catch (e) {}
     /* 뱀서류는 언제나 내가 조종한다 — 1:1 에서 켰던 AUTO 나 남은 입력이
        새 판으로 넘어와 캐릭터가 혼자 움직이지 않게 한다 (#8786) */
     GS.auto = false;
@@ -650,6 +654,7 @@ const VSURV = (function () {
       const me = V.me || V.party[0];
       if (me && !me.dead) manualBasic(B, me, MB.dir);
     }
+    tickSpecial(B, dt);          /* ⚔️ 특수 능력 게이지·꾹 누르기 (#9855) */
     updateGems(dt);
     updateItems(dt);
     cleanup();
@@ -807,6 +812,431 @@ const VSURV = (function () {
     return false;
   }
 
+  /* ============================================================
+     ⚔️ 뱀서류 — 캐릭터별 «특수 능력» 한 버튼 (#9842 · #9855)
+     ------------------------------------------------------------
+     이 모드에는 스킬·각성이 없다(#9130). 대신 캐릭터마다 대표 동작 하나를
+     오른쪽 «특수» 버튼 하나에 연결한다. 캐릭터별로 하나씩 새로 정해 줄 때는
+     이 표(VS_SP)에 한 줄만 더하면 된다 — 없는 캐릭터는 SP_DEF 로 떨어진다.
+
+       nm / short / ico : 버튼에 보이는 이름(전체 · 좁은 라벨 · 아이콘)
+       cd               : 쿨타임(초)
+       kind             : 동작 종류 — 아래 구현 하나로 간다
+         pluck  넓은 반원 베기          (죠나단 PLUCK 검 · 브루포드 흑기)
+         nova   내 몸 둘레를 한 번에    (토네이도 · 대지 분쇄 · 파문 폭발)
+         rush   전방 연속 타격          (스탠드 러시 · 파문 연격)
+         shot   부채꼴 사격             (나이프 · 메스 · 독침)
+         beam   직선 관통               (허밋 퍼플 채찍 · 공열안자경)
+         heavy  전방 강타               (묵직한 한 방)
+         tornado 게이지를 쓰며 «꾹 누르기» 회오리 — 체페리 전용 (#9855)
+     ============================================================ */
+  const SP_DEF = { nm: '필살 강타', short: '필살', ico: '✨', cd: 7, kind: 'heavy', mul: 3.2, r: 78, len: 118 };
+  /* 체페리 토네이도 — 쿨이 아니라 «게이지» 로 제한된다 (#9855) */
+  const SP_ZEP = {
+    nm: '토네이도 오버 드라이브', short: '토네이도', ico: '🌪', cd: .9, kind: 'tornado',
+    mul: 1.6, r: 96, tick: .26, drain: 30, regen: 19, gauge: 100, minG: 8
+  };
+  const VS_SP = {
+    jonathan: { nm: 'PLUCK 검 휘두르기', short: 'PLUCK', ico: '⚔️', cd: 7, kind: 'pluck', mul: 4.6, r: 176 },
+    zeppeli: SP_ZEP,
+    speedwagon: { nm: '톱니 모자 투척', short: '모자', ico: '🎩', cd: 6.5, kind: 'beam', mul: 3.4, len: 340, hw: 30, proj: 'hat' },
+    dio: { nm: '나이프 투척', short: '나이프', ico: '🔪', cd: 6.5, kind: 'shot', mul: 1.9, n: 5, spread: .44, spd: 880, proj: 'knife', pr: 9 },
+    dio3: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
+    dio6: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
+    bruford: { nm: '흑기사의 검격', short: '흑기', ico: '🩸', cd: 7, kind: 'pluck', mul: 3.9, r: 160 },
+    tarkus: { nm: '대지 분쇄', short: '대지', ico: '🪨', cd: 7.5, kind: 'nova', mul: 3.6, r: 170, knock: 560 },
+    jack: { nm: '메스 난무', short: '메스', ico: '🗡', cd: 6, kind: 'shot', mul: 1.5, n: 6, spread: .62, spd: 920, proj: 'scalpel', pr: 8 },
+    wangchan: { nm: '독침 사출', short: '독침', ico: '☠', cd: 6, kind: 'shot', mul: 1.4, n: 5, spread: .5, spd: 820, proj: 'needle', pr: 7, dot: 3 },
+    doobie: { nm: '독사의 광란', short: '독사', ico: '🐍', cd: 6.5, kind: 'rush', mul: 1.0, hits: 5, r: 126 },
+    jotaro: { nm: '오라러쉬', short: '오라', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
+    jotaro4: { nm: '오라러쉬', short: '오라', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
+    jotaro5: { nm: '오라러쉬', short: '오라', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
+    jotaro6: { nm: '오라러쉬', short: '오라', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
+    josuke: { nm: '도라라라라', short: '도라', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 132 },
+    giorno: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 132 },
+    jolyne: { nm: '스톤 프리 러시', short: '스톤', ico: '🧵', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 130 },
+    joseph2: { nm: '파문 오버드라이브', short: '파문', ico: '🌊', cd: 7, kind: 'nova', mul: 3.3, r: 152, knock: 470 },
+    joseph3: { nm: '허밋 퍼플 오버드라이브', short: '허밋', ico: '🪢', cd: 6.5, kind: 'beam', mul: 3.4, len: 330, hw: 26 },
+    joseph4: { nm: '허밋 퍼플 오버드라이브', short: '허밋', ico: '🪢', cd: 6.5, kind: 'beam', mul: 3.4, len: 330, hw: 26 },
+    caesar: { nm: '샤본 커터', short: '샤본', ico: '🫧', cd: 6.5, kind: 'shot', mul: 1.8, n: 4, spread: .42, spd: 760, proj: 'bubblecutter', pr: 12 },
+    straizo2: { nm: '공열안자경', short: '공열', ico: '👁', cd: 7, kind: 'beam', mul: 3.6, len: 350, hw: 24, laser: 1 },
+    lisalisa: { nm: '스네이크 머플러', short: '스네이크', ico: '🐍', cd: 7, kind: 'nova', mul: 3.3, r: 150, knock: 430 },
+    dire: { nm: '파문 찌르기', short: '찌르기', ico: '🗡', cd: 6.5, kind: 'beam', mul: 3.2, len: 230, hw: 24 },
+    straizo: { nm: '파문 연격', short: '연격', ico: '✳', cd: 6.5, kind: 'rush', mul: 1.0, hits: 5, r: 122 },
+    tonpetty: { nm: '선도 파문파', short: '선도', ico: '✴', cd: 7, kind: 'beam', mul: 3.4, len: 320, hw: 28 }
+  };
+  function spOf(id) { return VS_SP[id] || SP_DEF; }
+  function spDmg(b, spec, k) {
+    const cfg = basicOf(b.char.id);
+    return Math.max(1, Math.round(cfg.dmg * (spec.mul || 3.2) * (k == null ? 1 : k)));
+  }
+  /* 지점 한 곳을 둘러싼 적을 한 번에 */
+  function spPointHit(B, b, px, py, R, dmg, opt) {
+    opt = opt || {};
+    let hits = 0;
+    for (const t of enemiesOf(B, b)) {
+      if (t.dead) continue;
+      if (dist(t.x, t.y, px, py) > R + t.r) continue;
+      dealDamage(B, t, dmg, b, { defPierce: opt.pierce || .15, stun: opt.stun == null ? .35 : opt.stun, tag: 'vssp' });
+      const n = norm(t.x - px || rnd(-1, 1), t.y - py || rnd(-1, 1));
+      pushBall(t, n.x, n.y, (opt.knock || 320) * GS.S);
+      hits++;
+    }
+    return hits;
+  }
+
+  /* ⚔️ PLUCK 검 휘두르기 — 넓은 반원 베기 (죠나단) */
+  function spPluck(B, b, spec) {
+    const S = GS.S;
+    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const R = (spec.r || 170) * S * vsReachMul(b);
+    const dmg = spDmg(b, spec);
+    const hp = b.char.id === 'jonathan';
+    b.face = ang;
+    /* 검을 뽑아 드는 반짝임 — 0.1초 뒤에 크게 벤다 (원작 S2 와 같은 호흡) */
+    addFx(B, { t: 'grandslash', x: b.x + Math.cos(ang) * b.r, y: b.y + Math.sin(ang) * b.r, ang, len: 52 * S, life: .18, dur: .18, color: '#fff6cf', thick: .95 });
+    sparks(B, b.x + Math.cos(ang) * b.r, b.y + Math.sin(ang) * b.r, 6, '#fff6cf', 1.0);
+    SFX.play('slash');
+    if (hp) { try { VOICE.play('s2'); } catch (e) {} }
+    schedule(B, .1, function () {
+      if (b.dead || B.over || !B.started) return;
+      /* 시원한 검기 호 — 크게 두 꺼풀 */
+      addFx(B, { t: 'cleave', x: b.x, y: b.y, ang, r: R, life: .5, dur: .5, color: '#fff6cf' });
+      addFx(B, { t: 'cleave', x: b.x, y: b.y, ang, r: R * .72, life: .36, dur: .36, color: hp ? '#ffd23f' : b.char.color });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: R * .9, life: .34, dur: .34, color: '#ffe38a', w: 3.4 * S });
+      /* 호를 따라 흐르는 파문 스파크 */
+      for (let i = 0; i < 14; i++) {
+        const a = ang + (i / 13 - .5) * 1.9;
+        sparks(B, b.x + Math.cos(a) * R * .74, b.y + Math.sin(a) * R * .74, 2, hp ? '#ffe38a' : '#fff6cf', 1.4);
+      }
+      let hits = 0;
+      for (const t of enemiesOf(B, b)) {
+        if (t.dead) continue;
+        if (dist(t.x, t.y, b.x, b.y) > R + t.r) continue;
+        if (Math.abs(angDiff(Math.atan2(t.y - b.y, t.x - b.x), ang)) > Math.PI * .58) continue;
+        dealDamage(B, t, dmg, b, { defPierce: .2, stun: .5, tag: 'vssp' });
+        const n = norm(t.x - b.x || Math.cos(ang), t.y - b.y || Math.sin(ang));
+        pushBall(t, n.x, n.y, 560 * S);
+        addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .8, r2: t.r * 2.8, life: .42, dur: .42, color: '#ffe38a', w: 3.4 * S });
+        sparks(B, t.x, t.y, 8, hp ? '#ffb03a' : b.char.color, 1.5);
+        hits++;
+      }
+      B.shake = Math.max(B.shake, 10 * S);
+      B.hitStop = Math.max(B.hitStop, .05);
+      B.flash = Math.max(B.flash, .1); B.flashColor = '#fff6cf';
+      SFX.play('heavy');
+      if (hits && b.isPlayer && B.nums.length < 18) {
+        B.nums.push({ x: b.x, y: b.y - b.r - 26 * S, vx: 0, vy: -40, life: .8, max: .8,
+          text: hp ? 'PLUCK!' : '일도양단!', color: '#ffe38a', size: 13 });
+      }
+    });
+    return true;
+  }
+
+  /* 🌪 내 몸 둘레를 한 번에 (회오리 · 대지 분쇄 · 파문 폭발) */
+  function spNova(B, b, spec) {
+    const S = GS.S;
+    const R = (spec.r || 150) * S * vsReachMul(b);
+    const dmg = spDmg(b, spec);
+    addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: R * 1.35, life: .46, dur: .46, color: '#ffb03a' });
+    addFx(B, { t: 'tornado', x: b.x, y: b.y, r: R * .46, life: .5, dur: .5, color: '#ffd23f', big: 1 });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r, r2: R * 1.2, life: .4, dur: .4, color: '#ffe38a', w: 4.4 * S });
+    sparks(B, b.x, b.y, 22, '#ffe38a', 1.9);
+    const hits = ringHit(B, b, R, dmg, { knock: spec.knock || 380, stun: .45 });
+    B.shake = Math.max(B.shake, 9 * S);
+    B.hitStop = Math.max(B.hitStop, .05);
+    SFX.play('heavy');
+    return hits >= 0;
+  }
+
+  /* 👊 전방 연속 타격 (스탠드 러시 · 파문 연격) */
+  function spRush(B, b, spec) {
+    const S = GS.S;
+    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const R = (spec.r || 130) * S * vsReachMul(b);
+    const n = spec.hits || 5;
+    const dmg = spDmg(b, spec);
+    b.face = ang;
+    for (let i = 0; i < n; i++) {
+      schedule(B, .04 + i * .07, function () {
+        if (b.dead || B.over || !B.started) return;
+        const last = i === n - 1;
+        const aa = ang + (i % 2 ? .16 : -.16);
+        addFx(B, { t: 'fist', x: b.x, y: b.y, ang: aa, len: R * .8, sr: b.r,
+          step: 1 + (i % 3), fin: last ? 1 : 0, hamon: 0, sc: .92, life: .2, dur: .2, color: '#ffe9a8' });
+        let got = 0;
+        for (const t of enemiesOf(B, b)) {
+          if (t.dead) continue;
+          if (dist(t.x, t.y, b.x, b.y) > R + t.r) continue;
+          if (Math.abs(angDiff(Math.atan2(t.y - b.y, t.x - b.x), ang)) > Math.PI * .58) continue;
+          dealDamage(B, t, last ? Math.round(dmg * 2) : dmg, b, { stun: .12, tag: 'vsrush' });
+          const nn = norm(t.x - b.x || Math.cos(ang), t.y - b.y || Math.sin(ang));
+          pushBall(t, nn.x, nn.y, (last ? 480 : 130) * S);
+          got++;
+        }
+        if (got) {
+          B.hitStop = Math.max(B.hitStop, last ? .06 : .03);
+          B.shake = Math.max(B.shake, (last ? 8 : 3.4) * S);
+          m1HitSound(last ? 3 : 1 + (i % 3));
+        }
+        if (last) SFX.play('heavy');
+      });
+    }
+    SFX.play('slash');
+    return true;
+  }
+
+  /* 🔪 부채꼴 사격 (나이프 · 메스 · 독침 · 샤본 커터) */
+  function spShot(B, b, spec) {
+    const S = GS.S;
+    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const n = spec.n || 3, spread = spec.spread || .34;
+    const dmg = spDmg(b, spec);
+    b.face = ang;
+    for (let i = 0; i < n; i++) {
+      const off = n === 1 ? 0 : (i / (n - 1) - .5) * spread * 2;
+      const aa = ang + off;
+      addProj(B, {
+        kind: spec.proj || 'cutter', x: b.x + Math.cos(aa) * (b.r + 6), y: b.y + Math.sin(aa) * (b.r + 6),
+        vx: Math.cos(aa) * (spec.spd || 820) * S, vy: Math.sin(aa) * (spec.spd || 820) * S,
+        dmg: dmg, owner: b, color: b.char.color, life: (spec.life || 1.0) * vsReachMul(b),
+        r: (spec.pr || 9) * S, pierce: 0, bounces: 0, knock: 230
+      });
+    }
+    addFx(B, { t: 'ring', x: b.x + Math.cos(ang) * b.r, y: b.y + Math.sin(ang) * b.r, r: 4 * S, r2: 26 * S, life: .2, dur: .2, color: b.char.color, w: 2.4 * S });
+    sparks(B, b.x + Math.cos(ang) * b.r, b.y + Math.sin(ang) * b.r, 8, b.char.color, 1.0);
+    SFX.play('shoot');
+    return true;
+  }
+
+  /* 🪢 직선 관통 (허밋 퍼플 채찍 · 공열안자경 · 톱니 모자) */
+  function spBeam(B, b, spec) {
+    const S = GS.S;
+    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const L = (spec.len || 320) * S * vsReachMul(b);
+    const dmg = spDmg(b, spec);
+    b.face = ang;
+    const x1 = b.x + Math.cos(ang) * b.r * .5, y1 = b.y + Math.sin(ang) * b.r * .5;
+    const x2 = b.x + Math.cos(ang) * L, y2 = b.y + Math.sin(ang) * L;
+    if (spec.laser) {
+      addFx(B, { t: 'laser', x: x1, y: y1, ang, len: L, w: 9 * S, color: '#ff4a2e', core: '#ffd9c4', life: .32, dur: .32 });
+    } else {
+      addFx(B, { t: 'beam', x: x1, y: y1, ang, len: L, big: 1, color: spec.proj === 'hat' ? '#ffe38a' : b.char.color, life: .34, dur: .34 });
+      addFx(B, { t: 'ring', x: x1, y: y1, r: 4 * S, r2: 30 * S, life: .24, dur: .24, color: b.char.color, w: 2.6 * S });
+    }
+    const hits = lineHit(B, b, x1, y1, x2, y2, (spec.hw || 26) * S, dmg, { knock: spec.knock || 340, stun: .4, defPierce: .15 });
+    sparks(B, x2, y2, 10, b.char.color, 1.2);
+    B.shake = Math.max(B.shake, 7 * S);
+    B.hitStop = Math.max(B.hitStop, .04);
+    SFX.play(spec.laser ? 'zap' : 'heavy');
+    return hits >= 0;
+  }
+
+  /* ✨ 전방 강타 (묵직한 한 방) */
+  function spHeavy(B, b, spec) {
+    const S = GS.S;
+    const ang = Math.atan2(b.aim.y || 0, b.aim.x || 1);
+    const L = (spec.len || 118) * S * vsReachMul(b);
+    const R = (spec.r || 78) * S;
+    const dmg = spDmg(b, spec);
+    const px = b.x + Math.cos(ang) * L, py = b.y + Math.sin(ang) * L;
+    b.face = ang;
+    addFx(B, { t: 'slam', x: px, y: py, r: R, life: .42, dur: .42, color: '#ffe38a' });
+    addFx(B, { t: 'shockwave', x: px, y: py, r: R * 1.9, life: .42, dur: .42, color: '#ffb03a' });
+    addFx(B, { t: 'fist', x: px, y: py - 46 * S, ang: Math.PI / 2, len: 50 * S, sr: b.r, step: 4, fin: 1, hamon: 0, sc: 1.15, life: .3, dur: .3, color: '#ffe9a8' });
+    const hits = spPointHit(B, b, px, py, R, dmg, { knock: spec.knock || 460, stun: .5 });
+    B.shake = Math.max(B.shake, 10 * S);
+    B.hitStop = Math.max(B.hitStop, .05);
+    SFX.play('heavy');
+    return hits >= 0;
+  }
+
+  /* ---- 체페리 — 게이지 · 꾹 누르기 토네이도 (#9855) ---- */
+  function spGauge(b) {
+    if (!b.vs) return SP_ZEP.gauge;
+    if (b.vs.spG == null) b.vs.spG = SP_ZEP.gauge;
+    return b.vs.spG;
+  }
+  function spTornadoOn(b) { return !!(b && b.tornado && b.tornado.hold); }
+
+  function spTornadoStart(B, b) {
+    if (!b || b.dead || spTornadoOn(b)) return false;
+    if (!B || B.over || !B.started) return false;
+    const g = spGauge(b);
+    if (g < SP_ZEP.minG) return false;
+    const S = GS.S;
+    const R = SP_ZEP.r * S * vsReachMul(b);
+    const cfg = basicOf(b.char.id);
+    b.tornado = {
+      hold: 1, t: 9, tick: 0, gap: SP_ZEP.tick, ang: b.face,
+      hits: {}, n: 0, mul: SP_ZEP.mul, ham: 1, R: R, dmg: cfg.dmg * 1.05
+    };
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 3.6, life: .4, dur: .4, color: '#ffe38a', w: 4.2 * S });
+    addFx(B, { t: 'tornado', x: b.x, y: b.y, r: b.r * 1.5, life: .36, dur: .36, color: '#fff6cf', big: 1 });
+    sparks(B, b.x, b.y, 16, '#ffe38a', 1.7);
+    B.shake = Math.max(B.shake, 7 * S);
+    SFX.play('whirl');
+    if (b.isPlayer) {
+      if (B.nums.length < 18) B.nums.push({ x: b.x, y: b.y - b.r - 28 * S, vx: 0, vy: -44, life: .85, max: .85, text: '토네이도 오버 드라이브!', color: '#ffe38a', size: 13 });
+      try { ZEPVOICE.play('s2', .95); } catch (e) {}
+    }
+    return true;
+  }
+
+  function spTornadoEnd(B, b, quiet) {
+    if (!spTornadoOn(b)) return;
+    const tn = b.tornado;
+    tn.hold = 0;
+    tn.t = 0;                       /* updateTornado 의 «마지막 한 바퀴» 연출로 끝난다 */
+    if (b.cd) b.cd.vsp = Math.max(b.cd.vsp || 0, SP_ZEP.cd);
+    if (quiet) { try { ZEPVOICE.stop('s2', 120); } catch (e) {} }
+  }
+
+  /* 누름/놓음 — 화면(내 공)과 온라인(남의 공) 모두 같은 길로 들어온다 */
+  function spHoldSet(b, on) {
+    if (!b || !b.vs) return;
+    const spec = spOf(b.char.id);
+    if (spec.kind !== 'tornado') return;
+    if (on) {
+      b.vs.spHold = true;
+      if (!V.remote || b.isPlayer) spTornadoStart(V.B, b);
+    } else {
+      b.vs.spHold = false;
+      if (!V.remote || b.isPlayer) spTornadoEnd(V.B, b, true);
+    }
+  }
+
+  /* 특수 능력 — 게이지 회복/소모 · 누르고 있는 동안 유지 (#9855) */
+  function tickSpecial(B, dt) {
+    if (!V || !V.party) return;
+    for (const b of V.party) {
+      if (!b.vs) continue;
+      const spec = spOf(b.char.id);
+      if (spec.kind !== 'tornado') continue;
+      if (b.vs.spG == null) b.vs.spG = SP_ZEP.gauge;
+      /* iOS 가 pointerup 을 놓쳐도 영원히 돌지 않게 —
+         «화면에 손가락이 하나도 없는데» 아직 돌고 있을 때만 멈춘다.
+         (다른 손가락으로 조이스틱을 잡고 있으면 그대로 둔다) */
+      if (b.vs.spHold && b.isPlayer && !V.remote &&
+          typeof PTR !== 'undefined' && PTR && PTR.down && PTR.down.size === 0) {
+        b.vs.spHold = false;
+      }
+      const on = spTornadoOn(b);
+      if (on) {
+        b.vs.spG = Math.max(0, b.vs.spG - SP_ZEP.drain * dt);
+        if (b.dead || V.over || V.paused || !b.vs.spHold || b.vs.spG <= 0) spTornadoEnd(B, b, true);
+        else if (b.tornado) b.tornado.t = Math.max(b.tornado.t, .3);
+      } else if (b.vs.spG < SP_ZEP.gauge) {
+        b.vs.spG = Math.min(SP_ZEP.gauge, b.vs.spG + SP_ZEP.regen * dt);
+      }
+    }
+  }
+
+  /* 특수 능력 발동 — tap(대부분) · hold(체페리) 공통 입구 */
+  function specialCast(B, b, opts) {
+    if (!V || !B || !b || !b.vs) return false;
+    if (!B.started || B.over || V.over) return false;
+    if (b.dead || b.stun > 0 || b.bdLock || b.dioS3Root || b.charge) return false;
+    if (B.cutin || B.awkCine) return false;
+    if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;
+    const spec = spOf(b.char.id);
+    if (spec.kind === 'tornado') return spTornadoStart(B, b);
+    if ((b.cd.vsp || 0) > 0) return false;
+    /* 조준 — 가장 가까운 적 (끌어서 조준한 방향이 있으면 그것) */
+    if (opts && opts.dir && (opts.dir.x || opts.dir.y)) { b.aim = { x: opts.dir.x, y: opts.dir.y }; }
+    else {
+      const t = nearestFoeTo(b.x, b.y);
+      if (t) b.aim = norm(t.x - b.x, t.y - b.y);
+      else if (!b.aim || (!b.aim.x && !b.aim.y)) b.aim = { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0) };
+    }
+    /* 게스트 — 판정은 방장이 한다 (방장이 낸 이펙트를 그대로 받는다) */
+    if (V.remote) {
+      b.cd.vsp = spec.cd;
+      try { remoteCast(b, 'vsp', null); } catch (e) {}
+      return true;
+    }
+    b.cd.vsp = spec.cd;
+    b.castFlash = Math.max(b.castFlash || 0, .18);
+    b.atkAnimT = .22;
+    if (spec.kind === 'pluck') return spPluck(B, b, spec);
+    if (spec.kind === 'nova') return spNova(B, b, spec);
+    if (spec.kind === 'rush') return spRush(B, b, spec);
+    if (spec.kind === 'shot') return spShot(B, b, spec);
+    if (spec.kind === 'beam') return spBeam(B, b, spec);
+    return spHeavy(B, b, spec);
+  }
+
+  /* 「특수」 버튼 — 누름 */
+  function specialDown(pid) {
+    const B = V && V.B, b = V && V.me;
+    if (!B || !b || b.dead || V.over || V.paused) return false;
+    const spec = spOf(b.char.id);
+    if (spec.kind === 'tornado') {
+      if (spGauge(b) < SP_ZEP.minG) return false;
+      b.vs.spPid = (typeof pid === 'number') ? pid : null;
+      if (V.remote) { try { vsNetSend('vsi', { k: vsMyKey(), c: 'vsph' }); } catch (e) {} }
+      spHoldSet(b, true);
+      return true;
+    }
+    return specialCast(B, b, null);
+  }
+  /* 「특수」 버튼 — 뗌 */
+  function specialUp() {
+    const b = V && V.me;
+    if (!b || !b.vs) return;
+    if (spOf(b.char.id).kind !== 'tornado') return;
+    if (!b.vs.spHold) return;
+    if (V.remote) { try { vsNetSend('vsi', { k: vsMyKey(), c: 'vsphoff' }); } catch (e) {} }
+    b.vs.spPid = null;
+    spHoldSet(b, false);
+  }
+
+  /* 버튼에 «이 캐릭터의 특수 능력» 을 그려 넣고 쿨·게이지를 보여 준다 */
+  function syncSpecialBtn() {
+    if (!V || !UI || !UI.el || !UI.el.vsp) return;
+    const p = V.me || V.party[0];
+    const el = UI.el.vsp;
+    if (!p || !p.vs) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const spec = spOf(p.char.id);
+    if (el.__spChar !== p.char.id) {
+      el.__spChar = p.char.id;
+      const ico = el.querySelector('.ico');
+      const lbl = el.querySelector('.lbl');
+      if (ico) ico.textContent = spec.ico;
+      if (lbl) lbl.textContent = spec.short;
+      el.style.setProperty('--c', p.char.color);
+      el.setAttribute('title', spec.nm);
+      el.setAttribute('aria-label', spec.nm + ' (특수 능력)');
+      /* 게이지가 있는 캐릭터(체페리)만 막대를 보인다 */
+      el.classList.toggle('hasg', spec.kind === 'tornado');
+    }
+    const gEl = el.querySelector('.spg b');
+    if (gEl) {
+      const g = spGauge(p);
+      gEl.style.width = (clamp(g / SP_ZEP.gauge, 0, 1) * 100).toFixed(1) + '%';
+      gEl.style.background = g < SP_ZEP.minG ? '#8d7aa3' : 'linear-gradient(90deg,#7bf5a0,#f2c230)';
+    }
+    const cd = p.cd.vsp || 0;
+    const cool = el.querySelector('.cool');
+    const txt = el.querySelector('.cdn');
+    if (cd > .05) {
+      el.classList.add('used'); el.classList.remove('ready');
+      if (cool) {
+        cool.style.opacity = '1';
+        cool.style.background = 'conic-gradient(rgba(0,0,0,.62) ' + (clamp(cd / spec.cd, 0, 1) * 360).toFixed(0) + 'deg, rgba(0,0,0,0) 0deg)';
+      }
+      if (txt) txt.textContent = cd >= 1 ? String(Math.ceil(cd)) : cd.toFixed(1);
+    } else {
+      el.classList.remove('used');
+      el.classList.add('ready');
+      if (cool) cool.style.opacity = '0';
+      if (txt) txt.textContent = '';
+    }
+    /* 게이지가 없으면 «쓸 수 없음» 으로 흐리게 */
+    el.classList.toggle('nope', spec.kind === 'tornado' && spGauge(p) < SP_ZEP.minG && !spTornadoOn(p));
+  }
+
   function basicWave(B, b, ang) {
     const lv = b.vs.up.barng | 0;
     const rad = (34 + lv * 9) * GS.S * b.vs.reach;
@@ -902,6 +1332,7 @@ const VSURV = (function () {
     const vs = b.vs;
     if (!vs) return slot === 'basic';
     if (slot === 'basic') return true;
+    if (slot === 'vsp') return true;              /* ⚔️ 뱀서류 특수 능력 — 늘 쓸 수 있다 (#9842) */
     if (vs.noSkill) return false;              /* 뱀서류 — 스킬·각성 자리 자체가 없다 (#9130) */
     if (slot === 's1') return vs.unlock.s1 || b.awkT > 0;
     if (slot === 's2') return vs.unlock.s2 || b.awkT > 0;
@@ -1555,6 +1986,7 @@ const VSURV = (function () {
     if (xt && p) xt.textContent = Math.floor(p.vs.xp) + ' / ' + p.vs.need;
     syncButtons();
     syncSkillToggle();
+    syncSpecialBtn();            /* ⚔️ 특수 능력 버튼 — 이름 · 쿨 · 게이지 (#9842) */
   }
 
   /* #9721 — «다음 웨이브» 건너뛰기 칩 보이기/숨기기.
@@ -2550,6 +2982,7 @@ const VSURV = (function () {
       for (k in V.me.cd) if (V.me.cd[k] > 0) V.me.cd[k] = Math.max(0, V.me.cd[k] - dt);
     }
     if (MB.on && !holdWatch() && !V.paused && !V.over && V.me && !V.me.dead) manualBasic(B, V.me, MB.dir);
+    tickSpecial(B, dt);          /* ⚔️ 특수 능력 게이지 — 게스트 화면도 같이 돈다 (#9855) */
     /* 이 화면에는 투사체 시뮬이 없다 — 방금 만든 투사체가 얼어붙어 남지 않게 지운다 */
     if (B.projs && B.projs.length) B.projs.length = 0;
     for (const b of V.party) {
@@ -2597,6 +3030,9 @@ const VSURV = (function () {
       const n = norm(p.ax, p.ay); b.netCtl.ax = n.x; b.netCtl.ay = n.y;
     }
     if (p.c && !b.dead) {
+      /* ⚔️ 특수 능력 «꾹 누르기» — 판정은 방장이 낸다 (#9855) */
+      if (p.c === 'vsph') { spHoldSet(b, true); return; }
+      if (p.c === 'vsphoff') { spHoldSet(b, false); return; }
       const d = p.d ? { x: p.d.x, y: p.d.y } : null;
       b.aim = d ? { x: d.x, y: d.y } : b.aim;
       castSkill(V.B, b, p.c, d ? { dir: d } : null);
@@ -3059,6 +3495,16 @@ const VSURV = (function () {
     holdAim: holdAim,
     holdEnd: holdEnd,
     holdOn: function () { return MB.on; },
+    /* ⚔️ 특수 능력 버튼 (#9842 · #9855) — 60-ui 가 부른다 */
+    specialCast: specialCast,
+    specialDown: specialDown,
+    specialUp: specialUp,
+    specialInfo: function (id) {
+      const p = V && (V.me || V.party[0]);
+      const spec = spOf(id || (p && p.char.id) || '');
+      return { nm: spec.nm, short: spec.short, ico: spec.ico, cd: spec.cd, kind: spec.kind,
+        gauge: spec.kind === 'tornado' ? spGauge(p) : null };
+    },
     guestCards: guestCards,
     coopDbg: function () { return { got: VN.got || 0, lastK: VN.lastK || null, keys: VN.keys.slice(), on: VN.on, host: VN.host }; },
     coopOn: function () { return VN.on; },

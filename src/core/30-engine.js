@@ -232,7 +232,7 @@ function spawnBall(B, charId, opt) {
     x: 0, y: 0, vx: 0, vy: 0, r: c.r * GS.S,
     hp: c.hp, maxHp: c.hp, dead: false, koT: 0,
     atkMul: c.atk, takenMul: c.taken, mass: c.mass, spdMul: c.spd,
-    cd: { s1: 0, s2: 0, ult: 0, basic: 0 },
+    cd: { s1: 0, s2: 0, ult: 0, basic: 0, vsp: 0 },
     aim: { x: 0, y: -1 }, face: -Math.PI / 2,
     lean: 0, squash: 0, hitFlash: 0, castFlash: 0,
     stun: 0, slowT: 0, buffAtkT: 0, buffSpdT: 0,
@@ -890,7 +890,7 @@ const M1 = {
    (기본은 M1.cd/M1.finCd 로 빠르게. 체페리 줌펀치만 표시되는 기본 쿨(0.62초)이
     실제 타 간격이 되게 느리게 잡았다 — #5444) */
 const M1_STEP_CD = {
-  zeppeli: { cd: .62, finCd: .84 }
+  zeppeli: { cd: .52, finCd: .71 }
 };
 function m1NextStep(b) {
   return (b.m1T > 0 && b.m1Step >= 1 && b.m1Step < 4) ? b.m1Step + 1 : 1;
@@ -955,6 +955,80 @@ function m1FistFx(B, b, ang, step, L, S, pow) {
   });
   /* 1·2·3타는 사용자가 보낸 주먹 소리, 4타(마지막 강타)는 아직 비어 있다 */
   m1HitSound(step);
+}
+
+/* 🦇 뱀서류 — 죠나단 평타 4타 «내려찍기» (#9828)
+   콤보 막타만 주먹 찌르기 대신, 몸을 띄워 전방 조준점을 내리친다.
+   · 착지점을 중심으로 «범위 안의 적을 한꺼번에» 때린다 (기본 1타의 1.75배 · 약한 넉백·경직)
+   · 바닥 균열 + 황금 파문 충격파 + 무거운 타격음
+   · 갈래 주먹(vs.fork) — 착지점이 부채꼴로 늘어난다 (양옆은 78% 피해)
+   · 사거리(vs.reach) — P.reach 에 이미 곱해져 착지 거리가 늘어난다
+   · 공격력(atkMul)·방어 관통·화상은 dealDamage 가 그대로 처리한다
+   · 연격(vs.multi) — 평타 뒤 manualBasic/autoBasic 의 extraHits 가 따로 붙는다 */
+function vsJonSlam(B, b, ang, P, cfg, hp) {
+  const S = GS.S;
+  const L = P.reach * S * .96;
+  const dmg0 = Math.round(cfg.dmg * 1.75 * (hp ? specialM1Mul(b) : 1));
+  const arcs = vsForkArcs(b);
+  const tips = arcs.map(function (off) {
+    return { x: b.x + Math.cos(ang + off) * L, y: b.y + Math.sin(ang + off) * L, off: off };
+  });
+  const R = (arcs.length > 1 ? 60 : 66) * S;      /* 착지점 충격 반경 */
+
+  /* ---- 판정 : 착지점에 가장 가까운 곳 기준으로 적마다 한 번씩 ---- */
+  let hits = 0;
+  for (const t of enemiesOf(B, b)) {
+    let best = null, bd = Infinity;
+    for (const p of tips) {
+      const d = dist(t.x, t.y, p.x, p.y);
+      if (d <= R + t.r && d < bd) { bd = d; best = p; }
+    }
+    if (!best) continue;
+    const dmg = best.off ? Math.round(dmg0 * .78) : dmg0;
+    dealDamage(B, t, dmg, b, { stun: .42, defPierce: .25, tag: 'vsslam' });
+    /* 약한 넉백 — 무리에서 살짝 밀려나되 곧바로 다시 달려들 수 있게 */
+    const n = norm(t.x - best.x, t.y - best.y);
+    if (n.x || n.y) pushBall(t, n.x, n.y, 170 * S);
+    hits++;
+  }
+
+  /* ---- 연출 : 착지점마다 균열 · 충격파 · 황금 파문 ---- */
+  for (const p of tips) {
+    const side = !!p.off;
+    addFx(B, { t: 'slam', x: p.x, y: p.y, r: R * (side ? .78 : 1), life: .5, dur: .5, color: side ? '#ffd98a' : '#ffe38a' });
+    addFx(B, { t: 'shockwave', x: p.x, y: p.y, r: R * 2.1, life: .46, dur: .46, color: '#ffb03a' });
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: R * .3, r2: R * 1.95, life: .34, dur: .34, color: '#ffe38a', w: 3.6 * S });
+    addFx(B, { t: 'aura', x: p.x, y: p.y, r: R * .72, life: .26, dur: .26, color: '#ffb03a' });
+    addFx(B, { t: 'burnmark', x: p.x, y: p.y, r: R * .6, life: .55, dur: .55, color: '#ffd23f' });
+    sparks(B, p.x, p.y, side ? 9 : 16, '#ffd23f', 1.9);
+    sparks(B, p.x, p.y, side ? 5 : 10, '#fff6cf', 1.5);
+  }
+  /* 내리치는 주먹 — 위에서 착지점으로 내려꽂힌다 */
+  {
+    const p0 = tips[0];
+    addFx(B, { t: 'fist', x: p0.x, y: p0.y - 54 * S, ang: Math.PI / 2, len: 56 * S, sr: b.r,
+      step: 4, fin: 1, hamon: 1, sc: 1.45, life: .34, dur: .34, color: '#ffe38a' });
+    /* 도약 궤적 — 공에서 착지점까지 솟았다가 내려오는 자취 */
+    for (let i = 1; i <= 5; i++) {
+      const q = i / 6;
+      addFx(B, { t: 'trail', x: b.x + (p0.x - b.x) * q, y: b.y + (p0.y - b.y) * q - Math.sin(q * Math.PI) * 26 * S,
+        r: b.r * (.85 - q * .35), life: .2 + q * .12, dur: .34, color: '#ffe38a' });
+    }
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 2.0, life: .24, dur: .24, color: '#ffe38a', w: 2.6 * S });
+  }
+
+  B.hitStop = Math.max(B.hitStop, .1);
+  B.shake = Math.max(B.shake, 14 * S);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#fff6cf';
+  SFX.play('heavy');
+  if (hits) {
+    SFX.play('clash');
+    if (B.nums.length < 18) {
+      B.nums.push({ x: tips[0].x, y: tips[0].y - 24 * S, vx: 0, vy: -30, life: .7, max: .7,
+        text: '내려찍기!', color: '#ffe38a', size: 13 });
+    }
+  }
+  return hits;
 }
 
 /* 체페리의 기본 공격 — 줌 펀치.
@@ -1067,13 +1141,39 @@ function castBasic(B, b, o) {
     if (b.char.id === 'jonathan' && step >= 4) {
       try { JONM1VOICE.play('m1', .95); } catch (e) {}
     }
-    /* 체페리 4타 — "받아라, 타커스!" */
-    if (b.char.id === 'zeppeli' && step >= 4) {
+    /* 체페리 4타 — "받아라, 타커스!" (🦇 뱀서류에서는 4타가 선라이트라 소리를 내지 않는다) */
+    if (b.char.id === 'zeppeli' && step >= 4 && B.mode !== 'survive') {
       try { ZEPVOICE.play('m1', .95); } catch (e) {}
+    }
+    /* 🦇 뱀서류 — 체페리 4타는 «선라이트 옐로우 오버 드라이브» (#9874)
+       원래 게임 3번 스킬(zeppeliS3)을 성우 음성만 빼고 그대로 발동한다.
+       1~3타는 기존 주먹이고, 컷신·궁 연출 잠금 없이 효과·판정·전류만 돈다. */
+    if (B.mode === 'survive' && b.char.id === 'zeppeli' && step >= 4) {
+      b.m1Step = step;
+      b.m1T = .5;
+      /* 방전(2.32초)·전류(3.6초)가 끝나기 전에 또 찍지 않도록 막타 쿨을 길게 */
+      b.cd.basic = 2.4 * vsCd;
+      zeppeliS3(B, b, true);      /* noVoice — 성우 음성 없이 */
+      if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
+      return true;
     }
     /* 디오 4타 — 사용자가 보낸 클립의 외침. 마지막 강타에서만, 누른 그 프레임에 0ms 로 */
     if (b.char.id === 'dio' && step >= 4) {
       try { DIOVOICE.play('m1', .95); } catch (e) {}
+    }
+    /* 🦇 뱀서류 — 죠나단 4타 «내려찍기» (#9828)
+       1~3타는 그대로 주먹이고, 콤보 막타만 내려찍기로 바뀐다.
+       1:1·2:2 등 다른 모드의 죠나단은 이 길로 오지 않는다 (B.mode 로 가른다). */
+    if (B.mode === 'survive' && b.char.id === 'jonathan' && step >= 4) {
+      b.m1Step = step;
+      b.m1T = .5;
+      b.cd.basic = M1.finCd * vsCd;
+      b.atkAnimT = .34;
+      b.squash = Math.max(b.squash, .13);
+      b.vx += a.x * 220 * S; b.vy += a.y * 220 * S;   /* 살짝 뛰어들며 */
+      vsJonSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0, a);
+      if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
+      return true;
     }
     b.m1Step = step;
     b.m1T = step >= 4 ? .5 : M1.window;      // 막타 뒤에는 핍 표시만 잠깐 유지
@@ -1198,6 +1298,11 @@ function flushPendCasts(B) {
 
 function castSkill(B, b, slot, opts) {
   if (b && b.netGuest && typeof netGuestCast === 'function') return netGuestCast(b, slot, opts);
+  /* 🦇 뱀서류 — 캐릭터별 «특수 능력» 한 버튼 (#9842).
+     이 모드의 유일한 1버튼 특수기라 스킬 잠금보다 먼저 처리한다. */
+  if (B.mode === 'survive' && slot === 'vsp' && typeof VSURV !== 'undefined' && VSURV.specialCast) {
+    return VSURV.specialCast(B, b, opts);
+  }
   /* 🦇 뱀서류 — 이 모드에는 캐릭터 고유 스킬·각성이 없다 (#9130).
      고른 캐릭터의 초상과 기본 공격(👊)·방어(🛡)만 쓴다 — 어떤 길로 들어와도 막는다. */
   if (B.mode === 'survive' && slot !== 'basic') return;
@@ -3094,7 +3199,7 @@ function zepS3AimCenter(b, ang) {
   return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d, travel };
 }
 
-function zeppeliS3(B, b) {
+function zeppeliS3(B, b, noVoice) {
   const S = GS.S, a = aimOf(b);
   /* 자동 조준 — 누른 순간 가장 가까운 적을 향해 손끝 파문을 모은다 */
   const tgt = nearestEnemy(B, b, 1000 * S);
@@ -3103,7 +3208,9 @@ function zeppeliS3(B, b) {
   b.castFlash = Math.max(b.castFlash, .34);
   if (b.guard) lowerGuard(b);
   b.zepS3 = { el: 0, step: 0, ang, dir: { x: a.x, y: a.y }, spin: 0, hits: 0 };
-  ZEPVOICE.play('s3');                 /* 0ms — “선라이트 옐로우 오버 드라이브!” */
+  /* 🦇 뱀서류 평타 4타(#9874) — 성우 음성만 빼고 그대로 쓴다.
+     소리가 없으면 updateZepS3 이 경과 시간으로 2.25/2.32/3.45초를 잰다. */
+  if (!noVoice) ZEPVOICE.play('s3');     /* 0ms — “선라이트 옐로우 오버 드라이브!” */
   /* 손끝에 파문이 모이기 시작한다 */
   const cx = b.x + Math.cos(ang) * b.r * .92, cy = b.y + Math.sin(ang) * b.r * .92;
   addFx(B, { t: 'aura', x: cx, y: cy, r: 40 * S, life: .5, dur: .5, color: '#ffe38a' });
@@ -3160,7 +3267,7 @@ function zepS3Strike(B, b, st) {
   if (tgt) { st.ang = Math.atan2(tgt.y - b.y, tgt.x - b.x); b.face = st.ang; }
   const ang = st.ang;
   const ctr = zepS3AimCenter(b, ang);
-  const R = ZEP_S3.radius * S;
+  const R = ZEP_S3.radius * S * vsReachMul(b);   /* 🦇 뱀서류 «사거리» 업그레이드 반영 (#9874) */
   /* “푸화악” 황금 번개 */
   addFx(B, { t: 'shockwave', x: ctr.x, y: ctr.y, r: R * .95, life: .5, dur: .5, color: '#ffe38a' });
   addFx(B, { t: 'ring', x: ctr.x, y: ctr.y, r: b.r * .5, r2: R * 1.25, life: .5, dur: .5, color: '#fff6cf', w: 6 * S });
@@ -3229,8 +3336,9 @@ function updateTornado(B, b, dt) {
   if (!tn) return;
   const S = GS.S;
   tn.t -= dt;
-  /* 유도 — 회오리가 도는 동안에도 적 쪽으로 부드럽게 꺾어 간다 */
-  if (tn.t > 0) {
+  /* 유도 — 회오리가 도는 동안에도 적 쪽으로 부드럽게 꺾어 간다.
+     🦇 뱀서류 꾹 누르기(tn.hold) 는 내가 조이스틱으로 끌고 가므로 유도하지 않는다 (#9855). */
+  if (tn.t > 0 && !tn.hold) {
     const tgt = nearestEnemy(B, b, 900 * S);
     if (tgt) {
       const cur = Math.atan2(b.vy, b.vx);
@@ -3263,18 +3371,22 @@ function updateTornado(B, b, dt) {
   const px = b.x, py = b.y;
   if (tn.tick > 0) tn.tick -= dt;
   if (tn.tick <= 0) {
-    tn.tick = .082;
+    tn.tick = tn.hold ? (tn.gap || .26) : .082;
     for (const t of enemiesOf(B, b)) {
       if (t.dead) continue;
       if (dist(t.x, t.y, b.x, b.y) > tn.R + t.r) continue;
       const have = tn.hits[t.id] || 0;
-      if (have >= 5) continue;
+      if (have >= (tn.hold ? 9999 : 5)) continue;
       tn.hits[t.id] = have + 1; tn.n++;
       const n = norm(t.x - b.x || rnd(-1, 1), t.y - b.y || rnd(-1, 1));
-      dealDamage(B, t, Math.round(tn.dmg * tn.mul), b, { defPierce: .1, stun: .12 });
-      if (have === 0) {
+      dealDamage(B, t, Math.round(tn.dmg * tn.mul), b, { defPierce: .1, stun: tn.hold ? .38 : .12 });
+      if (have === 0 && !tn.hold) {
         /* 회오리가 처음 닿은 순간 — “팡!!!” 황금 파문 폭발 (맞은 적 하나당 한 번) */
         zepTornadoPang(B, b, t, n);
+      } else if (tn.hold) {
+        /* 🦇 꾹 누르기(#9855) — 적을 회오리 «안에» 붙잡아 두고 계속 돌린다.
+           바깥으로 날려 버리면 회전이 의미가 없으니 살짝만 안쪽으로 끌어당긴다. */
+        pushBall(t, -n.x, -n.y, 80 * S);
       } else {
         pushBall(t, n.x, n.y, 230 * S);
       }
@@ -3300,11 +3412,13 @@ function updateTornado(B, b, dt) {
       if (t.dead) continue;
       if (dist(t.x, t.y, b.x, b.y) > (tn.R + 26 * S) + t.r) continue;
       const n = norm(t.x - b.x || rnd(-1, 1), t.y - b.y || rnd(-1, 1));
-      pushBall(t, n.x, n.y, 980 * S);
-      t.knockT = Math.max(t.knockT || 0, 1.0);
-      t.knockSpd = Math.max(t.knockSpd || 0, 980 * S);
+      pushBall(t, n.x, n.y, (tn.hold ? 380 : 980) * S);
+      if (!tn.hold) {
+        t.knockT = Math.max(t.knockT || 0, 1.0);
+        t.knockSpd = Math.max(t.knockSpd || 0, 980 * S);
+      }
     }
-    if (b.isPlayer) callout(B, '토네이도 오버 드라이브!', '#ffe38a', '파문 회오리');
+    if (b.isPlayer && !tn.hold) callout(B, '토네이도 오버 드라이브!', '#ffe38a', '파문 회오리');
     SFX.play('heavy');
     /* 검토용 — 음원 어느 시각에 마지막 한 바퀴를 쳤는지 */
     try {

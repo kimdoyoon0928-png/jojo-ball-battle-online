@@ -308,6 +308,7 @@ const UI = {
       btnAuto: $('btn-auto'), btnSound: $('btn-sound'), btnQuit: $('btn-quit'), btnTalk: $('btn-talk'),
       btnRematch: $('btn-rematch'), btnToSelect: $('btn-toselect'),
       s1: $('act-s1'), s2: $('act-s2'), ult: $('act-ult'), guard: $('act-guard'), basic: $('act-basic'), sp: $('act-sp'),
+      vsp: $('act-vsp'),
       m1pips: [...document.querySelectorAll('#act-basic .m1pip b')],
       hudGuard: $('hud-guard'), gdWrap: document.querySelector('.gdwrap'),
       awkRow: $('hud-awk'), awkBar: $('hud-awk-bar'), awkTxt: $('hud-awk-txt'),
@@ -910,6 +911,36 @@ const UI = {
   /* ---------------- controls ---------------- */
   /* 버튼 하나를 "누르고 끌어 조준 · 놓으면 발동" 패드로 만든다.
      포인터를 버튼 단위로 잡으므로 왼쪽 이동 조이스틱과 동시에 쓸 수 있다. */
+  /* ⚔️ 뱀서류 «특수 능력» 버튼 (#9842 · #9855)
+     · 누름/뗌을 그대로 전달한다. 대부분 캐릭터는 누르면 바로 발동,
+       체페리는 «누르고 있는 동안» 게이지를 쓰며 회오리가 돈다.
+     · 왼손 조이스틱과 동시에 쓸 수 있도록 포인터를 이 버튼에만 묶는다. */
+  bindSpecialButton(el) {
+    if (!el) return;
+    if (el.__spBound) return;
+    el.__spBound = 1;
+    const call = (fn, a) => {
+      if (typeof VSURV === 'undefined' || !VSURV || typeof VSURV[fn] !== 'function') return;
+      try { VSURV[fn](a); } catch (e) {}
+    };
+    el.addEventListener('pointerdown', ev => {
+      ev.preventDefault();
+      if (GS.screen !== 'battle' || !GS.B || GS.mode !== 'survive') return;
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+      SFX.unlock();
+      el.classList.add('aiming');
+      call('specialDown', ev.pointerId);
+    });
+    const up = () => {
+      el.classList.remove('aiming');
+      call('specialUp');
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  },
+
   bindAimButton(el, slot) {
     if (!el) return;
     if (el.__aimBound) return;                           /* 두 번 붙지 않게 */
@@ -1176,6 +1207,9 @@ const UI = {
     this.bindAimButton(this.el.s1, 's1');
     this.bindAimButton(this.el.s2, 's2');
     this.bindAimButton(this.el.ult, 'ult');
+    /* ⚔️ 뱀서류 «특수 능력» 버튼 (#9842 · #9855) — 뱀서류에서만 보인다.
+       대부분은 누르면 바로 발동하고, 체페리만 «꾹 누르는 동안» 회오리가 돈다. */
+    this.bindSpecialButton(this.el.vsp);
 
     // 각성 — 원래 '특별' 버튼 자리. 게이지 100%에서 발동 (20초 강화 + 그 캐릭터의 특별 버프)
     const spEl = this.el.sp;
