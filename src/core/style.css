@@ -1530,11 +1530,19 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
    하단에는 👊 공격 · 🛡 방어만 남긴다. 1·2·3번·각성 버튼 · 각성 게이지 바 ·
    ✦ 스킬자동 칩은 이 모드에서 쓰지 않으므로 감춘다. */
 .hud.vs #act-s1,.hud.vs #act-s2,.hud.vs #act-ult,.hud.vs #act-sp{display:none}
-.hud.vs .actions{grid-template-columns:auto;grid-template-areas:"v" "g" "b"}
+/* ⚔️ 뱀서류 — 방어는 공격 «바로 위(12시)», 특수 능력은 «방어 왼쪽 · 공격 왼쪽 위 대각선
+   (10~11시)» — 사용자가 스크린샷에 하얀 동그라미로 짚은 자리 (#9968).
+   두 열로 놓아 오른쪽 열(방어·공격)의 자리는 예전 그대로 두고 특수만 왼쪽으로 옮긴다. */
+.hud.vs .actions{grid-template-columns:auto auto;grid-template-areas:"v g" ". b"}
+/* 특수 능력은 방어 중심보다 살짝 아래(흰 동그라미가 방어보다 내려가 있던 만큼)에 놓는다.
+   저장 배치(.custom)에서는 placeVsp() 가 직접 좌표를 잡으므로 이 규칙은 쓰지 않는다.
+   grid 칸은 «공격(72px)» 폭을 따르므로 방어(66px)와의 사이가 6px 더 벌어진다 —
+   margin-right:-7px 로 그만큼 당겨 사진처럼 방어 왼쪽에 바짝(8px) 붙인다. */
+.hud.vs .actions:not(.custom) #act-vsp{position:relative;top:15px;margin-right:-7px}
 .hud.vs #hud-awk{display:none}
 
 /* ⚔️ 뱀서류 «특수 능력» 버튼 (#9842) — 뱀서류에서만 보인다.
-   오른쪽 열의 맨 위(특수 → 방어 → 공격)로 쌓여 기존 버튼과 겹치지 않는다. */
+   방어 왼쪽(방어보다 살짝 아래 · 공격 왼쪽 위 대각선)에 놓여 기존 버튼과 겹치지 않는다. */
 .act.vsp{display:none}
 #act-vsp{grid-area:v}
 .hud.vs .act.vsp{display:flex;overflow:visible;
@@ -1554,6 +1562,8 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   background:linear-gradient(90deg,#7bf5a0,#f2c230);transition:width .08s linear}
 @media (max-height:700px){
   .hud.vs .act.vsp{width:52px;height:52px}
+  /* 52px 로 줄면 방어 중심에서 7px 아래가 되므로, 흰 동그라미 높이(방어 중심 +18px)에 맞춰 11px */
+  .hud.vs .actions:not(.custom) #act-vsp{top:11px}
 }
 #vs-hud #vs-ska{display:none}
 
