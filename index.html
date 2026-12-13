@@ -28347,6 +28347,7 @@ const VSURV = (function () {
 
     V = {
       B, party: [p], foes: [], gems: [], items: [],
+      hats: [],                    /* 🎩 스피드왜건 «칼날 모자» — 날거나 적에게 붙어 도는 중 (#10401) */
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
@@ -28763,6 +28764,7 @@ const VSURV = (function () {
 
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
     updateBattle(B, dt);
+    updateHats(B, dt);           /* 🎩 스피드왜건 칼날 모자 — 날기 · 붙어 돌기 · 옮겨붙기 (#10401) */
 
     /* 우리 몫 — 자동 공격 · 자동 스킬 · 경험치 보석 · 동료 부활 */
     for (const b of V.party) {
@@ -28962,6 +28964,7 @@ const VSURV = (function () {
          beam   직선 관통               (허밋 퍼플 채찍 · 공열안자경)
          heavy  전방 강타               (묵직한 한 방)
          tornado 게이지를 쓰며 «꾹 누르기» 회오리 — 체페리 전용 (#9855)
+         hatglaive 톱니 모자를 던져 적에게 «붙여» 돌린다 — 스피드왜건 전용 (#10401)
      ============================================================ */
   const SP_DEF = { nm: '필살 강타', short: '필살', ico: '✨', cd: 7, kind: 'heavy', mul: 3.2, r: 78, len: 118 };
   /* 체페리 토네이도 — 쿨이 아니라 «게이지» 로 제한된다 (#9855) */
@@ -28972,7 +28975,13 @@ const VSURV = (function () {
   const VS_SP = {
     jonathan: { nm: 'PLUCK 검 휘두르기', short: 'PLUCK', ico: '⚔️', cd: 7, kind: 'pluck', mul: 4.6, r: 176 },
     zeppeli: SP_ZEP,
-    speedwagon: { nm: '톱니 모자 투척', short: '모자', ico: '🎩', cd: 6.5, kind: 'beam', mul: 3.4, len: 340, hw: 30, proj: 'hat' },
+    /* 🎩 «칼날 모자 던지기» (#10401) — 맞은 적에게 붙어 돌고, 다른 적이 닿으면 옮겨붙는다.
+       판정은 spHatThrow · updateHats 가 맡는다 (모자 자체는 V.hats 에 산다). */
+    speedwagon: {
+      nm: '칼날 모자 던지기', short: '모자', ico: '🎩', cd: 5.5, kind: 'hatglaive',
+      mul: 1.4, spd: 880, pr: 13, flyT: 3, tick: .27, tickMul: .55,
+      orbit: 11, stay: 3, maxLife: 12, xferCd: .25, xferMul: 1.5
+    },
     dio: { nm: '나이프 투척', short: '나이프', ico: '🔪', cd: 6.5, kind: 'shot', mul: 1.9, n: 5, spread: .44, spd: 880, proj: 'knife', pr: 9 },
     dio3: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
     dio6: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
@@ -29172,6 +29181,183 @@ const VSURV = (function () {
     return hits >= 0;
   }
 
+  /* ============================================================
+     🎩 스피드왜건 «칼날 모자 던지기» (#10401)
+     ------------------------------------------------------------
+     던진 톱니 모자는 빙글빙글 돌며 날아가, 적에게 닿는 순간 그 적에게 «붙어서 돈다».
+       fly   : 조준한 방향으로 날아간다. 3초 동안 아무도 못 맞히면 그대로 사라진다.
+       orbit : 붙은 적 둘레를 돌며 0.27초마다 벤다. 돌다가 «다른 적» 이 모자에 닿으면
+               그 적에게 옮겨붙는다 (전이 0.25초 쿨 — 두 적 사이에서 진동하지 않게).
+       소멸  : 마지막으로 «새 적에게 붙은» 뒤 3초 동안 새 적을 못 만나면 사라진다.
+               (붙은 적이 죽어도 그 자리에서 계속 돌며 새 적을 찾고, 3초가 지나면 사라진다)
+               아무리 잘 옮겨붙어도 12초가 지나면 사라진다 — 무한 폭주 방지.
+     판정은 방장(로컬) 몫이다. 온라인 손님 화면에는 vsPack 의 «ht» 로 위치만 보내
+     같은 자리에 모자를 그린다 (피해는 방장이 낸다).
+     ============================================================ */
+  const SP_HAT = {
+    spd: 880, pr: 13, flyT: 3, mul: 1.4, tick: .27, tickMul: .55,
+    orbit: 11, stay: 3, maxLife: 12, xferCd: .25, xferMul: 1.5
+  };
+  let HAT_UID = 0;
+
+  /* 던지기 — 조준한 방향(짧은 탭이면 가장 가까운 적)으로 모자가 날아간다 */
+  function spHatThrow(B, b, spec) {
+    const S = GS.S;
+    const ang = spAimAng(b);
+    const H = Object.assign({}, SP_HAT, spec);
+    const rm = vsReachMul(b);
+    b.face = ang;
+    const hx = b.x + Math.cos(ang) * b.r * .9, hy = b.y + Math.sin(ang) * b.r * .9;
+    const h = {
+      id: ++HAT_UID, owner: b,
+      x: hx, y: hy,
+      vx: Math.cos(ang) * H.spd * S * rm, vy: Math.sin(ang) * H.spd * S * rm,
+      r: H.pr * S, spin: ang, spinV: 30, st: 'fly',
+      flyT: H.flyT, stay: H.stay, age: 0, n: 0,
+      host: null, orbA: ang + Math.PI, orbR: b.r, cx: hx, cy: hy,
+      tickT: H.tick, xferCd: 0, prev: null, prevT: 0, host0: null, H: H,
+      dmg: spDmg(b, spec),
+      tickDmg: Math.max(1, Math.round(basicOf(b.char.id).dmg * H.tickMul)),
+      xferDmg: Math.max(1, Math.round(basicOf(b.char.id).dmg * H.tickMul * H.xferMul))
+    };
+    V.hats.push(h);
+    /* 던지는 손끝 — 짧은 반짝임과 톱니 조각 */
+    addFx(B, { t: 'ring', x: hx, y: hy, r: h.r * .5, r2: h.r * 2.6, life: .22, dur: .22, color: '#ffe38a', w: 2.8 * S });
+    sparks(B, hx, hy, 8, '#ffe38a', 1.1);
+    SFX.play('slash');
+    if (b.isPlayer && B.nums.length < 18) {
+      B.nums.push({ x: b.x, y: b.y - b.r - 24 * S, vx: 0, vy: -46, life: .7, max: .7, text: '칼날 모자!', color: '#ffe38a', size: 12 });
+    }
+    return true;
+  }
+
+  /* 적 하나에 «붙는다» — 붙는 순간 그 적을 한 대 벤다.
+     first(처음 붙음)와 옮겨붙음 모두 여기로 들어온다. */
+  function hatAttach(B, h, t, first) {
+    const S = GS.S;
+    if (!t || t.dead) return;
+    dealDamage(B, t, first ? h.dmg : h.xferDmg, h.owner, { tag: 'vssp', defPierce: .15, stun: .12 });
+    addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .7, r2: t.r * (first ? 3.0 : 2.4), life: .3, dur: .3, color: '#ffe38a', w: (first ? 3.6 : 2.8) * S });
+    addFx(B, { t: 'bdimpact', x: t.x, y: t.y, ang: Math.atan2(h.y - t.y, h.x - t.x), life: .2, dur: .2, color: '#ffe38a', style: 'hamon', dmg: 6 });
+    sparks(B, t.x, t.y, first ? 13 : 9, '#ffe38a', 1.3);
+    h.host = t;
+    h.st = 'orbit';
+    h.orbA = Math.atan2(h.y - t.y, h.x - t.x);
+    if (!isFinite(h.orbA)) h.orbA = 0;
+    h.orbR = t.r + h.r * .78;
+    h.cx = t.x; h.cy = t.y;
+    h.x = t.x + Math.cos(h.orbA) * h.orbR;
+    h.y = t.y + Math.sin(h.orbA) * h.orbR;
+    h.tickT = h.H.tick * .6;
+    h.stay = h.H.stay;               /* 새 적에게 붙었으니 «3초» 를 다시 센다 */
+    h.xferCd = h.H.xferCd;           /* 옮겨붙은 직후 두 적 사이에서 진동하지 않게 */
+    /* 방금 떠나온 적에게 곧바로 되돌아가면 두 적 사이에서 팽이처럼 튄다 —
+       0.9초는 그 적에게 다시 붙지 않는다 (다른 적에게 옮겨붙는 것은 그대로) */
+    if (!first) { h.prev = h.host0 || null; h.prevT = .9; }
+    h.host0 = t;
+    B.hitStop = Math.max(B.hitStop, first ? .05 : .03);
+    B.shake = Math.max(B.shake, (first ? 6 : 4.2) * S);
+    SFX.play(first ? 'impact' : 'clash');
+  }
+
+  /* 사라진다 — 연기와 톱니 조각만 남기고 V.hats 에서 뺀다 */
+  function hatPoof(B, h) {
+    const S = GS.S;
+    addFx(B, { t: 'poof', x: h.x, y: h.y, r: h.r * 2.4, life: .3, dur: .3, color: '#ffe0b8' });
+    addFx(B, { t: 'ring', x: h.x, y: h.y, r: h.r * .5, r2: h.r * 2.2, life: .26, dur: .26, color: '#ffcf8a', w: 2.2 * S });
+    sparks(B, h.x, h.y, 8, '#ffcf8a', 1.1);
+    SFX.play('whiff');
+    const i = V.hats.indexOf(h);
+    if (i >= 0) V.hats.splice(i, 1);
+  }
+
+  /* 매 프레임 — 날기 · 붙어 돌기 · 옮겨붙기 · 소멸 판정 */
+  function updateHats(B, dt) {
+    if (!V || !V.hats || !V.hats.length) return;
+    const S = GS.S, bx = B.bounds;
+    for (let i = V.hats.length - 1; i >= 0; i--) {
+      const h = V.hats[i];
+      if (!h) continue;
+      h.age += dt;
+      h.spin += h.spinV * dt;
+      if (h.xferCd > 0) h.xferCd -= dt;
+      /* 던진 사람이 쓰러졌거나 판이 끝났다 — 남은 모자는 정리한다 */
+      if (!h.owner || h.owner.dead || B.over || V.over) { hatPoof(B, h); continue; }
+      if (h.age >= h.H.maxLife) { hatPoof(B, h); continue; }
+
+      if (h.st === 'fly') {
+        h.x += h.vx * dt; h.y += h.vy * dt;
+        /* 날아가는 궤적 — 황금 톱니 조각이 살짝 흘린다 */
+        if (Math.random() < dt * 30) {
+          addFx(B, { t: 'trail', x: h.x, y: h.y, r: h.r * .62, life: .18, dur: .18, color: '#ffe38a' });
+        }
+        /* 무대 밖 — 벽에 닿으면 그 자리에서 사라진다 */
+        if (h.x < bx.x + 4 || h.x > bx.x + bx.w - 4 || h.y < bx.y + 4 || h.y > bx.y + bx.h - 4) {
+          h.x = clamp(h.x, bx.x + 4, bx.x + bx.w - 4); h.y = clamp(h.y, bx.y + 4, bx.y + bx.h - 4);
+          hatPoof(B, h); continue;
+        }
+        /* 적에게 닿았나 — 닿았으면 그 적에게 붙는다 */
+        let got = null, gd = Infinity;
+        for (const t of enemiesOf(B, h.owner)) {
+          if (t.dead) continue;
+          const d = dist(h.x, h.y, t.x, t.y);
+          if (d > t.r + h.r) continue;
+          if (d < gd) { gd = d; got = t; }
+        }
+        if (got) { hatAttach(B, h, got, true); continue; }
+        /* 허공 — 3초 동안 못 맞히면 사라진다 */
+        h.flyT -= dt;
+        if (h.flyT <= 0) { hatPoof(B, h); continue; }
+        continue;
+      }
+
+      /* ---- 붙어서 돈다 ---- */
+      const host = (h.host && !h.host.dead) ? h.host : null;
+      if (host) {
+        h.cx = host.x; h.cy = host.y;
+        h.orbR = host.r + h.r * .78;
+      } else {
+        h.orbR = Math.max(h.r * 1.4, h.orbR);   /* 붙은 적이 죽었다 — 그 자리에서 계속 돈다 */
+      }
+      h.orbA += h.H.orbit * (host ? 1 : .6) * dt;
+      h.x = h.cx + Math.cos(h.orbA) * h.orbR;
+      h.y = h.cy + Math.sin(h.orbA) * h.orbR;
+      /* 돌면서 «다른 적» 이 닿으면 그 적에게 옮겨붙는다 */
+      if (h.prevT > 0) h.prevT -= dt;
+      if (h.xferCd <= 0) {
+        let nxt = null, nd = Infinity;
+        for (const t of enemiesOf(B, h.owner)) {
+          if (t.dead || t === host) continue;
+          if (h.prevT > 0 && t === h.prev) continue;      /* 방금 떠나온 적에게는 잠깐 안 돌아간다 */
+          const d = dist(h.x, h.y, t.x, t.y);
+          /* 붙어 있는 적뿐 아니라 «거의 닿을 만큼» 가까운 적에게도 옮겨붙는다
+             (모자는 붙은 적 테두리를 도는 중이라, 닿는 순간을 픽셀 단위로 맞추면 놓치기 쉽다) */
+          if (d > t.r + h.r * 1.6) continue;
+          if (d < nd) { nd = d; nxt = t; }
+        }
+        if (nxt) { hatAttach(B, h, nxt, false); continue; }
+      }
+      /* 붙어 있는 적을 0.27초마다 벤다 */
+      if (host) {
+        h.tickT -= dt;
+        if (h.tickT <= 0) {
+          h.tickT = h.H.tick;
+          h.n++;
+          dealDamage(B, host, h.tickDmg, h.owner, { tag: 'vssp', defPierce: .1, silent: true });
+          /* 칼날이 스치는 자쿠 — 큰 타격 연출 대신 짧은 «×» 표시만 (0.27초마다 반짝이면 시끄럽다) */
+          addFx(B, { t: 'cross', x: host.x, y: host.y, ang: rnd(0, TAU), len: host.r * 1.6, life: .16, dur: .16, color: '#ffe38a' });
+          sparks(B, h.x, h.y, 3, '#ffe38a', .9);
+          if (h.n % 2) SFX.play('hit');
+          B.hitStop = Math.max(B.hitStop, .016);
+          B.shake = Math.max(B.shake, 2.2 * S);
+        }
+      }
+      /* 마지막으로 새 적에게 붙은 뒤 3초 — 새 적을 못 만나면 사라진다 */
+      h.stay -= dt;
+      if (h.stay <= 0) { hatPoof(B, h); continue; }
+    }
+  }
+
   /* ✨ 전방 강타 (묵직한 한 방) */
   function spHeavy(B, b, spec) {
     const S = GS.S;
@@ -29307,6 +29493,7 @@ const VSURV = (function () {
     b.cd.vsp = spec.cd;
     b.castFlash = Math.max(b.castFlash || 0, .18);
     b.atkAnimT = .22;
+    if (spec.kind === 'hatglaive') return spHatThrow(B, b, spec);
     if (spec.kind === 'pluck') return spPluck(B, b, spec);
     if (spec.kind === 'nova') return spNova(B, b, spec);
     if (spec.kind === 'rush') return spRush(B, b, spec);
@@ -29403,11 +29590,13 @@ const VSURV = (function () {
     if (!p || !p.vs || !SPAIM.on) return null;
     const spec = spOf(p.char.id);
     const S = GS.S, rm = vsReachMul(p);
+    /* 🎩 칼날 모자 — 날아가는 길을 «직선 통로» 로 보여 준다 (끝에 붙어 도는 것은 표시하지 않는다) */
+    const kind = spec.kind === 'hatglaive' ? 'beam' : spec.kind;
     return {
-      on: true, drag: !!SPAIM.drag, kind: spec.kind, nm: spec.nm, ico: spec.ico,
+      on: true, drag: !!SPAIM.drag, kind: kind, nm: spec.nm, ico: spec.ico,
       dir: SPAIM.dir ? { x: SPAIM.dir.x, y: SPAIM.dir.y } : { x: Math.cos(p.face || 0), y: Math.sin(p.face || 0) },
       r: (spec.r || 0) * S * rm,
-      len: (spec.len || 0) * S * rm,
+      len: spec.kind === 'hatglaive' ? 300 * S * rm : (spec.len || 0) * S * rm,
       hw: (spec.hw || 26) * S,
       n: spec.n || 3, spread: spec.spread || 0,
       spd: (spec.spd || 820) * S * rm, pr: (spec.pr || 9) * S,
@@ -30544,6 +30733,8 @@ const VSURV = (function () {
     }
     /* 소환수 머리 위 이름 · 체력 바 (디오 시생인 · 스피드왜건 군단 …) */
     drawSummonPlates(c, B);
+    /* 🎩 스피드왜건 칼날 모자 — 적 위에 그린다 (#10401) */
+    drawHats(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
     drawBossBar(c, B);
     /* 동료 이름표 */
@@ -30559,6 +30750,75 @@ const VSURV = (function () {
       c.fillStyle = a.char.color;
       c.fillText(lbl, a.x, a.y - a.r - 5 * S);
       c.restore();
+    }
+  }
+
+  /* ============================================================
+     🎩 스피드왜건 «칼날 모자» 그리기 (#10401)
+     ------------------------------------------------------------
+     톱니 모자가 빙글 돌고, 뒤로 칼날 궤적이 남는다.
+     붙어 돌 때는 «어느 적을 도는지» 옅은 점선 원으로 보여 준다.
+     ============================================================ */
+  function drawHatSprite(c, x, y, r, spin, S, alpha) {
+    c.save();
+    c.globalAlpha = (alpha == null ? 1 : alpha);
+    c.translate(x, y);
+    c.rotate(spin);
+    c.shadowColor = '#ffcf8a'; c.shadowBlur = 12 * S;
+    /* 모자 몸통 */
+    c.fillStyle = '#241322';
+    c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+    c.strokeStyle = '#ffcf8a'; c.lineWidth = 2 * S; c.stroke();
+    /* 톱니 — 칼날 */
+    c.fillStyle = '#f2ead6';
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * TAU;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r * .99, Math.sin(a) * r * .99);
+      c.lineTo(Math.cos(a + .16) * (r + 5 * S), Math.sin(a + .16) * (r + 5 * S));
+      c.lineTo(Math.cos(a + .32) * r * .99, Math.sin(a + .32) * r * .99);
+      c.closePath(); c.fill();
+    }
+    /* 가운데 금테 */
+    c.fillStyle = '#ffcf8a';
+    c.beginPath(); c.arc(0, 0, r * .45, 0, TAU); c.fill();
+    /* 벨 듯한 칼날 빛 호 */
+    c.globalAlpha *= .85;
+    c.strokeStyle = 'rgba(255,246,207,.92)'; c.lineWidth = 1.5 * S;
+    c.beginPath(); c.arc(0, 0, r * 1.32, -.85, .85); c.stroke();
+    c.beginPath(); c.arc(0, 0, r * 1.32, Math.PI - .85, Math.PI + .85); c.stroke();
+    c.restore();
+  }
+
+  function drawHats(c, B) {
+    if (!V || !V.hats || !V.hats.length) return;
+    const S = GS.S;
+    for (const h of V.hats) {
+      const orb = (h.st === 'orbit');
+      /* 돌고 있을 때 — 어느 적을 도는지 옅은 점선 원 */
+      if (orb && typeof h.cx === 'number' && typeof h.orbR === 'number') {
+        c.save();
+        c.globalAlpha = .20 + .10 * Math.sin((h.age || 0) * 14);
+        c.strokeStyle = '#ffe38a'; c.lineWidth = 1.6 * S;
+        if (c.setLineDash) c.setLineDash([4 * S, 7 * S]);
+        c.beginPath(); c.arc(h.cx, h.cy, h.orbR, 0, TAU); c.stroke();
+        if (c.setLineDash) c.setLineDash([]);
+        c.restore();
+      }
+      /* 회전 잔상 — 도는 방향이 한눈에 보이게 */
+      for (let k = 2; k >= 1; k--) {
+        let gx = h.x, gy = h.y;
+        if (orb && typeof h.orbA === 'number') {
+          const a = h.orbA - k * .40;
+          gx = h.cx + Math.cos(a) * h.orbR;
+          gy = h.cy + Math.sin(a) * h.orbR;
+        } else {
+          gx = h.x - (h.vx || 0) * .012 * k;
+          gy = h.y - (h.vy || 0) * .012 * k;
+        }
+        drawHatSprite(c, gx, gy, h.r, h.spin - k * .7, S, k === 1 ? .22 : .12);
+      }
+      drawHatSprite(c, h.x, h.y, h.r, h.spin, S, 1);
     }
   }
 
@@ -31112,6 +31372,14 @@ const VSURV = (function () {
         Math.round((b.rMul || 1) * 100), b.swGuard ? 1 : 0]);
       if (s.mn.length >= 40) break;
     }
+    /* 🎩 스피드왜건 «칼날 모자» (#10401) — 손님 화면에도 같은 자리에 그린다.
+       [id, x, y, 회전(×100), 붙어 있나, 반지름] */
+    s.ht = [];
+    for (const h of (V.hats || [])) {
+      s.ht.push([h.id, Math.round(h.x), Math.round(h.y),
+        Math.round((h.spin % TAU) * 100), h.st === 'orbit' ? 1 : 0, Math.round(h.r)]);
+      if (s.ht.length >= 8) break;
+    }
     return s;
   }
 
@@ -31203,6 +31471,34 @@ const VSURV = (function () {
         const k3 = B.balls.indexOf(b); if (k3 >= 0) B.balls.splice(k3, 1);
       }
     }
+    /* 🎩 스피드왜건 칼날 모자 (#10401) — 방장이 보낸 목록으로 손님 화면에도 모자를 그린다 */
+    if (Array.isArray(s.ht)) {
+      if (!V.hats) V.hats = [];
+      const hseen = {};
+      for (const a of s.ht) {
+        hseen[a[0]] = 1;
+        let o = null;
+        for (const x of V.hats) { if (x.id === a[0]) { o = x; break; } }
+        if (!o) {
+          o = { id: a[0], x: MX(a[1]), y: MY(a[2]), r: (a[5] || 13), spin: (a[3] || 0) / 100, spinV: 30, st: 'fly' };
+          V.hats.push(o);
+        }
+        o.tx = MX(a[1]); o.ty = MY(a[2]);
+        o.st = a[4] ? 'orbit' : 'fly';
+        o.r = (a[5] || 13) * ((kx + ky) * .5);
+        /* 붙어 도는 중이면 «어느 적을 도는지» 를 손님 화면에서도 짐작해 둔다 —
+           모자 바로 옆에 있는 적이 그 적이다 (그래야 점션 원·잔상이 같이 그려진다) */
+        if (o.st === 'orbit') {
+          let best = null, bd = Infinity;
+          for (const f of V.foes) {
+            const d2 = Math.hypot(f.x - o.tx, f.y - o.ty);
+            if (d2 < bd) { bd = d2; best = f; }
+          }
+          if (best && bd < o.r * 7) { o.cx = best.x; o.cy = best.y; o.orbR = Math.max(o.r, bd); o.orbA = Math.atan2(o.ty - best.y, o.tx - best.x); }
+        }
+      }
+      V.hats = V.hats.filter(function (o) { return hseen[o.id]; });
+    }
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -31257,6 +31553,19 @@ const VSURV = (function () {
       if (!b.isSummon || typeof b.tx !== 'number') continue;
       const k = Math.min(1, dt * 14);
       b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k;
+    }
+    /* 🎩 스피드왜건 칼날 모자 (#10401) — 방장이 보낸 자리로 따라오며 빙글 돈다.
+       판정은 방장 몫이라 여기서는 그리기만 한다. */
+    if (V.hats && V.hats.length) {
+      for (const h of V.hats) {
+        h.spin += (h.spinV || 30) * dt;
+        if (typeof h.tx === 'number') {
+          const k = Math.min(1, dt * 16);
+          h.x += (h.tx - h.x) * k; h.y += (h.ty - h.y) * k;
+        }
+        /* 원 궤도를 도는 중이면 그 적 둘레의 «지금 각도» 를 다시 잡아 준다 (잔상이 뒤로 늘어서게) */
+        if (h.st === 'orbit' && typeof h.cx === 'number') h.orbA = Math.atan2(h.y - h.cy, h.x - h.cx);
+      }
     }
     VN.inT -= dt;
     if (VN.inT <= 0) {
