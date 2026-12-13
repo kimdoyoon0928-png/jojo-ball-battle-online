@@ -246,8 +246,11 @@ const HUDLAYOUT = (() => {
   /* ⚔️ 뱀서류 «특수 능력»(#act-vsp)은 저장 배치의 여섯 버튼(KEYS)에 없는 일곱 번째 버튼이다 (#9963).
      저장 배치를 쓰면 .actions.custom 이 .act 를 position:absolute 로 바꾸는데,
      이 버튼만 left/top 이 없어서 화면 오른쪽 위(×·♪ 버튼 자리)로 튀어 올라갔다.
-     그래서 저장 배치를 쓸 때는 늘 «방어» 바로 위가 되도록 방어의 실제 자리에서 계산해 붙인다. */
+     그래서 저장 배치를 쓸 때도 «방어» 의 실제 자리에서 계산해 붙인다.
+     놓는 자리(#9968)는 사용자가 스크린샷에 하얀 동그라미로 짚은 «방어 왼쪽 · 공격 왼쪽 위 대각선»:
+     방어의 왼쪽 변에서 VSP_GAP 만큼 띄우고, 높이는 방어 중심보다 살짝 아래(VSP_DY × 방어 지름). */
   const VSP_GAP = 8;
+  const VSP_DY = 0.27;
 
   /* 저장 배치에서 버튼 k 가 실제로 차지하는 사각형 (apply 의 클램프와 같은 계산) */
   function placedBox(k, W, H) {
@@ -260,8 +263,6 @@ const HUDLAYOUT = (() => {
     const cy = Math.max(h / 2 + 4, Math.min(H - h / 2 - 4, it.y * H));
     return { l: cx - w / 2, t: cy - h / 2, r: cx + w / 2, b: cy + h / 2, cx: cx, cy: cy, w: w, h: h };
   }
-
-  const hitBox = (a, b) => !(a.r <= b.l || a.l >= b.r || a.b <= b.t || a.t >= b.b);
 
   function placeVsp() {
     const vsp = document.getElementById('act-vsp');
@@ -278,21 +279,42 @@ const HUDLAYOUT = (() => {
     const short = H <= 700;
     const lw = vsp.offsetWidth || (short ? 52 : 60);
     const lh = vsp.offsetHeight || (short ? 52 : 60);
-    /* 이 자리에 놓으면 안 되는 것 — 나머지 버튼 전부 + 위쪽 HUD 띠(×·♪·설정) */
+    /* 이 자리에 놓으면 안 되는 것 — 나머지 버튼 전부(둥근 버튼이라 «원»으로) + 위쪽 HUD 띠(×·♪·설정) · 이동 패드 */
     const avoid = [];
+    const asCircle = b => ({ cx: b.cx, cy: b.cy, r: Math.min(b.w, b.h) / 2, circ: true });
+    /* 방어도 피한다 — 화면 왼쪽 끝에 바짝 붙여 두었을 때 후보가 방어 위로 밀려 들어가지 않게 */
+    avoid.push(asCircle(g));
     ['s1', 's2', 'ult', 'basic', 'sp'].forEach(k => {
+      const el = btn(k);
+      /* 뱀서류에서 감춘 스킬·각성 버튼은 화면에 없으니 피하지 않는다 (#9842) */
+      if (!el || getComputedStyle(el).display === 'none') return;
       const b = placedBox(k, W, H);
-      if (b) avoid.push(b);
+      if (b) avoid.push(asCircle(b));
     });
     const top = document.querySelector('#hud .topbar');
     if (top) {
       const r = top.getBoundingClientRect();
-      if (r.height > 0) avoid.push({ l: 0, t: 0, r: W, b: r.bottom });
+      if (r.height > 0) avoid.push({ l: 0, t: 0, r: W, b: r.bottom, circ: false });
     }
-    /* 후보: 방어 바로 위 → 방어 왼쪽 → 방어 아래 → 방어 왼쪽 위 */
+    /* 이동 패드(조이스틱) 자리 — 저장 배치에서 패드를 옮겨 두었으면 그 위에 버튼을 놓지 않는다 */
+    if (data.pad) {
+      const pe = document.getElementById('stick-pad');
+      const pr = ((pe && pe.offsetWidth) ? pe.offsetWidth / 2 : 59) * scaleOf(data.pad.scale);
+      avoid.push({ l: data.pad.x * W - pr, t: data.pad.y * H - pr,
+                   r: data.pad.x * W + pr, b: data.pad.y * H + pr, circ: true,
+                   cx: data.pad.x * W, cy: data.pad.y * H, r: pr });
+    }
+    /* 반지름 vr 인 특수 버튼을 (cx,cy) 에 놓을 때 겹치는가 —
+       버튼은 둥글어서 사각형 모서리끼리 스치는 건 겹침이 아니다(사진에서도 그렇게 놓여 있다) */
+    const vr = Math.min(lw, lh) / 2;
+    const blocked = (cx, cy) => avoid.some(a => a.circ
+      ? Math.hypot(cx - a.cx, cy - a.cy) < vr + a.r - 0.5
+      : !(cx + vr <= a.l || cx - vr >= a.r || cy + vr <= a.t || cy - vr >= a.b));
+    /* 후보: 방어 왼쪽(공격 왼쪽 위 대각선 · 흰 동그라미 자리) → 방어 위 → 방어 아래 → 방어 왼쪽 위 */
+    const dy = Math.round(g.h * VSP_DY);
     const cands = [
+      { cx: g.l - VSP_GAP - lw / 2, cy: g.cy + dy },
       { cx: g.cx, cy: g.t - VSP_GAP - lh / 2 },
-      { cx: g.l - VSP_GAP - lw / 2, cy: g.cy },
       { cx: g.cx, cy: g.b + VSP_GAP + lh / 2 },
       { cx: g.l - VSP_GAP - lw / 2, cy: g.t - VSP_GAP - lh / 2 }
     ];
@@ -300,9 +322,8 @@ const HUDLAYOUT = (() => {
     for (const c of cands) {
       const cx = Math.max(lw / 2 + 4, Math.min(W - lw / 2 - 4, c.cx));
       const cy = Math.max(lh / 2 + 4, Math.min(H - lh / 2 - 4, c.cy));
-      const box = { l: cx - lw / 2, t: cy - lh / 2, r: cx + lw / 2, b: cy + lh / 2 };
-      if (!pick) pick = { cx: cx, cy: cy };          /* 다 막혀도 방어 위가 기본 */
-      if (!avoid.some(a => hitBox(box, a))) { pick = { cx: cx, cy: cy }; break; }
+      if (!pick) pick = { cx: cx, cy: cy };          /* 다 막혀도 방어 왼쪽(흰 동그라미 자리)이 기본 */
+      if (!blocked(cx, cy)) { pick = { cx: cx, cy: cy }; break; }
     }
     vsp.style.left = (pick.cx - lw / 2).toFixed(1) + 'px';
     vsp.style.top = (pick.cy - lh / 2).toFixed(1) + 'px';
