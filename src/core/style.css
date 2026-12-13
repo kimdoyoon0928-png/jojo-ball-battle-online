@@ -1530,8 +1530,31 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
    하단에는 👊 공격 · 🛡 방어만 남긴다. 1·2·3번·각성 버튼 · 각성 게이지 바 ·
    ✦ 스킬자동 칩은 이 모드에서 쓰지 않으므로 감춘다. */
 .hud.vs #act-s1,.hud.vs #act-s2,.hud.vs #act-ult,.hud.vs #act-sp{display:none}
-.hud.vs .actions{grid-template-columns:auto;grid-template-areas:"g" "b"}
+.hud.vs .actions{grid-template-columns:auto;grid-template-areas:"v" "g" "b"}
 .hud.vs #hud-awk{display:none}
+
+/* ⚔️ 뱀서류 «특수 능력» 버튼 (#9842) — 뱀서류에서만 보인다.
+   오른쪽 열의 맨 위(특수 → 방어 → 공격)로 쌓여 기존 버튼과 겹치지 않는다. */
+.act.vsp{display:none}
+#act-vsp{grid-area:v}
+.hud.vs .act.vsp{display:flex;overflow:visible;
+  border-color:rgba(255,215,94,.5);
+  background:radial-gradient(circle at 35% 28%,rgba(96,62,16,.96),rgba(26,12,26,.98));
+  box-shadow:0 0 16px -5px rgba(242,194,48,.8)}
+.hud.vs .act.vsp .ico{font-size:20px;color:var(--gold2,#ffd75e)}
+.hud.vs .act.vsp .lbl{color:#ffe3a8;font-size:8px}
+.hud.vs .act.vsp.aiming{transform:scale(calc(var(--hsc,1) * 1.06));border-color:#fff}
+.hud.vs .act.vsp.nope{opacity:.55;filter:grayscale(.5)}
+/* 체페리 — 버튼 바로 아래 게이지 막대 (0~100%) */
+.act.vsp .spg{display:none}
+.act.vsp.hasg .spg{display:block;position:absolute;left:4%;right:4%;bottom:-8px;height:6px;
+  border-radius:4px;background:rgba(6,3,10,.88);border:1px solid rgba(255,255,255,.3);
+  overflow:hidden;pointer-events:none;box-shadow:0 0 9px -2px rgba(255,215,94,.95)}
+.act.vsp .spg b{display:block;height:100%;width:100%;border-radius:3px;
+  background:linear-gradient(90deg,#7bf5a0,#f2c230);transition:width .08s linear}
+@media (max-height:700px){
+  .hud.vs .act.vsp{width:52px;height:52px}
+}
 #vs-hud #vs-ska{display:none}
 
 /* ============================================================
