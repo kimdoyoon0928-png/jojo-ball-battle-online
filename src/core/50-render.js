@@ -2860,32 +2860,29 @@ function drawAimGuide(c, B) {
         drawZepS3Aim(c, B, p, ang, S, phase, true, rm,
           '4타 · 선라이트 옐로우' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
       } else if (slam) {
-        /* 4타 내려찍기 — 착지점을 중심으로 한 «원» 이 실제 맞는 범위다 */
-        const L = P.reach * S * .96, R = 66 * S;
-        for (const off of arcs) {
-          const aa = ang + off, cx = p.x + Math.cos(aa) * L, cy = p.y + Math.sin(aa) * L;
-          c.save();
-          c.fillStyle = 'rgba(255,122,58,.16)';
-          c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
-          c.globalAlpha = .95; c.strokeStyle = off ? 'rgba(255,176,58,.8)' : '#ff7a3a';
-          c.lineWidth = 2.6 * S;
-          if (c.setLineDash) c.setLineDash([7 * S, 6 * S]);
-          c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
-          if (c.setLineDash) c.setLineDash([]);
-          /* 바닥 균열 표시 — 내려찍는 자리라는 것을 한 눈에 */
-          c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
-          c.strokeStyle = '#ffb03a'; c.lineWidth = 1.8 * S;
-          for (let i = 0; i < 6; i++) {
-            const a2 = i / 6 * TAU + .3;
-            c.beginPath();
-            c.moveTo(cx + Math.cos(a2) * R * .45, cy + Math.sin(a2) * R * .45);
-            c.lineTo(cx + Math.cos(a2) * R * 1.1, cy + Math.sin(a2) * R * 1.1);
-            c.stroke();
-          }
-          c.restore();
+        /* 4타 «주변 내려찍기» — 죠나단 «자신» 을 중심으로 한 원이 실제 맞는 범위다 (#10285)
+           반경은 엔진의 vsJonSlamRadius 를 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
+        const R = (typeof vsJonSlamRadius === 'function') ? vsJonSlamRadius(p, P, S)
+                                                          : Math.max(96 * S, P.reach * S * .92);
+        aimCircleArea(c, p.x, p.y, R, '#ffb03a', S, phase, true);
+        c.save();
+        /* 바닥 균열 — 발밑에서 사방으로 갈라질 자리 */
+        c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
+        c.strokeStyle = '#ff7a3a'; c.lineWidth = 1.8 * S;
+        for (let i = 0; i < 8; i++) {
+          const a2 = i / 8 * TAU + .3;
+          c.beginPath();
+          c.moveTo(p.x + Math.cos(a2) * R * .45, p.y + Math.sin(a2) * R * .45);
+          c.lineTo(p.x + Math.cos(a2) * R * 1.1, p.y + Math.sin(a2) * R * 1.1);
+          c.stroke();
         }
-        aimTag(c, B, tagX, tagY,
-          '4타 · 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffb03a', S);
+        /* 중심 = 죠나단 — 원의 중심이 그라는 것을 한눈에 */
+        c.globalAlpha = .95; c.fillStyle = '#ff7a3a';
+        c.beginPath(); c.arc(p.x, p.y, 3.6 * S, 0, TAU); c.fill();
+        c.restore();
+        /* 글자는 원 «바깥 아래» 에 — 죠나단과 원 안의 적을 가리지 않게 */
+        aimTag(c, B, p.x, p.y + R + 16 * S,
+          '4타 · 주변 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffb03a', S);
       } else {
         if (arcs.length > 1) {
           /* 갈래가 늘면 «부채꼴 여러 갈래» 로 그린다 — 어느 방향까지 닿는지 한눈에 (#9895) */

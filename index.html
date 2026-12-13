@@ -6820,65 +6820,67 @@ function m1FistFx(B, b, ang, step, L, S, pow) {
   m1HitSound(step);
 }
 
-/* 🦇 뱀서류 — 죠나단 평타 4타 «내려찍기» (#9828)
-   콤보 막타만 주먹 찌르기 대신, 몸을 띄워 전방 조준점을 내리친다.
-   · 착지점을 중심으로 «범위 안의 적을 한꺼번에» 때린다 (기본 1타의 1.75배 · 약한 넉백·경직)
+/* 🦇 뱀서류 — 죠나단 평타 4타 «주변 내려찍기» (#9828 · #10285)
+   콤보 막타만 주먹 찌르기 대신, 몸을 띄워 «자기 발밑»을 내리친다.
+   · 죠나단 자신 (b.x, b.y) 을 중심으로 360° 원 안의 적을 한꺼번에
+     (기본 1타의 1.75배 · 방사형 넉백 · 짧은 경직)
    · 바닥 균열 + 황금 파문 충격파 + 무거운 타격음
-   · 갈래 주먹(vs.fork) — 착지점이 부채꼴로 늘어난다 (양옆은 78% 피해)
-   · 사거리(vs.reach) — P.reach 에 이미 곱해져 착지 거리가 늘어난다
+   · 사거리(vs.reach) — P.reach 에 이미 곱해져 반경이 그대로 넓어진다
+   · 갈래 주먹(vs.fork) — 갈래가 늘어난 만큼 반경 보너스 (한 점을 부채꼴로 나눠 찍던
+     예전 방식보다 좁아지지 않게). 조준 미리보기도 같은 반경을 쓴다
    · 공격력(atkMul)·방어 관통·화상은 dealDamage 가 그대로 처리한다
    · 연격(vs.multi) — 평타 뒤 manualBasic/autoBasic 의 extraHits 가 따로 붙는다 */
+
+/* 4타 «주변 내려찍기» 반경 — 판정(30-engine)과 조준 미리보기(50-render)가 «같은 함수»를 쓴다.
+   사거리 업그레이드(vs.reach)는 P.reach 에 이미 곱해져 들어 온다. */
+function vsJonSlamRadius(b, P, S) {
+  const n = (b && b.vs && (b.vs.fork | 0)) || 0;
+  const forkBonus = n >= 2 ? 1.28 : n >= 1 ? 1.14 : 1;   /* 3갈래 +28% · 2갈래 +14% */
+  const reach = (P && P.reach) ? P.reach : 115;
+  return Math.max(96 * S, reach * S * .92) * forkBonus;
+}
+
 function vsJonSlam(B, b, ang, P, cfg, hp) {
   const S = GS.S;
-  const L = P.reach * S * .96;
+  const R = vsJonSlamRadius(b, P, S);
   const dmg0 = Math.round(cfg.dmg * 1.75 * (hp ? specialM1Mul(b) : 1));
-  const arcs = vsForkArcs(b);
-  const tips = arcs.map(function (off) {
-    return { x: b.x + Math.cos(ang + off) * L, y: b.y + Math.sin(ang + off) * L, off: off };
-  });
-  const R = (arcs.length > 1 ? 60 : 66) * S;      /* 착지점 충격 반경 */
+  const forkN = (b && b.vs && (b.vs.fork | 0)) || 0;
 
-  /* ---- 판정 : 착지점에 가장 가까운 곳 기준으로 적마다 한 번씩 ---- */
+  /* ---- 판정 : 죠나단 자신을 중심으로 한 원 안의 적 «전부» ---- */
   let hits = 0;
   for (const t of enemiesOf(B, b)) {
-    let best = null, bd = Infinity;
-    for (const p of tips) {
-      const d = dist(t.x, t.y, p.x, p.y);
-      if (d <= R + t.r && d < bd) { bd = d; best = p; }
-    }
-    if (!best) continue;
-    const dmg = best.off ? Math.round(dmg0 * .78) : dmg0;
-    dealDamage(B, t, dmg, b, { stun: .42, defPierce: .25, tag: 'vsslam' });
-    /* 약한 넉백 — 무리에서 살짝 밀려나되 곧바로 다시 달려들 수 있게 */
-    const n = norm(t.x - best.x, t.y - best.y);
-    if (n.x || n.y) pushBall(t, n.x, n.y, 170 * S);
+    const d = dist(t.x, t.y, b.x, b.y);
+    if (d > R + t.r) continue;
+    dealDamage(B, t, dmg0, b, { stun: .42, defPierce: .25, tag: 'vsslam' });
+    /* 방사형 넉백 — 중심에서 바깥으로 밀려난다. 중심에 정확히 겹친 적은 조준 방향으로 */
+    let n = norm(t.x - b.x, t.y - b.y);
+    if (!n.x && !n.y) n = { x: Math.cos(ang), y: Math.sin(ang) };
+    pushBall(t, n.x, n.y, 170 * S);
     hits++;
   }
 
-  /* ---- 연출 : 착지점마다 균열 · 충격파 · 황금 파문 ---- */
-  for (const p of tips) {
-    const side = !!p.off;
-    addFx(B, { t: 'slam', x: p.x, y: p.y, r: R * (side ? .78 : 1), life: .5, dur: .5, color: side ? '#ffd98a' : '#ffe38a' });
-    addFx(B, { t: 'shockwave', x: p.x, y: p.y, r: R * 2.1, life: .46, dur: .46, color: '#ffb03a' });
-    addFx(B, { t: 'ring', x: p.x, y: p.y, r: R * .3, r2: R * 1.95, life: .34, dur: .34, color: '#ffe38a', w: 3.6 * S });
-    addFx(B, { t: 'aura', x: p.x, y: p.y, r: R * .72, life: .26, dur: .26, color: '#ffb03a' });
-    addFx(B, { t: 'burnmark', x: p.x, y: p.y, r: R * .6, life: .55, dur: .55, color: '#ffd23f' });
-    sparks(B, p.x, p.y, side ? 9 : 16, '#ffd23f', 1.9);
-    sparks(B, p.x, p.y, side ? 5 : 10, '#fff6cf', 1.5);
+  /* ---- 연출 : 균열 · 충격파 · 황금 파문 모두 죠나단 발밑 (b.x, b.y) 에 크게 ---- */
+  addFx(B, { t: 'slam', x: b.x, y: b.y, r: R, life: .5, dur: .5, color: '#ffe38a' });
+  addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: R * 2.1, life: .46, dur: .46, color: '#ffb03a' });
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: R * .3, r2: R * 1.95, life: .34, dur: .34, color: '#ffe38a', w: 3.6 * S });
+  /* 사방으로 퍼지는 황금 테 — 360° 라는 것을 한눈에 */
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: R * .55, r2: R * 1.15, life: .42, dur: .42, color: '#fff6cf', w: 2.8 * S });
+  addFx(B, { t: 'aura', x: b.x, y: b.y, r: R * .72, life: .26, dur: .26, color: '#ffb03a' });
+  addFx(B, { t: 'burnmark', x: b.x, y: b.y, r: R * .6, life: .55, dur: .55, color: '#ffd23f' });
+  /* 갈래 주먹 — 다른 갈래의 충격도 같은 자리에서 한 번 더 (반경 보너스와 함께) */
+  if (forkN > 0) addFx(B, { t: 'shockwave', x: b.x, y: b.y, r: R * 1.7, life: .5, dur: .5, color: '#ffe38a' });
+  sparks(B, b.x, b.y, 26, '#ffd23f', 2.1);
+  sparks(B, b.x, b.y, 12, '#fff6cf', 1.6);
+  /* 내리치는 주먹 — 머리 위에서 발밑으로 내려꽂힌다 */
+  addFx(B, { t: 'fist', x: b.x, y: b.y - 54 * S, ang: Math.PI / 2, len: 56 * S, sr: b.r,
+    step: 4, fin: 1, hamon: 1, sc: 1.45, life: .34, dur: .34, color: '#ffe38a' });
+  /* 내려오는 자취 — 위에서 발밑까지 수직으로 */
+  for (let i = 1; i <= 5; i++) {
+    const q = i / 6;
+    addFx(B, { t: 'trail', x: b.x, y: b.y - 54 * S - q * 46 * S,
+      r: b.r * (.85 - q * .35), life: .2 + q * .12, dur: .34, color: '#ffe38a' });
   }
-  /* 내리치는 주먹 — 위에서 착지점으로 내려꽂힌다 */
-  {
-    const p0 = tips[0];
-    addFx(B, { t: 'fist', x: p0.x, y: p0.y - 54 * S, ang: Math.PI / 2, len: 56 * S, sr: b.r,
-      step: 4, fin: 1, hamon: 1, sc: 1.45, life: .34, dur: .34, color: '#ffe38a' });
-    /* 도약 궤적 — 공에서 착지점까지 솟았다가 내려오는 자취 */
-    for (let i = 1; i <= 5; i++) {
-      const q = i / 6;
-      addFx(B, { t: 'trail', x: b.x + (p0.x - b.x) * q, y: b.y + (p0.y - b.y) * q - Math.sin(q * Math.PI) * 26 * S,
-        r: b.r * (.85 - q * .35), life: .2 + q * .12, dur: .34, color: '#ffe38a' });
-    }
-    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 2.0, life: .24, dur: .24, color: '#ffe38a', w: 2.6 * S });
-  }
+  addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: b.r * 2.0, life: .24, dur: .24, color: '#ffe38a', w: 2.6 * S });
 
   B.hitStop = Math.max(B.hitStop, .1);
   B.shake = Math.max(B.shake, 14 * S);
@@ -6887,7 +6889,7 @@ function vsJonSlam(B, b, ang, P, cfg, hp) {
   if (hits) {
     SFX.play('clash');
     if (B.nums.length < 18) {
-      B.nums.push({ x: tips[0].x, y: tips[0].y - 24 * S, vx: 0, vy: -30, life: .7, max: .7,
+      B.nums.push({ x: b.x, y: b.y - 24 * S, vx: 0, vy: -30, life: .7, max: .7,
         text: '내려찍기!', color: '#ffe38a', size: 13 });
     }
   }
@@ -7028,8 +7030,8 @@ function castBasic(B, b, o) {
     if (b.char.id === 'dio' && step >= 4) {
       try { DIOVOICE.play('m1', .95); } catch (e) {}
     }
-    /* 🦇 뱀서류 — 죠나단 4타 «내려찍기» (#9828)
-       1~3타는 그대로 주먹이고, 콤보 막타만 내려찍기로 바뀐다.
+    /* 🦇 뱀서류 — 죠나단 4타 «주변 내려찍기» (#9828 · #10285)
+       1~3타는 그대로 주먹이고, 콤보 막타만 «자기 발밑»을 내려찍는다.
        1:1·2:2 등 다른 모드의 죠나단은 이 길로 오지 않는다 (B.mode 로 가른다). */
     if (B.mode === 'survive' && b.char.id === 'jonathan' && step >= 4) {
       b.m1Step = step;
@@ -7037,8 +7039,8 @@ function castBasic(B, b, o) {
       b.cd.basic = M1.finCd * vsCd;
       b.atkAnimT = .34;
       b.squash = Math.max(b.squash, .13);
-      b.vx += a.x * 220 * S; b.vy += a.y * 220 * S;   /* 살짝 뛰어들며 */
-      vsJonSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0, a);
+      /* 제자리에서 발밑을 내리친다 — 앞으로 튀면 원의 중심이 미리보기와 어긋난다 */
+      vsJonSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0);
       if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
       return true;
     }
@@ -18940,32 +18942,29 @@ function drawAimGuide(c, B) {
         drawZepS3Aim(c, B, p, ang, S, phase, true, rm,
           '4타 · 선라이트 옐로우' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
       } else if (slam) {
-        /* 4타 내려찍기 — 착지점을 중심으로 한 «원» 이 실제 맞는 범위다 */
-        const L = P.reach * S * .96, R = 66 * S;
-        for (const off of arcs) {
-          const aa = ang + off, cx = p.x + Math.cos(aa) * L, cy = p.y + Math.sin(aa) * L;
-          c.save();
-          c.fillStyle = 'rgba(255,122,58,.16)';
-          c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
-          c.globalAlpha = .95; c.strokeStyle = off ? 'rgba(255,176,58,.8)' : '#ff7a3a';
-          c.lineWidth = 2.6 * S;
-          if (c.setLineDash) c.setLineDash([7 * S, 6 * S]);
-          c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke();
-          if (c.setLineDash) c.setLineDash([]);
-          /* 바닥 균열 표시 — 내려찍는 자리라는 것을 한 눈에 */
-          c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
-          c.strokeStyle = '#ffb03a'; c.lineWidth = 1.8 * S;
-          for (let i = 0; i < 6; i++) {
-            const a2 = i / 6 * TAU + .3;
-            c.beginPath();
-            c.moveTo(cx + Math.cos(a2) * R * .45, cy + Math.sin(a2) * R * .45);
-            c.lineTo(cx + Math.cos(a2) * R * 1.1, cy + Math.sin(a2) * R * 1.1);
-            c.stroke();
-          }
-          c.restore();
+        /* 4타 «주변 내려찍기» — 죠나단 «자신» 을 중심으로 한 원이 실제 맞는 범위다 (#10285)
+           반경은 엔진의 vsJonSlamRadius 를 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
+        const R = (typeof vsJonSlamRadius === 'function') ? vsJonSlamRadius(p, P, S)
+                                                          : Math.max(96 * S, P.reach * S * .92);
+        aimCircleArea(c, p.x, p.y, R, '#ffb03a', S, phase, true);
+        c.save();
+        /* 바닥 균열 — 발밑에서 사방으로 갈라질 자리 */
+        c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
+        c.strokeStyle = '#ff7a3a'; c.lineWidth = 1.8 * S;
+        for (let i = 0; i < 8; i++) {
+          const a2 = i / 8 * TAU + .3;
+          c.beginPath();
+          c.moveTo(p.x + Math.cos(a2) * R * .45, p.y + Math.sin(a2) * R * .45);
+          c.lineTo(p.x + Math.cos(a2) * R * 1.1, p.y + Math.sin(a2) * R * 1.1);
+          c.stroke();
         }
-        aimTag(c, B, tagX, tagY,
-          '4타 · 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffb03a', S);
+        /* 중심 = 죠나단 — 원의 중심이 그라는 것을 한눈에 */
+        c.globalAlpha = .95; c.fillStyle = '#ff7a3a';
+        c.beginPath(); c.arc(p.x, p.y, 3.6 * S, 0, TAU); c.fill();
+        c.restore();
+        /* 글자는 원 «바깥 아래» 에 — 죠나단과 원 안의 적을 가리지 않게 */
+        aimTag(c, B, p.x, p.y + R + 16 * S,
+          '4타 · 주변 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffb03a', S);
       } else {
         if (arcs.length > 1) {
           /* 갈래가 늘면 «부채꼴 여러 갈래» 로 그린다 — 어느 방향까지 닿는지 한눈에 (#9895) */
