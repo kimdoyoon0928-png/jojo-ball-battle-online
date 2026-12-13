@@ -911,33 +911,52 @@ const UI = {
   /* ---------------- controls ---------------- */
   /* 버튼 하나를 "누르고 끌어 조준 · 놓으면 발동" 패드로 만든다.
      포인터를 버튼 단위로 잡으므로 왼쪽 이동 조이스틱과 동시에 쓸 수 있다. */
-  /* ⚔️ 뱀서류 «특수 능력» 버튼 (#9842 · #9855)
-     · 누름/뗌을 그대로 전달한다. 대부분 캐릭터는 누르면 바로 발동,
-       체페리는 «누르고 있는 동안» 게이지를 쓰며 회오리가 돈다.
+  /* ⚔️ 뱀서류 «특수 능력» 버튼 (#9842 · #9855 · #10108)
+     · 방향이 있는 능력은 «누르고 끌어 조준 · 떼면 발동» (다른 스킬 버튼과 같은 조작).
+     · 체페리 «토네이도» 는 «누르는 동안» 게이지를 쓰며 회오리가 돈다 — 예전 그대로.
      · 왼손 조이스틱과 동시에 쓸 수 있도록 포인터를 이 버튼에만 묶는다. */
   bindSpecialButton(el) {
     if (!el) return;
     if (el.__spBound) return;
     el.__spBound = 1;
-    const call = (fn, a) => {
-      if (typeof VSURV === 'undefined' || !VSURV || typeof VSURV[fn] !== 'function') return;
-      try { VSURV[fn](a); } catch (e) {}
+    const call = (fn, ...a) => {
+      if (typeof VSURV === 'undefined' || !VSURV || typeof VSURV[fn] !== 'function') return false;
+      try { return VSURV[fn](...a); } catch (e) { return false; }
     };
+    let pid = null;
     el.addEventListener('pointerdown', ev => {
       ev.preventDefault();
       if (GS.screen !== 'battle' || !GS.B || GS.mode !== 'survive') return;
       try { el.setPointerCapture(ev.pointerId); } catch (e) {}
       SFX.unlock();
-      el.classList.add('aiming');
-      call('specialDown', ev.pointerId);
+      /* 앞 손가락의 pointerup 을 놓쳤으면(iOS 연타) 그 자리에서 정리하고 새로 시작한다 */
+      if (pid !== null && ev.pointerId !== pid) call('specialUp', pid, false);
+      pid = ev.pointerId;
+      const ok = call('specialDown', ev.pointerId, ev.clientX, ev.clientY);
+      el.classList.toggle('aiming', !!ok);
     });
-    const up = () => {
+    el.addEventListener('pointermove', ev => {
+      if (pid === null || ev.pointerId !== pid) return;
+      call('specialMove', ev.pointerId, ev.clientX, ev.clientY);
+    });
+    /* cancel=false : 손을 뗐다 → 발동 | cancel=true : 취소(드래그 중이면 버린다) */
+    const up = (ev, canceled) => {
+      if (pid === null) return;
+      if (ev && typeof ev.pointerId === 'number' && ev.pointerId !== pid) return;
+      const id = pid;
+      pid = null;
       el.classList.remove('aiming');
-      call('specialUp');
+      call('specialUp', id, !!canceled);
     };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('pointerup', ev => up(ev, false));
+    el.addEventListener('pointercancel', ev => up(ev, true));
+    el.addEventListener('lostpointercapture', ev => {
+      if (pid !== null && PTR.down.has(pid)) return;      /* 캐처만 풀린 것 — 계속 조준 */
+      up(ev, true);
+    });
+    /* 포인터 캐처가 안 걸린 환경에서도 버튼 밖에서 뗀 손을 반드시 정리한다 */
+    window.addEventListener('pointerup', ev => { if (pid !== null && ev.pointerId === pid) up(ev, false); });
+    window.addEventListener('pointercancel', ev => { if (pid !== null && ev.pointerId === pid) up(ev, true); });
     el.addEventListener('contextmenu', e => e.preventDefault());
   },
 
