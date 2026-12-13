@@ -945,7 +945,8 @@ const VSURV = (function () {
         if (t.dead) continue;
         if (dist(t.x, t.y, b.x, b.y) > R + t.r) continue;
         if (Math.abs(angDiff(Math.atan2(t.y - b.y, t.x - b.x), ang)) > Math.PI * .58) continue;
-        dealDamage(B, t, dmg, b, { defPierce: .2, stun: .5, tag: 'vssp' });
+        const d = dealDamage(B, t, dmg, b, { defPierce: .2, stun: .5, tag: 'vssp' });
+        if (d > 0) applyBleed(B, t, b, { hit: d });      /* ⚔ PLUCK 검에 베었다 — 출혈 (#10447) */
         const n = norm(t.x - b.x || Math.cos(ang), t.y - b.y || Math.sin(ang));
         pushBall(t, n.x, n.y, 560 * S);
         addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .8, r2: t.r * 2.8, life: .42, dur: .42, color: '#ffe38a', w: 3.4 * S });
@@ -1118,7 +1119,8 @@ const VSURV = (function () {
   function hatAttach(B, h, t, first) {
     const S = GS.S;
     if (!t || t.dead) return;
-    dealDamage(B, t, first ? h.dmg : h.xferDmg, h.owner, { tag: 'vssp', defPierce: .15, stun: .12 });
+    const d = dealDamage(B, t, first ? h.dmg : h.xferDmg, h.owner, { tag: 'vssp', defPierce: .15, stun: .12 });
+    if (d > 0) applyBleed(B, t, h.owner, { hit: d });   /* 🎩 톱날에 베인 적 — 출혈 (#10447) */
     addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .7, r2: t.r * (first ? 3.0 : 2.4), life: .3, dur: .3, color: '#ffe38a', w: (first ? 3.6 : 2.8) * S });
     addFx(B, { t: 'bdimpact', x: t.x, y: t.y, ang: Math.atan2(h.y - t.y, h.x - t.x), life: .2, dur: .2, color: '#ffe38a', style: 'hamon', dmg: 6 });
     sparks(B, t.x, t.y, first ? 13 : 9, '#ffe38a', 1.3);
@@ -1225,7 +1227,8 @@ const VSURV = (function () {
         if (h.tickT <= 0) {
           h.tickT = h.H.tick;
           h.n++;
-          dealDamage(B, host, h.tickDmg, h.owner, { tag: 'vssp', defPierce: .1, silent: true });
+          const td = dealDamage(B, host, h.tickDmg, h.owner, { tag: 'vssp', defPierce: .1, silent: true });
+          if (td > 0) applyBleed(B, host, h.owner, { hit: td });   /* 돌며 가는 동안 계속 베인다 (#10447) */
           /* 칼날이 스치는 자쿠 — 큰 타격 연출 대신 짧은 «×» 표시만 (0.27초마다 반짝이면 시끄럽다) */
           addFx(B, { t: 'cross', x: host.x, y: host.y, ang: rnd(0, TAU), len: host.r * 1.6, life: .16, dur: .16, color: '#ffe38a' });
           sparks(B, h.x, h.y, 3, '#ffe38a', .9);
@@ -3176,6 +3179,37 @@ const VSURV = (function () {
     c.restore();
   }
 
+  /* 🩸 출혈(#10447) — 붉은 테 + 흘러내리는 핏방울. 적이 많아도 가볍게: 글자 없이 색만으로 보여 준다
+     (틱 피해 숫자는 dealDamage → popDamage 가 붉은색으로 띄운다) */
+  function drawFoeBleed(c, B, f, r) {
+    const S = GS.S, sd = f.seed || 0;
+    const k = Math.min(1, (f.bleed.t || 0) / .6);      /* 끝무렵엔 옅어진다 */
+    c.save();
+    /* 1. 몸을 감싸는 붉은 기운 */
+    c.globalAlpha = .3 * k;
+    c.fillStyle = 'rgba(176,18,30,.55)';
+    c.beginPath(); c.arc(f.x, f.y, r * 1.14 + Math.sin(B.t * 7 + sd) * 1.4 * S, 0, TAU); c.fill();
+    /* 2. 테 — 베인 자리가 붉게 달아오른 느낌 */
+    c.globalAlpha = .72 * k;
+    c.strokeStyle = '#ff3d50';
+    c.lineWidth = 2.4 * S;
+    c.shadowColor = '#ff2a3d'; c.shadowBlur = 9 * S;
+    c.beginPath(); c.arc(f.x, f.y, r * 1.05, 0, TAU); c.stroke();
+    c.shadowBlur = 0;
+    /* 3. 흘러내리는 핏방울 셋 */
+    c.fillStyle = '#c81e2a';
+    for (let i = 0; i < 3; i++) {
+      const ph = ((B.t * .9 + i / 3 + sd) % 1);
+      c.globalAlpha = (1 - ph) * .85 * k;
+      c.beginPath();
+      c.arc(f.x + Math.sin(i * 2.1 + sd) * r * .72, f.y + r * .5 + ph * r * 1.2,
+        Math.max(.7, (2.8 - ph * 1.4) * S), 0, TAU);
+      c.fill();
+    }
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
   function drawFoe(c, B, f) {
     const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
@@ -3224,6 +3258,8 @@ const VSURV = (function () {
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
       c.globalAlpha = alpha;
     }
+    /* 🩸 출혈 (#10447) — 붉은 테와 흘러내리는 핏방울. 한눈에 «지금 피를 흘리는 중» 임을 보여 준다 */
+    if (f.bleed && !f.dead) drawFoeBleed(c, B, f, r);
     if (f.boss || f.elite) {
       c.fillStyle = f.boss ? '#ffcf5a' : '#bfeaff';
       const cw = r * .95, cy2 = f.y - r - 2 * S;
@@ -3258,6 +3294,7 @@ const VSURV = (function () {
       if (b.dead) return true;
       b.dead = true; b.hp = 0; b.koT = 0; b.vx *= .2; b.vy *= .2;
       b.dot = null;
+      b.bleed = null;                 /* 출혈 틱으로 쓰러졌다 — 남은 틱을 지운다 (#10447) */
       V.kills++;
       const S = GS.S;
       addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2.2, life: .3, dur: .3, color: '#c9a6ff' });
@@ -3505,7 +3542,8 @@ const VSURV = (function () {
       /* 무대가 넓어졌다 — 화면 밖 멀리 있는 적까지 다 보내면 스냅샷만 무거워진다.
          플레이어들 화면 근처(≈ 한 화면 반경)에 있는 적만, 보스·엘리트는 언제나 (#9001) */
       if (!f.boss && !f.elite && !foeNearParty(f, nearR2)) continue;
-      s.f.push([f.id, f.kind, Math.round(f.x), Math.round(f.y), Math.round(f.hp), Math.round(f.maxHp)]);
+      s.f.push([f.id, f.kind, Math.round(f.x), Math.round(f.y), Math.round(f.hp), Math.round(f.maxHp),
+        f.bleed ? +Math.max(0, f.bleed.t || 0).toFixed(2) : 0]);
       if (s.f.length >= 96) break;
     }
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
@@ -3588,6 +3626,10 @@ const VSURV = (function () {
       }
       b.tx = MX(f[2]); b.ty = MY(f[3]); b.hp = f[4]; b.maxHp = f[5] || b.maxHp;
       b.dead = false;
+      /* 🩸 출혈 (#10447) — 방장이 보낸 남은 시간으로 같은 핏방울을 그린다.
+         틱 피해는 방장이 내므로 여기서는 «보여 주기만» 한다 (dmg 0 · 긴 tick). */
+      if (f[6] > 0) { if (!b.bleed) b.bleed = { t: f[6], tick: 99, step: 99, dmg: 0 }; b.bleed.t = f[6]; }
+      else b.bleed = null;
     }
     for (const id in V.foeById) {
       if (seen[id]) continue;

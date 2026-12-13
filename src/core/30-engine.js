@@ -371,8 +371,9 @@ function popDamage(B, target, amount, src, kind) {
   B.nums.push({
     x: target.x + rnd(-16, 16), y: target.y - target.r * .4 + rnd(-10, 8),
     vx: rnd(-34, 34), vy: -95 - rnd(0, 25), life: .85, max: .85,
-    text: String(amount), color: kind === 'heal' ? '#7bf5a0' : (src && src.isPlayer ? '#fff0a8' : '#ffd9d9'),
-    size: amount >= 40 ? 26 : amount >= 22 ? 20 : 16
+    text: String(amount),
+    color: kind === 'heal' ? '#7bf5a0' : kind === 'bleed' ? '#ff4d5e' : (src && src.isPlayer ? '#fff0a8' : '#ffd9d9'),
+    size: kind === 'bleed' ? (amount >= 22 ? 18 : 15) : amount >= 40 ? 26 : amount >= 22 ? 20 : 16
   });
 }
 function callout(B, text, color, sub) {
@@ -700,7 +701,7 @@ function dealDamage(B, target, amount, src, opt) {
     sparks(B, target.x, target.y, 9, '#ff9a3a', 1.2);
     if (B.nums.length < 18) B.nums.push({ x: target.x + rnd(-14, 14), y: target.y - target.r - 4, vx: 0, vy: -42, life: .9, max: .9, text: '화상', color: '#ffa04a', size: 12 });
   }
-  if (!opt.noNum) popDamage(B, target, dmg, src);
+  if (!opt.noNum) popDamage(B, target, dmg, src, opt.numKind);
   const guarded = target.guardKind === 'block';
   if (opt.stun) target.stun = Math.max(target.stun, opt.stun * (guarded ? .2 : 1));
   if (opt.slow && !guarded) { target.slowT = Math.max(target.slowT, opt.slow); }
@@ -737,6 +738,7 @@ function killBall(B, b, src) {
   }
   b.dead = true; b.hp = 0; b.koT = 0; b.vx *= .3; b.vy *= .3; b.pendCast = null;
   b.dash = null; b.orbit = null;
+  b.bleed = null;                     /* 쓰러진 공에 출혈 틱이 남지 않게 (#10447) */
   B.fx.push({ t: 'ko', x: b.x, y: b.y, life: .9, dur: .9, color: b.char.color, r: b.r });
   sparks(B, b.x, b.y, 26, b.char.color, 2.2);
   sparks(B, b.x, b.y, 14, '#fff', 1.4);
@@ -847,7 +849,9 @@ function dashBonus(B, dasher, target, nx, ny) {
     return;
   }
   if (dcfg.hamonStage) { hamonImpact(B, dasher, target, nx2, ny2, dcfg.hamonStage); return; }
-  dealDamage(B, target, dcfg.dmg, dasher, { defPierce: dcfg.pierce || 0, breakGuard: !!dcfg.breakGuard });
+  const d = dealDamage(B, target, dcfg.dmg, dasher, { defPierce: dcfg.pierce || 0, breakGuard: !!dcfg.breakGuard });
+  /* ⚔ 검을 휘두르며 파고드는 돌진(흑기사 검격 · 파문 찌르기) — 베인 상대는 출혈 (#10447) */
+  if (d > 0 && dcfg.bleed) applyBleed(B, target, dasher, { hit: d });
   pushBall(target, nx2, ny2, dcfg.knock || 480 * GS.S);
   B.hitStop = Math.max(B.hitStop, .075);
   B.shake = Math.max(B.shake, 12 * GS.S);
@@ -3535,7 +3539,8 @@ function pluckCleaveHit(B, b, ang) {
   for (const t of enemiesOf(B, b)) {
     if (dist(t.x, t.y, b.x, b.y) > R + t.r) continue;
     if (Math.abs(angDiff(Math.atan2(t.y - b.y, t.x - b.x), ang)) > Math.PI / 2 + .12) continue;
-    dealDamage(B, t, 20, b, { defPierce: .15 });
+    const d = dealDamage(B, t, 20, b, { defPierce: .15 });
+    if (d > 0) applyBleed(B, t, b, { hit: d });      /* ⚔ 검에 베였다 — 출혈 (#10447) */
     const n = norm(t.x - b.x, t.y - b.y);
     pushBall(t, n.x, n.y, 520 * S);
     t.swordMark = { t: 3.0, srcId: b.id };
@@ -3609,7 +3614,8 @@ function pluckRecast(B, b, tgt) {
   B.flash = Math.max(B.flash, .2); B.flashColor = '#fff6cf';
   B.hitStop = Math.max(B.hitStop, .14);
   B.shake = Math.max(B.shake, 22 * S);
-  dealDamage(B, tgt, 34, b, { defPierce: .45 });
+  const d = dealDamage(B, tgt, 34, b, { defPierce: .45 });
+  if (d > 0) applyBleed(B, tgt, b, { hit: d });       /* 내려찍는 검날 — 출혈 (#10447) */
   const n = norm(tgt.x - b.x, tgt.y - b.y);
   pushBall(tgt, n.x, n.y, 1150 * S);
   if (!tgt.dead) tgt.stun = Math.max(tgt.stun, .35);
@@ -3950,6 +3956,8 @@ function dioS3Hit(B, b, st, i) {
   for (const t of inRing.slice(0, 3)) {
     const d = dealDamage(B, t, DIO_S3.dmg, b, { silent: true, noNum: true, stun: DIO_S3.stun, tag: 'dio_s3' });
     if (!d) continue;
+    /* 사방으로 지나가는 참격선에 베인 상대 — 출혈 (#10447) */
+    applyBleed(B, t, b, { hit: d });
     hit++;
     /* 맞은 적을 가로지르는 참격 — 몸집보다 길게 그어 «싹» 베인 느낌 */
     dioSlash(B, b, t.x, t.y, t.r * 3.0, i, true);
@@ -5754,8 +5762,8 @@ function dioKnifeHits(B, k) {
     const mul = (B.dmgScale || 1) * (b.takenMul || 1);
     dealDamage(B, b, DIO_KNIFE.dmg / mul, null, { raw: true, ignoreGuard: true, tag: 'knife' });
     if (!b.dead) {
-      /* 출혈 — 0.5초마다 2씩 3초 */
-      b.bleed = { t: DIO_KNIFE.bleedT, tick: DIO_KNIFE.bleedTick, dmg: DIO_KNIFE.bleedDmg };
+      /* 출혈 — 0.5초마다 2씩 3초 (#7341) */
+      applyBleed(B, b, null, { dur: DIO_KNIFE.bleedT, tick: DIO_KNIFE.bleedTick, dmg: DIO_KNIFE.bleedDmg });
       let out = norm(b.x - k.x, b.y - k.y);
       if (out.l < .01) out = { x: k.nx, y: k.ny, l: 1 };
       pushBall(b, out.x * .6 + k.nx * .6, out.y * .6 + k.ny * .6, 150 * S);
@@ -5771,21 +5779,76 @@ function dioKnifeHits(B, k) {
   return false;
 }
 
-/* 출혈 틱 — 맞은 뒤 0.5초마다 2씩, 붉은 피방울과 함께 (호스트만 판정) */
-function tickBleed(B, b, dt) {
-  if (!b.bleed) return;
-  b.bleed.t -= dt; b.bleed.tick -= dt;
-  if (b.bleed.tick <= 0) {
-    b.bleed.tick += DIO_KNIFE.bleedTick;
-    if (!B.netGuest) {
-      const mul = (B.dmgScale || 1) * (b.takenMul || 1);
-      dealDamage(B, b, b.bleed.dmg / mul, null, { raw: true, silent: true, ignoreGuard: true, noHamon: true, tag: 'bleed' });
+/* ============================================================
+   🩸 출혈 — 「한 번 베인 적은 도트딜」 (#10447)
+   ------------------------------------------------------------
+   applyBleed(B, 맞은 공, 때린 공, {dmg}) — 베기·칼날·참격이 «실제로 들어간» 직후 부른다.
+     · dealDamage 가 0 을 돌려준 경우(가드·무적·아군)에는 부르지 않는다.
+     · 한 번에 하나만 — 다시 베이면 «지속 시간만» 새로 채우고 피해는 센 쪽을 남긴다.
+       (중첩해서 3.5초 × 여러 번 쌓이면 도트딜이 폭주한다)
+   ============================================================ */
+function bleedTickFor(target, hitDmg) {
+  /* 🦇 뱀서류 적 — 맞은 타격의 12%, 최소 3. 웨이브가 올라가 적 체력이 커져도
+     묻히지 않고, 상점·카드로 올린 공격력도 그대로 따라온다. */
+  if (target && target.vsFoe) return Math.max(BLEED.foeMin, Math.round((hitDmg || 0) * BLEED.foeRatio));
+  /* 1:1 · 2:2 · 난투 — 체력 1000 에 틱당 4 (총 28). 밸런스를 해치지 않는 선 */
+  return BLEED.dmgDuel;
+}
+
+function applyBleed(B, target, src, opt) {
+  opt = opt || {};
+  if (!B || !target || target.dead || target.hp <= 0 || B.over) return null;
+  const S = GS.S;
+  const dur = opt.dur || BLEED.dur;
+  const step = opt.tick || BLEED.tick;
+  const dmg = Math.max(1, Math.round(opt.dmg != null ? opt.dmg : bleedTickFor(target, opt.hit)));
+  const cur = target.bleed;
+  target.bleed = {
+    t: Math.max(dur, cur ? Math.max(0, cur.t || 0) : 0),   /* 다시 베이면 시간만 새로 */
+    tick: (cur && cur.tick > 0 && cur.tick < 9) ? Math.min(cur.tick, step) : step,
+    step: (cur && cur.step) ? Math.min(cur.step, step) : step,
+    dmg: Math.max(dmg, (cur && cur.dmg) || 0),
+    src: src || (cur && cur.src) || null,
+    n: 0
+  };
+  if (!cur) {
+    /* 처음 걸렸다 — 베인 자국(붉은 사선)과 «출혈» 표시 */
+    addFx(B, { t: 'cross', x: target.x, y: target.y, ang: rnd(-.7, .7), len: target.r * 1.9, life: .22, dur: .22, color: '#ff4d5e' });
+    sparks(B, target.x, target.y, 7, '#d5252f', 1.15);
+    if (BLEED.label && B.nums && B.nums.length < 18) {
+      B.nums.push({ x: target.x + rnd(-10, 10), y: target.y - target.r - 8 * S, vx: 0, vy: -46,
+        life: .75, max: .75, text: '출혈', color: '#ff5d6a', size: 11 });
     }
+  } else {
+    sparks(B, target.x, target.y, 3, '#d5252f', .85);
+  }
+  return target.bleed;
+}
+
+/* 출혈 틱 — 0.5초마다 피해, 붉은 핏방울과 함께 (호스트만 판정 · 맞은 순간 때린 쪽이 막타) */
+function tickBleed(B, b, dt) {
+  const bl = b.bleed;
+  if (!bl) return;
+  bl.t -= dt; bl.tick -= dt;
+  if (bl.tick <= 0) {
+    const step = (bl.step || bl.tick || BLEED.tick);
+    bl.tick += step;
+    bl.n = (bl.n | 0) + 1;
+    const dmg = bl.dmg || 0, src = bl.src || null;
+    if (!B.netGuest && dmg > 0) {
+      const mul = (B.dmgScale || 1) * (b.takenMul || 1);
+      /* 이 틱으로 죽으면 killBall → (뱀서류) VSURV.onKill 이 b.dot 을 지운다.
+         출혈은 b.bleed 라 따로 살지만, 죽은 뒤에는 아무것도 더 건드리지 않고 나간다 — TypeError 방지 */
+      dealDamage(B, b, dmg / mul, src, {
+        raw: true, silent: true, ignoreGuard: true, noHamon: true, tag: 'bleed', numKind: 'bleed'
+      });
+    }
+    if (b.dead) { if (b.bleed === bl) b.bleed = null; return; }
     sparks(B, b.x, b.y, 3, '#c81e2a', .9);
     addFx(B, { t: 'spark', x: b.x + rnd(-6, 6) * GS.S, y: b.y + rnd(-4, 8) * GS.S,
       vx: rnd(-20, 20) * GS.S, vy: rnd(20, 60) * GS.S, size: 2.4 * GS.S, life: .45, dur: .45, color: '#e0323c' });
   }
-  if (b.bleed.t <= 0) b.bleed = null;
+  if (b.bleed === bl && bl.t <= 0) b.bleed = null;
 }
 
 /* ---------- ⚡ 피카츄 레퀴엠 — 불규칙하게 떠도는 전기 ---------- */
@@ -7408,7 +7471,7 @@ const SKILLS = {
       const d = t ? Math.min(dist(b.x, b.y, t.x, t.y) + 60 * GS.S, 420 * GS.S) : 300 * GS.S;
       const dur = .16;
       b.vx = Math.cos(ang) * d / dur; b.vy = Math.sin(ang) * d / dur;
-      b.dash = { t: dur, dmg: 26, hit: {}, knock: 640 * GS.S, pierce: .5, invuln: .18, breakGuard: true };
+      b.dash = { t: dur, dmg: 26, hit: {}, knock: 640 * GS.S, pierce: .5, invuln: .18, breakGuard: true, bleed: 1 };
       addFx(B, { t: 'cross', x: b.x, y: b.y, ang, len: 150 * GS.S, life: .4, dur: .4, color: '#ff6b7a' });
       SFX.play('slash');
     },
@@ -7538,7 +7601,7 @@ const SKILLS = {
       const d = t ? Math.min(dist(b.x, b.y, t.x, t.y) + 50 * GS.S, 380 * GS.S) : 280 * GS.S;
       const dur = .2;
       b.vx = Math.cos(ang) * d / dur; b.vy = Math.sin(ang) * d / dur;
-      b.dash = { t: dur, dmg: 22, hit: {}, knock: 560 * GS.S, pierce: .35 };
+      b.dash = { t: dur, dmg: 22, hit: {}, knock: 560 * GS.S, pierce: .35, bleed: 1 };
       addFx(B, { t: 'bigslash', x: b.x, y: b.y, ang, len: 170 * GS.S, life: .38, dur: .38, color: b.char.color });
       SFX.play('slash');
     },
@@ -8809,6 +8872,10 @@ function updateProjFields(B, dt) {
   }
 }
 
+/* 칼날이 박히는 탄 — 나이프 · 메스 · 톱니 모자 (#10447) */
+const BLADE_PROJ = { knife: 1, scalpel: 1, hat: 1 };
+function isBladeProj(p) { return !!(p && BLADE_PROJ[p.kind]); }
+
 function updateProjs(B, dt) {
   const bx = B.bounds;
   updateProjFields(B, dt);
@@ -8945,7 +9012,7 @@ function updateProjs(B, dt) {
       }
 
       const blocked = t.guard && t.guardT > GUARD.just;
-      dealDamage(B, t, p.dmg, p.owner, { knock: 0, noAwk: p.noAwk });
+      const hitDmg = dealDamage(B, t, p.dmg, p.owner, { knock: 0, noAwk: p.noAwk });
       const n = norm(t.x - p.x, t.y - p.y);
       pushBall(t, n.x, n.y, (p.knock || 180) * GS.S);
       sparks(B, p.x, p.y, 5, p.color, .9);
@@ -8955,6 +9022,8 @@ function updateProjs(B, dt) {
         else B.projs.splice(i, 1);
         break;
       }
+      /* 🔪 칼날이 박혔다 — 나이프 · 메스 · 톱니 모자에 베인 상대는 출혈 (#10447) */
+      if (hitDmg > 0 && isBladeProj(p)) applyBleed(B, t, p.owner, { hit: hitDmg });
 
       if (p.poison) {
         t.dot = { t: p.poison.dur, tick: .6, dmg: p.poison.dmg, src: p.owner };
@@ -9032,6 +9101,7 @@ function hatSpinTick(B, p, t) {
   if (!t || t.dead || !own) return;
   if (p.ticks > 0) p.ticks--;
   dealDamage(B, t, SW_S1.tick, own, { knock: 0, tag: 'hatSpin' });
+  applyBleed(B, t, own);            /* 톱날이 갈리는 동안 계속 베인다 — 출혈 (#10447) */
   if (!t.dead) pushBall(t, Math.cos(p.orbitA), Math.sin(p.orbitA), 46 * S);
   /* 금속이 갈리는 불티 — 톱날이 돌아가는 느낌 */
   sparks(B, p.x, p.y, 5, '#ffe0a8', 1.1);
