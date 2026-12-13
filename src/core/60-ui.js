@@ -2485,6 +2485,9 @@ window.__game = {
         guard: { on: !!B.player.guard, g: +B.player.guardG.toFixed(1), t: +B.player.guardT.toFixed(2), cd: +B.player.guardCd.toFixed(2) } },
       balls: B.balls.map(b => ({ id: b.char.id, hp: Math.round(b.hp), dead: b.dead, x: Math.round(b.x), y: Math.round(b.y), dmg: Math.round(b.dmgDealt),
         guard: !!b.guard, g: Math.round(b.guardG), mark: b.swordMark ? +b.swordMark.t.toFixed(2) : 0, dot: b.dot ? +b.dot.t.toFixed(2) : 0, dummy: !!b.isDummy,
+        /* 🩸 출혈 남은 시간 (#10447) — 검증용 */
+        bl: b.bleed ? +Math.max(0, b.bleed.t || 0).toFixed(2) : 0,
+        blDmg: b.bleed ? Math.round(b.bleed.dmg || 0) : 0,
         stun: +(b.stun || 0).toFixed(2), gb: +(b.guardBrokenT || 0).toFixed(2),
         healT: +(b.dummyRegenDelay || 0).toFixed(2) })),
       projs: B.projs.length, fx: B.fx.length, result: B.result,
