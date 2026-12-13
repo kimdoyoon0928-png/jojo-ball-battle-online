@@ -26793,6 +26793,72 @@ const HUDLAYOUT = (() => {
     return UI.el[k] || null;
   }
 
+  /* ⚔️ 뱀서류 «특수 능력»(#act-vsp)은 저장 배치의 여섯 버튼(KEYS)에 없는 일곱 번째 버튼이다 (#9963).
+     저장 배치를 쓰면 .actions.custom 이 .act 를 position:absolute 로 바꾸는데,
+     이 버튼만 left/top 이 없어서 화면 오른쪽 위(×·♪ 버튼 자리)로 튀어 올라갔다.
+     그래서 저장 배치를 쓸 때는 늘 «방어» 바로 위가 되도록 방어의 실제 자리에서 계산해 붙인다. */
+  const VSP_GAP = 8;
+
+  /* 저장 배치에서 버튼 k 가 실제로 차지하는 사각형 (apply 의 클램프와 같은 계산) */
+  function placedBox(k, W, H) {
+    const el = btn(k), it = data && data.items ? data.items[k] : null;
+    if (!el || !it) return null;
+    const s = scaleOf(it.scale);
+    const lw = el.offsetWidth || 60, lh = el.offsetHeight || 60;
+    const w = lw * s, h = lh * s;
+    const cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, it.x * W));
+    const cy = Math.max(h / 2 + 4, Math.min(H - h / 2 - 4, it.y * H));
+    return { l: cx - w / 2, t: cy - h / 2, r: cx + w / 2, b: cy + h / 2, cx: cx, cy: cy, w: w, h: h };
+  }
+
+  const hitBox = (a, b) => !(a.r <= b.l || a.l >= b.r || a.b <= b.t || a.t >= b.b);
+
+  function placeVsp() {
+    const vsp = document.getElementById('act-vsp');
+    if (!vsp) return;
+    /* 저장 배치가 없으면 CSS 그리드(.hud.vs .actions)가 제자리에 놓는다 */
+    if (!data) {
+      vsp.style.left = ''; vsp.style.top = ''; vsp.style.removeProperty('--hsc');
+      return;
+    }
+    const W = window.innerWidth, H = window.innerHeight;
+    const g = placedBox('guard', W, H);
+    if (!g) return;
+    /* 특수 버튼 크기 (짧은 화면은 CSS 가 52px 로 줄인다) */
+    const short = H <= 700;
+    const lw = vsp.offsetWidth || (short ? 52 : 60);
+    const lh = vsp.offsetHeight || (short ? 52 : 60);
+    /* 이 자리에 놓으면 안 되는 것 — 나머지 버튼 전부 + 위쪽 HUD 띠(×·♪·설정) */
+    const avoid = [];
+    ['s1', 's2', 'ult', 'basic', 'sp'].forEach(k => {
+      const b = placedBox(k, W, H);
+      if (b) avoid.push(b);
+    });
+    const top = document.querySelector('#hud .topbar');
+    if (top) {
+      const r = top.getBoundingClientRect();
+      if (r.height > 0) avoid.push({ l: 0, t: 0, r: W, b: r.bottom });
+    }
+    /* 후보: 방어 바로 위 → 방어 왼쪽 → 방어 아래 → 방어 왼쪽 위 */
+    const cands = [
+      { cx: g.cx, cy: g.t - VSP_GAP - lh / 2 },
+      { cx: g.l - VSP_GAP - lw / 2, cy: g.cy },
+      { cx: g.cx, cy: g.b + VSP_GAP + lh / 2 },
+      { cx: g.l - VSP_GAP - lw / 2, cy: g.t - VSP_GAP - lh / 2 }
+    ];
+    let pick = null;
+    for (const c of cands) {
+      const cx = Math.max(lw / 2 + 4, Math.min(W - lw / 2 - 4, c.cx));
+      const cy = Math.max(lh / 2 + 4, Math.min(H - lh / 2 - 4, c.cy));
+      const box = { l: cx - lw / 2, t: cy - lh / 2, r: cx + lw / 2, b: cy + lh / 2 };
+      if (!pick) pick = { cx: cx, cy: cy };          /* 다 막혀도 방어 위가 기본 */
+      if (!avoid.some(a => hitBox(box, a))) { pick = { cx: cx, cy: cy }; break; }
+    }
+    vsp.style.left = (pick.cx - lw / 2).toFixed(1) + 'px';
+    vsp.style.top = (pick.cy - lh / 2).toFixed(1) + 'px';
+    vsp.style.removeProperty('--hsc');
+  }
+
   function load() {
     data = null;
     try {
@@ -26847,6 +26913,7 @@ const HUDLAYOUT = (() => {
       el.style.left = (cx - lw / 2).toFixed(1) + 'px';
       el.style.top = (cy - lh / 2).toFixed(1) + 'px';
     }
+    placeVsp();
     if (padEl) {
       if (data.pad) {
         const s = scaleOf(data.pad.scale);
@@ -26873,6 +26940,12 @@ const HUDLAYOUT = (() => {
       el.style.left = '';
       el.style.top = '';
       el.style.removeProperty('--hsc');
+    }
+    const vsp = document.getElementById('act-vsp');
+    if (vsp) {
+      vsp.style.left = '';
+      vsp.style.top = '';
+      vsp.style.removeProperty('--hsc');
     }
     const padEl = document.getElementById('stick-pad');
     if (padEl) {
