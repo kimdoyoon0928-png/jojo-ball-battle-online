@@ -3747,6 +3747,18 @@ const VSURV = (function () {
         +(+p.r).toFixed(1), +Math.max(0, p.life || 0).toFixed(2)]);
       if (s.cu.length >= 12) break;
     }
+    /* 🔨 스피드왜건 4타 «망치 내려찍기» (#10629) — 손님 화면에도 같은 자리에 그린다.
+       [id, x, y, 각도×1000, 반지름, 나이×100, 박힌 망치인가] */
+    s.hm = [];
+    if (V.hm) {
+      V.hm = V.hm.filter(function (h) { return B.t - h.t < .5; });
+      for (const h of V.hm) {
+        s.hm.push([h.id, Math.round(h.x), Math.round(h.y), Math.round(h.ang * 1000),
+          Math.round(h.r), Math.round((B.t - h.t) * 100), h.stuck, h.k || '']);
+        if (s.hm.length >= 6) break;
+      }
+
+    }
     return s;
   }
 
@@ -3818,6 +3830,32 @@ const VSURV = (function () {
     /* 보석·아이템 */
     V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
     V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
+    /* 🔨 망치 — 처음 보는 것만 그린다. 나이를 반영해 늦게 도착해도 같은 박자로 */
+    if (Array.isArray(s.hm)) {
+      if (!V.hmSeen) V.hmSeen = {};
+      const rm = (kx + ky) * .5;
+      for (const h of s.hm) {
+        if (V.hmSeen[h[0]]) continue;
+        V.hmSeen[h[0]] = 1;
+        const hx = MX(h[1]), hy = MY(h[2]), hr = (h[4] || 60) * rm, ag = (h[5] || 0) / 100;
+        /* 내가 내려찍은 망치는 «내려오는 그림» 을 내 화면에서 이미 그렸다 — 두 번 그리지 않는다.
+           다만 바닥에 박힌 순간의 균열·충격파는 내 화면에서 안 돌기(게스트는 타이머가 없다) 때문에
+           그것만은 방장 것을 그대로 받아 그린다 */
+        const mine = h[7] && V.me && V.me.vs && V.me.vs.key === h[7];
+        if (!mine) {
+          addFx(B, { t: 'hammer', x: hx, y: hy, ang: (h[3] || 0) / 1000, r: hr, stuck: h[6] ? 1 : 0,
+            life: Math.max(.05, .36 - ag), dur: .36, color: '#dfe7f0' });
+        }
+        /* 바닥에 박힌 순간 — 균열·충격파도 같이 (방장이 맞춘 자리 그대로) */
+        if (h[6]) {
+          addFx(B, { t: 'slam', x: hx, y: hy, r: hr, life: .45, dur: .45, color: '#e6d3ab' });
+          addFx(B, { t: 'shockwave', x: hx, y: hy, r: hr * 2.05, life: .4, dur: .4, color: '#ffd889' });
+          addFx(B, { t: 'burnmark', x: hx, y: hy, r: hr * .62, life: .5, dur: .5, color: '#8a7a5a' });
+          sparks(B, hx, hy, 14, '#c9b48a', 1.8);
+        }
+      }
+      if (Object.keys(V.hmSeen).length > 400) V.hmSeen = null;
+    }
     /* 🔮 소환수 — 방장이 보낸 목록으로 손님 화면에도 같은 자리에 세운다 (#9026) */
     if (Array.isArray(s.mn)) {
       if (!V.sumById) V.sumById = {};
@@ -4448,6 +4486,24 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🔨 스피드왜건 4타 «망치 내려찍기» 연출을 손님 화면에도 (#10629)
+     ------------------------------------------------------------
+     판정은 방장이 한다. 방장이 그린 망치만 손님에게 «같은 자리» 로 옮겨 그린다.
+     (모자·빔처럼 vsPack 스냅샷에 몇 개만 실어 보낸다 — 무겁지 않다)
+     ============================================================ */
+  let HM_UID = 0;
+  function noteHammer(B, x, y, ang, r, stuck, b) {
+    if (!V || V.remote || !B) return;
+    if (!V.hm) V.hm = [];
+    V.hm.push({
+      id: ++HM_UID, x: x, y: y, ang: ang, r: r, t: B.t, stuck: stuck ? 1 : 0,
+      /* k — 이 망치를 내려찍은 사람. 손님은 «자기 것» 은 이미 제 화면에서 그렸으니 건너뛴다 */
+      k: (b && b.vs && b.vs.key) ? b.vs.key : null
+    });
+    if (V.hm.length > 8) V.hm.shift();
+  }
+
+  /* ============================================================
      API
      ============================================================ */
   return {
@@ -4471,6 +4527,7 @@ const VSURV = (function () {
     levelRound: function () { return V && V.lp ? { on: true, wait: Object.keys(V.lp.wait) } : null; },
     vsPack: vsPack,
     vsApply: vsApply,
+    noteHammer: noteHammer,
     vsOnInput: vsOnInput,
     vsOnPick: vsOnPick,
     vsOnBuy: vsOnBuy,

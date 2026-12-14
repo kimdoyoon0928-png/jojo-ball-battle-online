@@ -1037,6 +1037,106 @@ function vsJonSlam(B, b, ang, P, cfg, hp) {
   return hits;
 }
 
+/* 🦇 뱀서류 — 스피드왜건 평타 4타 «대형 망치 내려찍기» (#10629)
+   돌가면을 깨부수던 묵직한 철망치를 조준 방향 «앞 바닥» 에 쾅 내려찍는다.
+   · 판정 : (b.x,b.y) + 조준 * d 를 중심으로 한 원(R) 안의 적 «전부»
+           기본 1타의 1.9배 · 전방 넉백 · 0.4초 경직
+   · 사거리(vs.reach) — 중심 거리와 R 이 같이 늘어난다
+   · 갈래 주먹(vs.fork) — 갈래가 늘어난 만큼 R 보너스 (2갈래 +14% · 3갈래 +28%)
+   · 공격력(atkMul)·방어 관통은 dealDamage 가 그대로 처리한다
+   · 조준 미리보기(50-render)가 «같은 함수»(vsSwHammerGeom)로 원을 그린다 */
+
+/* 4타 «망치 내려찍기» 의 찍히는 자리 — 판정과 조준 미리보기가 «같은 함수»를 쓴다.
+   d : 스피드왜건 몸 중심에서 찍히는 점까지의 거리
+   R : 찍히는 점을 중심으로 한 판정 반경
+   P.reach 는 4타 기준(speedwagon 평타 116 × 1.16 × 사거리 배율)이 들어 온다. */
+function vsSwHammerGeom(b, P, S) {
+  const n = (b && b.vs && (b.vs.fork | 0)) || 0;
+  const forkBonus = n >= 2 ? 1.28 : n >= 1 ? 1.14 : 1;   /* 3갈래 +28% · 2갈래 +14% */
+  /* P.reach 를 «기본 4타 사거리» 로 나눠 사거리 업그레이드 배율만 뽑는다 */
+  const base4 = 134.6;                                   /* 116 × 1.16 */
+  let k = (P && isFinite(P.reach) && P.reach > 0) ? P.reach / base4 : 1;
+  k = (k < .85) ? .85 : (k > 1.7 ? 1.7 : k);
+  const r = (b && b.r) ? b.r : 26;
+  return { d: (r + 50 * S) * k, R: 85 * S * k * forkBonus };
+}
+
+/* 망치가 내려찍는 순간 — 바닥에 닿는 0.16초 뒤에 피해·균열이 터진다 */
+function vsSwHammerImpact(B, b, ang, cx, cy, R, dmg0) {
+  const S = GS.S;
+  let hits = 0;
+  for (const t of enemiesOf(B, b)) {
+    if (t.dead) continue;
+    if (dist(t.x, t.y, cx, cy) > R + t.r) continue;
+    dealDamage(B, t, dmg0, b, { stun: .4, tag: 'vshammer' });
+    /* 넉백 — 찍힌 자리에서 바깥으로, «앞» 쪽으로 조금 더 실어서 전방으로 날린다.
+       정확히 찍힌 점 위에 선 적은 방향이 없으니 조준 방향으로 날린다 */
+    const ox = t.x - cx, oy = t.y - cy, od = Math.hypot(ox, oy);
+    let n = (od < 5) ? { x: Math.cos(ang), y: Math.sin(ang) } : norm(ox, oy);
+    if (!n.x && !n.y) n = { x: Math.cos(ang), y: Math.sin(ang) };
+    const nx = n.x * .68 + Math.cos(ang) * .32, ny = n.y * .68 + Math.sin(ang) * .32;
+    const ln = Math.hypot(nx, ny) || 1;
+    pushBall(t, nx / ln, ny / ln, 320 * S);
+    hits++;
+  }
+
+  /* ---- 연출 : 대지 균열 · 흙먼지 · 충격파 링 ---- */
+  addFx(B, { t: 'slam', x: cx, y: cy, r: R, life: .5, dur: .5, color: '#e6d3ab' });
+  addFx(B, { t: 'burnmark', x: cx, y: cy, r: R * .62, life: .55, dur: .55, color: '#8a7a5a' });
+  addFx(B, { t: 'shockwave', x: cx, y: cy, r: R * 2.05, life: .46, dur: .46, color: '#ffd889' });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: R * .3, r2: R * 1.95, life: .34, dur: .34, color: '#ffe9a8', w: 3.6 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: R * .55, r2: R * 1.15, life: .42, dur: .42, color: '#fff6cf', w: 2.6 * S });
+  addFx(B, { t: 'aura', x: cx, y: cy, r: R * .72, life: .26, dur: .26, color: '#ffd889' });
+  sparks(B, cx, cy, 24, '#c9b48a', 2.2);
+  sparks(B, cx, cy, 14, '#ffe9a8', 1.7);
+  /* 사방으로 튀는 파편 · 흙덩이 */
+  for (let i = 0; i < 14; i++) {
+    const a2 = i / 14 * TAU + rnd(-.18, .18), sp = rnd(130, 340) * S;
+    addFx(B, {
+      t: 'spark', x: cx + Math.cos(a2) * R * .5, y: cy + Math.sin(a2) * R * .5,
+      vx: Math.cos(a2) * sp, vy: Math.sin(a2) * sp, life: rnd(.26, .5), dur: .5,
+      color: (i % 3) ? '#a98f66' : '#e6d3ab', size: rnd(2.2, 4.6) * S
+    });
+  }
+
+  B.hitStop = Math.max(B.hitStop, .11);
+  B.shake = Math.max(B.shake, 16 * S);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#fff2cf';
+  SFX.play('slam');
+  SFX.play('heavy');
+  if (hits) SFX.play('clash');
+  return hits;
+}
+
+function vsSpeedwagonHammerSlam(B, b, ang, P, cfg, hp) {
+  const S = GS.S;
+  const G = vsSwHammerGeom(b, P, S);
+  const dmg0 = Math.max(1, Math.round(cfg.dmg * 2.0 * (hp ? specialM1Mul(b) : 1)));
+  const cx = b.x + Math.cos(ang) * G.d, cy = b.y + Math.sin(ang) * G.d;
+  /* 1) 망치가 뒤 위에서 묵직하게 호를 그리며 내려온다 (찍히는 순간 = 0.16초 뒤) */
+  const hamFx = {
+    t: 'hammer', x: cx, y: cy, ang, r: G.R,
+    life: .36, dur: .36, color: '#dfe7f0'
+  };
+  addFx(B, hamFx);
+  if (typeof VSURV !== 'undefined' && VSURV.noteHammer) VSURV.noteHammer(B, cx, cy, ang, G.R, 0, b);
+  addFx(B, { t: 'ring', x: cx, y: cy, r: G.R * .95, r2: G.R * .4, life: .3, dur: .3, color: '#ffe9a8', w: 1.8 * S });
+  SFX.play('whiff');
+  /* 2) 바닥에 닿는 순간 — 균열 · 파편 · 충격파 · 피해 */
+  const dieAng = ang, dieX = cx, dieY = cy, dieR = G.R;
+  schedule(B, .16, function () {
+    if (!B.started || B.over || !b || b.dead) return;
+    /* 내려오던 망치는 치우고 — 바닥 연출을 깐 «뒤에» 박혀 있는 망치를 다시 올린다 */
+    const i = B.fx.indexOf(hamFx);
+    if (i >= 0) B.fx.splice(i, 1);
+    vsSwHammerImpact(B, b, dieAng, dieX, dieY, dieR, dmg0);
+    addFx(B, { t: 'hammer', x: dieX, y: dieY, ang: dieAng, r: dieR, stuck: 1,
+      life: .24, dur: .24, color: '#dfe7f0' });
+    if (typeof VSURV !== 'undefined' && VSURV.noteHammer) VSURV.noteHammer(B, dieX, dieY, dieAng, dieR, 1, b);
+  });
+  return 1;
+}
+
 /* 체페리의 기본 공격 — 줌 펀치.
    팔을 고무처럼 늘려 판정 끝까지 뻗는 파문 펀치. 1~3타는 왼/오른 주먹과 각도만 다르고,
    4타 막타는 팔이 한 단계 더 길게 뻗으며 황금 파문이 크게 터진다. */
@@ -1182,6 +1282,20 @@ function castBasic(B, b, o) {
       b.squash = Math.max(b.squash, .13);
       /* 제자리에서 발밑을 내리친다 — 앞으로 튀면 원의 중심이 미리보기와 어긋난다 */
       vsJonSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0);
+      if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
+      return true;
+    }
+    /* 🦇 뱀서류 — 스피드왜건 4타 «대형 망치 내려찍기» (#10629)
+       1~3타는 그대로 모자 치기이고, 콤보 막타만 조준 방향 앞 바닥을 철망치로 찍는다.
+       1:1·2:2 등 다른 모드의 스피드왜건은 이 길로 오지 않는다 (B.mode 로 가른다). */
+    if (B.mode === 'survive' && b.char.id === 'speedwagon' && step >= 4) {
+      b.m1Step = step;
+      b.m1T = .5;
+      b.cd.basic = M1.finCd * vsCd;
+      b.atkAnimT = .34;
+      b.squash = Math.max(b.squash, .14);
+      /* 제자리에서 찍는다 — 앞으로 튀면 찍히는 자리가 조준 미리보기와 어긋난다 */
+      vsSpeedwagonHammerSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0);
       if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
       return true;
     }

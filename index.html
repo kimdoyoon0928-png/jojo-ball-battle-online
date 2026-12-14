@@ -7047,6 +7047,106 @@ function vsJonSlam(B, b, ang, P, cfg, hp) {
   return hits;
 }
 
+/* 🦇 뱀서류 — 스피드왜건 평타 4타 «대형 망치 내려찍기» (#10629)
+   돌가면을 깨부수던 묵직한 철망치를 조준 방향 «앞 바닥» 에 쾅 내려찍는다.
+   · 판정 : (b.x,b.y) + 조준 * d 를 중심으로 한 원(R) 안의 적 «전부»
+           기본 1타의 1.9배 · 전방 넉백 · 0.4초 경직
+   · 사거리(vs.reach) — 중심 거리와 R 이 같이 늘어난다
+   · 갈래 주먹(vs.fork) — 갈래가 늘어난 만큼 R 보너스 (2갈래 +14% · 3갈래 +28%)
+   · 공격력(atkMul)·방어 관통은 dealDamage 가 그대로 처리한다
+   · 조준 미리보기(50-render)가 «같은 함수»(vsSwHammerGeom)로 원을 그린다 */
+
+/* 4타 «망치 내려찍기» 의 찍히는 자리 — 판정과 조준 미리보기가 «같은 함수»를 쓴다.
+   d : 스피드왜건 몸 중심에서 찍히는 점까지의 거리
+   R : 찍히는 점을 중심으로 한 판정 반경
+   P.reach 는 4타 기준(speedwagon 평타 116 × 1.16 × 사거리 배율)이 들어 온다. */
+function vsSwHammerGeom(b, P, S) {
+  const n = (b && b.vs && (b.vs.fork | 0)) || 0;
+  const forkBonus = n >= 2 ? 1.28 : n >= 1 ? 1.14 : 1;   /* 3갈래 +28% · 2갈래 +14% */
+  /* P.reach 를 «기본 4타 사거리» 로 나눠 사거리 업그레이드 배율만 뽑는다 */
+  const base4 = 134.6;                                   /* 116 × 1.16 */
+  let k = (P && isFinite(P.reach) && P.reach > 0) ? P.reach / base4 : 1;
+  k = (k < .85) ? .85 : (k > 1.7 ? 1.7 : k);
+  const r = (b && b.r) ? b.r : 26;
+  return { d: (r + 50 * S) * k, R: 85 * S * k * forkBonus };
+}
+
+/* 망치가 내려찍는 순간 — 바닥에 닿는 0.16초 뒤에 피해·균열이 터진다 */
+function vsSwHammerImpact(B, b, ang, cx, cy, R, dmg0) {
+  const S = GS.S;
+  let hits = 0;
+  for (const t of enemiesOf(B, b)) {
+    if (t.dead) continue;
+    if (dist(t.x, t.y, cx, cy) > R + t.r) continue;
+    dealDamage(B, t, dmg0, b, { stun: .4, tag: 'vshammer' });
+    /* 넉백 — 찍힌 자리에서 바깥으로, «앞» 쪽으로 조금 더 실어서 전방으로 날린다.
+       정확히 찍힌 점 위에 선 적은 방향이 없으니 조준 방향으로 날린다 */
+    const ox = t.x - cx, oy = t.y - cy, od = Math.hypot(ox, oy);
+    let n = (od < 5) ? { x: Math.cos(ang), y: Math.sin(ang) } : norm(ox, oy);
+    if (!n.x && !n.y) n = { x: Math.cos(ang), y: Math.sin(ang) };
+    const nx = n.x * .68 + Math.cos(ang) * .32, ny = n.y * .68 + Math.sin(ang) * .32;
+    const ln = Math.hypot(nx, ny) || 1;
+    pushBall(t, nx / ln, ny / ln, 320 * S);
+    hits++;
+  }
+
+  /* ---- 연출 : 대지 균열 · 흙먼지 · 충격파 링 ---- */
+  addFx(B, { t: 'slam', x: cx, y: cy, r: R, life: .5, dur: .5, color: '#e6d3ab' });
+  addFx(B, { t: 'burnmark', x: cx, y: cy, r: R * .62, life: .55, dur: .55, color: '#8a7a5a' });
+  addFx(B, { t: 'shockwave', x: cx, y: cy, r: R * 2.05, life: .46, dur: .46, color: '#ffd889' });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: R * .3, r2: R * 1.95, life: .34, dur: .34, color: '#ffe9a8', w: 3.6 * S });
+  addFx(B, { t: 'ring', x: cx, y: cy, r: R * .55, r2: R * 1.15, life: .42, dur: .42, color: '#fff6cf', w: 2.6 * S });
+  addFx(B, { t: 'aura', x: cx, y: cy, r: R * .72, life: .26, dur: .26, color: '#ffd889' });
+  sparks(B, cx, cy, 24, '#c9b48a', 2.2);
+  sparks(B, cx, cy, 14, '#ffe9a8', 1.7);
+  /* 사방으로 튀는 파편 · 흙덩이 */
+  for (let i = 0; i < 14; i++) {
+    const a2 = i / 14 * TAU + rnd(-.18, .18), sp = rnd(130, 340) * S;
+    addFx(B, {
+      t: 'spark', x: cx + Math.cos(a2) * R * .5, y: cy + Math.sin(a2) * R * .5,
+      vx: Math.cos(a2) * sp, vy: Math.sin(a2) * sp, life: rnd(.26, .5), dur: .5,
+      color: (i % 3) ? '#a98f66' : '#e6d3ab', size: rnd(2.2, 4.6) * S
+    });
+  }
+
+  B.hitStop = Math.max(B.hitStop, .11);
+  B.shake = Math.max(B.shake, 16 * S);
+  B.flash = Math.max(B.flash, .12); B.flashColor = '#fff2cf';
+  SFX.play('slam');
+  SFX.play('heavy');
+  if (hits) SFX.play('clash');
+  return hits;
+}
+
+function vsSpeedwagonHammerSlam(B, b, ang, P, cfg, hp) {
+  const S = GS.S;
+  const G = vsSwHammerGeom(b, P, S);
+  const dmg0 = Math.max(1, Math.round(cfg.dmg * 2.0 * (hp ? specialM1Mul(b) : 1)));
+  const cx = b.x + Math.cos(ang) * G.d, cy = b.y + Math.sin(ang) * G.d;
+  /* 1) 망치가 뒤 위에서 묵직하게 호를 그리며 내려온다 (찍히는 순간 = 0.16초 뒤) */
+  const hamFx = {
+    t: 'hammer', x: cx, y: cy, ang, r: G.R,
+    life: .36, dur: .36, color: '#dfe7f0'
+  };
+  addFx(B, hamFx);
+  if (typeof VSURV !== 'undefined' && VSURV.noteHammer) VSURV.noteHammer(B, cx, cy, ang, G.R, 0, b);
+  addFx(B, { t: 'ring', x: cx, y: cy, r: G.R * .95, r2: G.R * .4, life: .3, dur: .3, color: '#ffe9a8', w: 1.8 * S });
+  SFX.play('whiff');
+  /* 2) 바닥에 닿는 순간 — 균열 · 파편 · 충격파 · 피해 */
+  const dieAng = ang, dieX = cx, dieY = cy, dieR = G.R;
+  schedule(B, .16, function () {
+    if (!B.started || B.over || !b || b.dead) return;
+    /* 내려오던 망치는 치우고 — 바닥 연출을 깐 «뒤에» 박혀 있는 망치를 다시 올린다 */
+    const i = B.fx.indexOf(hamFx);
+    if (i >= 0) B.fx.splice(i, 1);
+    vsSwHammerImpact(B, b, dieAng, dieX, dieY, dieR, dmg0);
+    addFx(B, { t: 'hammer', x: dieX, y: dieY, ang: dieAng, r: dieR, stuck: 1,
+      life: .24, dur: .24, color: '#dfe7f0' });
+    if (typeof VSURV !== 'undefined' && VSURV.noteHammer) VSURV.noteHammer(B, dieX, dieY, dieAng, dieR, 1, b);
+  });
+  return 1;
+}
+
 /* 체페리의 기본 공격 — 줌 펀치.
    팔을 고무처럼 늘려 판정 끝까지 뻗는 파문 펀치. 1~3타는 왼/오른 주먹과 각도만 다르고,
    4타 막타는 팔이 한 단계 더 길게 뻗으며 황금 파문이 크게 터진다. */
@@ -7192,6 +7292,20 @@ function castBasic(B, b, o) {
       b.squash = Math.max(b.squash, .13);
       /* 제자리에서 발밑을 내리친다 — 앞으로 튀면 원의 중심이 미리보기와 어긋난다 */
       vsJonSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0);
+      if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
+      return true;
+    }
+    /* 🦇 뱀서류 — 스피드왜건 4타 «대형 망치 내려찍기» (#10629)
+       1~3타는 그대로 모자 치기이고, 콤보 막타만 조준 방향 앞 바닥을 철망치로 찍는다.
+       1:1·2:2 등 다른 모드의 스피드왜건은 이 길로 오지 않는다 (B.mode 로 가른다). */
+    if (B.mode === 'survive' && b.char.id === 'speedwagon' && step >= 4) {
+      b.m1Step = step;
+      b.m1T = .5;
+      b.cd.basic = M1.finCd * vsCd;
+      b.atkAnimT = .34;
+      b.squash = Math.max(b.squash, .14);
+      /* 제자리에서 찍는다 — 앞으로 튀면 찍히는 자리가 조준 미리보기와 어긋난다 */
+      vsSpeedwagonHammerSlam(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0);
       if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
       return true;
     }
@@ -19281,10 +19395,54 @@ function drawAimGuide(c, B) {
       const slam = (GS.mode === 'survive' && p.char.id === 'jonathan' && step >= 4);
       /* 🦇 뱀서류 — 체페리 4타는 «관통 파문 커터 3발»(#10661)
          실제로 던지는 세 자루의 부채꼴 길을 그대로 보여 준다. */
+      /* 🦇 뱀서류 — 스피드왜건 4타는 «대형 망치 내려찍기» (#10629) */
+      const swHam = (GS.mode === 'survive' && p.char.id === 'speedwagon' && step >= 4);
       const zepZap = (GS.mode === 'survive' && p.char.id === 'zeppeli' && step >= 4);
       if (zepZap) {
         drawZepCutter3Aim(c, B, p, ang, S, phase, rm,
           '4타 · 파문 커터 3발' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
+      } else if (swHam) {
+        /* 4타 «망치 내려찍기» — 조준 방향 앞 바닥에 찍히는 원이 실제 맞는 범위다.
+           중심 거리·반경은 엔진의 vsSwHammerGeom 을 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
+        const G = (typeof vsSwHammerGeom === 'function') ? vsSwHammerGeom(p, P, S)
+          : { d: p.r + 50 * S, R: 85 * S };
+        const hx = p.x + Math.cos(ang) * G.d, hy = p.y + Math.sin(ang) * G.d;
+        drawAimCorridor(c, B, p, ang, p.r * .45, Math.max(10, G.d - p.r * .45),
+          Math.max(8 * S, G.R * .62), '#ffd889', S,
+          { margin: 0, bounces: 0, phase: phase * 180, arrow: true, alpha: .5 });
+        aimCircleArea(c, hx, hy, G.R, '#ffd889', S, phase, true);
+        c.save();
+        /* 바닥 균열 — 찍힐 자리에서 사방으로 갈라질 선 */
+        c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
+        c.strokeStyle = '#ff9a4a'; c.lineWidth = 1.8 * S;
+        for (let i = 0; i < 8; i++) {
+          const a2 = i / 8 * TAU + .27;
+          c.beginPath();
+          c.moveTo(hx + Math.cos(a2) * G.R * .42, hy + Math.sin(a2) * G.R * .42);
+          c.lineTo(hx + Math.cos(a2 + .05) * G.R * .78, hy + Math.sin(a2 + .05) * G.R * .78);
+          c.lineTo(hx + Math.cos(a2) * G.R * 1.08, hy + Math.sin(a2) * G.R * 1.08);
+          c.stroke();
+        }
+        /* 찍힐 자리에 겹쳐 두는 망치 그림 — 무엇이 내려오는지 한눈에 */
+        c.globalAlpha = .9;
+        c.translate(hx, hy); c.rotate(ang);
+        /* 자루 */
+        c.strokeStyle = '#c08a4a'; c.lineWidth = 7 * S; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(-G.R * 1.02, 0); c.lineTo(-6 * S, 0); c.stroke();
+        c.strokeStyle = 'rgba(255,246,207,.55)'; c.lineWidth = 2.4 * S;
+        c.beginPath(); c.moveTo(-G.R * 1.02, -1.6 * S); c.lineTo(-8 * S, -1.6 * S); c.stroke();
+        /* 쇠머리 */
+        const ghm = c.createLinearGradient(0, -24 * S, 0, 24 * S);
+        ghm.addColorStop(0, '#f6fafd'); ghm.addColorStop(.45, '#b6c4d4'); ghm.addColorStop(1, '#5b6877');
+        c.fillStyle = ghm;
+        c.fillRect(-11 * S, -24 * S, 22 * S, 48 * S);
+        c.globalAlpha = 1; c.strokeStyle = '#fff6cf'; c.lineWidth = 2 * S;
+        c.strokeRect(-11 * S, -24 * S, 22 * S, 48 * S);
+        c.restore();
+        /* 글자는 원 «바깥 아래» 에 — 망치와 원 안의 적을 가리지 않게 */
+        aimTag(c, B, hx, hy + G.R + 16 * S,
+          '4타 · 망치 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffd889', S);
+
       } else if (slam) {
         /* 4타 «주변 내려찍기» — 죠나단 «자신» 을 중심으로 한 원이 실제 맞는 범위다 (#10285)
            반경은 엔진의 vsJonSlamRadius 를 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
@@ -21987,6 +22145,84 @@ function drawFx(c, B) {
         c.stroke();
       }
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'hammer') {
+      /* 🦇 스피드왜건 4타 «대형 망치 내려찍기» (#10629)
+         탑다운 화면 — 뒤 위에서 크게 젖힌 자루가 앞 절반(0.16초)에 묵직하게 가속하며
+         찍히는 자리로 내려온다. 쇠머리는 자루에 수직으로 달린 큰 블록.
+         f.stuck — 바닥에 찍힌 뒤(판정이 터진 뒤) 그 자리에 박혀 있는 모습 */
+      const pr = 1 - k;                                   /* 0 → 1 */
+      const LAND = .45;                                   /* 찍히는 순간 — 그 뒤로는 바닥에 박혀 있다 */
+      const sw = f.stuck ? 1 : Math.pow(Math.min(1, pr / LAND), 1.8);
+      const A = f.ang;
+      const pivX = f.x - Math.cos(A) * 62 * S;
+      const pivY = f.y - Math.sin(A) * 62 * S - 104 * S;
+      const base = Math.atan2(f.y - pivY, f.x - pivX);
+      const a0 = base - 2.35;
+      const a = a0 + (base - a0) * sw;
+      const len = Math.hypot(f.x - pivX, f.y - pivY);
+      const alpha = Math.min(1, k * 2.4);
+      const HW = 16 * S, HL = 30 * S;                     /* 쇠머리 — 자루에 수직인 큰 블록 */
+      /* 쇠머리 밑 그림자 — 땅에 닿는 무게가 보이게 */
+      c.save();
+      c.globalAlpha = alpha * .35;
+      c.fillStyle = '#000';
+      c.beginPath();
+      c.ellipse(f.x + 4 * S, f.y + 9 * S, HL * .95, HL * .5, base, 0, TAU);
+      c.fill();
+      c.restore();
+      if (!f.stuck) {
+        /* 호 자취 — 무거운 쇳덩이가 지나간 길 */
+        c.globalAlpha = .12 + .38 * k;
+        c.strokeStyle = '#ffd889'; c.lineWidth = 11 * S; c.lineCap = 'round';
+        c.shadowColor = '#ffd889'; c.shadowBlur = 18 * S;
+        c.beginPath(); c.arc(pivX, pivY, len, a0, Math.max(a0, a)); c.stroke();
+        c.shadowBlur = 0;
+        /* 잔상 3겹 */
+        for (let i = 1; i <= 3; i++) {
+          const aa = a - (base - a0) * .06 * i;
+          c.globalAlpha = Math.max(0, (.34 - i * .085)) * Math.min(1, k * 2);
+          c.strokeStyle = '#fff3d0'; c.lineWidth = (8 - i * 1.7) * S;
+          c.beginPath();
+          c.moveTo(pivX + Math.cos(aa) * len * .32, pivY + Math.sin(aa) * len * .32);
+          c.lineTo(pivX + Math.cos(aa) * len * .98, pivY + Math.sin(aa) * len * .98);
+          c.stroke();
+        }
+      }
+      /* 자루 + 쇠머리 */
+      c.save();
+      c.globalAlpha = alpha;
+      c.translate(pivX, pivY); c.rotate(a);
+      const gh = c.createLinearGradient(0, -6 * S, 0, 6 * S);
+      gh.addColorStop(0, '#8a5a2a'); gh.addColorStop(.45, '#e0a659'); gh.addColorStop(1, '#6b4220');
+      c.fillStyle = gh;
+      c.fillRect(-4 * S, -5.4 * S, len + 6 * S, 10.8 * S);
+      /* 손잡이 감개 · 머리 쪽 쐐기 */
+      c.fillStyle = '#4a2d12'; c.fillRect(-8 * S, -6.6 * S, 16 * S, 13.2 * S);
+      c.fillStyle = '#3b424c'; c.fillRect(len - 32 * S, -7 * S, 7 * S, 14 * S);
+      /* 쇠머리 */
+      c.save(); c.translate(len, 0);
+      const gm = c.createLinearGradient(0, -HL, 0, HL);
+      gm.addColorStop(0, '#f6fafd'); gm.addColorStop(.38, '#c3d1e0');
+      gm.addColorStop(.7, '#7f8fa2'); gm.addColorStop(1, '#46505c');
+      c.fillStyle = gm;
+      c.fillRect(-HW * .7, -HL, HW * 1.4, HL * 2);
+      c.strokeStyle = '#1d232b'; c.lineWidth = 2.6 * S;
+      c.strokeRect(-HW * .7, -HL, HW * 1.4, HL * 2);
+      /* 쇠 앞면 윤 — 한 번 더 밝게 */
+      c.globalAlpha = alpha * .9; c.fillStyle = '#ffffff';
+      c.fillRect(-HW * .55, -HL + 5 * S, HW * 1.1, 8 * S);
+      c.globalAlpha = alpha; c.fillStyle = '#39424e';
+      c.fillRect(-HW * .7, HL - 10 * S, HW * 1.4, 10 * S);
+      /* 못 · 쐐기 자국 */
+      c.fillStyle = '#8d9aab';
+      c.beginPath(); c.arc(0, -HL + 17 * S, 3.6 * S, 0, TAU); c.fill();
+      c.beginPath(); c.arc(0, HL - 21 * S, 3.6 * S, 0, TAU); c.fill();
+      /* 자루 끝이 머리를 꿰뚫는 표시 */
+      c.fillStyle = 'rgba(255,255,255,.55)';
+      c.fillRect(-HW * .2, -HL + 2 * S, HW * .4, HL * 2 - 4 * S);
+      c.restore();
+      c.restore();
+      c.globalAlpha = 1;
     } else if (f.t === 'cleave') {
       // PLUCK 180° 베기 — 초승달 모양 검기
       const R = f.r * (1 + (1 - k) * .06);
@@ -32275,6 +32511,18 @@ const VSURV = (function () {
         +(+p.r).toFixed(1), +Math.max(0, p.life || 0).toFixed(2)]);
       if (s.cu.length >= 12) break;
     }
+    /* 🔨 스피드왜건 4타 «망치 내려찍기» (#10629) — 손님 화면에도 같은 자리에 그린다.
+       [id, x, y, 각도×1000, 반지름, 나이×100, 박힌 망치인가] */
+    s.hm = [];
+    if (V.hm) {
+      V.hm = V.hm.filter(function (h) { return B.t - h.t < .5; });
+      for (const h of V.hm) {
+        s.hm.push([h.id, Math.round(h.x), Math.round(h.y), Math.round(h.ang * 1000),
+          Math.round(h.r), Math.round((B.t - h.t) * 100), h.stuck, h.k || '']);
+        if (s.hm.length >= 6) break;
+      }
+
+    }
     return s;
   }
 
@@ -32346,6 +32594,32 @@ const VSURV = (function () {
     /* 보석·아이템 */
     V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
     V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
+    /* 🔨 망치 — 처음 보는 것만 그린다. 나이를 반영해 늦게 도착해도 같은 박자로 */
+    if (Array.isArray(s.hm)) {
+      if (!V.hmSeen) V.hmSeen = {};
+      const rm = (kx + ky) * .5;
+      for (const h of s.hm) {
+        if (V.hmSeen[h[0]]) continue;
+        V.hmSeen[h[0]] = 1;
+        const hx = MX(h[1]), hy = MY(h[2]), hr = (h[4] || 60) * rm, ag = (h[5] || 0) / 100;
+        /* 내가 내려찍은 망치는 «내려오는 그림» 을 내 화면에서 이미 그렸다 — 두 번 그리지 않는다.
+           다만 바닥에 박힌 순간의 균열·충격파는 내 화면에서 안 돌기(게스트는 타이머가 없다) 때문에
+           그것만은 방장 것을 그대로 받아 그린다 */
+        const mine = h[7] && V.me && V.me.vs && V.me.vs.key === h[7];
+        if (!mine) {
+          addFx(B, { t: 'hammer', x: hx, y: hy, ang: (h[3] || 0) / 1000, r: hr, stuck: h[6] ? 1 : 0,
+            life: Math.max(.05, .36 - ag), dur: .36, color: '#dfe7f0' });
+        }
+        /* 바닥에 박힌 순간 — 균열·충격파도 같이 (방장이 맞춘 자리 그대로) */
+        if (h[6]) {
+          addFx(B, { t: 'slam', x: hx, y: hy, r: hr, life: .45, dur: .45, color: '#e6d3ab' });
+          addFx(B, { t: 'shockwave', x: hx, y: hy, r: hr * 2.05, life: .4, dur: .4, color: '#ffd889' });
+          addFx(B, { t: 'burnmark', x: hx, y: hy, r: hr * .62, life: .5, dur: .5, color: '#8a7a5a' });
+          sparks(B, hx, hy, 14, '#c9b48a', 1.8);
+        }
+      }
+      if (Object.keys(V.hmSeen).length > 400) V.hmSeen = null;
+    }
     /* 🔮 소환수 — 방장이 보낸 목록으로 손님 화면에도 같은 자리에 세운다 (#9026) */
     if (Array.isArray(s.mn)) {
       if (!V.sumById) V.sumById = {};
@@ -32976,6 +33250,24 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🔨 스피드왜건 4타 «망치 내려찍기» 연출을 손님 화면에도 (#10629)
+     ------------------------------------------------------------
+     판정은 방장이 한다. 방장이 그린 망치만 손님에게 «같은 자리» 로 옮겨 그린다.
+     (모자·빔처럼 vsPack 스냅샷에 몇 개만 실어 보낸다 — 무겁지 않다)
+     ============================================================ */
+  let HM_UID = 0;
+  function noteHammer(B, x, y, ang, r, stuck, b) {
+    if (!V || V.remote || !B) return;
+    if (!V.hm) V.hm = [];
+    V.hm.push({
+      id: ++HM_UID, x: x, y: y, ang: ang, r: r, t: B.t, stuck: stuck ? 1 : 0,
+      /* k — 이 망치를 내려찍은 사람. 손님은 «자기 것» 은 이미 제 화면에서 그렸으니 건너뛴다 */
+      k: (b && b.vs && b.vs.key) ? b.vs.key : null
+    });
+    if (V.hm.length > 8) V.hm.shift();
+  }
+
+  /* ============================================================
      API
      ============================================================ */
   return {
@@ -32999,6 +33291,7 @@ const VSURV = (function () {
     levelRound: function () { return V && V.lp ? { on: true, wait: Object.keys(V.lp.wait) } : null; },
     vsPack: vsPack,
     vsApply: vsApply,
+    noteHammer: noteHammer,
     vsOnInput: vsOnInput,
     vsOnPick: vsOnPick,
     vsOnBuy: vsOnBuy,
