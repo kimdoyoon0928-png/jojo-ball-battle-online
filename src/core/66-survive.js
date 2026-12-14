@@ -4656,7 +4656,8 @@ const VSURV = (function () {
       });
     }
 
-    /* setMode — 뱀서류를 고르면 시작 버튼 글자가 «뱀서류 가기» 로 (68-vspick.js 가 맡는다) */
+    /* setMode — 대전 방식을 바꾸면 뱀서류 인원·동료 칸을 다시 맞춘다
+       (시작 버튼 글자는 #10673 부터 늘 «배틀 시작» — 모드는 팝업에서 고른다) */
     const _setMode = UI.setMode.bind(UI);
     UI.setMode = function (m) {
       _setMode(m);
@@ -4730,8 +4731,10 @@ const VSURV = (function () {
     }
 
     /* 시작 — 뱀서류는 룰렛도 상대도 없다
-       #9477 — «뱀서류 가기» 를 누르면 ① 전용 캐릭터·인원 선택 화면이 먼저 열리고,
+       #9477 — 뱀서류를 고르면 ① 전용 캐릭터·인원 선택 화면이 먼저 열리고,
        거기서 «시작» 을 누르면 ② 스테이지 선택 → ③ 1부 전투로 간다.
+       (#10673 — «배틀 시작» 을 누르면 뜨는 모드 선택 팝업에서 뱀서류를 고르면
+        곧바로 이 갈래로 들어온다 · 69-modepick.js)
        (다시 하기 · 검증 훅은 stageSkip 으로 바로 들어간다) */
     const _startBattle = UI.startBattle.bind(UI);
     UI.startBattle = function (opts) {
