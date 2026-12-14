@@ -1584,6 +1584,8 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   .hud.vs .act.vsp{width:52px;height:52px}
   /* 52px 로 줄면 방어 중심에서 7px 아래가 되므로, 흰 동그라미 높이(방어 중심 +18px)에 맞춰 11px */
   .hud.vs .actions:not(.custom) #act-vsp{top:11px}
+  /* ⚙️ 버튼이 52px 로 작아져도 네 글자 라벨이 «머리…» 로 잘리지 않게 (#10594) */
+  .hud.vs .act.vsp .lbl{font-size:7.2px;max-width:100%;letter-spacing:0}
 }
 #vs-hud #vs-ska{display:none}
 
