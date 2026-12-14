@@ -2765,7 +2765,7 @@ function drawVspAim(c, B) {
   const tagX = p.x;
   const tagY = p.y + p.r + 26 * S;
   const hintOn = !st.drag;
-  const hint = st.nm + ' · 끌어서 조준';
+  const hint = st.hint || (st.nm + ' · 끌어서 조준');
 
   if (st.kind === 'pluck' || st.kind === 'rush') {
     /* 넓은 반원 베기 — 실제 판정과 같은 각도(±π·0.58)·거리 */
@@ -2781,6 +2781,37 @@ function drawVspAim(c, B) {
   } else if (st.kind === 'nova') {
     /* 내 둘레를 한 번에 — 방향은 없고 범위만 보여 준다 */
     aimCircleArea(c, p.x, p.y, st.r, col, S, phase, true);
+    /* 🖤 브루포드 머리카락 속박 (#10594) — 원 가장자리에 검은 흑발이 감길 자리를 미리 보여 준다.
+       반경(st.r)은 실제 판정과 «같은 함수» 가 넘긴 값이다 — 보이는 원 = 맞는 원 */
+    if (st.hair) {
+      c.save();
+      c.lineCap = 'round';
+      /* 원 가장자리를 감고 있는 흑발 — 곧 이 테두리에서 적들이 묶인다 */
+      for (let i = 0; i < 10; i++) {
+        const a0 = i / 10 * TAU + phase * .35;
+        const rr = st.r * (1 + .025 * Math.sin(phase * 2 + i));
+        c.beginPath(); c.arc(p.x, p.y, rr, a0, a0 + .66);
+        c.globalAlpha = .55 + .18 * Math.sin(phase * 3 + i);
+        c.strokeStyle = '#0b0616'; c.lineWidth = 4.4 * S; c.stroke();
+        c.globalAlpha = .8 + .15 * Math.sin(phase * 3 + i);
+        c.strokeStyle = '#c9b6ff'; c.lineWidth = 1.3 * S; c.stroke();
+      }
+      /* 안쪽으로 뻗은 짧은 가닥 — «사방으로 뻗을» 자리 */
+      for (let i = 0; i < 12; i++) {
+        const a1 = i / 12 * TAU - phase * .5;
+        const r0 = st.r * .42, r1 = st.r * (.66 + .1 * Math.sin(phase * 2.4 + i));
+        c.beginPath();
+        c.moveTo(p.x + Math.cos(a1) * r0, p.y + Math.sin(a1) * r0);
+        c.quadraticCurveTo(
+          p.x + Math.cos(a1 + .18) * (r1 * .7), p.y + Math.sin(a1 + .18) * (r1 * .7),
+          p.x + Math.cos(a1) * r1, p.y + Math.sin(a1) * r1);
+        c.globalAlpha = .5 + .15 * Math.sin(phase * 2 + i);
+        c.strokeStyle = '#0b0616'; c.lineWidth = 3 * S; c.stroke();
+        c.globalAlpha = .45;
+        c.strokeStyle = '#b6a0ff'; c.lineWidth = 1 * S; c.stroke();
+      }
+      c.restore();
+    }
     if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
   } else if (st.kind === 'shot') {
     /* 부채꼴 사격 — 발 수만큼 가는 길을 그대로 */
@@ -4743,6 +4774,83 @@ function drawFx(c, B) {
       c.shadowColor = f.color; c.shadowBlur = 14 * S;
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.stroke();
       c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'hairburst') {
+      /* 🖤 브루포드 «머리카락 속박» (#10594) — 몸에서 사방으로 뻗어 나가는 검은 흑발 다발.
+         안쪽(브루포드)에서 시작해 «큰 원» 가장자리까지 굽이치며 뻗고(텐타클),
+         끝에서 감아 도는 고리가 원 전체를 조인다. 반경 f.r 은 실제 판정 반경 그대로다.
+         어두운 배경에서도 읽히게 «보랏빛 번짐 → 검은 심 → 밝은 광택» 세 겹으로 긋는다. */
+      const t01 = 1 - k;                        /* 0 → 1 : 퍼져 나간 정도 */
+      const R = f.r || 0;
+      const grow = Math.min(1, t01 / .55);       /* 55% 시간에 끝까지 뻗는다 */
+      const fade = k < .35 ? k / .35 : 1;        /* 끝무렵 옅어진다 */
+      const n = 18;
+      c.save();
+      c.beginPath(); c.rect(B.bounds.x, B.bounds.y, B.bounds.w, B.bounds.h); c.clip();
+      c.lineCap = 'round';
+      for (let i = 0; i < n; i++) {
+        const a0 = i / n * TAU + Math.sin(i * 2.7) * .12;
+        const len = R * (.66 + .34 * (((i * 7) % 5) / 4)) * grow;
+        const ph = i * 1.7 + t01 * 4;
+        const px0 = -Math.sin(a0), py0 = Math.cos(a0);       /* 가닥이 휘는 수직 방향 */
+        /* 가닥 — 시작(몸)에서 바깥으로, 손가락처럼 굽이치는 선 */
+        c.beginPath();
+        const seg = 12;
+        for (let s = 0; s <= seg; s++) {
+          const u = s / seg;
+          const bulge = Math.sin(u * 5.2 + ph) * (9 + 20 * u) * S * grow;
+          const px = f.x + Math.cos(a0) * len * u + px0 * bulge;
+          const py = f.y + Math.sin(a0) * len * u + py0 * bulge;
+          if (s) c.lineTo(px, py); else c.moveTo(px, py);
+        }
+        /* 보랏빛 번짐 — 어두운 배경에서 가닥이 보이게 하는 테 */
+        c.globalAlpha = .38 * fade;
+        c.strokeStyle = f.color2 || '#7d5fd6';
+        c.lineWidth = 11 * S * (1 - t01 * .4);
+        c.shadowColor = '#8a6cf0'; c.shadowBlur = 12 * S;
+        c.stroke();
+        c.shadowBlur = 0;
+        /* 검은 심 — 진짜 흑발 (굵게, 이게 주인공) */
+        c.globalAlpha = 1 * fade;
+        c.strokeStyle = '#0a0614';
+        c.lineWidth = 5 * S * (1 - t01 * .35);
+        c.stroke();
+        /* 광택 — 흑발의 보랏빛 하이라이트 */
+        c.globalAlpha = .6 * fade;
+        c.strokeStyle = '#c9b6ff';
+        c.lineWidth = 1.35 * S;
+        c.stroke();
+        /* 가닥 끝의 감김 — 바깥 끝이 살짝 말려 감싸 쥐는 모양 */
+        if (grow > .5) {
+          const ex = f.x + Math.cos(a0) * len, ey = f.y + Math.sin(a0) * len;
+          const curl = .35 * S * 26 * grow;
+          c.beginPath();
+          c.arc(ex + px0 * 6 * S * grow, ey + py0 * 6 * S * grow, curl, a0, a0 + 2.1);
+          c.globalAlpha = 1 * fade;
+          c.strokeStyle = '#0a0614'; c.lineWidth = 3.4 * S; c.stroke();
+          c.globalAlpha = .5 * fade;
+          c.strokeStyle = '#b9a2ff'; c.lineWidth = 1.1 * S; c.stroke();
+        }
+      }
+      /* 끝까지 퍼진 «큰 원» — 이 원 안이 묶이는 자리 */
+      const waveR = R * grow;
+      c.globalAlpha = .8 * fade;
+      c.strokeStyle = f.color2 || '#7d5fd6';
+      c.lineWidth = 3 * S;
+      c.shadowColor = '#a98bff'; c.shadowBlur = 18 * S;
+      c.beginPath(); c.arc(f.x, f.y, waveR, 0, TAU); c.stroke();
+      c.shadowBlur = 0;
+      /* 가장자리를 감아 도는 흑발 고리 */
+      c.strokeStyle = '#08040f';
+      c.lineWidth = 5.6 * S;
+      for (let i = 0; i < 4; i++) {
+        const a1 = i / 4 * TAU + t01 * 2.4;
+        c.beginPath(); c.arc(f.x, f.y, waveR * (1 - i * .014), a1, a1 + 1.15);
+        c.globalAlpha = .42 * fade; c.stroke();
+        c.beginPath(); c.arc(f.x, f.y, waveR * (1 - i * .014), a1, a1 + 1.15);
+        c.globalAlpha = .8 * fade; c.strokeStyle = '#c9b6ff'; c.lineWidth = 1.2 * S; c.stroke();
+        c.strokeStyle = '#08040f'; c.lineWidth = 5.6 * S;
+      }
+      c.restore(); c.globalAlpha = 1;
     } else if (f.t === 'vsline') {
       /* 🦇 뱀서류 «연격» (#9586) — 나와 맞은 적을 잇는 선 + 그 적 위의 별.
          지금 어느 적이 연격에 맞았는지 한눈에 보이게 한다. */
