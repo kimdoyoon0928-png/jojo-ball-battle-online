@@ -2415,6 +2415,40 @@ function drawZepS3Aim(c, B, p, ang, S, phase, fast, mul, tag) {
   aimTag(c, B, p.x, p.y + p.r + 26 * S, tag, gold, S);
 }
 
+/* 🦇 뱀서류 — 체페리 4타 «관통 파문 커터 3발» (#10661) 조준 표시.
+   엔진의 VS_ZEP_CUT 과 같은 값으로 칼날이 지나갈 세 갈래 길을 그린다 — 보이는 선 = 칼날이 뚫고 가는 길.
+   칼날은 적을 만나도 멈추지 않으므로 끝까지 직선으로 이어진다. mul — 사거리 업그레이드 배율. */
+function drawZepCutter3Aim(c, B, p, ang, S, phase, mul, tag) {
+  const C = (typeof VS_ZEP_CUT !== 'undefined') ? VS_ZEP_CUT : { spread: .20, forkAdd: .06, speed: 760, life: .60, r: 10.5 };
+  const fork = (p.vs && (p.vs.fork | 0)) || 0;
+  const spread = C.spread + (fork > 0 ? (C.forkAdd || 0) * fork : 0);
+  const rm = (isFinite(mul) && mul > 0) ? mul : 1;
+  const len = C.speed * C.life * S * rm;
+  const halfW = C.r * S;
+  const gold = '#ffe38a';
+  const start = p.r + 8 * S;
+  for (const k of [-1, 0, 1]) {
+    const aa = ang + k * spread;
+    const path = drawAimCorridor(c, B, p, aa, start, len, halfW, k ? '#ffe9a8' : gold, S,
+      { margin: 0, bounces: 0, phase: phase * 210, arrow: k === 0, alpha: k ? .8 : 1 });
+    /* 길 끝 — 칼날이 관통하며 지나갈 자리 */
+    c.save();
+    c.globalAlpha = .9; c.fillStyle = '#fff6cf';
+    c.shadowColor = gold; c.shadowBlur = 8 * S;
+    c.beginPath(); c.arc(path.x, path.y, 3.2 * S, 0, TAU); c.fill();
+    c.restore();
+  }
+  /* 세 갈래를 묶는 부채꼴 호 — 어디까지 열리는지 */
+  c.save();
+  c.globalAlpha = .42; c.strokeStyle = gold; c.lineWidth = 2 * S;
+  if (c.setLineDash) c.setLineDash([9 * S, 7 * S]);
+  c.lineDashOffset = -phase * 46 * S;
+  c.beginPath(); c.arc(p.x, p.y, Math.min(len * .62, len - 6 * S), ang - spread, ang + spread); c.stroke();
+  if (c.setLineDash) c.setLineDash([]);
+  c.restore();
+  aimTag(c, B, p.x, p.y + p.r + 26 * S, tag, gold, S);
+}
+
 /* 조준 방향으로 len만큼 진행하며 벽(마진=margin)에 닿으면 최대 maxB번 반사한 경로 */
 function aimTrace(x0, y0, ang, len, margin, bx, maxB) {
   const pts = [{ x: x0, y: y0 }], bounces = [];
@@ -2843,8 +2877,8 @@ function drawAimGuide(c, B) {
   if (!p || p.dead || !AIM.active || B.bd) return;
   if (AIM.slot === 'vsp') return;      /* ⚔️ 특수 능력 조준 — drawVspAim 이 맡는다 (#10108) */
   const S = GS.S, slot = AIM.slot, bx = B.bounds;
-  /* 🦇 뱀서류 체페리 4타(선라이트) — 끌지 않고 누르고 있으면 실제로는 «가장 가까운 적»
-     쪽으로 나간다(manualBasic 과 같은 규칙). 표시도 같은 방향을 그려야 조준선과 방전이 맞는다 (#10223) */
+  /* 🦇 뱀서류 체페리 4타(관통 파문 커터 3발 #10661) — 끌지 않고 누르고 있으면 실제로는 «가장 가까운 적»
+     쪽으로 나간다(manualBasic 과 같은 규칙). 표시도 같은 방향을 그려야 조준선과 칼날이 맞는다 (#10223) */
   const zepZap4 = (slot === 'basic' && GS.mode === 'survive' && p.char.id === 'zeppeli' && m1NextStep(p) >= 4);
   let dv = AIM.dir;
   if (!dv && zepZap4) {
@@ -2884,12 +2918,12 @@ function drawAimGuide(c, B) {
       const tagX = p.x - Math.cos(ang) * (p.r + 34 * S);
       const tagY = p.y - Math.sin(ang) * (p.r + 34 * S);
       const slam = (GS.mode === 'survive' && p.char.id === 'jonathan' && step >= 4);
-      /* 🦇 뱀서류 — 체페리 4타는 «선라이트 옐로우 오버 드라이브»(#9874)
-         실제 판정(손끝 앞 R124 부채꼴 방전)을 그대로 보여 준다 (#10172). */
+      /* 🦇 뱀서류 — 체페리 4타는 «관통 파문 커터 3발»(#10661)
+         실제로 던지는 세 자루의 부채꼴 길을 그대로 보여 준다. */
       const zepZap = (GS.mode === 'survive' && p.char.id === 'zeppeli' && step >= 4);
       if (zepZap) {
-        drawZepS3Aim(c, B, p, ang, S, phase, true, rm,
-          '4타 · 선라이트 옐로우' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
+        drawZepCutter3Aim(c, B, p, ang, S, phase, rm,
+          '4타 · 파문 커터 3발' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
       } else if (slam) {
         /* 4타 «주변 내려찍기» — 죠나단 «자신» 을 중심으로 한 원이 실제 맞는 범위다 (#10285)
            반경은 엔진의 vsJonSlamRadius 를 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
@@ -4296,6 +4330,21 @@ function drawProjectiles(c, B) {
       c.strokeStyle = '#ffe38a'; c.lineWidth = 2.2 * S;
       c.beginPath(); c.arc(0, 0, p.r * .46, -.7, .7); c.stroke();
       c.globalAlpha = 1;
+      /* 🦇 뱀서류 4타(#10661) — 파문을 두른 칼날은 금빛 테가 둘레를 돌며 더 밝게 빛난다 */
+      if (p.hamon) {
+        c.save();
+        c.rotate(p.spin * .6);
+        c.globalAlpha = .45 + .3 * Math.sin(p.spin * 2.5);
+        c.strokeStyle = '#ffd23f'; c.lineWidth = 2 * S;
+        c.beginPath(); c.arc(0, 0, p.r * 1.34, 0, TAU); c.stroke();
+        c.globalAlpha = .85; c.fillStyle = '#fff6cf';
+        for (let i = 0; i < 3; i++) {
+          const a2 = i / 3 * TAU;
+          c.beginPath(); c.arc(Math.cos(a2) * p.r * 1.34, Math.sin(a2) * p.r * 1.34, 1.7 * S, 0, TAU); c.fill();
+        }
+        c.restore();
+        c.globalAlpha = 1;
+      }
     } else if (p.kind === 'hat') {
       c.rotate(p.spin);
       c.shadowColor = '#ffcf8a';

@@ -3738,6 +3738,15 @@ const VSURV = (function () {
         Math.round((bm.w || 0) * 10), Math.round((bm.age || 0) * 100), Math.round((bm.dur || 0) * 100)]);
       if (s.bm.length >= 8) break;
     }
+    /* 🍷 체페리 4타 «관통 파문 커터 3발» (#10661) — 손님 화면에도 같은 자리에 칼날을 그린다.
+       [x, y, 방향(×100), 반지름, 남은 수명] */
+    s.cu = [];
+    for (const p of B.projs) {
+      if (p.kind !== 'wine' || !p.pierceAll) continue;
+      s.cu.push([Math.round(p.x), Math.round(p.y), Math.round(Math.atan2(p.vy, p.vx) * 100),
+        +(+p.r).toFixed(1), +Math.max(0, p.life || 0).toFixed(2)]);
+      if (s.cu.length >= 12) break;
+    }
     return s;
   }
 
@@ -3888,6 +3897,33 @@ const VSURV = (function () {
       }
       V.beams = V.beams.filter(function (o) { return bseen[o.id]; });
     }
+    /* 🍷 체페리 4타 «관통 파문 커터 3발» (#10661) — 방장이 보낸 칼날 위치로 손님 화면에도 그린다.
+       판정은 방장 몫이라 여기서는 그리기만 하고, 좌표는 부드럽게 따라간다(remoteTick). */
+    if (Array.isArray(s.cu)) {
+      const prev = V.cutters || [];
+      const kr = (kx + ky) * .5;
+      for (const q of prev) q.used = false;      /* 이번 스냅샷에서 다시 이어받을 수 있게 */
+      V.cutters = s.cu.map(function (a) {
+        const tx = MX(a[0]), ty = MY(a[1]);
+        /* 직전 칼날 중 가장 가까운 것을 이어받아 끊김 없이 이어 그린다 */
+        let best = null, bd = Infinity;
+        for (const q of prev) {
+          if (q.used) continue;
+          const d2 = (q.tx - tx) * (q.tx - tx) + (q.ty - ty) * (q.ty - ty);
+          if (d2 < bd) { bd = d2; best = q; }
+        }
+        let o;
+        if (best && bd < 200 * 200) {
+          best.used = true;
+          o = best;
+        } else o = { x: tx, y: ty, spin: Math.random() * 6 };
+        o.tx = tx; o.ty = ty;
+        o.ang = (a[2] || 0) / 100;
+        o.r = Math.max(3, (a[3] || 9) * kr);
+        o.life = a[4] || 0;
+        return o;
+      });
+    }
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -3926,6 +3962,18 @@ const VSURV = (function () {
     tickSpecial(B, dt);          /* ⚔️ 특수 능력 게이지 — 게스트 화면도 같이 돈다 (#9855) */
     /* 이 화면에는 투사체 시뮬이 없다 — 방금 만든 투사체가 얼어붙어 남지 않게 지운다 */
     if (B.projs && B.projs.length) B.projs.length = 0;
+    /* 🍷 방장이 던진 관통 파문 커터(#10661) — 방장 스냅샷 자리로 미끄러지며 그려진다 */
+    if (V.cutters && V.cutters.length) {
+      for (const c of V.cutters) {
+        const k = Math.min(1, dt * 18);
+        c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k;
+        c.spin += dt * 16;
+        B.projs.push({ kind: 'wine', x: c.x, y: c.y, r: c.r,
+          vx: Math.cos(c.ang) * 600, vy: Math.sin(c.ang) * 600, spin: c.spin,
+          life: c.life, color: '#ffd76a', hamon: 1, ghost: 1, owner: null,
+          bounces: 0, pierce: 0, hitcd: {} });
+      }
+    }
     for (const b of V.party) {
       if (typeof b.tx === 'number') {
         const k = Math.min(1, dt * 16);
