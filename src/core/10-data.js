@@ -1192,12 +1192,14 @@ const CHAR_BY_ID = {};
 CHARS.forEach(c => { CHAR_BY_ID[c.id] = c; });
 
 /* ============================================================
-   해금 로스터 — 1부 화면은 죠나단 · 체페리 · 디오 · 브루포드 4인만 선택 가능.
-   나머지는 카드에 자물쇠가 붙고 선택·상대·난투 편성에서 빠진다.
+   해금 로스터 — 1부 화면은 죠나단 · 체페리 · 스피드왜건 · 디오 · 브루포드 · 타커스
+   6인 모두 선택 가능(1부 잠김 없음).
    3·4·5부 캐릭터는 1부 화면에는 나오지 않고, 부를 골랐을 때만 그려진다.
    ※ 브루포드(#브루포드 잠금해제) — 2026-12-08 사용자 요청으로 해금.
+   ※ 타커스(#10765 «열어줘») — 2026-12-14 사용자 요청으로 잠금 해제.
+     잠금만 풀고 «미완성» 배지는 그대로 둔다(isWipChar 는 DONE_IDS 로 판단 — 여기 넣지 않는다).
    ============================================================ */
-const UNLOCKED_IDS = ['jonathan', 'zeppeli', 'speedwagon', 'dio', 'bruford'];
+const UNLOCKED_IDS = ['jonathan', 'zeppeli', 'speedwagon', 'dio', 'bruford', 'tarkus'];
 const P345_IDS = ['jotaro', 'dio3', 'josuke', 'giorno',
   'jotaro4', 'jotaro5', 'jotaro6', 'joseph2', 'joseph3', 'joseph4', 'caesar', 'jolyne', 'dio6',
   'straizo2', 'lisalisa'];
