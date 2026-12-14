@@ -346,7 +346,7 @@ const UI = {
   buildSelect() {
     const grid = this.el.grid;
     grid.innerHTML = '';
-    /* 1부 화면은 1부 로스터 6인(5인 해금 + 타커스 잠김)만 보여 준다.
+    /* 1부 화면은 1부 로스터 6인(전원 해금 · 타커스는 «미완성» 배지)만 보여 준다.
        3·4·5부 캐릭터는 부를 골랐을 때 P345 가 따로 그린다. */
     const roster = (typeof PART1_CHARS === 'function') ? PART1_CHARS() : CHARS;
     roster.forEach(c => {
@@ -594,6 +594,8 @@ const UI = {
     SFX.play('select');
     if ((slot | 0) === 0) {
       this.selectChar(id);            /* 0번 자리 = 내 캐릭터 — 위 캐릭터 선택도 같이 바뀐다 */
+      /* selectChar 는 편성 칸을 다시 그리지 않는다 — 0번 자리 카드·목록도 같이 새로 그린다 */
+      this.syncTeamSetup();
     } else {
       this.syncTeamSetup();
     }
