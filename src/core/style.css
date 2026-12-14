@@ -18,7 +18,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 /* ================= SELECT SCREEN ================= */
 .screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;z-index:5}
 .screen.active{display:block}
-.sel-wrap{max-width:860px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 14px 132px}
+.sel-wrap{max-width:860px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 14px calc(84px + env(safe-area-inset-bottom,0px))}
 .sel-head{position:relative;padding:14px 4px 6px;overflow:hidden}
 .sel-title{margin:0;display:flex;flex-direction:column;line-height:.92;font-weight:900;letter-spacing:-.02em}
 .sel-title .t1{font-size:clamp(15px,4.6vw,20px);color:var(--gold);letter-spacing:.16em;text-shadow:0 0 18px rgba(242,194,48,.5)}
@@ -1429,6 +1429,13 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .st-card.lock{opacity:.62;filter:grayscale(.35)}
 .st-card.lock .st-tag{color:#d8c8e8;background:rgba(255,255,255,.10)}
 .st-card .st-lock{position:absolute;right:9px;top:9px;font-size:14px}
+/* #10854 — 스테이지 카드 위 부 로고 (1~6부) */
+.st-card .stk-logo{display:block;width:100%;max-width:150px;height:20px;object-fit:contain;object-position:left center;
+  margin:0 0 4px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))}
+.st-card.lock .stk-logo{opacity:.85}
+.lob-stage .stk-logo{position:absolute;right:10px;top:10px;width:96px;height:24px;object-fit:contain;
+  opacity:.92;filter:drop-shadow(0 1px 3px rgba(0,0,0,.85))}
+.lob-stage .stk-no{padding-right:104px}
 .st-close{margin:14px auto 0;display:block;padding:9px 18px;border-radius:12px;font-family:inherit;
   font-size:12px;font-weight:900;color:#e6dbff;background:rgba(255,255,255,.07);
   border:1.5px solid rgba(255,255,255,.16);cursor:pointer}
@@ -1767,3 +1774,193 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
   .mode-pick{align-items:center;padding:14px}
   .mp-card{max-height:calc(100dvh - 28px);border-radius:22px;border-bottom:2px solid rgba(242,194,48,.5)}
 }
+
+/* ============================================================
+   🧭 하단 5탭 로비 (#10813 · #10825)
+   ------------------------------------------------------------
+   PLAY 다음 화면(캐릭터/모드 로비) 아래에 5개 버튼 —
+   ① 상점 ② 캐릭터 ③ 모드선택(가운데 · 기본) ④⑤ 잠김.
+   안쪽은 «일반 | 🦇 뱀서류» 전환, 일반은 좌우 반반(우리팀/상대팀) + 캐릭터 그리드,
+   뱀서류는 지금 스테이지 카드 + 캐릭터·인원 + PLAY.
+   (69-lobby.js)
+   ============================================================ */
+/* 옛 선택창(1부 그리드 · 상세 · 상대 · 2:2 편성)은 화면에 내지 않는다 —
+   코드가 GS.playerId · 상대 · 팀 상태를 그대로 들고 있어서 DOM 만 살아 있으면 된다. */
+.lob-legacy{display:none!important}
+.lob-pane{animation:lobIn .16s ease}
+@keyframes lobIn{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* 하단 5탭 */
+.lob-nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(5,1fr);gap:5px;
+  padding:7px 9px calc(7px + env(safe-area-inset-bottom,0px));
+  background:linear-gradient(180deg,rgba(10,5,16,.35),rgba(10,5,16,.96) 42%,rgba(10,5,16,.99));
+  border-top:1.5px solid rgba(242,194,48,.26);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.ln-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-width:0;padding:7px 2px 6px;border-radius:13px;border:1.5px solid transparent;background:transparent;
+  color:#a793bd;font-family:inherit;cursor:pointer;transition:.14s}
+.ln-ico{font-size:17px;line-height:1;filter:grayscale(.4) brightness(.9)}
+.ln-lb{font-size:10px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.ln-btn.on{color:#fff6cf;border-color:rgba(242,194,48,.58);
+  background:linear-gradient(180deg,rgba(242,194,48,.20),rgba(120,60,20,.20));
+  box-shadow:0 -3px 16px -8px var(--gold),inset 0 0 12px -6px var(--gold)}
+.ln-btn.on .ln-ico{filter:none;transform:translateY(-1px) scale(1.06)}
+.ln-btn.on .ln-lb{color:#ffe9a8}
+.ln-btn.ctr.on::before{content:'';position:absolute;left:16%;right:16%;top:-7px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.ln-btn.lock{color:#7b688f;cursor:not-allowed;opacity:.6}
+.ln-btn.lock .ln-ico{filter:grayscale(1)}
+.ln-btn:active{transform:scale(.96)}
+@media (max-width:365px){.ln-lb{font-size:9px}.ln-ico{font-size:16px}.lob-nav{gap:3px;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}}
+
+/* 일반 | 뱀서류 전환 */
+.lob-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 2px}
+.ls-tab{display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 8px;border-radius:15px;
+  font-family:inherit;cursor:pointer;color:#c9b6dd;background:linear-gradient(160deg,#241133,#150b1f);
+  border:1.5px solid rgba(255,255,255,.10);transition:.14s}
+.ls-tab b{font-size:14px;font-weight:900;letter-spacing:-.03em;color:#e8ddf6}
+.ls-tab span{font-size:9.5px;color:#8d7aa3}
+.ls-tab.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(242,194,48,.22),rgba(90,30,60,.5));
+  box-shadow:0 0 0 1px var(--gold),0 8px 22px -10px var(--gold)}
+.ls-tab.on b{color:#fff}
+.ls-tab.on span{color:#e6d3a8}
+.ls-tab:active{transform:scale(.98)}
+
+/* 몇 대 몇 칩 — 설명은 아래 힌트 한 줄로 (칩은 한 줄에 여러 개) */
+.lob-mods{margin-top:2px;display:flex;flex-wrap:wrap;gap:6px}
+.lob-mods .mode-btn{flex:1 1 calc(33.333% - 6px);min-width:84px;padding:8px 6px;text-align:center}
+.lob-mods .mode-btn b{white-space:normal;font-size:11px;line-height:1.22}
+.lob-mods .mode-btn span{display:none}
+.lob-mods .mode-btn.vs{display:none}
+@media (max-width:365px){.lob-mods .mode-btn b{font-size:10px}.lob-mods .mode-btn{min-width:78px;padding:7px 4px}}
+
+/* 좌우 반반 — 우리팀 | VS | 상대팀 */
+.lob-vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:7px;margin-top:10px}
+.lob-team{position:relative;min-width:0;padding:9px 8px 8px;border-radius:16px;
+  border:1.5px solid rgba(255,255,255,.09);background:linear-gradient(165deg,rgba(40,18,58,.75),rgba(14,8,20,.85))}
+.lob-team.b{border-color:rgba(90,170,255,.32)}
+.lob-team.r{border-color:rgba(255,110,130,.32)}
+.lob-tag{display:block;font-size:9.5px;font-weight:900;letter-spacing:.1em;margin:0 0 6px 2px}
+.lob-team.b .lob-tag{color:#8fc7ff}
+.lob-team.r .lob-tag{color:#ff9db1}
+.lob-slots{display:flex;flex-direction:column;gap:6px}
+.lslot{display:flex;align-items:center;gap:7px;width:100%;min-width:0;padding:6px;border-radius:12px;
+  font-family:inherit;text-align:left;cursor:pointer;color:#e8ddf6;
+  background:rgba(12,6,18,.6);border:1.5px solid rgba(255,255,255,.08);transition:.13s}
+.lslot:active{transform:scale(.98)}
+.lslot.on{border-color:var(--gold);background:rgba(242,194,48,.14);box-shadow:0 0 12px -4px var(--gold)}
+.lsav{flex:0 0 auto;width:36px;height:36px;border-radius:50%;overflow:hidden;display:grid;place-items:center;
+  background:rgba(0,0,0,.4);box-shadow:0 0 0 2px var(--c,#666)}
+.lsav img{width:100%;height:100%;object-fit:cover;display:block}
+.lsav.q{color:#ffd23f;font-size:16px;font-weight:900;box-shadow:0 0 0 2px rgba(242,194,48,.55);
+  background:rgba(242,194,48,.10);border:1.5px dashed rgba(242,194,48,.5)}
+.lsmeta{display:flex;flex-direction:column;gap:1px;min-width:0}
+.lsmeta b{font-size:9px;font-weight:900;color:#a793bd;letter-spacing:.02em}
+.lsmeta span{font-size:11px;font-weight:800;color:#fff;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lslot.on .lsmeta b{color:#ffe38a}
+.lslot.info{cursor:default;opacity:.9;border-style:dashed}
+.lslot-rand{width:100%;margin-top:6px;padding:6px;border-radius:11px;font-family:inherit;font-size:10px;font-weight:800;
+  color:#ffe9a8;background:rgba(242,194,48,.10);border:1.5px dashed rgba(242,194,48,.42);cursor:pointer}
+.lslot-rand:active{transform:scale(.98)}
+.lob-vs-mid{align-self:center;font-size:11px;font-weight:900;color:#ff7a95;letter-spacing:.02em;
+  text-shadow:0 0 10px rgba(255,122,149,.6)}
+.lob-hint{margin:9px 2px 2px;font-size:10px;line-height:1.5;color:#9b87b1}
+.lob-hint b{color:#ffe9a8}
+.lob-bar{margin-top:8px}
+
+/* 부 로고 (#10854) — 칩 위에 로고를 작게, 아래에 «1부».
+   4칸씩 두 줄로 접혀 360px 폭에서도 로고가 뭉개지지 않는다. */
+.lob-bar,.pick-bar,.vp-bar{flex-wrap:wrap;align-items:stretch;gap:5px;padding:7px}
+.lob-bar .pb,.pick-bar .pb,.vp-bar .pb{flex:1 1 calc(25% - 5px);height:auto;min-height:44px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  padding:5px 3px 4px;font-size:10px;line-height:1.1;border-radius:10px}
+.lob-bar .pb .pbl,.pick-bar .pb .pbl,.vp-bar .pb .pbl{width:100%;height:18px;object-fit:contain;
+  display:block;pointer-events:none;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.85)) drop-shadow(0 0 1px rgba(255,255,255,.30))}
+.lob-bar .pb.on .pbl,.pick-bar .pb.on .pbl,.vp-bar .pb.on .pbl{filter:drop-shadow(0 1px 1px rgba(80,40,0,.35))}
+.lob-bar .pb-cap,.pick-bar .pb-cap,.vp-bar .pb-cap{display:none}
+@media (max-width:365px){
+  .lob-bar,.pick-bar,.vp-bar{gap:4px;padding:6px}
+  .lob-bar .pb,.pick-bar .pb,.vp-bar .pb{flex:1 1 calc(25% - 4px);min-height:38px;font-size:9.5px}
+  .lob-bar .pb .pbl,.pick-bar .pb .pbl,.vp-bar .pb .pbl{height:16px}
+}
+/* 넓은 화면(가로·태블릿)에서는 8칸 한 줄 */
+
+/* 관전 · 말풍선 · 배틀 시작 — 탭 안에 있지만 스크롤해도 하단 탭 위에 붙어 있다
+   (position:sticky — 그리드가 21장으로 길어도 시작 버튼을 찾아 내려가지 않아도 된다) */
+.lob-start{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:3;
+  display:flex;align-items:center;gap:9px;margin:14px -2px 0;flex-wrap:wrap;
+  padding:9px 8px calc(9px + env(safe-area-inset-bottom,0px));
+  border-radius:15px 15px 0 0;
+  border-top:1.5px solid rgba(242,194,48,.30);
+  background:linear-gradient(180deg,rgba(24,12,34,.94),rgba(10,5,16,.985));
+  box-shadow:0 -12px 26px -16px #000}
+.lob-start .btn-start{flex:1;min-width:120px}
+.lob-play{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  background:linear-gradient(100deg,#ffd34d,#f2a12e 60%,#d97b12)}
+.lob-play .lp-word{font-size:19px;font-weight:900;letter-spacing:.06em;transform:skewX(-6deg);line-height:1.05}
+.lob-play .lp-kr{font-size:9.5px;font-weight:800;letter-spacing:.18em;opacity:.72}
+.lob-play:active{transform:translateY(2px)}
+
+/* ② 캐릭터 탭 */
+.lob-count-line{margin:8px 2px 0;font-size:10.5px;color:#9b87b1;letter-spacing:-.01em}
+.lob-count-line b{color:#ffe38a}
+.lob-detail{margin-top:12px}
+.lob-back{width:100%;margin:0 0 9px;padding:8px 10px;border-radius:11px;font-family:inherit;font-size:11px;
+  font-weight:900;cursor:pointer;color:#ffe9a8;text-align:left;
+  background:rgba(242,194,48,.10);border:1.5px solid rgba(242,194,48,.32)}
+.lob-back:active{transform:scale(.99)}
+.lob-dtabs{display:flex;align-items:center;gap:6px;margin:-1px 0 10px;flex-wrap:wrap}
+.ld-tab{padding:7px 11px;border-radius:11px;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer;
+  color:#c9b6dd;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.10)}
+.ld-tab.on{color:#1a0d08;background:linear-gradient(180deg,#ffe38a,#f2c230);border-color:#ffe9a8;
+  box-shadow:0 4px 14px -6px var(--gold)}
+.ld-tab:active{transform:scale(.97)}
+.lob-ownwrap{margin-left:auto;display:flex;gap:5px}
+.lob-ownb{font-size:9.5px;font-weight:900;padding:3px 7px;border-radius:999px;color:#0f2016;white-space:nowrap;
+  background:linear-gradient(180deg,#8ff0b6,#3fbf7a)}
+.lob-ownb.off{color:#e7dcf5;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.2)}
+.lob-ownb.wip{color:#3a2000;background:linear-gradient(180deg,#ffd968,#eda019)}
+.lob-own.off{color:#ff9db1;font-weight:900}
+.sv-intro{margin:0 0 9px;padding:9px 10px;border-radius:12px;font-size:10.5px;line-height:1.55;color:#d8c8ea;
+  background:rgba(120,60,180,.14);border:1px solid rgba(170,130,250,.28)}
+.sv-intro b{color:#ffe9a8}
+.sv-note{margin:9px 2px 0;font-size:9.5px;line-height:1.5;color:#8d7aa3}
+.vsa-empty{font-size:10px;color:#8d7aa3;padding:4px 2px}
+
+/* ③ 뱀서류 — 지금 스테이지 */
+.lob-stage{position:relative;display:flex;flex-direction:column;gap:2px;padding:12px 13px 13px;border-radius:16px;
+  border:1.5px solid rgba(255,154,180,.42);
+  background:radial-gradient(120% 140% at 100% 0,rgba(255,106,134,.20),transparent 60%),
+             linear-gradient(160deg,rgba(50,16,34,.9),rgba(16,8,22,.95));
+  box-shadow:0 10px 28px -16px rgba(255,106,134,.8)}
+.lob-stage .stk-no{font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#ff9db1}
+.lob-stage .stk-nm{font-size:17px;font-weight:900;color:#fff;letter-spacing:-.03em;line-height:1.2}
+.lob-stage .stk-en{font-size:9px;letter-spacing:.16em;color:#b38fd0}
+.lob-stage .stk-tag{margin-top:4px;font-size:10px;color:#ffd6e2;padding-right:104px}
+.lob-stage .lob-stage-go{position:absolute;right:10px;bottom:10px;padding:6px 10px;border-radius:10px;
+  font-family:inherit;font-size:10px;font-weight:900;letter-spacing:-.02em;white-space:nowrap;cursor:pointer;
+  color:#ffe9a8;background:linear-gradient(160deg,rgba(242,194,48,.22),rgba(60,25,10,.72));
+  border:1.5px solid rgba(242,194,48,.55);box-shadow:0 4px 14px -8px #000}
+.lob-stage .lob-stage-go:active{transform:scale(.96)}
+/* 로비 안 섹션 라벨은 조금 촘촘하게 (640px 폭의 폰에서 한 화면에 더 담는다) */
+.lob-pane .sec-label{margin:15px 2px 8px}
+.lob-count{margin-top:12px;padding:11px 11px 12px;border-radius:16px;border:1.5px solid rgba(255,255,255,.09);
+  background:linear-gradient(165deg,rgba(38,16,54,.7),rgba(12,6,18,.85))}
+
+/* ① 상점 */
+.lob-shop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  margin:26px 0;padding:34px 18px;border-radius:20px;text-align:center;
+  border:1.5px dashed rgba(242,194,48,.32);
+  background:radial-gradient(120% 120% at 50% 0,rgba(242,194,48,.10),transparent 65%),rgba(16,8,24,.7)}
+.lob-shop-ico{font-size:40px;filter:grayscale(.2) drop-shadow(0 6px 14px rgba(242,194,48,.35))}
+.lob-shop-tt{font-size:19px;font-weight:900;letter-spacing:-.02em;color:#fff6cf;transform:skewX(-5deg)}
+.lob-shop-sub{margin:0;font-size:12.5px;font-weight:800;color:#ffd6e2}
+.lob-shop-note{font-size:10px;color:#8d7aa3;line-height:1.5}
+
+/* 토스트 */
+.lob-toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);z-index:40;
+  transform:translate(-50%,8px);opacity:0;pointer-events:none;transition:.18s;
+  padding:8px 14px;border-radius:999px;font-size:11.5px;font-weight:800;color:#ffe9a8;white-space:nowrap;
+  background:rgba(10,5,16,.94);border:1.5px solid rgba(242,194,48,.45);box-shadow:0 8px 26px -10px #000}
+.lob-toast.on{opacity:1;transform:translate(-50%,0)}

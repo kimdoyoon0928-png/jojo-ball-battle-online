@@ -57,6 +57,11 @@
     var p = PARTS[k];
     if (!p) return;
     if (p.soon) { toast(p.soon); return; }
+    /* #10813 — 부 선택은 이제 하단 5탭 로비의 «캐릭터» 탭이 맡는다.
+       옛 주소(#part3 …)나 옛 부 선택 바가 오면 새 로비의 그 부로 보낸다. */
+    if (typeof LOBBY !== 'undefined' && LOBBY && LOBBY.setPart) {
+      if (k !== '1') { LOBBY.setPart(k); try { history.replaceState(null, '', hashFor(k)); } catch (e) {} return; }
+    }
     if (k === '1') { showMain(); return; }
     if (p.grid && typeof P345 !== 'undefined' && P345) {
       setActive(k);

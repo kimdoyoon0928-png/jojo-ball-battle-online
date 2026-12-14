@@ -1196,6 +1196,9 @@ const UI = {
     });
     this.el.startBtn.addEventListener('click', () => {
       SFX.unlock();
+      /* 🧭 하단 5탭 로비(#10813) — «모드선택» 탭에서 이미 몇 대 몇 · 상대 · 편성을
+         정했으므로 팝업 없이 바로 시작한다. 로비가 맡았으면(true) 여기서 끝. */
+      if (typeof LOBBY !== 'undefined' && LOBBY && LOBBY.start && LOBBY.start()) return;
       /* 🎮 «배틀 시작» 은 바로 싸우지 않고 모드 선택 팝업을 먼저 연다 (#10673).
          예전에는 이 화면 아래에 «대전 방식» 칸이 늘 펼쳐져 있었다. */
       if (typeof MODEPICK !== 'undefined' && MODEPICK && MODEPICK.open && MODEPICK.open()) return;

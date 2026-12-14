@@ -44,7 +44,7 @@ ASSETS = os.path.join(SRC, 'assets')
 DST = os.path.join(ROOT, 'index.html')
 OLD_PART1 = os.path.join(ROOT, 'part1.html')
 
-SHARED_JS = ['10-data.js', '20-audio.js', '21-mix.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '62-title-settings.js', '64-part345.js', '65-parts.js', '66-survive.js', '67-test.js', '68-vspick.js', '69-modepick.js']
+SHARED_JS = ['10-data.js', '20-audio.js', '21-mix.js', '30-engine.js', '40-ai.js', '50-render.js', '60-ui.js', '62-title-settings.js', '64-part345.js', '65-parts.js', '66-survive.js', '67-test.js', '68-vspick.js', '69-lobby.js']
 ONLINE_JS = ['70-online.js', '80-online-ui.js']
 
 # 예전에 공유된 part1.html 주소를 새 메인(index.html)으로 넘기는 안내 페이지
@@ -459,6 +459,16 @@ def main():
         p = os.path.join(ASSETS, 'maps', fn)
         if os.path.exists(p):
             mapsrc[key] = data_uri(p, 'image/webp')
+    # 🅿️ 부 로고 (#10854) — 사용자가 보낸 1~6부 로고 여섯 장.
+    #   흰 배경을 가장자리부터 플러드필로 지우고(글자 안쪽 흰색은 남긴다) 투명 WebP 로,
+    #   폭 240px 로 줄였다. 부 선택 칩과 스테이지 카드에 작게 들어간다.
+    partlogo = {}
+    for no in range(1, 7):
+        p_parts = os.path.join(ASSETS, 'parts', 'part%d.webp' % no)
+        if os.path.exists(p_parts):
+            partlogo[str(no)] = data_uri(p_parts, 'image/webp')
+    partlogo_js = 'const PART_LOGO = ' + json.dumps(partlogo, ensure_ascii=False, separators=(',', ':')) + ';\n'
+
     map_js = 'const MAP_SRC = ' + json.dumps(mapsrc, ensure_ascii=False, separators=(',', ':')) + ';\n'
 
     # 🚑 ORA 맵 (#7410) — 사용자가 보낸 «해양생물 모음» 그림(626×443)에서 개체마다 따로
@@ -566,7 +576,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + snow_js + pile_js + found_js + box_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = partlogo_js + map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + snow_js + pile_js + found_js + box_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
