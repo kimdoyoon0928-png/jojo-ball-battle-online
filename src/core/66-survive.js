@@ -842,6 +842,7 @@ const VSURV = (function () {
          tornado 게이지를 쓰며 «꾹 누르기» 회오리 — 체페리 전용 (#9855)
          hatglaive 톱니 모자를 던져 적에게 «붙여» 돌린다 — 스피드왜건 전용 (#10401)
          dioeye 끊기지 않는 관통 빔 — 처음 맞은 적을 집중, 죽으면 가장 가까운 적으로 — 디오 전용 (#10469)
+         bind   내 둘레 «큰 원» 안의 적을 흑발로 칭칭 묶는다 — 브루포드 전용 (#10594)
      ============================================================ */
   const SP_DEF = { nm: '필살 강타', short: '필살', ico: '✨', cd: 7, kind: 'heavy', mul: 3.2, r: 78, len: 118 };
   /* 체페리 토네이도 — 쿨이 아니라 «게이지» 로 제한된다 (#9855) */
@@ -867,7 +868,15 @@ const VSURV = (function () {
     },
     dio3: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
     dio6: { nm: '무다러쉬', short: '무다', ico: '👊', cd: 7, kind: 'rush', mul: 1.05, hits: 6, r: 134 },
-    bruford: { nm: '흑기사의 검격', short: '흑기', ico: '🩸', cd: 7, kind: 'pluck', mul: 3.9, r: 160 },
+    /* 🖤 «흑기사의 머리카락 속박» (#10594) — 브루포드의 긴 흑발이 사방으로 뻗어,
+       자기 둘레 «큰 원» 안의 적을 전부 칭칭 감아 묶는다 (원작 흑기사의 머리카락).
+         mul  타격 피해 배율(1.35배) · r 원 반경(맵 배율 포함 전 190) · bind 묶는 시간(초)
+       판정은 spBind 가 맡고, 미리보기 원은 같은 spBindRadius 로 그린다 — 보이는 원 = 맞는 원. */
+    bruford: {
+      nm: '흑기사의 머리카락 속박', short: '머리카락', ico: '🖤', cd: 6.5, kind: 'bind',
+      mul: 1.35, r: 190, bind: 2.9,
+      hint: '흑기사의 머리카락 속박 · 떼면 발동'
+    },
     tarkus: { nm: '대지 분쇄', short: '대지', ico: '🪨', cd: 7.5, kind: 'nova', mul: 3.6, r: 170, knock: 560 },
     jack: { nm: '메스 난무', short: '메스', ico: '🗡', cd: 6, kind: 'shot', mul: 1.5, n: 6, spread: .62, spd: 920, proj: 'scalpel', pr: 8 },
     wangchan: { nm: '독침 사출', short: '독침', ico: '☠', cd: 6, kind: 'shot', mul: 1.4, n: 5, spread: .5, spd: 820, proj: 'needle', pr: 7, dot: 3 },
@@ -979,6 +988,56 @@ const VSURV = (function () {
     B.hitStop = Math.max(B.hitStop, .05);
     SFX.play('heavy');
     return hits >= 0;
+  }
+
+  /* 🖤 브루포드 «머리카락 속박» 의 «큰 원» 반경 — 미리보기(specialAimState)와
+     실제 판정(spBind)이 «이 한 함수» 만 부른다. 그래서 보이는 원과 맞는 원이 100% 같다 (#10594).
+     사거리 업그레이드(긴 팔·상점 사거리)는 다른 특수 능력과 똑같이 vsReachMul 로 따라온다. */
+  function spBindRadius(b, spec) {
+    return (spec.r || 190) * GS.S * vsReachMul(b);
+  }
+
+  /* 🖤 브루포드 «흑기사의 머리카락 속박» (#10594)
+     ------------------------------------------------------------
+     흑기사의 긴 검은 머리카락이 브루포드 몸에서 사방으로 뻗어 나가, 자기 둘레 «큰 원»
+     안에 있는 적을 전부 칭칭 감아 제자리에 묶는다.
+       · 원 안의 «모든» 적 — 1.35배 타격 + 2.9초 묶임(이동·접촉 피해·보스 기술 전부 정지)
+       · 원 밖의 적 — 맞지도 묶이지도 않는다 (판정은 spBindRadius 하나로만)
+       · 묶인 적은 몸에 검은 머리카락이 감긴 모습(drawFoeBind)이 지속 시간 동안 남는다
+     판정은 방장(로컬) 몫이다. 온라인 손님 화면에는 vsPack 의 «f[7]»(남은 묶임)로
+     같은 머리카락 감김을 그린다. */
+  function spBind(B, b, spec) {
+    const S = GS.S;
+    const R = spBindRadius(b, spec);
+    const dmg = spDmg(b, spec);
+    const dur = spec.bind || 2.9;
+    /* 1) 발동 — 브루포드 몸에서 사방으로 터지는 흑발 다발 + 큰 원 테 */
+    addFx(B, { t: 'hairburst', x: b.x, y: b.y, r: R, life: .62, dur: .62, color: '#150c26', color2: '#7d5fd6' });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .8, r2: R, life: .44, dur: .44, color: '#8a6cf0', w: 4.6 * S });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: R * .97, r2: R * 1.08, life: .5, dur: .5, color: '#cbb8ff', w: 2.4 * S });
+    sparks(B, b.x, b.y, 26, '#a98bff', 1.9);
+    B.shake = Math.max(B.shake, 11 * S);
+    B.hitStop = Math.max(B.hitStop, .06);
+    B.flash = Math.max(B.flash, .12); B.flashColor = '#8a6cf0';
+    SFX.play('heavy');
+    /* 2) 원 안의 모든 적 — 타격 + 묶기 (넉백 없음: 밀려나지 않고 «그 자리에 갇힌다») */
+    let hits = 0;
+    for (const t of enemiesOf(B, b)) {
+      if (t.dead) continue;
+      if (dist(t.x, t.y, b.x, b.y) > R + t.r) continue;
+      dealDamage(B, t, dmg, b, { defPierce: .15, stun: dur, tag: 'vssp' });
+      if (t.dead) continue;
+      t.vsBind = { t: dur, max: dur, src: b.id, seed: rnd(0, 12) };
+      t.vx = 0; t.vy = 0;
+      addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .9, r2: t.r * 2.1, life: .34, dur: .34, color: '#8a6cf0', w: 2.6 * S });
+      sparks(B, t.x, t.y, 8, '#a98bff', 1.2);
+      hits++;
+    }
+    if (hits && b.isPlayer && B.nums.length < 18) {
+      B.nums.push({ x: b.x, y: b.y - b.r - 28 * S, vx: 0, vy: -44, life: .85, max: .85,
+        text: '머리카락 속박!', color: '#cbb8ff', size: 13 });
+    }
+    return true;
   }
 
   /* 👊 전방 연속 타격 (스탠드 러시 · 파문 연격) */
@@ -1560,6 +1619,7 @@ const VSURV = (function () {
     b.atkAnimT = .22;
     if (spec.kind === 'hatglaive') return spHatThrow(B, b, spec);
     if (spec.kind === 'dioeye') return spDioEye(B, b, spec);
+    if (spec.kind === 'bind') return spBind(B, b, spec);
     if (spec.kind === 'pluck') return spPluck(B, b, spec);
     if (spec.kind === 'nova') return spNova(B, b, spec);
     if (spec.kind === 'rush') return spRush(B, b, spec);
@@ -1657,17 +1717,22 @@ const VSURV = (function () {
     const spec = spOf(p.char.id);
     const S = GS.S, rm = vsReachMul(p);
     /* 🎩 칼날 모자 — 날아가는 길을 «직선 통로» 로 보여 준다 (끝에 붙어 도는 것은 표시하지 않는다)
-       👁 공열안자경 — 관통 빔도 같은 직선 통로로 (사거리는 맵 끝까지) */
-    const kind = (spec.kind === 'hatglaive' || spec.kind === 'dioeye') ? 'beam' : spec.kind;
+       👁 공열안자경 — 관통 빔도 같은 직선 통로로 (사거리는 맵 끝까지)
+       🖤 머리카락 속박 — 방향이 없다. 브루포드 «자기 몸» 을 중심으로 한 큰 원(nova)이 판정이다 */
+    const kind = (spec.kind === 'hatglaive' || spec.kind === 'dioeye') ? 'beam'
+      : (spec.kind === 'bind') ? 'nova' : spec.kind;
     return {
       on: true, drag: !!SPAIM.drag, kind: kind, nm: spec.nm, ico: spec.ico,
+      hint: spec.hint || null,
+      hair: spec.kind === 'bind' ? 1 : 0,          /* 원 가장자리에 흑발을 그린다 (#10594) */
       dir: SPAIM.dir ? { x: SPAIM.dir.x, y: SPAIM.dir.y } : { x: Math.cos(p.face || 0), y: Math.sin(p.face || 0) },
-      r: (spec.r || 0) * S * rm,
+      /* 반경은 실제 판정과 «같은 함수» 로 — 보이는 원 = 맞는 원 (#10594) */
+      r: spec.kind === 'bind' ? spBindRadius(p, spec) : (spec.r || 0) * S * rm,
       len: spec.kind === 'hatglaive' ? 300 * S * rm : (spec.len || 0) * S * rm,
       hw: (spec.hw || 26) * S,
       n: spec.n || 3, spread: spec.spread || 0,
       spd: (spec.spd || 820) * S * rm, pr: (spec.pr || 9) * S,
-      col: p.char.id === 'jonathan' ? '#fff6cf' : p.char.color,
+      col: spec.kind === 'bind' ? '#8a6cf0' : p.char.id === 'jonathan' ? '#fff6cf' : p.char.color,
       hitHalf: Math.PI * .58
     };
   }
@@ -1888,6 +1953,18 @@ const VSURV = (function () {
 
   function vsFoeControl(B, b, dt) {
     const bx = B.bounds, S = GS.S;
+    /* 🖤 브루포드 머리카락에 묶인 적 (#10594) — 이동도 접촉 피해도 보스 기술도 멈춘다.
+       제자리에 갇혀 서 있다가, 시간이 다하면 풀려 다시 움직인다.
+       (적은 엔진의 이동 AI 를 타지 않으므로 — stun 만으로는 안 멈춘다 — 여기서 잡아 둔다) */
+    if (b.vsBind) {
+      b.vsBind.t -= dt;
+      if (b.vsBind.t > 0) {
+        b.vx = 0; b.vy = 0;
+        b.move.x = 0; b.move.y = 0;
+        return;
+      }
+      b.vsBind = null;
+    }
     foeSpecial(B, b, dt);
     b.touchCd = Math.max(0, b.touchCd - dt);
     let tx = 0, ty = 0, best = null, bd = Infinity;
@@ -3210,6 +3287,84 @@ const VSURV = (function () {
     c.globalAlpha = 1;
   }
 
+  /* 🖤 브루포드 머리카락 속박(#10594) — 묶인 적의 몸에 칭칭 감긴 검은 흑발.
+     어두운 배경에서도 «검은 머리카락» 이 또렷이 읽히게, 보랏빛 번짐 위에 검은 심과
+     밝은 광택을 겹쳐 그린다. 굽이치는 세 줄 + 늘어진 끝가닥 + 조여드는 매듭. */
+  function drawFoeBind(c, B, f, r) {
+    const S = GS.S, sd = (f.vsBind && f.vsBind.seed) || f.seed || 0;
+    const t = B.t + sd;
+    const k = Math.min(1, Math.max(0, f.vsBind.t) / .35);      /* 풀리기 직전엔 옅어진다 */
+    c.save();
+    c.lineCap = 'round';
+    /* 0. 몸을 에워싸는 어두운 기운 — 머리카락에 감혀 그늘이 진 자리 */
+    c.globalAlpha = .62 * k;
+    const g = c.createRadialGradient(f.x, f.y, r * .3, f.x, f.y, r * 1.4);
+    g.addColorStop(0, 'rgba(8,4,18,.6)');
+    g.addColorStop(.62, 'rgba(14,8,28,.44)');
+    g.addColorStop(1, 'rgba(8,4,18,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(f.x, f.y, r * 1.4, 0, TAU); c.fill();
+    /* 1. 몸을 빙빙 두르는 가닥 세 줄 — 서로 반대 방향으로 감긴다 */
+    for (let i = 0; i < 3; i++) {
+      const dir = i === 1 ? -1 : 1;
+      const ph = t * (1.5 + i * .38) * dir + i * 2.1;
+      const rr = r * (1.05 + i * .15);
+      c.beginPath();
+      for (let s2 = 0; s2 <= 30; s2++) {
+        const a2 = s2 / 30 * TAU + ph * .3;
+        /* 반지름이 각도에 따라 늘었다 줄었다 — 고리가 아니라 «몸을 감고 도는 가닥» */
+        const wob = 1 + Math.sin(a2 * 2 + ph + i * 1.3) * .17 + Math.sin(a2 * 5 + ph) * .05;
+        const px = f.x + Math.cos(a2) * rr * wob;
+        const py = f.y + Math.sin(a2) * rr * .94 * wob + Math.sin(a2 * 2 + ph) * r * .1;
+        if (s2) c.lineTo(px, py); else c.moveTo(px, py);
+      }
+      c.closePath();
+      /* 보랏빛 번짐 — 어두운 배경에서 «검은 머리카락» 이 보이게 하는 테 */
+      c.globalAlpha = .30 * k;
+      c.strokeStyle = '#7d5fd6';
+      c.lineWidth = (9 - i) * S;
+      c.shadowColor = '#8a6cf0'; c.shadowBlur = 6 * S;
+      c.stroke();
+      c.shadowBlur = 0;
+      /* 검은 심 — 진짜 흑발 (굵게, 이게 주인공) */
+      c.globalAlpha = 1 * k;
+      c.strokeStyle = '#07030d';
+      c.lineWidth = (5.2 - i * .6) * S;
+      c.stroke();
+      /* 광택 — 흑발의 보랏빛 하이라이트 */
+      c.globalAlpha = (.55 + .1 * Math.sin(ph * 3)) * k;
+      c.strokeStyle = '#c9b6ff';
+      c.lineWidth = 1.3 * S;
+      c.stroke();
+    }
+    /* 2. 빼져나온 끝가닥 — 묶인 몸에서 바깥으로 흘러내리는 검은 머리카락 */
+    for (let i = 0; i < 7; i++) {
+      const a0 = i * .897 + sd * .5 + Math.sin(t * 1.4 + i) * .12;
+      const x0 = f.x + Math.cos(a0) * r * 1.02, y0 = f.y + Math.sin(a0) * r * .8;
+      const len = r * (.55 + .3 * ((i % 3) / 2));
+      const sway = Math.sin(t * 2.6 + i) * r * .3;
+      c.beginPath(); c.moveTo(x0, y0);
+      c.quadraticCurveTo(x0 + sway, y0 + len * .55, x0 + sway * 1.5, y0 + len);
+      c.globalAlpha = .45 * k;
+      c.strokeStyle = '#7d5fd6'; c.lineWidth = 4.6 * S;
+      c.shadowColor = '#8a6cf0'; c.shadowBlur = 9 * S; c.stroke();
+      c.shadowBlur = 0;
+      c.globalAlpha = .95 * k;
+      c.strokeStyle = '#0a0614'; c.lineWidth = 2.4 * S; c.stroke();
+      c.globalAlpha = .75 * k;
+      c.strokeStyle = '#b9a2ff'; c.lineWidth = .9 * S; c.stroke();
+    }
+    /* 3. 한 바퀴씩 조여드는 «매듭» — 밝은 고리가 안쪽으로 조인다 */
+    const knot = (t * 1.15) % 1;
+    c.globalAlpha = (1 - knot) * .85 * k;
+    c.strokeStyle = '#e2d5ff';
+    c.lineWidth = 1.8 * S;
+    c.shadowColor = '#a98bff'; c.shadowBlur = 10 * S;
+    c.beginPath(); c.arc(f.x, f.y, r * (1.42 - knot * .34), 0, TAU); c.stroke();
+    c.restore();
+    c.globalAlpha = 1; c.shadowBlur = 0;
+  }
+
   function drawFoe(c, B, f) {
     const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
@@ -3246,6 +3401,8 @@ const VSURV = (function () {
         c.fillStyle = '#fff';
         c.beginPath(); c.arc(f.x, f.y, r * .8, 0, TAU); c.fill();
       }
+      /* 🖤 박쥐도 묶이면 머리카락이 감긴다 (#10594) */
+      if (f.vsBind && f.vsBind.t > 0 && !f.dead) drawFoeBind(c, B, f, r);
       c.globalAlpha = 1;
       return;
     }
@@ -3260,6 +3417,8 @@ const VSURV = (function () {
     }
     /* 🩸 출혈 (#10447) — 붉은 테와 흘러내리는 핏방울. 한눈에 «지금 피를 흘리는 중» 임을 보여 준다 */
     if (f.bleed && !f.dead) drawFoeBleed(c, B, f, r);
+    /* 🖤 머리카락 속박 (#10594) — 몸에 칭칭 감긴 검은 흑발. 묶여 있는 동안 계속 보인다 */
+    if (f.vsBind && f.vsBind.t > 0 && !f.dead) drawFoeBind(c, B, f, r);
     if (f.boss || f.elite) {
       c.fillStyle = f.boss ? '#ffcf5a' : '#bfeaff';
       const cw = r * .95, cy2 = f.y - r - 2 * S;
@@ -3295,6 +3454,7 @@ const VSURV = (function () {
       b.dead = true; b.hp = 0; b.koT = 0; b.vx *= .2; b.vy *= .2;
       b.dot = null;
       b.bleed = null;                 /* 출혈 틱으로 쓰러졌다 — 남은 틱을 지운다 (#10447) */
+      b.vsBind = null;                /* 머리카락에 묶인 채 쓰러졌다 — 감김을 지운다 (#10594) */
       V.kills++;
       const S = GS.S;
       addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2.2, life: .3, dur: .3, color: '#c9a6ff' });
@@ -3543,7 +3703,9 @@ const VSURV = (function () {
          플레이어들 화면 근처(≈ 한 화면 반경)에 있는 적만, 보스·엘리트는 언제나 (#9001) */
       if (!f.boss && !f.elite && !foeNearParty(f, nearR2)) continue;
       s.f.push([f.id, f.kind, Math.round(f.x), Math.round(f.y), Math.round(f.hp), Math.round(f.maxHp),
-        f.bleed ? +Math.max(0, f.bleed.t || 0).toFixed(2) : 0]);
+        f.bleed ? +Math.max(0, f.bleed.t || 0).toFixed(2) : 0,
+        /* 🖤 브루포드 머리카락 속박 (#10594) — 손님 화면에도 같은 감김을 그린다 */
+        f.vsBind ? +Math.max(0, f.vsBind.t || 0).toFixed(2) : 0]);
       if (s.f.length >= 96) break;
     }
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
@@ -3630,6 +3792,11 @@ const VSURV = (function () {
          틱 피해는 방장이 내므로 여기서는 «보여 주기만» 한다 (dmg 0 · 긴 tick). */
       if (f[6] > 0) { if (!b.bleed) b.bleed = { t: f[6], tick: 99, step: 99, dmg: 0 }; b.bleed.t = f[6]; }
       else b.bleed = null;
+      /* 🖤 브루포드 머리카락 속박 (#10594) — 방장이 보낸 남은 시간으로 같은 감김을 그린다.
+         손님 화면의 적은 방장 좌표를 따라가기만 하므로(멈춘 자리 = 멈춘 모습),
+         여기서는 «머리카락이 감힌 모습» 만 맞춰 준다. 시간은 방장이 센다. */
+      if (f[7] > 0) { if (!b.vsBind) b.vsBind = { t: f[7], max: f[7], seed: b.seed || 0 }; b.vsBind.t = f[7]; }
+      else b.vsBind = null;
     }
     for (const id in V.foeById) {
       if (seen[id]) continue;
