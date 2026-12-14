@@ -223,6 +223,8 @@ const VSURV = (function () {
       B, party: [p], foes: [], gems: [], items: [],
       hats: [],                    /* 🎩 스피드왜건 «칼날 모자» — 날거나 적에게 붙어 도는 중 (#10401) */
       beams: [],                   /* 👁 디오 «공열안자경» — 끊기지 않는 관통 빔 (#10469) */
+      /* ☄️ 타커스 «도약 대지강타» 착지 충격파 — 게스트 화면에도 보여 준다 (#10606) */
+      shocks: [], shockSeq: 0, shockSeen: 0, hostBounds: null,
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
@@ -639,6 +641,7 @@ const VSURV = (function () {
 
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
     updateBattle(B, dt);
+    tickLeap(B, dt);             /* ☄️ 타커스 도약 — 나는 동안의 위치·높이 (#10606) */
     updateHats(B, dt);           /* 🎩 스피드왜건 칼날 모자 — 날기 · 붙어 돌기 · 옮겨붙기 (#10401) */
     updateBeams(B, dt);          /* 👁 디오 공열안자경 — 집중 조준 · 사망 시 전환 · 관통 피해 (#10469) */
 
@@ -715,7 +718,7 @@ const VSURV = (function () {
 
   /* 자동 평타 — AI 동료, 그리고 AUTO 로 내 공을 맡겼을 때 */
   function autoBasic(B, b, dt) {
-    if (b.stun > 0 || b.bdLock || B.cutin || B.awkCine || b.dioS3Root) return;
+    if (b.stun > 0 || b.bdLock || B.cutin || B.awkCine || b.dioS3Root || b.leap) return;
     if (b.cd.basic > 0) return;
     const t = nearestFoeTo(b.x, b.y);
     if (!t) return;
@@ -759,6 +762,7 @@ const VSURV = (function () {
   function manualBasic(B, b, dir) {
     if (!B || !b || !b.vs || b.dead) return false;
     if (b.stun > 0 || b.bdLock || b.dioS3Root || b.charge) return false;
+    if (b.leap) return false;                     /* ☄️ 나는 중에는 평타도 안 나간다 (#10606) */
     if (B.cutin || B.awkCine || !B.started || B.over) return false;
     if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;
     if (b.cd.basic > 0) return false;
@@ -843,6 +847,7 @@ const VSURV = (function () {
          hatglaive 톱니 모자를 던져 적에게 «붙여» 돌린다 — 스피드왜건 전용 (#10401)
          dioeye 끊기지 않는 관통 빔 — 처음 맞은 적을 집중, 죽으면 가장 가까운 적으로 — 디오 전용 (#10469)
          bind   내 둘레 «큰 원» 안의 적을 흑발로 칭칭 묶는다 — 브루포드 전용 (#10594)
+         leap   붕 날아가 착지점을 내려찍는다 — 타커스 «도약 대지강타» (#10606)
      ============================================================ */
   const SP_DEF = { nm: '필살 강타', short: '필살', ico: '✨', cd: 7, kind: 'heavy', mul: 3.2, r: 78, len: 118 };
   /* 체페리 토네이도 — 쿨이 아니라 «게이지» 로 제한된다 (#9855) */
@@ -877,7 +882,18 @@ const VSURV = (function () {
       mul: 1.35, r: 190, bind: 2.9,
       hint: '흑기사의 머리카락 속박 · 떼면 발동'
     },
-    tarkus: { nm: '대지 분쇄', short: '대지', ico: '🪨', cd: 7.5, kind: 'nova', mul: 3.6, r: 170, knock: 560 },
+    /* ☄️ «도약 대지강타» (#10606) — 제자리 «대지 분쇄» 에서 엘 프리모처럼
+       붕 날아가 내려찍는 기술로 바꿨다. 판정은 spLeap · tickLeap · landLeap 이 맡는다.
+         r     착지 충격 원의 반지름
+         range 최대 도약 거리 · min 가장 짧은 도약 거리
+         air   공중에 떠 있는 시간(초) · h 솟는 높이
+         mul   착지 원 안의 적 전부에게 들어가는 피해 배율
+         stun  착지 원 안의 적이 얼어붙는 경직(초) */
+    tarkus: {
+      nm: '도약 대지강타', short: '도약', ico: '☄️', cd: 7.5, kind: 'leap',
+      mul: 2.4, r: 156, range: 320, min: 92, air: .5, h: 132,
+      knock: 640, stun: .9
+    },
     jack: { nm: '메스 난무', short: '메스', ico: '🗡', cd: 6, kind: 'shot', mul: 1.5, n: 6, spread: .62, spd: 920, proj: 'scalpel', pr: 8 },
     wangchan: { nm: '독침 사출', short: '독침', ico: '☠', cd: 6, kind: 'shot', mul: 1.4, n: 5, spread: .5, spd: 820, proj: 'needle', pr: 7, dot: 3 },
     doobie: { nm: '독사의 광란', short: '독사', ico: '🐍', cd: 6.5, kind: 'rush', mul: 1.0, hits: 5, r: 126 },
@@ -1040,6 +1056,172 @@ const VSURV = (function () {
     return true;
   }
 
+  /* ============================================================
+     ☄️ 타커스 «도약 대지강타» (#10606)
+     ------------------------------------------------------------
+     엘 프리모처럼 » 붕» 날아올라 조준한 자리로 포물선을 그리며 날아가,
+     착지하는 순간 대지를 내려찍는다.
+       · 누르고 끌면  → 손가락 방향·거리만큼 착지점이 옮겨간다 (최대 range)
+       · 짧게 탭      → 가장 가까운 적 발밑으로
+       · 나는 동안    → 적을 넘어간다 (충돌·접촉 피해 없음 · 무적)
+       · 착지        → 원 안의 적 «전부» 에게 피해 + 사방 넉백 + 경직
+
+     미리보기(drawVspAim)와 실제 발동이 «같은 함수» leapPoint 를 쓰므로
+     화면에 보이는 착지 원이 곧 맞는 범위다.
+     ============================================================ */
+  function leapSpecOf(b) { return spOf(b.char.id); }
+  function leapRange(b, spec) {
+    return (spec.range || 320) * GS.S * (typeof vsReachMul === 'function' ? vsReachMul(b) : 1);
+  }
+  function leapMinRange(b, spec) { return (spec.min || 90) * GS.S; }
+  /* 조준하지 않은 «짧은 탭» — 가장 가까운 적 발밑까지(최대 사거리 안) */
+  function leapAutoDist(b, spec) {
+    const maxR = leapRange(b, spec), minR = leapMinRange(b, spec);
+    const t = nearestFoeTo(b.x, b.y);
+    if (t) return clamp(Math.hypot(t.x - b.x, t.y - b.y) - t.r * .45 - b.r * .3, minR, maxR);
+    return maxR * .62;
+  }
+  /* dir(단위벡터) · distW(월드 거리) → 무대 안으로 클램프한 착지점 */
+  function leapPoint(b, dir, distW) {
+    const B = V && V.B, spec = leapSpecOf(b);
+    const bx = (B && B.bounds) || { x: 0, y: 0, w: GS.W, h: GS.H };
+    const dc = (dir && (Math.abs(dir.x) + Math.abs(dir.y) > 1e-6))
+      ? norm(dir.x, dir.y) : { x: Math.cos(b.face || 0), y: Math.sin(b.face || 0), l: 1 };
+    const maxR = leapRange(b, spec);
+    let d = (typeof distW === 'number' && isFinite(distW) && distW > 0) ? distW : leapAutoDist(b, spec);
+    d = clamp(d, leapMinRange(b, spec), maxR);
+    const rr = b.r * .55;
+    return {
+      x: clamp(b.x + dc.x * d, bx.x + rr + 4, bx.x + bx.w - rr - 4),
+      y: clamp(b.y + dc.y * d, bx.y + rr + 4, bx.y + bx.h - rr - 4),
+      ang: Math.atan2(dc.y, dc.x), d: d, maxR: maxR
+    };
+  }
+
+  /* 발동 — 공중으로 솟아 착지점까지 날아간다 (판정은 착지 순간 landLeap) */
+  function spLeap(B, b, spec, opts) {
+    const S = GS.S;
+    if (b.leap) return false;
+    const dir = (b.aim && (Math.abs(b.aim.x) + Math.abs(b.aim.y) > 1e-6))
+      ? { x: b.aim.x, y: b.aim.y } : null;
+    const tgt = leapPoint(b, dir, opts && typeof opts.dist === 'number' ? opts.dist : null);
+    const air = spec.air || .5;
+    b.face = tgt.ang;
+    b.leap = {
+      t: 0, dur: air, x0: b.x, y0: b.y, x1: tgt.x, y1: tgt.y,
+      spec: spec, R: (spec.r || 156) * S * vsReachMul(b), h: (spec.h || 132) * S,
+      dmg: spDmg(b, spec)
+    };
+    b.leapZ = 0; b.leapSc = 0;
+    b.vx = 0; b.vy = 0; b.dash = null;
+    if (b.trail) b.trail.length = 0;
+    /* 나는 동안은 무적 — 적 머리 위를 넘어간다 */
+    b.invulnT = Math.max(b.invulnT || 0, air + .14);
+    b.squash = Math.max(b.squash || 0, .22);        /* 웅크렸다가 붕 */
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 2.4, life: .3, dur: .3, color: '#ffd9a0', w: 3.4 * S });
+    addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 1.5, life: .3, dur: .3, color: '#e6c79a' });
+    sparks(B, b.x, b.y, 12, '#e6c79a', 1.2);
+    B.shake = Math.max(B.shake, 4 * S);
+    SFX.play('whiff');
+    return true;
+  }
+
+  /* 나는 동안 — 매 프레임 위치·높이를 잡는다 (updateBattle 뒤에 불러 덮어쓴다) */
+  function tickLeap(B, dt) {
+    if (!V || !V.party) return;
+    const S = GS.S;
+    for (const b of V.party) {
+      const L = b.leap;
+      if (!L) {
+        if (b.leapZ) b.leapZ = Math.max(0, b.leapZ - dt * 260 * S);
+        if (b.leapSc) b.leapSc = Math.max(0, b.leapSc - dt * 2.2);
+        continue;
+      }
+      L.t += dt;
+      const k = clamp(L.t / L.dur, 0, 1);
+      /* 착지는 살짝 빨리 내려꽂히게 — 솟는 구간보다 떨어지는 구간이 짧다 */
+      const kv = Math.pow(k, .88);
+      b.x = lerp(L.x0, L.x1, kv);
+      b.y = lerp(L.y0, L.y1, kv);
+      b.vx = 0; b.vy = 0; b.lean = 0;
+      const arc = Math.sin(Math.PI * Math.pow(k, .82));
+      b.leapZ = arc * L.h;                       /* 화면 위로 솟는 높이 */
+      b.leapSc = arc * .34;                      /* 공중에서 커 보인다 */
+      b.squash = Math.max(0, (b.squash || 0) - dt * 5);
+      /* 뒤로 흐르는 잔상 — 빠르게 날아가는 느낌 */
+      if (k > .08 && k < .94) {
+        addFx(B, { t: 'trail', x: b.x, y: b.y - b.leapZ * .55, r: b.r * (.7 + .3 * arc), life: .26, dur: .26, color: '#ffd9a0' });
+      }
+      if (k >= 1) { b.leap = null; landLeap(B, b, L); }
+    }
+  }
+
+  /* 착지 — 대지를 내려찍는다: 광역 피해 + 사방 넉백 + 경직 + 충격파·균열 */
+  function landLeap(B, b, L) {
+    const S = GS.S, spec = L.spec || leapSpecOf(b);
+    const R = L.R || (spec.r || 156) * S;
+    const px = b.x, py = b.y;
+    b.leapZ = 0; b.leapSc = 0;
+    b.squash = Math.max(b.squash || 0, .3);       /* 묵직하게 짓눌린 자세 */
+    /* 연출 — 충격파 두 겹 + 바닥 균열 + 돌가루 */
+    addFx(B, { t: 'shockwave', x: px, y: py, r: R * 1.55, life: .55, dur: .55, color: '#ffb03a' });
+    addFx(B, { t: 'shockwave', x: px, y: py, r: R * 1.02, life: .38, dur: .38, color: '#ffe38a' });
+    addFx(B, { t: 'slam', x: px, y: py, r: R * .34, life: .62, dur: .62, color: '#ffd27a' });
+    addFx(B, { t: 'ring', x: px, y: py, r: R * .3, r2: R * 1.3, life: .44, dur: .44, color: '#ffe38a', w: 5.4 * S });
+    addFx(B, { t: 'slam', x: px, y: py, r: R * .52, life: .34, dur: .34, color: '#fff3c4' });
+    sparks(B, px, py, 28, '#ffd27a', 2.2);
+    sparks(B, px, py, 12, '#fff3c4', 1.4);
+    B.shake = Math.max(B.shake, 16 * S);
+    B.hitStop = Math.max(B.hitStop, .07);
+    B.flash = Math.max(B.flash, .12); B.flashColor = '#ffe38a';
+    SFX.play('slam');
+    schedule(B, .07, function () { try { SFX.play('crunch'); } catch (e) {} });
+    /* 원 안의 적 «전부» — 피해 + 사방 넉백 + 경직 */
+    const dmg = L.dmg || spDmg(b, spec);
+    let hits = 0;
+    for (const t of enemiesOf(B, b)) {
+      if (t.dead) continue;
+      if (dist(t.x, t.y, px, py) > R + t.r) continue;
+      dealDamage(B, t, dmg, b, { stun: spec.stun == null ? .9 : spec.stun, tag: 'vssp' });
+      const n = norm(t.x - px || rnd(-1, 1), t.y - py || rnd(-1, 1));
+      pushBall(t, n.x, n.y, (spec.knock || 640) * S);
+      addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .8, r2: t.r * 2.4, life: .36, dur: .36, color: '#ffd27a', w: 2.6 * S });
+      hits++;
+    }
+    if (b.isPlayer && B.nums.length < 16) {
+      B.nums.push({ x: px, y: py - 26 * S, vx: 0, vy: -44, life: .8, max: .8,
+        text: '대지강타!', color: '#ffd27a', size: 14 });
+    }
+    /* 🛰 게스트 화면에도 «착지 충격파» 를 보여 준다 — vsPack 의 sw 목록 */
+    try {
+      if (V && !V.remote && typeof VN !== 'undefined' && VN && VN.on) {
+        V.shocks.push({ x: Math.round(px), y: Math.round(py), r: Math.round(R), seq: ++V.shockSeq, t: V.t });
+        if (V.shocks.length > 6) V.shocks.splice(0, V.shocks.length - 6);
+      }
+    } catch (e) {}
+    return hits;
+  }
+
+  /* 🛰 게스트 — 방장이 보낸 착지 충격파를 «한 번만» 터뜨린다 */
+  function applyShocks(list) {
+    if (!V || !V.remote || !Array.isArray(list)) return;
+    const B = V.B;
+    const gb = B.bounds, hb = V.hostBounds || gb;
+    const kx = hb.w > 10 ? gb.w / hb.w : 1, ky = hb.h > 10 ? gb.h / hb.h : 1;
+    for (const sw of list) {
+      if (!sw || sw.length < 4) continue;
+      if (V.shockSeen == null) V.shockSeen = 0;
+      if (sw[3] <= V.shockSeen) continue;
+      V.shockSeen = sw[3];
+      const x = gb.x + (sw[0] - hb.x) * kx, y = gb.y + (sw[1] - hb.y) * ky;
+      const R = (sw[2] || 120) * (kx + ky) * .5;
+      addFx(B, { t: 'shockwave', x: x, y: y, r: R * 1.5, life: .5, dur: .5, color: '#ffb03a' });
+      addFx(B, { t: 'slam', x: x, y: y, r: R * .34, life: .55, dur: .55, color: '#ffd27a' });
+      addFx(B, { t: 'ring', x: x, y: y, r: R * .3, r2: R * 1.25, life: .4, dur: .4, color: '#ffe38a', w: 4 * GS.S });
+      sparks(B, x, y, 16, '#ffd27a', 1.6);
+      B.shake = Math.max(B.shake, 10 * GS.S);
+    }
+  }
   /* 👊 전방 연속 타격 (스탠드 러시 · 파문 연격) */
   function spRush(B, b, spec) {
     const S = GS.S;
@@ -1593,6 +1775,7 @@ const VSURV = (function () {
     if (!V || !B || !b || !b.vs) return false;
     if (!B.started || B.over || V.over) return false;
     if (b.dead || b.stun > 0 || b.bdLock || b.dioS3Root || b.charge) return false;
+    if (b.leap) return false;                     /* ☄️ 나는 중에는 다시 못 쓴다 */
     if (B.cutin || B.awkCine) return false;
     if (B.bd && (b === B.bd.a || b === B.bd.v)) return false;
     const spec = spOf(b.char.id);
@@ -1611,12 +1794,15 @@ const VSURV = (function () {
       b.cd.vsp = spec.cd;
       const d = (opts && opts.dir && (opts.dir.x || opts.dir.y)) ? opts.dir
         : ((b.aim && (b.aim.x || b.aim.y)) ? b.aim : null);
-      try { remoteCast(b, 'vsp', d ? { dir: d } : null); } catch (e) {}
+      /* ☄️ 도약은 «얼마나 멀리» 도 같이 보낸다 (#10606) */
+      const dist = (opts && typeof opts.dist === 'number') ? Math.round(opts.dist) : null;
+      try { remoteCast(b, 'vsp', (d || dist != null) ? { dir: d, dist: dist } : null); } catch (e) {}
       return true;
     }
     b.cd.vsp = spec.cd;
     b.castFlash = Math.max(b.castFlash || 0, .18);
     b.atkAnimT = .22;
+    if (spec.kind === 'leap') return spLeap(B, b, spec, opts);
     if (spec.kind === 'hatglaive') return spHatThrow(B, b, spec);
     if (spec.kind === 'dioeye') return spDioEye(B, b, spec);
     if (spec.kind === 'bind') return spBind(B, b, spec);
@@ -1639,7 +1825,7 @@ const VSURV = (function () {
      체페리 «토네이도 오버 드라이브»(kind:'tornado')만 예외다 — 예전 그대로
      누르면 돌고 떼면 멈춘다 (#9855).
      ============================================================ */
-  const SPAIM = { on: false, pid: null, dir: null, ox: 0, oy: 0, drag: false };
+  const SPAIM = { on: false, pid: null, dir: null, ox: 0, oy: 0, drag: false, px: 0 };
   const SP_AIM_DEAD = 9;         /* 이보다 적게 움직이면 «짧은 탭» (자동 조준) */
 
   /* 조준 시작 방향 — 가장 가까운 적, 없으면 지금 보는 쪽 */
@@ -1666,7 +1852,7 @@ const VSURV = (function () {
     }
   }
   function spAimReset() {
-    SPAIM.on = false; SPAIM.pid = null; SPAIM.dir = null; SPAIM.drag = false;
+    SPAIM.on = false; SPAIM.pid = null; SPAIM.dir = null; SPAIM.drag = false; SPAIM.px = 0;
     spAimSync();
   }
 
@@ -1678,10 +1864,11 @@ const VSURV = (function () {
     if (spOf(b.char.id).kind === 'tornado') return false;     /* 홀드형은 조준을 안 쓴다 */
     if ((b.cd.vsp || 0) > 0) return false;                    /* 쿨 중 — 미리보기도 띄우지 않는다 */
     if (b.stun > 0 || b.bdLock || b.dioS3Root || b.charge) return false;
+    if (b.leap) return false;                                 /* ☄️ 나는 중에는 조준도 없다 */
     if (spAimBusy()) return false;
     SPAIM.on = true;
     SPAIM.pid = (typeof pid === 'number') ? pid : null;
-    SPAIM.ox = +x || 0; SPAIM.oy = +y || 0; SPAIM.drag = false;
+    SPAIM.ox = +x || 0; SPAIM.oy = +y || 0; SPAIM.drag = false; SPAIM.px = 0;
     SPAIM.dir = spAimAutoDir(b);
     spAimSync();
     return true;
@@ -1693,6 +1880,8 @@ const VSURV = (function () {
     const b = V && V.me;
     const dx = (+x || 0) - SPAIM.ox, dy = (+y || 0) - SPAIM.oy;
     const d = Math.hypot(dx, dy);
+    /* ☄️ 도약은 «끈 거리» 가 곧 착지 거리다 — 화면 1px = 무대 1px (#10606) */
+    SPAIM.px = d;
     if (d > SP_AIM_DEAD) { SPAIM.dir = { x: dx / d, y: dy / d }; SPAIM.drag = true; }
     else { SPAIM.dir = spAimAutoDir(b); SPAIM.drag = false; }
     spAimSync();
@@ -1703,12 +1892,13 @@ const VSURV = (function () {
     if (!SPAIM.on) return false;
     if (typeof pid === 'number' && SPAIM.pid != null && pid !== SPAIM.pid) return false;
     const dir = SPAIM.drag ? SPAIM.dir : null;
+    const dragPx = SPAIM.drag ? SPAIM.px : null;      /* ☄️ 도약 착지 거리 (#10606) */
     const wasTap = !SPAIM.drag;
     spAimReset();
     if (canceled && !wasTap) return false;                    /* 드래그 취소 — 발동하지 않는다 */
     const B = V && V.B, b = V && V.me;
     if (!B || !b) return false;
-    return specialCast(B, b, dir ? { dir: dir } : null);
+    return specialCast(B, b, (dir || dragPx != null) ? { dir: dir, dist: dragPx } : null);
   }
   /* 캔버스 미리보기용 — 지금 캐릭터 특수 능력의 판정 모양 (월드 좌표) */
   function specialAimState() {
@@ -1718,9 +1908,11 @@ const VSURV = (function () {
     const S = GS.S, rm = vsReachMul(p);
     /* 🎩 칼날 모자 — 날아가는 길을 «직선 통로» 로 보여 준다 (끝에 붙어 도는 것은 표시하지 않는다)
        👁 공열안자경 — 관통 빔도 같은 직선 통로로 (사거리는 맵 끝까지)
-       🖤 머리카락 속박 — 방향이 없다. 브루포드 «자기 몸» 을 중심으로 한 큰 원(nova)이 판정이다 */
+       🖤 머리카락 속박 — 방향이 없다. 브루포드 «자기 몸» 을 중심으로 한 큰 원(nova)이 판정이다
+       ☄️ 도약 대지강타 — 방향·거리로 정한 «착지점» 이 판정의 중심이다 (#10606) */
     const kind = (spec.kind === 'hatglaive' || spec.kind === 'dioeye') ? 'beam'
       : (spec.kind === 'bind') ? 'nova' : spec.kind;
+    const lp = (spec.kind === 'leap') ? leapPoint(p, SPAIM.dir, SPAIM.drag ? SPAIM.px : null) : null;
     return {
       on: true, drag: !!SPAIM.drag, kind: kind, nm: spec.nm, ico: spec.ico,
       hint: spec.hint || null,
@@ -1733,7 +1925,9 @@ const VSURV = (function () {
       n: spec.n || 3, spread: spec.spread || 0,
       spd: (spec.spd || 820) * S * rm, pr: (spec.pr || 9) * S,
       col: spec.kind === 'bind' ? '#8a6cf0' : p.char.id === 'jonathan' ? '#fff6cf' : p.char.color,
-      hitHalf: Math.PI * .58
+      hitHalf: Math.PI * .58,
+      /* ☄️ 도약 — 착지점과 최대 사거리를 미리보기에 넘긴다 (발동도 같은 leapPoint) */
+      px: lp ? lp.x : 0, py: lp ? lp.y : 0, range: lp ? lp.maxR : 0, land: !!lp
     };
   }
 
@@ -1964,6 +2158,20 @@ const VSURV = (function () {
         return;
       }
       b.vsBind = null;
+    }
+    /* 🥊 경직 — 강한 한 방에 맞고 얼어붙은 동안에는 «아무것도 못 한다».
+       맞은 쪽으로 밀려나기만 하고(넉백) 쫓아오지도, 접촉 피해를 주지도 않는다 (#10606) */
+    if (b.stun > 0) {
+      b.touchCd = Math.max(0, (b.touchCd || 0) - dt);
+      const kd = Math.exp(-dt * 3.4);
+      b.vx *= kd; b.vy *= kd;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      const rs = b.r;
+      if (b.x - rs < bx.x) { b.x = bx.x + rs; b.vx = Math.abs(b.vx) * .3; }
+      if (b.x + rs > bx.x + bx.w) { b.x = bx.x + bx.w - rs; b.vx = -Math.abs(b.vx) * .3; }
+      if (b.y - rs < bx.y) { b.y = bx.y + rs; b.vy = Math.abs(b.vy) * .3; }
+      if (b.y + rs > bx.y + bx.h) { b.y = bx.y + bx.h - rs; b.vy = -Math.abs(b.vy) * .3; }
+      return;
     }
     foeSpecial(B, b, dt);
     b.touchCd = Math.max(0, b.touchCd - dt);
@@ -2888,13 +3096,14 @@ const VSURV = (function () {
       const a = V.party[i];
       if (a.dead) continue;
       const lbl = a.char.short || a.char.name;
+      const ay = a.y - (a.leapZ || 0);          /* ☄️ 도약 중이면 이름표도 같이 떠오른다 (#10606) */
       c.save();
       c.font = '900 ' + Math.round(8.5 * S) + 'px system-ui,-apple-system,sans-serif';
       c.textAlign = 'center'; c.textBaseline = 'bottom';
       c.lineWidth = 2.6 * S; c.strokeStyle = 'rgba(0,0,0,.85)';
-      c.strokeText(lbl, a.x, a.y - a.r - 5 * S);
+      c.strokeText(lbl, a.x, ay - a.r - 5 * S);
       c.fillStyle = a.char.color;
-      c.fillText(lbl, a.x, a.y - a.r - 5 * S);
+      c.fillText(lbl, a.x, ay - a.r - 5 * S);
       c.restore();
     }
   }
@@ -3365,6 +3574,32 @@ const VSURV = (function () {
     c.globalAlpha = 1; c.shadowBlur = 0;
   }
 
+  /* 🥊 경직 표시 (#10606) — 머리 위에서 도는 잔별 셋. «지금 멈춰 있다» 는 게 한눈에 보이게 */
+  function drawFoeStun(c, B, f, r) {
+    const S = GS.S, k = Math.min(1, (f.stun || 0) / .22);
+    c.save();
+    c.globalAlpha = .55 * k;
+    c.strokeStyle = '#ffe38a'; c.lineWidth = 1.6 * S;
+    c.beginPath(); c.arc(f.x, f.y, r * 1.1, 0, TAU); c.stroke();
+    c.lineWidth = 1.7 * S;
+    for (let i = 0; i < 3; i++) {
+      const a = B.t * 4.4 + i * TAU / 3;
+      const sx = f.x + Math.cos(a) * r * .9;
+      const sy = f.y - r * .82 + Math.sin(a) * r * .34;
+      c.globalAlpha = (.4 + .6 * (0.5 + 0.5 * Math.sin(a * 1.7))) * k;
+      c.strokeStyle = '#fff3c4';
+      c.beginPath();
+      for (let j = 0; j < 4; j++) {
+        const aa = j * Math.PI / 2 + a * .6;
+        c.moveTo(sx + Math.cos(aa) * 1.9 * S, sy + Math.sin(aa) * 1.9 * S);
+        c.lineTo(sx + Math.cos(aa) * 5.6 * S, sy + Math.sin(aa) * 5.6 * S);
+      }
+      c.stroke();
+    }
+    c.restore();
+    c.globalAlpha = 1;
+  }
+
   function drawFoe(c, B, f) {
     const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
@@ -3419,6 +3654,8 @@ const VSURV = (function () {
     if (f.bleed && !f.dead) drawFoeBleed(c, B, f, r);
     /* 🖤 머리카락 속박 (#10594) — 몸에 칭칭 감긴 검은 흑발. 묶여 있는 동안 계속 보인다 */
     if (f.vsBind && f.vsBind.t > 0 && !f.dead) drawFoeBind(c, B, f, r);
+    /* 🥊 경직 (#10606) — 맞고 얼어붙은 동안 머리 위에 잔별이 돈다 */
+    if (!f.dead && f.stun > 0) drawFoeStun(c, B, f, r);
     if (f.boss || f.elite) {
       c.fillStyle = f.boss ? '#ffcf5a' : '#bfeaff';
       const cw = r * .95, cy2 = f.y - r - 2 * S;
@@ -3695,7 +3932,9 @@ const VSURV = (function () {
         b.vs.coin | 0, shopPack(b),
         /* #9751 — «사거리» 업그레이드와 «공격력» 배율도 같이 보낸다.
            이겆 빼먹으면 게스트 화면에서 상점·카드로 올린 사거리·공격력이 안 보인다. */
-        Math.round(b.vs.reach * 100), Math.round(b.atkMul * 100), b.vs.up.barng | 0, b.vs.fork | 0]);
+        Math.round(b.vs.reach * 100), Math.round(b.atkMul * 100), b.vs.up.barng | 0, b.vs.fork | 0,
+        /* ☄️ 도약 중인 타커스의 «높이 · 커진 정도» (#10606) — 게스트도 같은 아치로 뜬다 */
+        Math.round(b.leapZ || 0), Math.round((b.leapSc || 0) * 100)]);
     });
     for (const f of V.foes) {
       if (f.dead) continue;
@@ -3757,7 +3996,12 @@ const VSURV = (function () {
           Math.round(h.r), Math.round((B.t - h.t) * 100), h.stuck, h.k || '']);
         if (s.hm.length >= 6) break;
       }
-
+    }
+    /* ☄️ 타커스 착지 충격파 (#10606) — 최근 1초 것만 [x, y, 반지름, 번호] */
+    s.sw = [];
+    for (const sw of (V.shocks || [])) {
+      if (V.t - (sw.t || 0) > 1) continue;
+      s.sw.push([sw.x, sw.y, sw.r, sw.seq]);
     }
     return s;
   }
@@ -3770,6 +4014,8 @@ const VSURV = (function () {
     const gb = B.bounds, hb = s.bx || gb;
     const kx = hb.w > 10 ? gb.w / hb.w : 1;
     const ky = hb.h > 10 ? gb.h / hb.h : 1;
+    /* ☄️ 착지 충격파 좌표 변환에 쓴다 (#10606) */
+    V.hostBounds = hb;
     const MX = function (x) { return gb.x + (x - hb.x) * kx; };
     const MY = function (y) { return gb.y + (y - hb.y) * ky; };
     if (typeof s.t === 'number') B.t = s.t;
@@ -3793,6 +4039,9 @@ const VSURV = (function () {
       if (typeof a[13] === 'number' && a[13] > 0) b.atkMul = a[13] / 100;
       if (typeof a[14] === 'number') { if (!b.vs.up) b.vs.up = {}; b.vs.up.barng = a[14] | 0; }
       if (typeof a[15] === 'number') { b.vs.fork = a[15] | 0; b.vs.up.fork = b.vs.fork; }
+      /* ☄️ 도약 중인 타커스의 높이·커진 정도 (#10606) — 실제 값은 remoteTick 이 부드럽게 따라간다 */
+      if (typeof a[16] === 'number') b.leapZT = a[16];
+      if (typeof a[17] === 'number') b.leapScT = a[17] / 100;
     });
     /* 상점을 열어 둔 채로 코인·레벨이 바뀌면 바로 다시 그린다 (#9288) */
     try { if (!$('vs-shop').classList.contains('hidden')) renderShop(); } catch (e) {}
@@ -3962,6 +4211,8 @@ const VSURV = (function () {
         return o;
       });
     }
+    /* ☄️ 타커스 «도약 대지강타» 착지 충격파 (#10606) — 방장이 보낸 것을 한 번만 터뜨린다 */
+    if (Array.isArray(s.sw)) applyShocks(s.sw);
     if (s.ov) { if (!V.over) coopGuestEnd(); }
     /* 전원 레벨업 일시정지 (#8550) — 다른 사람이 고르는 동안엔 내 화면도 멈춘다 */
     if (s.pz) {
@@ -4016,6 +4267,16 @@ const VSURV = (function () {
       if (typeof b.tx === 'number') {
         const k = Math.min(1, dt * 16);
         b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k;
+      }
+      /* ☄️ 도약하는 타커스의 높이·커진 정도 (#10606) — 12Hz 스냅샷 사이를 부드럽게 */
+      if (typeof b.leapZT === 'number') {
+        const kz = Math.min(1, dt * 20);
+        b.leapZ = (b.leapZ || 0) + (b.leapZT - (b.leapZ || 0)) * kz;
+        if (b.leapZT <= .5) b.leapZ = 0;
+      }
+      if (typeof b.leapScT === 'number') {
+        const kz = Math.min(1, dt * 20);
+        b.leapSc = (b.leapSc || 0) + (b.leapScT - (b.leapSc || 0)) * kz;
       }
     }
     for (const f of V.foes) {
@@ -4085,7 +4346,8 @@ const VSURV = (function () {
       if (p.c === 'vsphoff') { spHoldSet(b, false); return; }
       const d = p.d ? { x: p.d.x, y: p.d.y } : null;
       b.aim = d ? { x: d.x, y: d.y } : b.aim;
-      castSkill(V.B, b, p.c, d ? { dir: d } : null);
+      castSkill(V.B, b, p.c, (d || typeof p.ds === 'number')
+        ? { dir: d, dist: typeof p.ds === 'number' ? p.ds : undefined } : null);
     }
   }
 
@@ -4300,7 +4562,8 @@ const VSURV = (function () {
     const d = (opts && opts.dir) ? { x: +opts.dir.x.toFixed(2), y: +opts.dir.y.toFixed(2) } : null;
     /* 👊 평타도 방장이 판정한다 (#8929) — 내 화면에서도 한 번 치고, 판정은 방장 몫 */
     if (slot === 'basic' && d) { b.aim = { x: d.x, y: d.y }; b.forcedAimT = .2; }
-    vsNetSend('vsi', { k: vsMyKey(), c: slot, d: d, ax: d ? d.x : undefined, ay: d ? d.y : undefined });
+    vsNetSend('vsi', { k: vsMyKey(), c: slot, d: d, ax: d ? d.x : undefined, ay: d ? d.y : undefined,
+      ds: (opts && typeof opts.dist === 'number') ? Math.round(opts.dist) : undefined });
     return slot !== 'basic';      /* 평타는 내 화면에서도 그린다 (연출·소리) */
   }
 
@@ -4571,6 +4834,18 @@ const VSURV = (function () {
     specialMove: specialMove,
     specialUp: specialUp,
     specialAim: specialAimState,
+    /* ☄️ 타커스 도약 검증 훅 (#10606) — 나는 중인지 · 높이 · 지금 자리 */
+    leapState: function () {
+      const b = V && (V.me || V.party[0]);
+      if (!b) return null;
+      const spec = spOf(b.char.id);
+      return {
+        kind: spec.kind, leap: !!b.leap, z: Math.round(b.leapZ || 0),
+        sc: +(b.leapSc || 0).toFixed(2), x: Math.round(b.x), y: Math.round(b.y),
+        invuln: +(b.invulnT || 0).toFixed(2), cd: +(b.cd.vsp || 0).toFixed(2),
+        range: Math.round(leapRange(b, spec)), r: Math.round((spec.r || 0) * GS.S)
+      };
+    },
     specialAiming: function () { return !!SPAIM.on; },
     specialInfo: function (id) {
       const p = V && (V.me || V.party[0]);

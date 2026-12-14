@@ -763,6 +763,8 @@ function pushBall(b, nx, ny, force) {
 }
 
 function ballCollide(B, a, b) {
+  /* ☄️ 뱀서류 — 도약으로 날아가는 중인 공은 적 «머리 위» 를 지나간다 (충돌 없음 · #10606) */
+  if (a.leap || b.leap) return;
   const dx = b.x - a.x, dy = b.y - a.y;
   let d = Math.hypot(dx, dy);
   if (d <= 0) { d = .001; }

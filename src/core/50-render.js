@@ -1755,10 +1755,15 @@ function drawBall(c, B, b) {
   const S = GS.S, col = b.char.color;
   const alpha = b.dead ? Math.max(0, 1 - b.koT / .9) : 1;
 
+  /* ☄️ 도약 (#10606) — 몸은 하늘로 뜨고 그림자는 땅에 남는다.
+     높이 올라갈수록 그림자가 작고 흐려져 «떠 있다» 는 게 보인다. */
+  const lz = b.leapZ > 0 ? b.leapZ : 0, lsc = 1 + (b.leapSc > 0 ? b.leapSc : 0);
+  const zk = lz > 0 ? Math.min(1, lz / (b.r * 2.6 + 1)) : 0;
+
   // shadow
-  c.globalAlpha = .3 * alpha;
+  c.globalAlpha = .3 * alpha * (1 - .55 * zk);
   c.fillStyle = '#000';
-  c.beginPath(); c.ellipse(b.x + 4 * S, b.y + b.r * .62, b.r * .92, b.r * .46, 0, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(b.x + 4 * S, b.y + b.r * .62, b.r * .92 * (1 - .26 * zk), b.r * .46 * (1 - .26 * zk), 0, 0, TAU); c.fill();
   c.globalAlpha = 1;
 
   /* ⚔️ 2:2 팀전 — 발밑에 팀 색 테 (BLUE 파랑 · RED 빨강) */
@@ -1839,10 +1844,10 @@ function drawBall(c, B, b) {
 
   c.save();
   c.globalAlpha = alpha;
-  c.translate(b.x, b.y);
+  c.translate(b.x, b.y - lz);
   const sq = b.squash;
   c.rotate(b.lean);
-  c.scale(1 + sq * .9, 1 - sq * .65);
+  c.scale(lsc * (1 + sq * .9), lsc * (1 - sq * .65));
 
   // outer glow
   c.shadowColor = col; c.shadowBlur = 18 * S;
@@ -2164,9 +2169,11 @@ function drawBall(c, B, b) {
 
   // name label (flips above the ball near the bottom wall) — 충전 중에는 단계 배지가 대신한다
   const nm = b.char.short || b.char.name;
-  const nearBottom = b.y + b.r + 26 * S > B.bounds.y + B.bounds.h;
+  /* ☄️ 도약 중에는 이름표·▼ 도 몸을 따라 뜬다 (#10606) */
+  const by = b.y - lz;
+  const nearBottom = by + b.r + 26 * S > B.bounds.y + B.bounds.h;
   const hmOff = isHamon(b) ? 11 * S : 0;
-  const ny = nearBottom ? b.y - b.r - 10 * S - hmOff : b.y + b.r + 20 * S + hmOff;
+  const ny = nearBottom ? by - b.r - 10 * S - hmOff : by + b.r + 20 * S + hmOff;
   if (!b.charge && !b.isSummon && !(b.isPlayer && AIM.active)) {
     c.font = `800 ${Math.max(9, Math.round(10.5 * S))}px system-ui,-apple-system,sans-serif`;
     c.textAlign = 'center';
@@ -2191,7 +2198,7 @@ function drawBall(c, B, b) {
 
   // player marker
   if (b.isPlayer) {
-    const yy = b.y - b.r - (nearBottom ? 26 : 12) * S + Math.sin(B.t * 4) * 2 * S;
+    const yy = by - b.r - (nearBottom ? 26 : 12) * S + Math.sin(B.t * 4) * 2 * S;
     c.fillStyle = '#ffe38a';
     c.beginPath();
     c.moveTo(b.x - 6 * S, yy - 7 * S); c.lineTo(b.x + 6 * S, yy - 7 * S); c.lineTo(b.x, yy + 2 * S);
@@ -2847,6 +2854,47 @@ function drawVspAim(c, B) {
       c.restore();
     }
     if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
+  } else if (st.kind === 'leap' && st.land) {
+    /* ☄️ 타커스 «도약 대지강타» (#10606)
+       · 최대 사거리 테 — 여기까지만 날아간다
+       · 포물선 — 어느 쪽으로 솟아 어디에 내려꽂는지
+       · 착지 원 — 실제로 맞는 범위(발동과 같은 leapPoint · 같은 반지름) */
+    const px = st.px, py = st.py, R = st.r;
+    const dd = Math.hypot(px - p.x, py - p.y);
+    c.save();
+    c.globalAlpha = .3; c.strokeStyle = col; c.lineWidth = 1.8 * S;
+    if (c.setLineDash) c.setLineDash([7 * S, 9 * S]);
+    c.lineDashOffset = -phase * 26 * S;
+    c.beginPath(); c.arc(p.x, p.y, st.range, 0, TAU); c.stroke();
+    if (c.setLineDash) c.setLineDash([]);
+    c.restore();
+    /* 날아가는 포물선 */
+    const mx = (p.x + px) * .5;
+    const my = (p.y + py) * .5 - (48 + dd * .2) * S * 1.6;
+    c.save();
+    c.globalAlpha = .6; c.strokeStyle = col; c.lineWidth = 2.2 * S;
+    if (c.setLineDash) c.setLineDash([10 * S, 8 * S]);
+    c.lineDashOffset = -phase * 70 * S;
+    c.beginPath(); c.moveTo(p.x, p.y);
+    c.quadraticCurveTo(mx, my, px, py); c.stroke();
+    if (c.setLineDash) c.setLineDash([]);
+    /* 꼭대기의 작은 점 — «여기까지 솟는다» */
+    c.globalAlpha = .85; c.fillStyle = col;
+    c.beginPath();
+    c.arc((p.x + 2 * mx + px) / 4, (p.y + 2 * my + py) / 4, 3.6 * S, 0, TAU); c.fill();
+    c.restore();
+    /* 착지 충격 원 */
+    aimCircleArea(c, px, py, R, col, S, phase, true);
+    /* 착지 표식 — 십자선 */
+    c.save();
+    c.globalAlpha = .95; c.strokeStyle = '#fffbe8'; c.lineWidth = 2.4 * S;
+    c.beginPath();
+    c.moveTo(px - 10 * S, py); c.lineTo(px + 10 * S, py);
+    c.moveTo(px, py - 10 * S); c.lineTo(px, py + 10 * S);
+    c.stroke();
+    c.restore();
+    if (hintOn) aimTag(c, B, tagX, tagY, hint, col, S);
+    aimTag(c, B, px, py - R - 13 * S, '착지', '#fffbe8', S);
   } else if (st.kind === 'shot') {
     /* 부채꼴 사격 — 발 수만큼 가는 길을 그대로 */
     const n = Math.max(1, st.n | 0);
