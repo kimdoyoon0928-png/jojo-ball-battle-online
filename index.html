@@ -29539,11 +29539,11 @@ const VSURV = (function () {
     V.beams.push(bm);
     /* 눈에서 «캬아» 하고 켜지는 순간 */
     const o = eyeOf(b, ang);
-    addFx(B, { t: 'ring', x: o.x, y: o.y, r: b.r * .5, r2: b.r * 2.6, life: .3, dur: .3, color: '#c9a6ff', w: 3.2 * S });
-    addFx(B, { t: 'spark', x: o.x, y: o.y, vx: 0, vy: 0, size: 22 * S, life: .26, dur: .26, color: '#e8dcff' });
-    sparks(B, o.x, o.y, 12, '#c9a6ff', 1.3);
+    addFx(B, { t: 'ring', x: o.x, y: o.y, r: b.r * .5, r2: b.r * 2.6, life: .3, dur: .3, color: '#ff1e3a', w: 3.2 * S });
+    addFx(B, { t: 'spark', x: o.x, y: o.y, vx: 0, vy: 0, size: 22 * S, life: .26, dur: .26, color: '#ffb3bd' });
+    sparks(B, o.x, o.y, 12, '#ff1e3a', 1.3);
     B.shake = Math.max(B.shake, 6 * S);
-    B.flash = Math.max(B.flash, .08); B.flashColor = '#d9c6ff';
+    B.flash = Math.max(B.flash, .08); B.flashColor = '#ff2a3f';
     SFX.play('zap');
     /* 켜진 그 프레임에 바로 한 번 — 손맛이 밀리지 않게 */
     beamTickDmg(B, bm);
@@ -29575,8 +29575,8 @@ const VSURV = (function () {
       if (distToSegment(t.x, t.y, bm.x1, bm.y1, bm.x2, bm.y2) > t.r + bm.w) continue;
       dealDamage(B, t, bm.dmg, b, { tag: 'vsbeam', defPierce: .18, silent: true, noNum: !num });
       if (!t.dead) pushBall(t, dx, dy, SP_EYE.knock * S);   /* 줄기 방향으로 살짝 밀린다 */
-      sparks(B, t.x, t.y, 3, '#dcc6ff', 1.0);
-      addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .5, r2: t.r * 1.8, life: .18, dur: .18, color: '#bfa4ff', w: 2.2 * S });
+      sparks(B, t.x, t.y, 3, '#ff5a6a', 1.0);
+      addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r * .5, r2: t.r * 1.8, life: .18, dur: .18, color: '#ff4a5c', w: 2.2 * S });
       hit++;
     }
     bm.ticks++;
@@ -29598,8 +29598,8 @@ const VSURV = (function () {
       bm.age += dt;
       if (bm.age >= bm.dur) {
         /* 끄는 순간 — 눈가에 남는 잔광 */
-        addFx(B, { t: 'ring', x: bm.x1, y: bm.y1, r: bm.w * .6, r2: bm.w * 3.2, life: .22, dur: .22, color: '#c9a6ff', w: 2.6 * S });
-        sparks(B, bm.x1, bm.y1, 6, '#c9a6ff', .9);
+        addFx(B, { t: 'ring', x: bm.x1, y: bm.y1, r: bm.w * .6, r2: bm.w * 3.2, life: .22, dur: .22, color: '#ff1e3a', w: 2.6 * S });
+        sparks(B, bm.x1, bm.y1, 6, '#ff1e3a', .9);
         V.beams.splice(i, 1);
         continue;
       }
@@ -29642,7 +29642,7 @@ const VSURV = (function () {
       if (bm.trailT >= .1) {
         bm.trailT = 0;
         const o = eyeOf(b, bm.ang);
-        addFx(B, { t: 'spark', x: o.x, y: o.y, vx: Math.cos(bm.ang) * 150 * S, vy: Math.sin(bm.ang) * 150 * S, size: 9 * S, life: .16, dur: .16, color: '#dcc6ff' });
+        addFx(B, { t: 'spark', x: o.x, y: o.y, vx: Math.cos(bm.ang) * 150 * S, vy: Math.sin(bm.ang) * 150 * S, size: 9 * S, life: .16, dur: .16, color: '#ff8a95' });
       }
     }
   }
@@ -31084,10 +31084,12 @@ const VSURV = (function () {
   }
 
   /* ============================================================
-     👁 공열안자경 빔 그리기 (#10469)
+     👁 공열안자경 빔 그리기 (#10469 · 빨간 레이저 2줄 디자인 #10537)
      ------------------------------------------------------------
-     보랏빛 바깥 번짐 + 청백 줄기 + 백색 코어 + 금빛으로 «흘러가는» 결.
+     디오의 두 눈에서 «나란히» 뻗는 빨간 레이저 두 줄.
+     줄마다 붉은 외곽 번짐 + 선명한 빨간 본체 + 얇은 백적색 코어 + 흐르는 열기.
      3.8초 동안 끊기지 않고 켜져 있으므로 이펙트가 아니라 «매 프레임» 그린다.
+     판정(관통·집중·타겟 전환)은 건드리지 않는다 — 여기는 «보이는 것»만.
      ============================================================ */
   function drawBeams(c, B) {
     if (!V || !V.beams || !V.beams.length) return;
@@ -31104,63 +31106,61 @@ const VSURV = (function () {
       const fout = bm.dur ? clamp((bm.dur - (bm.age || 0)) / .18, 0, 1) * .55 + .45 : 1;
       const fade = fin * fout;
       const pulse = .92 + .08 * Math.sin(t * 30);
+      /* 두 줄의 간격 — 진행 방향의 수직 법선(±y)으로 오프셋. 반폭 hw 안에 들어오게 */
+      const off = Math.max(2.8 * S, w * .70);
+      const body = Math.max(1.3 * S, w * .24) * pulse;   /* 줄 본체 반두께 */
       c.save();
       c.translate(bm.x1, bm.y1); c.rotate(ang);
       c.lineCap = 'round';
-      /* 1) 바깥 번짐 — 눈에서 굵게 시작해 끝으로 갈수록 가늘어지는 보랏빛 */
-      const g1 = c.createLinearGradient(0, 0, L, 0);
-      g1.addColorStop(0, 'rgba(196,150,255,.52)');
-      g1.addColorStop(.35, 'rgba(150,100,255,.32)');
-      g1.addColorStop(1, 'rgba(90,40,190,.06)');
-      c.globalAlpha = fade; c.fillStyle = g1;
-      c.beginPath();
-      c.moveTo(0, -w * 1.9 * pulse); c.lineTo(L, -w * .34);
-      c.lineTo(L, w * .34); c.lineTo(0, w * 1.9 * pulse);
-      c.closePath(); c.fill();
-      /* 2) 줄기 — 청백번짐 */
-      c.shadowColor = '#a97bff'; c.shadowBlur = 26 * S;
-      const g2 = c.createLinearGradient(0, 0, L, 0);
-      g2.addColorStop(0, 'rgba(226,214,255,.95)');
-      g2.addColorStop(.2, 'rgba(176,140,255,.85)');
-      g2.addColorStop(1, 'rgba(120,80,230,.32)');
-      c.strokeStyle = g2; c.lineWidth = w * 1.15 * pulse;
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke();
-      /* 3) 코어 — 아주 밝은 심 */
-      c.shadowBlur = 12 * S; c.shadowColor = '#ffffff';
-      c.strokeStyle = 'rgba(255,255,255,.96)'; c.lineWidth = w * .42;
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke();
-      /* 4) 금빛으로 흐르는 결 — 어느 쪽으로 나가는지가 보인다 */
-      c.shadowBlur = 8 * S; c.shadowColor = '#ffd76a';
-      c.strokeStyle = 'rgba(255,224,140,.72)'; c.lineWidth = w * .16;
-      if (c.setLineDash) { c.setLineDash([18 * S, 26 * S]); c.lineDashOffset = -t * 520 * S; }
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(L, 0); c.stroke();
-      if (c.setLineDash) c.setLineDash([]);
-      /* 5) 두 갈래 잔결 — 빔이 살아 움직이는 느낌 */
-      c.globalAlpha = fade * .45; c.shadowBlur = 0;
-      c.strokeStyle = 'rgba(210,190,255,.9)'; c.lineWidth = w * .1;
       for (const sg of [-1, 1]) {
-        const off = Math.sin(t * 9 + sg) * w * .55 * sg;
+        const oy = off * sg;
+        /* 1) 붉은 외곽 번짐 — 시작이 굵고 끝으로 갈수록 가늘어지는 빛무리 */
+        const gw0 = body * 1.7, gw1 = body * .8;
+        const g1 = c.createLinearGradient(0, 0, L, 0);
+        g1.addColorStop(0, 'rgba(255,30,58,.50)');
+        g1.addColorStop(.4, 'rgba(220,38,38,.28)');
+        g1.addColorStop(1, 'rgba(120,0,12,.04)');
+        c.globalAlpha = fade; c.shadowBlur = 0; c.fillStyle = g1;
         c.beginPath();
-        c.moveTo(w * .8, off);
-        c.lineTo(L * .96, off * .25);
-        c.stroke();
+        c.moveTo(0, oy - gw0); c.lineTo(L, oy - gw1);
+        c.lineTo(L, oy + gw1); c.lineTo(0, oy + gw0);
+        c.closePath(); c.fill();
+        /* 2) 본체 — 선명한 빨강 */
+        c.shadowColor = '#ff1e3a'; c.shadowBlur = 24 * S;
+        const g2 = c.createLinearGradient(0, 0, L, 0);
+        g2.addColorStop(0, 'rgba(255,150,150,.98)');
+        g2.addColorStop(.06, '#ff1e3a');
+        g2.addColorStop(.6, '#dc2626');
+        g2.addColorStop(1, 'rgba(160,14,26,.30)');
+        c.strokeStyle = g2; c.lineWidth = body * 2;
+        c.beginPath(); c.moveTo(0, oy); c.lineTo(L * .995, oy); c.stroke();
+        /* 3) 코어 — 얇은 백적색 심 */
+        c.shadowColor = '#fff0f2'; c.shadowBlur = 7 * S;
+        c.strokeStyle = 'rgba(255,240,242,.95)'; c.lineWidth = Math.max(.7 * S, body * .55);
+        c.beginPath(); c.moveTo(0, oy); c.lineTo(L * .97, oy); c.stroke();
+        /* 4) 흐르는 열기 — 레이저가 «살아» 나가는 느낌 (굵지 않게) */
+        c.shadowBlur = 8 * S; c.shadowColor = '#ff6a5a';
+        c.strokeStyle = 'rgba(255,190,182,.75)'; c.lineWidth = Math.max(.7 * S, body * .42);
+        if (c.setLineDash) { c.setLineDash([9 * S, 30 * S]); c.lineDashOffset = -t * 620 * S * (sg > 0 ? 1 : .82); }
+        c.beginPath(); c.moveTo(0, oy); c.lineTo(L * .99, oy); c.stroke();
+        if (c.setLineDash) c.setLineDash([]);
+        /* 5) 눈에서 터지는 붉은 섬광 */
+        const eye = body * (3.4 + .6 * pulse);
+        const g3 = c.createRadialGradient(0, oy, 0, 0, oy, eye);
+        g3.addColorStop(0, 'rgba(255,255,255,.95)');
+        g3.addColorStop(.3, 'rgba(255,60,80,.80)');
+        g3.addColorStop(1, 'rgba(150,0,18,0)');
+        c.globalAlpha = fade; c.shadowBlur = 0; c.fillStyle = g3;
+        c.beginPath(); c.arc(0, oy, eye, 0, TAU); c.fill();
+        /* 6) 끝의 열점 — 벽에 닿은 자리 */
+        const tip = body * (2.2 + .5 * pulse);
+        const ge = c.createRadialGradient(L, oy, 0, L, oy, tip * 1.6);
+        ge.addColorStop(0, 'rgba(255,255,255,.90)');
+        ge.addColorStop(.32, 'rgba(255,50,70,.58)');
+        ge.addColorStop(1, 'rgba(140,0,20,0)');
+        c.globalAlpha = fade * .95; c.fillStyle = ge;
+        c.beginPath(); c.arc(L, oy, tip * 1.6, 0, TAU); c.fill();
       }
-      /* 6) 끝의 열점 — 벽에 닿은 자리 */
-      const tip = w * (2.4 + .5 * pulse);
-      const ge = c.createRadialGradient(L, 0, 0, L, 0, tip * 1.6);
-      ge.addColorStop(0, 'rgba(255,255,255,.85)');
-      ge.addColorStop(.32, 'rgba(196,150,255,.55)');
-      ge.addColorStop(1, 'rgba(110,60,220,0)');
-      c.globalAlpha = fade * .9; c.fillStyle = ge;
-      c.beginPath(); c.arc(L, 0, tip * 1.6, 0, TAU); c.fill();
-      /* 7) 눈에서 터지는 섬광 */
-      const eye = w * (3.6 + .6 * pulse);
-      const g3 = c.createRadialGradient(0, 0, 0, 0, 0, eye);
-      g3.addColorStop(0, 'rgba(255,255,255,.95)');
-      g3.addColorStop(.3, 'rgba(200,160,255,.78)');
-      g3.addColorStop(1, 'rgba(120,60,220,0)');
-      c.globalAlpha = fade; c.shadowBlur = 0; c.fillStyle = g3;
-      c.beginPath(); c.arc(0, 0, eye, 0, TAU); c.fill();
       c.restore();
     }
     c.restore();
