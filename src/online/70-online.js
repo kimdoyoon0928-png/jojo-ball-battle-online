@@ -1256,7 +1256,7 @@ function netSnapshot(B) {
     pr: (B.projs || []).map(p => ({
       x: NR(p.x), y: NR(p.y), r: NR(p.r || 6), c: p.color || '#fff',
       k: p.kind || 'cutter', a: NR(p.rot || 0), li: NR2(p.life || 1),
-      fz: p.frozen ? 1 : 0
+      fz: p.frozen ? 1 : 0, hm: p.hamon ? 1 : 0   /* 파문 칼날(금빛 테) — 손님 화면도 같은 모양 (#10661) */
     })),
     bd: B.bd ? {
       ph: B.bd.phase, t: NR2(B.bd.t || 0), i: B.bd.i | 0, n: B.bd.n | 0,
@@ -1603,7 +1603,7 @@ function netApplyState(B, s) {
   if (Array.isArray(s.pr)) {
     B.projs = s.pr.map(p => ({
       x: MX(p.x), y: MY(p.y), r: p.r * km, color: p.c, kind: p.k, rot: p.a, life: p.li,
-      spin: p.a || 0, vx: 0, vy: 0, dmg: 0, pierce: 0,
+      spin: p.a || 0, vx: 0, vy: 0, dmg: 0, pierce: 0, hamon: !!p.hm,
       frozen: !!p.fz, frozenT: p.fz ? 1 : 0
     }));
   }

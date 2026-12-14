@@ -1151,19 +1151,19 @@ function castBasic(B, b, o) {
     if (b.char.id === 'zeppeli' && step >= 4 && B.mode !== 'survive') {
       try { ZEPVOICE.play('m1', .95); } catch (e) {}
     }
-    /* 🦇 뱀서류 — 체페리 4타는 «선라이트 옐로우 오버 드라이브» (#9874)
-       원래 게임 3번 스킬(zeppeliS3)을 성우 음성만 빼고 그대로 발동한다.
-       1~3타는 기존 주먹이고, 컷신·궁 연출 잠금 없이 효과·판정·전류만 돈다.
-       #10172 — 1:1 의 2.25초 모으기를 그대로 쓰면 4타가 2.25초 뒤에야 터져서
-       앞 타와 겹쳤다. 뱀서류만 «빠른 발동»(0.22초 선딜)으로 찍고, 막타 쿨도
-       다른 캐릭터 막타와 같은 0.58초로 짧게 둔다. 1:1 의 3번 스킬은 그대로. */
+    /* 🦇 뱀서류 — 체페리 4타는 «관통 파문 커터 3발» (#10661)
+       1~3타는 기존 주먹이고, 막타에서 와인을 파문으로 응축한 초승달 칼날 세 자루를
+       조준 방향 부채꼴로 던진다. 칼날은 적을 뚫고 지나 뒤쪽까지 베므로,
+       한 줄로 늘어선 적을 한 번에 쓸어버린다. 막타 쿨은 다른 캐릭터 막타와 같은 0.58초.
+       (예전 이 자리의 «선라이트 옐로우 오버 드라이브» #9874 · #10172 는 1:1 의 3번 스킬로 남는다) */
     if (B.mode === 'survive' && b.char.id === 'zeppeli' && step >= 4) {
       b.m1Step = step;
       b.m1T = .5;
       b.cd.basic = M1.finCd * vsCd;      /* 막타 회복 0.58초 — 콤보가 끊기지 않게 */
+      b.atkAnimT = .28;
       /* #10223 — 이번 타에 정해진 조준 각도(끌어서 조준한 손가락 방향 · 탭이면 가장 가까운 적)를
-         그대로 넘긴다. 넘기지 않으면 zeppeliS3 이 안에서 적을 다시 찾아 «마음대로» 나갔다. */
-      zeppeliS3(B, b, true, true, ang);  /* noVoice · fast · lockAng — 뱀서류 4타용 */
+         그대로 쓴다. 던지는 칼날도 이 각도를 중심으로 부채꼴로 나간다. */
+      vsZepCutter3(B, b, ang, P, cfg, specialHamonM1(b) ? 1 : 0);
       if (isHamon(b)) addHamon(B, b, (cfg.hamon || 4) * (isSpecial(b) ? 1.8 : 1));
       return true;
     }
@@ -3211,6 +3211,61 @@ function zepS3AimCenter(b, ang, fast) {
   const travel = (ZEP_S3.lunge * S / DRAG) * (1 - Math.exp(-DRAG * dt));
   const d = b.r * ZEP_S3.center + travel;
   return { x: b.x + Math.cos(ang) * d, y: b.y + Math.sin(ang) * d, d, travel };
+}
+
+/* ============================================================
+   🦇 뱀서류 — 체페리 4타 «관통 파문 커터 3발» (#10661)
+   막타에서 와인을 파문으로 응축한 초승달 칼날 세 자루를 조준 방향 부채꼴로 던진다.
+   칼날은 적에 닿아도 사라지지 않고 그대로 뚫고 날아가 뒤쪽 적까지 벤다(pierceAll).
+   한 발이 같은 적을 여러 프레임에 걸쳐 두 번 베지 않게 투사체마다 hitSet 을 들고 다니다.
+   세 발이 겹쳐 맞으면 세 번 맞는다 — 한 발당 적 한 번.
+   사거리 업그레이드(vs.reach)는 칼날의 «비행 거리» 를 그대로 늘린다.
+   갈래 주먹(vs.fork)은 부채꼴을 조금씩 더 벌려 여러 적을 향해 열린다.
+   ============================================================ */
+const VS_ZEP_CUT = {
+  spread: .20,                     /* 가운데 칼날에서 양옆 칼날까지 벌어지는 각도(rad) */
+  dmgCenter: 1.1,                  /* 가운데 칼날 — 기본 공격(4타) 피해의 1.1배 */
+  dmgSide: .9,                     /* 양옆 칼날 — 0.9배 */
+  speed: 760,                      /* 비행 속도(px/s, ×S) */
+  life: .80,                       /* 기본 비행 시간(초) — 사거리 업그레이드가 곱해진다 (760×.8 ≈ 420px) */
+  r: 10.5,                         /* 칼날 반지름(×S) */
+  knock: 190,                      /* 맞은 적을 밀어내는 힘 */
+  forkAdd: .06                     /* 갈래 주먹 1단계마다 부채꼴이 더 벌어지는 각도 */
+};
+
+function vsZepCutter3(B, b, ang, P, cfg, special) {
+  const S = GS.S;
+  const rm = vsReachMul(b);                             /* 사거리 업그레이드 → 비행 거리 */
+  const fork = (b.vs && (b.vs.fork | 0)) || 0;
+  const spread = VS_ZEP_CUT.spread + (fork > 0 ? VS_ZEP_CUT.forkAdd * fork : 0);
+  /* 기본 공격(4타) 피해를 그대로 기준으로 삼는다 — 0.9~1.1배 × 3발 */
+  const base = (cfg.dmg || 10) * (P ? P.dmgMul : 1) * (special ? specialM1Mul(b) : 1);
+  for (const k of [-1, 0, 1]) {
+    const aa = ang + k * spread;
+    const dmg = Math.max(1, Math.round(base * (k ? VS_ZEP_CUT.dmgSide : VS_ZEP_CUT.dmgCenter)));
+    const mx = b.x + Math.cos(aa) * (b.r + 8), my = b.y + Math.sin(aa) * (b.r + 8);
+    addProj(B, {
+      kind: 'wine', x: mx, y: my,
+      vx: Math.cos(aa) * VS_ZEP_CUT.speed * S, vy: Math.sin(aa) * VS_ZEP_CUT.speed * S,
+      dmg: dmg, owner: b, color: '#ffd76a', life: VS_ZEP_CUT.life * rm,
+      r: VS_ZEP_CUT.r * S, bounces: 0, pierce: 0, pierceAll: true, hitSet: {},
+      knock: VS_ZEP_CUT.knock, spin: aa, hamon: 1
+    });
+    /* 던지는 순간의 파문 와인 물보라 — 칼날마다 한 번씩 튄다 */
+    addFx(B, { t: 'ring', x: mx, y: my, r: 4 * S, r2: 26 * S, life: .22, dur: .22, color: '#ffe38a', w: 2.4 * S });
+    sparks(B, mx, my, 5, '#ffd23f', .9);
+  }
+  /* 손끝에서 와인이 파문으로 응축되는 한 번의 섬광 */
+  const ox = b.x + Math.cos(ang) * b.r, oy = b.y + Math.sin(ang) * b.r;
+  addFx(B, { t: 'aura', x: ox, y: oy, r: 30 * S, life: .26, dur: .26, color: '#ffe38a' });
+  addFx(B, { t: 'ring', x: ox, y: oy, r: b.r * .5, r2: b.r * 3.1, life: .3, dur: .3, color: '#fff6cf', w: 3 * S });
+  for (let i = 0; i < 6; i++) {
+    const a2 = ang + rnd(-.55, .55);
+    addFx(B, { t: 'hamonmote', x: ox + rnd(-8, 8) * S, y: oy + rnd(-8, 8) * S,
+      vx: Math.cos(a2) * rnd(60, 170), vy: Math.sin(a2) * rnd(60, 170), life: .3, dur: .3, color: '#ffe38a' });
+  }
+  B.shake = Math.max(B.shake, 5 * S);
+  SFX.play('slash');
 }
 
 /* aimAng — 발동 시점에 정해 둔 조준 각도(라디안). 넘기면 그 각도로 «고정» 하고
@@ -8976,8 +9031,11 @@ function updateProjs(B, dt) {
       if (p.kind === 'hat' && p.phase === 'spin') break;   /* 도는 동안은 회전 타격만 들어간다 */
       if (t.dead || t.team === p.owner.team) continue;
       if (dist(p.x, p.y, t.x, t.y) > p.r + t.r) continue;
+      /* 관통 칼날(#10661) — 한 발이 같은 적을 여러 프레임에 걸쳐 두 번 베지 않는다 */
+      if (p.hitSet && p.hitSet[t.id]) continue;
       if ((p.hitcd[t.id] || 0) > B.t) continue;
       p.hitcd[t.id] = B.t + .32;
+      if (p.hitSet) p.hitSet[t.id] = 1;
 
       if (t.reflectT > 0) {
         const n = norm(p.x - t.x, p.y - t.y);
@@ -8986,6 +9044,7 @@ function updateProjs(B, dt) {
         p.noAwk = false;              /* 반사되면 이제 상대(맞은 쪽)의 탄이다 */
         p.bounces = Math.max(p.bounces, 1);
         p.hitcd = {};
+        if (p.hitSet) p.hitSet = {};   /* 반사되면 관통 기록도 리셋 — 이제 반대편이 맞는다 */
         addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r, r2: t.r * 3, life: .4, dur: .4, color: '#ffe38a', w: 3.5 * GS.S });
         B.nums.push({ x: t.x, y: t.y - t.r - 8, vx: 0, vy: -60, life: .8, max: .8, text: '반사!', color: '#ffe38a', size: 15 });
         SFX.play('zap');
@@ -9004,6 +9063,7 @@ function updateProjs(B, dt) {
         p.knock = Math.max(p.knock || 0, 240);
         p.bounces = Math.max(p.bounces, 1);
         p.hitcd = {};
+        if (p.hitSet) p.hitSet = {};
         p.color = '#ffe9a8';
         if (p.kind === 'rose') p.kind = 'cutter';
         addFx(B, { t: 'ring', x: t.x, y: t.y, r: t.r, r2: t.r * 3.2, life: .4, dur: .4, color: '#ffe9a8', w: 4 * GS.S });
@@ -9018,6 +9078,7 @@ function updateProjs(B, dt) {
       sparks(B, p.x, p.y, 5, p.color, .9);
       if (blocked) {                 // 가드로 막힌 탄은 독·둔화를 남기지 않는다
         if (p.kind === 'hat') { swHatStopWind(B, p); p.phase = 'back'; p.vx = -p.vx * .6; p.vy = -p.vy * .6; break; }  // 막히면 그대로 돌아온다
+        if (p.pierceAll) continue;          /* 관통 칼날은 가드에 막혀도 계속 날아간다 */
         if (p.pierce > 0) p.pierce--;
         else B.projs.splice(i, 1);
         break;
@@ -9062,6 +9123,7 @@ function updateProjs(B, dt) {
         }
         continue;
       }
+      if (p.pierceAll) continue;            /* 끝까지 관통 — 적을 지나도 사라지지 않는다 (#10661) */
       if (p.pierce > 0) { p.pierce--; continue; }
       B.projs.splice(i, 1);
       break;
