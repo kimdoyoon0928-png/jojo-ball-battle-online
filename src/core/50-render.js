@@ -2920,10 +2920,54 @@ function drawAimGuide(c, B) {
       const slam = (GS.mode === 'survive' && p.char.id === 'jonathan' && step >= 4);
       /* 🦇 뱀서류 — 체페리 4타는 «관통 파문 커터 3발»(#10661)
          실제로 던지는 세 자루의 부채꼴 길을 그대로 보여 준다. */
+      /* 🦇 뱀서류 — 스피드왜건 4타는 «대형 망치 내려찍기» (#10629) */
+      const swHam = (GS.mode === 'survive' && p.char.id === 'speedwagon' && step >= 4);
       const zepZap = (GS.mode === 'survive' && p.char.id === 'zeppeli' && step >= 4);
       if (zepZap) {
         drawZepCutter3Aim(c, B, p, ang, S, phase, rm,
           '4타 · 파문 커터 3발' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''));
+      } else if (swHam) {
+        /* 4타 «망치 내려찍기» — 조준 방향 앞 바닥에 찍히는 원이 실제 맞는 범위다.
+           중심 거리·반경은 엔진의 vsSwHammerGeom 을 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
+        const G = (typeof vsSwHammerGeom === 'function') ? vsSwHammerGeom(p, P, S)
+          : { d: p.r + 50 * S, R: 85 * S };
+        const hx = p.x + Math.cos(ang) * G.d, hy = p.y + Math.sin(ang) * G.d;
+        drawAimCorridor(c, B, p, ang, p.r * .45, Math.max(10, G.d - p.r * .45),
+          Math.max(8 * S, G.R * .62), '#ffd889', S,
+          { margin: 0, bounces: 0, phase: phase * 180, arrow: true, alpha: .5 });
+        aimCircleArea(c, hx, hy, G.R, '#ffd889', S, phase, true);
+        c.save();
+        /* 바닥 균열 — 찍힐 자리에서 사방으로 갈라질 선 */
+        c.globalAlpha = .8 - .25 * Math.sin(phase * 9);
+        c.strokeStyle = '#ff9a4a'; c.lineWidth = 1.8 * S;
+        for (let i = 0; i < 8; i++) {
+          const a2 = i / 8 * TAU + .27;
+          c.beginPath();
+          c.moveTo(hx + Math.cos(a2) * G.R * .42, hy + Math.sin(a2) * G.R * .42);
+          c.lineTo(hx + Math.cos(a2 + .05) * G.R * .78, hy + Math.sin(a2 + .05) * G.R * .78);
+          c.lineTo(hx + Math.cos(a2) * G.R * 1.08, hy + Math.sin(a2) * G.R * 1.08);
+          c.stroke();
+        }
+        /* 찍힐 자리에 겹쳐 두는 망치 그림 — 무엇이 내려오는지 한눈에 */
+        c.globalAlpha = .9;
+        c.translate(hx, hy); c.rotate(ang);
+        /* 자루 */
+        c.strokeStyle = '#c08a4a'; c.lineWidth = 7 * S; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(-G.R * 1.02, 0); c.lineTo(-6 * S, 0); c.stroke();
+        c.strokeStyle = 'rgba(255,246,207,.55)'; c.lineWidth = 2.4 * S;
+        c.beginPath(); c.moveTo(-G.R * 1.02, -1.6 * S); c.lineTo(-8 * S, -1.6 * S); c.stroke();
+        /* 쇠머리 */
+        const ghm = c.createLinearGradient(0, -24 * S, 0, 24 * S);
+        ghm.addColorStop(0, '#f6fafd'); ghm.addColorStop(.45, '#b6c4d4'); ghm.addColorStop(1, '#5b6877');
+        c.fillStyle = ghm;
+        c.fillRect(-11 * S, -24 * S, 22 * S, 48 * S);
+        c.globalAlpha = 1; c.strokeStyle = '#fff6cf'; c.lineWidth = 2 * S;
+        c.strokeRect(-11 * S, -24 * S, 22 * S, 48 * S);
+        c.restore();
+        /* 글자는 원 «바깥 아래» 에 — 망치와 원 안의 적을 가리지 않게 */
+        aimTag(c, B, hx, hy + G.R + 16 * S,
+          '4타 · 망치 내려찍기' + (arcs.length > 1 ? ' · 갈래 ' + arcs.length : ''), '#ffd889', S);
+
       } else if (slam) {
         /* 4타 «주변 내려찍기» — 죠나단 «자신» 을 중심으로 한 원이 실제 맞는 범위다 (#10285)
            반경은 엔진의 vsJonSlamRadius 를 그대로 불러 계산한다 — 보이는 원 = 맞는 원 */
@@ -5626,6 +5670,84 @@ function drawFx(c, B) {
         c.stroke();
       }
       c.restore(); c.shadowBlur = 0; c.globalAlpha = 1;
+    } else if (f.t === 'hammer') {
+      /* 🦇 스피드왜건 4타 «대형 망치 내려찍기» (#10629)
+         탑다운 화면 — 뒤 위에서 크게 젖힌 자루가 앞 절반(0.16초)에 묵직하게 가속하며
+         찍히는 자리로 내려온다. 쇠머리는 자루에 수직으로 달린 큰 블록.
+         f.stuck — 바닥에 찍힌 뒤(판정이 터진 뒤) 그 자리에 박혀 있는 모습 */
+      const pr = 1 - k;                                   /* 0 → 1 */
+      const LAND = .45;                                   /* 찍히는 순간 — 그 뒤로는 바닥에 박혀 있다 */
+      const sw = f.stuck ? 1 : Math.pow(Math.min(1, pr / LAND), 1.8);
+      const A = f.ang;
+      const pivX = f.x - Math.cos(A) * 62 * S;
+      const pivY = f.y - Math.sin(A) * 62 * S - 104 * S;
+      const base = Math.atan2(f.y - pivY, f.x - pivX);
+      const a0 = base - 2.35;
+      const a = a0 + (base - a0) * sw;
+      const len = Math.hypot(f.x - pivX, f.y - pivY);
+      const alpha = Math.min(1, k * 2.4);
+      const HW = 16 * S, HL = 30 * S;                     /* 쇠머리 — 자루에 수직인 큰 블록 */
+      /* 쇠머리 밑 그림자 — 땅에 닿는 무게가 보이게 */
+      c.save();
+      c.globalAlpha = alpha * .35;
+      c.fillStyle = '#000';
+      c.beginPath();
+      c.ellipse(f.x + 4 * S, f.y + 9 * S, HL * .95, HL * .5, base, 0, TAU);
+      c.fill();
+      c.restore();
+      if (!f.stuck) {
+        /* 호 자취 — 무거운 쇳덩이가 지나간 길 */
+        c.globalAlpha = .12 + .38 * k;
+        c.strokeStyle = '#ffd889'; c.lineWidth = 11 * S; c.lineCap = 'round';
+        c.shadowColor = '#ffd889'; c.shadowBlur = 18 * S;
+        c.beginPath(); c.arc(pivX, pivY, len, a0, Math.max(a0, a)); c.stroke();
+        c.shadowBlur = 0;
+        /* 잔상 3겹 */
+        for (let i = 1; i <= 3; i++) {
+          const aa = a - (base - a0) * .06 * i;
+          c.globalAlpha = Math.max(0, (.34 - i * .085)) * Math.min(1, k * 2);
+          c.strokeStyle = '#fff3d0'; c.lineWidth = (8 - i * 1.7) * S;
+          c.beginPath();
+          c.moveTo(pivX + Math.cos(aa) * len * .32, pivY + Math.sin(aa) * len * .32);
+          c.lineTo(pivX + Math.cos(aa) * len * .98, pivY + Math.sin(aa) * len * .98);
+          c.stroke();
+        }
+      }
+      /* 자루 + 쇠머리 */
+      c.save();
+      c.globalAlpha = alpha;
+      c.translate(pivX, pivY); c.rotate(a);
+      const gh = c.createLinearGradient(0, -6 * S, 0, 6 * S);
+      gh.addColorStop(0, '#8a5a2a'); gh.addColorStop(.45, '#e0a659'); gh.addColorStop(1, '#6b4220');
+      c.fillStyle = gh;
+      c.fillRect(-4 * S, -5.4 * S, len + 6 * S, 10.8 * S);
+      /* 손잡이 감개 · 머리 쪽 쐐기 */
+      c.fillStyle = '#4a2d12'; c.fillRect(-8 * S, -6.6 * S, 16 * S, 13.2 * S);
+      c.fillStyle = '#3b424c'; c.fillRect(len - 32 * S, -7 * S, 7 * S, 14 * S);
+      /* 쇠머리 */
+      c.save(); c.translate(len, 0);
+      const gm = c.createLinearGradient(0, -HL, 0, HL);
+      gm.addColorStop(0, '#f6fafd'); gm.addColorStop(.38, '#c3d1e0');
+      gm.addColorStop(.7, '#7f8fa2'); gm.addColorStop(1, '#46505c');
+      c.fillStyle = gm;
+      c.fillRect(-HW * .7, -HL, HW * 1.4, HL * 2);
+      c.strokeStyle = '#1d232b'; c.lineWidth = 2.6 * S;
+      c.strokeRect(-HW * .7, -HL, HW * 1.4, HL * 2);
+      /* 쇠 앞면 윤 — 한 번 더 밝게 */
+      c.globalAlpha = alpha * .9; c.fillStyle = '#ffffff';
+      c.fillRect(-HW * .55, -HL + 5 * S, HW * 1.1, 8 * S);
+      c.globalAlpha = alpha; c.fillStyle = '#39424e';
+      c.fillRect(-HW * .7, HL - 10 * S, HW * 1.4, 10 * S);
+      /* 못 · 쐐기 자국 */
+      c.fillStyle = '#8d9aab';
+      c.beginPath(); c.arc(0, -HL + 17 * S, 3.6 * S, 0, TAU); c.fill();
+      c.beginPath(); c.arc(0, HL - 21 * S, 3.6 * S, 0, TAU); c.fill();
+      /* 자루 끝이 머리를 꿰뚫는 표시 */
+      c.fillStyle = 'rgba(255,255,255,.55)';
+      c.fillRect(-HW * .2, -HL + 2 * S, HW * .4, HL * 2 - 4 * S);
+      c.restore();
+      c.restore();
+      c.globalAlpha = 1;
     } else if (f.t === 'cleave') {
       // PLUCK 180° 베기 — 초승달 모양 검기
       const R = f.r * (1 + (1 - k) * .06);
