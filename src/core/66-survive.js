@@ -14,6 +14,43 @@
      기존 엔진 그대로 들어간다. 다만 vsFoe 표시로 AI·가드·충돌 반동은 끈다.
    · 2~4인은 같은 편(team 0)의 AI 동료로 함께 싸운다.
    ============================================================ */
+/* 🗺 뱀서류 «지금 스테이지» (#10825)
+   로비(69-lobby.js)의 «지금 이 스테이지» 카드와 스테이지 판이 같은 값을 본다.
+   스테이지 state 는 선택 화면을 잇는 두 번째 IIFE 안에 있으므로, 값과 목록을
+   여기(파일 맨 앞)에 두고 양쪽이 같이 쓴다. 1부만 열려 있고, 고른 값은 이 기기에 남는다. */
+var VS_STAGE = (function () {
+  var list = [
+    { no: 1, part: '1부', nm: '팬텀 블러드',      en: 'PHANTOM BLOOD',           open: true,  tag: '30 웨이브 · 최종보스 DIO' },
+    { no: 2, part: '2부', nm: '전투조류',        en: 'BATTLE TENDENCY',         open: false, tag: '준비중' },
+    { no: 3, part: '3부', nm: '스타더스트 크루세이더즈', en: 'STARDUST CRUSADERS', open: false, tag: '준비중' },
+    { no: 4, part: '4부', nm: '다이아몬드는 부서지지 않는다', en: 'DIAMOND IS UNBREAKABLE', open: false, tag: '준비중' },
+    { no: 5, part: '5부', nm: '황금의 바람',      en: 'GOLDEN WIND',            open: false, tag: '준비중' },
+    { no: 6, part: '6부', nm: '스톤 오션',        en: 'STONE OCEAN',            open: false, tag: '준비중' }
+  ];
+  var no = 1;
+  try {
+    var s0 = +localStorage.getItem('jojo_vs_stage');
+    if (list.some(function (x) { return x.no === s0 && x.open; })) no = s0;
+  } catch (e) {}
+  return {
+    list: list,
+    no: function () { return no; },
+    info: function () {
+      var st = list.filter(function (x) { return x.no === no; })[0] || list[0];
+      return { no: st.no, part: st.part, nm: st.nm, en: st.en, tag: st.tag, open: !!st.open };
+    },
+    pick: function (n) {
+      var st = list.filter(function (x) { return x.no === (+n | 0); })[0];
+      if (!st || !st.open) return false;
+      no = st.no;
+      try { localStorage.setItem('jojo_vs_stage', String(no)); } catch (e) {}
+      return true;
+    }
+  };
+})();
+/* 스테이지 판을 여는 함수는 셋째 단계 IIFE 가 채운다 (VSURV.openStages 통로) */
+var VS_STAGE_UI = {};
+
 const VSURV = (function () {
   'use strict';
 
@@ -4782,6 +4819,14 @@ const VSURV = (function () {
     blockCast: blockCast,
     tuneCd: tuneCd,
     syncSetup: syncSetup,
+    /* 🗺 스테이지 (#10825) — 로비의 «지금 스테이지» 카드 · «스테이지 바꾸기» */
+    stage: function () { return VS_STAGE.info(); },
+    setStage: function (no) { return VS_STAGE.pick(no); },
+    openStages: function (cb, chooseOnly) {
+      if (!VS_STAGE_UI.openStages) { if (typeof cb === 'function') cb(); return false; }
+      VS_STAGE_UI.openStages(cb, chooseOnly);
+      return true;
+    },
     playableIds: playableIds,
     startCoopHost: startCoopHost,
     startCoopGuest: startCoopGuest,
@@ -4848,10 +4893,13 @@ const VSURV = (function () {
     },
     specialAiming: function () { return !!SPAIM.on; },
     specialInfo: function (id) {
+      /* #10813 — 선택 화면(로비의 캐릭터 설명)에서도 부를 수 있다. 전투(V)가 아직
+         없을 때 체페리(tornado)의 게이지를 읽다 터지지 않게 p 를 확인한다. */
       const p = V && (V.me || V.party[0]);
       const spec = spOf(id || (p && p.char.id) || '');
-      return { nm: spec.nm, short: spec.short, ico: spec.ico, cd: spec.cd, kind: spec.kind,
-        gauge: spec.kind === 'tornado' ? spGauge(p) : null };
+      let gauge = null;
+      if (spec.kind === 'tornado' && p) { try { gauge = spGauge(p); } catch (e) { gauge = null; } }
+      return { nm: spec.nm, short: spec.short, ico: spec.ico, cd: spec.cd, kind: spec.kind, gauge: gauge };
     },
     guestCards: guestCards,
     coopDbg: function () { return { got: VN.got || 0, lastK: VN.lastK || null, keys: VN.keys.slice(), on: VN.on, host: VN.host }; },
@@ -5000,20 +5048,17 @@ const VSURV = (function () {
        🦇 스테이지 선택 (#9347) — 1부만 열려 있고 2~6부는 잠금
        시작(준비 완료)을 누르면 이 화면이 먼저 뜨고, 1부를 고르면 그 스테이지로 들어간다.
        ============================================================ */
-    const STAGES = [
-      { no: 1, part: '1부', nm: '팬텀 블러드',      en: 'PHANTOM BLOOD',           open: true,  tag: '30 웨이브 · 최종보스 DIO' },
-      { no: 2, part: '2부', nm: '전투조류',        en: 'BATTLE TENDENCY',         open: false, tag: '준비중' },
-      { no: 3, part: '3부', nm: '스타더스트 크루세이더즈', en: 'STARDUST CRUSADERS', open: false, tag: '준비중' },
-      { no: 4, part: '4부', nm: '다이아몬드는 부서지지 않는다', en: 'DIAMOND IS UNBREAKABLE', open: false, tag: '준비중' },
-      { no: 5, part: '5부', nm: '황금의 바람',      en: 'GOLDEN WIND',            open: false, tag: '준비중' },
-      { no: 6, part: '6부', nm: '스톤 오션',        en: 'STONE OCEAN',            open: false, tag: '준비중' }
-    ];
-    let stageCb = null;
+    const STAGES = VS_STAGE.list;
+    let stageCb = null, stageChoose = false;
     function renderStages() {
       const grid = document.getElementById('st-grid');
       if (!grid) return;
       grid.innerHTML = STAGES.map(function (st) {
+        /* #10854 — 부 로고를 카드 위에 작게 (빌드가 PART_LOGO 로 심는다) */
+        var logo = (typeof PART_LOGO !== 'undefined' && PART_LOGO && PART_LOGO[st.no])
+          ? '<img class="stk-logo" alt="" aria-hidden="true" src="' + PART_LOGO[st.no] + '">' : '';
         return '<button type="button" class="st-card ' + (st.open ? 'open' : 'lock') + '" data-no="' + st.no + '">' +
+          logo +
           '<span class="st-no">STAGE ' + st.no + ' · ' + st.part + '</span>' +
           '<span class="st-nm">' + st.nm + '</span>' +
           '<span class="st-en">' + st.en + '</span>' +
@@ -5033,23 +5078,33 @@ const VSURV = (function () {
             return;
           }
           SFX.play('select');
+          VS_STAGE.pick(st.no);
+          if (stageChoose) {                 /* 고르기만 — 전투는 PLAY 버튼이 시작한다 */
+            const cb = stageCb;
+            stageCb = null; stageChoose = false;
+            closeStages(false);
+            if (cb) { try { cb(st.no); } catch (e) {} }
+            return;
+          }
           closeStages(true);
         });
       });
     }
-    function openStages(cb) {
+    function openStages(cb, chooseOnly) {
       const box = document.getElementById('vs-stages');
       if (!box) { if (cb) cb(); return; }
       stageCb = cb || null;
+      stageChoose = !!chooseOnly;
       renderStages();
       box.classList.remove('hidden');
       SFX.play('ui');
     }
+    VS_STAGE_UI.openStages = openStages;
     function closeStages(run) {
       const box = document.getElementById('vs-stages');
       if (box) box.classList.add('hidden');
       const cb = stageCb;
-      stageCb = null;
+      stageCb = null; stageChoose = false;
       if (run && cb) { try { cb(); } catch (e) {} }
     }
     const stClose = document.getElementById('st-close');

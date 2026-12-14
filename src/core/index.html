@@ -58,67 +58,166 @@
         <p class="sel-tip" id="sel-tip"><b>🛡 방어</b> 누르고 있으면 피해 75% 경감 · 맞기 직전 0.25초에 올리면 <b>저스트 가드</b> — 피해 0, 투사체 반사 · 너무 많이 막으면 <b>가드 브레이크</b></p>
       </header>
 
-      <div class="sec-label" id="sec-chars"><span>1부 캐릭터 선택</span><i>6인 해금 — 죠나단 · 체페리 · 스피드왜건 · 디오 · 브루포드 · 타커스</i></div>
-      <div id="char-grid" class="char-grid"></div>
-      <div id="p345-grid" class="char-grid hidden"></div>
-      <div id="detail" class="detail"></div>
-      <div id="p345-detail" class="detail hidden"></div>
+      <!-- ===== 🧭 하단 5탭 로비 (#10813) =====
+           1 상점 · 2 캐릭터 · 3 모드선택(가운데, 기본) · 4·5 잠김
+           탭 내용은 69-lobby.js 가 채우고, 캐릭터/모드 고르기의 실제 상태는
+           지금까지의 주인(60-ui 의 GS.playerId · this.oppId · this.team,
+           68-vspick · 66-survive 의 SETUP)이 그대로 들고 있다. -->
+      <div class="lob-panes">
 
-      <div class="sel-pad"></div>
-    </div>
-    <div class="start-bar">
-      <label class="auto-toggle" for="auto-check">
-        <input type="checkbox" id="auto-check">
-        <span class="tick"></span>
-        <span>관전(오토)</span>
-      </label>
-      <label class="auto-toggle talk-tg" for="talk-check" title="말풍선 켜기/끄기">
-        <input type="checkbox" id="talk-check" checked>
-        <span class="tick"></span>
-        <span>말풍선</span>
-      </label>
-      <button id="btn-start" class="btn-start">배틀 시작</button>
-    </div>
-  </section>
+        <!-- ---------- 1 · 🛒 상점 (준비 중) ---------- -->
+        <section id="lob-shop" class="lob-pane hidden" aria-label="상점">
+          <div class="lob-shop">
+            <div class="lob-shop-ico">🛒</div>
+            <b class="lob-shop-tt">상점</b>
+            <p class="lob-shop-sub">준비 중 — 추후 추가 예정</p>
+            <span class="lob-shop-note">코인으로 캐릭터 · 스킨 · 강화를 사는 자리로 열린다</span>
+          </div>
+        </section>
 
-  <!-- ===== 🎮 모드 선택 팝업 (#10673) =====
-       예전에는 «◆ 대전 방식» 블록과 «상대 선택» · «2:2 편성» 칸이 캐릭터 선택
-       화면 아래에 늘 펼쳐져 있어서 스크롤이 길었다. 이제 그 칸들은 모두 이 팝업
-       안으로 들어갔고, 맨 아래 «배틀 시작» 을 누를 때만 한 번 뜬다.
-         · 1:1 대전 — 이 안에서 상대를 고르고 «전투 시작»
-         · 2:2 팀전 — 이 안에서 네 자리를 짜고 «전투 시작»
-         · 5인 난투 · 5인 대난투 · 연습 더미 — 누르면 바로 전투
-         · 🦇 뱀서류 — 팝업을 닫고 뱀서류 캐릭터·인원 선택(68-vspick.js)으로
-       닫기는 ✕ · 바깥의 어두운 곳 누르기 · Esc. (69-modepick.js) -->
-  <div id="mode-pick" class="mode-pick hidden" role="dialog" aria-modal="true" aria-label="모드 선택">
-    <div class="mp-card" id="mp-card">
-      <div class="mp-head">
-        <div class="mp-ttl">
-          <b>모드 선택</b>
-          <span>어떻게 싸울까?</span>
-        </div>
-        <button type="button" id="mp-close" class="mp-x" aria-label="모드 선택 닫기">✕</button>
+        <!-- ---------- 2 · 👤 캐릭터 (설명 · 보유 유무) ---------- -->
+        <section id="lob-char" class="lob-pane hidden" aria-label="캐릭터">
+          <nav id="lobc-bar" class="part-bar lob-bar" aria-label="캐릭터 부 선택">
+            <span class="pb-cap">선택</span>
+            <button class="pb pb-all on" type="button" data-lcpart="all" aria-pressed="true" title="전체 — 1~6부 + 특별 캐릭터 전원">전체</button>
+            <button class="pb" type="button" data-lcpart="1" aria-pressed="false">1부</button>
+            <button class="pb" type="button" data-lcpart="2" aria-pressed="false" title="2부 · 전투조류">2부</button>
+            <button class="pb" type="button" data-lcpart="3" aria-pressed="false" title="3부 · 스타더스트 크루세이더즈">3부</button>
+            <button class="pb" type="button" data-lcpart="4" aria-pressed="false" title="4부 · 다이아몬드는 부서지지 않는다">4부</button>
+            <button class="pb" type="button" data-lcpart="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
+            <button class="pb" type="button" data-lcpart="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
+            <button class="pb pb-sp" type="button" data-lcpart="special" aria-pressed="false" title="특별 — 죠죠가 아닌 캐릭터">특별</button>
+          </nav>
+          <div id="lobc-list">
+            <div id="lobc-count" class="lob-count-line">21인 · 보유 <b>21</b> / 잠김 <b>0</b></div>
+            <div id="lobc-grid" class="char-grid lobc-grid"></div>
+          </div>
+          <div id="lobc-detail" class="detail lob-detail hidden"></div>
+        </section>
+
+        <!-- ---------- 3 · ⚔️ 모드선택 (가운데 · 기본 탭) ---------- -->
+        <section id="lob-mode" class="lob-pane" aria-label="모드선택">
+          <div class="lob-switch" role="tablist" aria-label="일반 · 뱀서류">
+            <button type="button" class="ls-tab on" role="tab" aria-selected="true" data-lobmode="duel">
+              <b>일반</b><span>1:1 · 2:2 · 난투</span>
+            </button>
+            <button type="button" class="ls-tab" role="tab" aria-selected="false" data-lobmode="survive">
+              <b>🦇 뱀서류</b><span>1~4인 · 웨이브 생존</span>
+            </button>
+          </div>
+
+          <!-- ===== 일반 ===== -->
+          <div id="lob-duel" class="lob-sub">
+            <div class="sec-label"><span>몇 대 몇</span><i>고르면 아래 «우리팀 · 상대팀» 이 그 모양으로 바뀐다</i></div>
+            <div id="mode-row" class="mode-row lob-mods">
+              <button class="mode-btn active" type="button" data-mode="1v1">
+                <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
+              </button>
+              <button class="mode-btn team" type="button" data-mode="2v2">
+                <b>⚔️ 2 : 2 팀전</b><span>BLUE 나 + AI 동료 vs RED 적 2</span>
+              </button>
+              <button class="mode-btn" type="button" data-mode="ffa">
+                <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
+              </button>
+              <button class="mode-btn" type="button" data-mode="ffa12">
+                <b>12인 대난투</b><span>전원 참전 · 진짜 난장판</span>
+              </button>
+              <button class="mode-btn" type="button" data-mode="dummy">
+                <b>🎯 연습 더미</b><span>스킬 자유 테스트</span>
+              </button>
+            </div>
+
+            <!-- 좌우 반반 — 왼쪽 우리팀 / 오른쪽 상대팀. 칸을 누르면 그 자리가 «편집 대상» -->
+            <div id="lob-vs" class="lob-vs" aria-label="우리팀 · 상대팀">
+              <div class="lob-team b">
+                <span class="lob-tag">우리팀</span>
+                <div id="lob-my" class="lob-slots"></div>
+              </div>
+              <span class="lob-vs-mid">VS</span>
+              <div class="lob-team r">
+                <span class="lob-tag">상대팀</span>
+                <div id="lob-op" class="lob-slots"></div>
+              </div>
+            </div>
+            <p class="lob-hint" id="lob-hint">칸을 눌러 편집할 자리를 고르고, 아래 캐릭터를 누르면 그 자리에 들어간다</p>
+
+            <div class="sec-label"><span>캐릭터 선택</span><i id="lob-pick-who">우리팀 · 나</i></div>
+            <nav id="lob-bar" class="part-bar lob-bar" aria-label="캐릭터 부 선택">
+              <span class="pb-cap">선택</span>
+              <button class="pb pb-all on" type="button" data-lpart="all" aria-pressed="true" title="전체 — 1~6부 + 특별 캐릭터 전원">전체</button>
+              <button class="pb" type="button" data-lpart="1" aria-pressed="false">1부</button>
+              <button class="pb" type="button" data-lpart="2" aria-pressed="false" title="2부 · 전투조류">2부</button>
+              <button class="pb" type="button" data-lpart="3" aria-pressed="false" title="3부 · 스타더스트 크루세이더즈">3부</button>
+              <button class="pb" type="button" data-lpart="4" aria-pressed="false" title="4부 · 다이아몬드는 부서지지 않는다">4부</button>
+              <button class="pb" type="button" data-lpart="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
+              <button class="pb" type="button" data-lpart="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
+              <button class="pb pb-sp" type="button" data-lpart="special" aria-pressed="false" title="특별 — 죠죠가 아닌 캐릭터">특별</button>
+            </nav>
+            <div id="lob-grid" class="char-grid"></div>
+
+            <div class="lob-start">
+              <label class="auto-toggle" for="auto-check">
+                <input type="checkbox" id="auto-check">
+                <span class="tick"></span>
+                <span>관전(오토)</span>
+              </label>
+              <label class="auto-toggle talk-tg" for="talk-check" title="말풍선 켜기/끄기">
+                <input type="checkbox" id="talk-check" checked>
+                <span class="tick"></span>
+                <span>말풍선</span>
+              </label>
+              <button id="btn-start" class="btn-start">배틀 시작</button>
+            </div>
+          </div>
+
+          <!-- ===== 🦇 뱀서류 ===== -->
+          <div id="lob-survive" class="lob-sub hidden">
+            <div class="sec-label"><span>지금 스테이지</span><i>1부만 열려 있다 · 나머지는 준비중</i></div>
+            <div id="lob-stage" class="lob-stage"></div>
+
+            <div class="sec-label"><span>캐릭터 · 인원</span><i>21인 중 하나 · 1~4인</i></div>
+            <nav id="lobvs-bar" class="part-bar lob-bar" aria-label="뱀서류 캐릭터 부 선택">
+              <span class="pb-cap">선택</span>
+              <button class="pb pb-all on" type="button" data-lvpart="all" aria-pressed="true" title="전체 — 1~6부 + 특별 캐릭터 전원">전체</button>
+              <button class="pb" type="button" data-lvpart="1" aria-pressed="false">1부</button>
+              <button class="pb" type="button" data-lvpart="2" aria-pressed="false" title="2부 · 전투조류">2부</button>
+              <button class="pb" type="button" data-lvpart="3" aria-pressed="false" title="3부 · 스타더스트 크루세이더즈">3부</button>
+              <button class="pb" type="button" data-lvpart="4" aria-pressed="false" title="4부 · 다이아몬드는 부서지지 않는다">4부</button>
+              <button class="pb" type="button" data-lvpart="5" aria-pressed="false" title="5부 · 황금의 바람">5부</button>
+              <button class="pb" type="button" data-lvpart="6" aria-pressed="false" title="6부 · 스톤 오션">6부</button>
+              <button class="pb pb-sp" type="button" data-lvpart="special" aria-pressed="false" title="특별 — 죠죠가 아닌 캐릭터">특별</button>
+            </nav>
+            <div id="lobvs-grid" class="char-grid"></div>
+
+            <div class="lob-count">
+              <div class="vp-count-top"><span>인원 <b id="lobvs-n">1인</b></span><i>1인(혼자)은 AI 동료 없이 시작 · 레벨업으로 강화를 고른다</i></div>
+              <div class="vss-row vp-count" id="lobvs-count">
+                <button type="button" data-n="1" class="on">1인(혼자)</button>
+                <button type="button" data-n="2">2인</button>
+                <button type="button" data-n="3">3인</button>
+                <button type="button" data-n="4">4인</button>
+              </div>
+              <div class="vss-allies hidden" id="lobvs-allies"></div>
+            </div>
+
+            <div class="lob-start">
+              <button type="button" id="lob-play" class="btn-start lob-play"><span class="lp-word">PLAY</span><span class="lp-kr">플레이</span></button>
+            </div>
+          </div>
+        </section>
       </div>
-      <div class="mp-body">
-        <div id="mode-row" class="mode-row">
-          <button class="mode-btn" type="button" data-mode="1v1">
-            <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
-          </button>
-          <button class="mode-btn team" type="button" data-mode="2v2">
-            <b>⚔️ 2 : 2 팀전</b><span>BLUE 나 + AI 동료 vs RED 적 2</span>
-          </button>
-          <button class="mode-btn" type="button" data-mode="ffa">
-            <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
-          </button>
-          <button class="mode-btn" type="button" data-mode="ffa12">
-            <b>12인 대난투</b><span>전원 참전 · 진짜 난장판</span>
-          </button>
-          <button class="mode-btn" type="button" data-mode="dummy">
-            <b>🎯 연습 더미</b><span>스킬 자유 테스트</span>
-          </button>
-        </div>
+
+      <!-- 옛 선택창(1부 그리드 · 상세 · 상대 목록 · 2:2 편성) — 화면에는 내지 않고
+           코드만 그대로 둔다. GS.playerId · 상대 · 팀 상태를 여전히 이쪽이 들고 있어서
+           (UI.selectChar · buildOpponents · ensureTeam) 새 로비가 그 값을 읽어 쓴다. -->
+      <div class="lob-legacy" aria-hidden="true">
+        <div class="sec-label" id="sec-chars"><span>1부 캐릭터 선택</span><i>6인 해금 — 죠나단 · 체페리 · 스피드왜건 · 디오 · 브루포드 · 타커스</i></div>
+        <div id="char-grid" class="char-grid"></div>
+        <div id="p345-grid" class="char-grid hidden"></div>
+        <div id="detail" class="detail"></div>
+        <div id="p345-detail" class="detail hidden"></div>
         <div id="opp-wrap" class="opp-wrap"></div>
-        <!-- ⚔️ 2:2 팀전 — BLUE(나 + AI 동료) vs RED(적 AI 2) 자리별 캐릭터 선택 -->
+        <div id="p345-opp" class="opp-wrap hidden"></div>
         <div id="team-setup" class="team-setup hidden">
           <div class="ts-head"><b>⚔️ 2 : 2 팀전</b><span>자리를 눌러 캐릭터를 바꾼다 · 우리 팀은 서로 때리지 않는다</span></div>
           <div class="ts-teams">
@@ -134,14 +233,35 @@
           </div>
           <div id="ts-pick" class="ts-pick"></div>
         </div>
-        <div id="p345-opp" class="opp-wrap hidden"></div>
-        <p class="mp-tip" id="mp-tip">모드를 고르면 바로 시작한다 · <b>1:1</b> 과 <b>2:2</b> 는 상대·편성을 고르고 <b>전투 시작</b></p>
       </div>
-      <div class="mp-foot hidden" id="mp-foot">
-        <button type="button" id="mp-start" class="btn-start">전투 시작</button>
-      </div>
+      <div class="sel-pad"></div>
     </div>
-  </div>
+
+    <!-- ===== 하단 5탭 ===== -->
+    <nav id="lob-nav" class="lob-nav" aria-label="로비 메뉴">
+      <button type="button" class="ln-btn" data-ltab="shop" aria-pressed="false">
+        <span class="ln-ico">🛒</span><span class="ln-lb">상점</span>
+      </button>
+      <button type="button" class="ln-btn" data-ltab="char" aria-pressed="false">
+        <span class="ln-ico">👤</span><span class="ln-lb">캐릭터</span>
+      </button>
+      <button type="button" class="ln-btn ctr on" data-ltab="mode" aria-pressed="true">
+        <span class="ln-ico">⚔️</span><span class="ln-lb">모드선택</span>
+      </button>
+      <button type="button" class="ln-btn lock" data-ltab="lock1" aria-pressed="false" aria-disabled="true">
+        <span class="ln-ico">🔒</span><span class="ln-lb">잠김</span>
+      </button>
+      <button type="button" class="ln-btn lock" data-ltab="lock2" aria-pressed="false" aria-disabled="true">
+        <span class="ln-ico">🔒</span><span class="ln-lb">잠김</span>
+      </button>
+    </nav>
+    <div id="lob-toast" class="lob-toast" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- 🎮 모드 선택은 이제 선택 화면 안 «모드선택» 탭이 맡는다 (#10813).
+       #10673 의 «배틀 시작 → 모드 선택 팝업» 은 하단 5탭 로비로 흡수되어,
+       대전 방식 · 상대/편성 · 캐릭터 그리드가 팝업 없이 한 화면에 있다.
+       (69-modepick.js 는 더 쓰지 않는다) -->
 
   <!-- ===== BATTLE HUD ===== -->
   <div id="hud" class="hud hidden">
@@ -416,8 +536,9 @@
   </div>
 
   <!-- ===== 🦇 뱀서류 — 전용 캐릭터 · 인원 선택 (#9477) =====
-       메인 화면의 인원 상자는 걷어냈다. «배틀 시작» → 모드 선택 팝업(#mode-pick)에서
-       🦇 뱀서류를 고르면 이 화면이 열린다. -->
+       #10813 부터는 선택 화면의 «모드선택 → 뱀서류» 탭(69-lobby.js)이 캐릭터·인원·
+       스테이지·PLAY 를 한 번에 맡는다. 이 판은 옛 통로(68-vspick 의 VSPICK.open)를
+       그대로 살려 두기 위한 것으로, 새 로비 흐름에서는 열리지 않는다. -->
   <div id="vs-pick" class="vs-pick hidden" role="dialog" aria-modal="true" aria-label="뱀서류 캐릭터·인원 선택">
     <div class="vp-wrap">
       <div class="vp-head">
