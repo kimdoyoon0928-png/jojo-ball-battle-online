@@ -64,42 +64,6 @@
       <div id="detail" class="detail"></div>
       <div id="p345-detail" class="detail hidden"></div>
 
-      <div class="sec-label" id="sec-mode"><span>대전 방식</span><i>1:1 · 2:2 팀전 · 난투 · 연습 더미</i></div>
-      <div id="mode-row" class="mode-row">
-        <button class="mode-btn active" data-mode="1v1">
-          <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
-        </button>
-        <button class="mode-btn team" data-mode="2v2">
-          <b>⚔️ 2 : 2 팀전</b><span>BLUE 나 + AI 동료 vs RED 적 2</span>
-        </button>
-        <button class="mode-btn" data-mode="ffa">
-          <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
-        </button>
-        <button class="mode-btn" data-mode="ffa12">
-          <b>12인 대난투</b><span>전원 참전 · 진짜 난장판</span>
-        </button>
-        <button class="mode-btn" data-mode="dummy">
-          <b>🎯 연습 더미</b><span>스킬 자유 테스트</span>
-        </button>
-      </div>
-      <div id="opp-wrap" class="opp-wrap"></div>
-      <!-- ⚔️ 2:2 팀전 — BLUE(나 + AI 동료) vs RED(적 AI 2) 자리별 캐릭터 선택 -->
-      <div id="team-setup" class="team-setup hidden">
-        <div class="ts-head"><b>⚔️ 2 : 2 팀전</b><span>자리를 눌러 캐릭터를 바꾼다 · 우리 팀은 서로 때리지 않는다</span></div>
-        <div class="ts-teams">
-          <div class="ts-team blue">
-            <span class="ts-tag b">BLUE</span>
-            <div class="ts-slots" id="ts-blue"></div>
-          </div>
-          <span class="ts-vs">VS</span>
-          <div class="ts-team red">
-            <div class="ts-slots" id="ts-red"></div>
-            <span class="ts-tag r">RED</span>
-          </div>
-        </div>
-        <div id="ts-pick" class="ts-pick"></div>
-      </div>
-      <div id="p345-opp" class="opp-wrap hidden"></div>
       <div class="sel-pad"></div>
     </div>
     <div class="start-bar">
@@ -116,6 +80,68 @@
       <button id="btn-start" class="btn-start">배틀 시작</button>
     </div>
   </section>
+
+  <!-- ===== 🎮 모드 선택 팝업 (#10673) =====
+       예전에는 «◆ 대전 방식» 블록과 «상대 선택» · «2:2 편성» 칸이 캐릭터 선택
+       화면 아래에 늘 펼쳐져 있어서 스크롤이 길었다. 이제 그 칸들은 모두 이 팝업
+       안으로 들어갔고, 맨 아래 «배틀 시작» 을 누를 때만 한 번 뜬다.
+         · 1:1 대전 — 이 안에서 상대를 고르고 «전투 시작»
+         · 2:2 팀전 — 이 안에서 네 자리를 짜고 «전투 시작»
+         · 5인 난투 · 5인 대난투 · 연습 더미 — 누르면 바로 전투
+         · 🦇 뱀서류 — 팝업을 닫고 뱀서류 캐릭터·인원 선택(68-vspick.js)으로
+       닫기는 ✕ · 바깥의 어두운 곳 누르기 · Esc. (69-modepick.js) -->
+  <div id="mode-pick" class="mode-pick hidden" role="dialog" aria-modal="true" aria-label="모드 선택">
+    <div class="mp-card" id="mp-card">
+      <div class="mp-head">
+        <div class="mp-ttl">
+          <b>모드 선택</b>
+          <span>어떻게 싸울까?</span>
+        </div>
+        <button type="button" id="mp-close" class="mp-x" aria-label="모드 선택 닫기">✕</button>
+      </div>
+      <div class="mp-body">
+        <div id="mode-row" class="mode-row">
+          <button class="mode-btn" type="button" data-mode="1v1">
+            <b>1 : 1 대전</b><span>상대를 골라 정면 승부</span>
+          </button>
+          <button class="mode-btn team" type="button" data-mode="2v2">
+            <b>⚔️ 2 : 2 팀전</b><span>BLUE 나 + AI 동료 vs RED 적 2</span>
+          </button>
+          <button class="mode-btn" type="button" data-mode="ffa">
+            <b>6인 난투</b><span>배틀로얄 · 최후의 1인</span>
+          </button>
+          <button class="mode-btn" type="button" data-mode="ffa12">
+            <b>12인 대난투</b><span>전원 참전 · 진짜 난장판</span>
+          </button>
+          <button class="mode-btn" type="button" data-mode="dummy">
+            <b>🎯 연습 더미</b><span>스킬 자유 테스트</span>
+          </button>
+        </div>
+        <div id="opp-wrap" class="opp-wrap"></div>
+        <!-- ⚔️ 2:2 팀전 — BLUE(나 + AI 동료) vs RED(적 AI 2) 자리별 캐릭터 선택 -->
+        <div id="team-setup" class="team-setup hidden">
+          <div class="ts-head"><b>⚔️ 2 : 2 팀전</b><span>자리를 눌러 캐릭터를 바꾼다 · 우리 팀은 서로 때리지 않는다</span></div>
+          <div class="ts-teams">
+            <div class="ts-team blue">
+              <span class="ts-tag b">BLUE</span>
+              <div class="ts-slots" id="ts-blue"></div>
+            </div>
+            <span class="ts-vs">VS</span>
+            <div class="ts-team red">
+              <div class="ts-slots" id="ts-red"></div>
+              <span class="ts-tag r">RED</span>
+            </div>
+          </div>
+          <div id="ts-pick" class="ts-pick"></div>
+        </div>
+        <div id="p345-opp" class="opp-wrap hidden"></div>
+        <p class="mp-tip" id="mp-tip">모드를 고르면 바로 시작한다 · <b>1:1</b> 과 <b>2:2</b> 는 상대·편성을 고르고 <b>전투 시작</b></p>
+      </div>
+      <div class="mp-foot hidden" id="mp-foot">
+        <button type="button" id="mp-start" class="btn-start">전투 시작</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ===== BATTLE HUD ===== -->
   <div id="hud" class="hud hidden">
@@ -390,8 +416,8 @@
   </div>
 
   <!-- ===== 🦇 뱀서류 — 전용 캐릭터 · 인원 선택 (#9477) =====
-       메인 화면의 인원 상자는 걷어냈다. 대전 방식에서 🦇 뱀서류를 고르면
-       맨 아래 버튼이 «뱀서류 가기» 로 바뀌고, 누르면 이 화면이 열린다. -->
+       메인 화면의 인원 상자는 걷어냈다. «배틀 시작» → 모드 선택 팝업(#mode-pick)에서
+       🦇 뱀서류를 고르면 이 화면이 열린다. -->
   <div id="vs-pick" class="vs-pick hidden" role="dialog" aria-modal="true" aria-label="뱀서류 캐릭터·인원 선택">
     <div class="vp-wrap">
       <div class="vp-head">

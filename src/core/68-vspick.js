@@ -3,8 +3,9 @@
    ------------------------------------------------------------
    예전에는 메인 화면(대전 방식 아래)에 «뱀서류 서바이벌» 인원 상자가 펼쳐져 있었다.
    이제 그 상자는 없앴고, 흐름은 세 단계다.
-     ① 메인 화면에서 🦇 뱀서류를 고르면 맨 아래 버튼이 «뱀서류 가기» 로 바뀐다
-     ② «뱀서류 가기» → 이 화면 — 부 탭(전체 · 1~6부 · 특별) + 캐릭터 그리드,
+     ① «배틀 시작» → 모드 선택 팝업에서 🦇 뱀서류를 고르면 이 화면이 바로 열린다
+        (팝업은 69-modepick.js — #10673 으로 대전 방식 칸이 그리로 옮겨졌다)
+     ② 이 화면 — 부 탭(전체 · 1~6부 · 특별) + 캐릭터 그리드,
         그 아래 인원(1~4인)과 «시작»
      ③ «시작» → 스테이지 선택(1부~6부 + 상단 «test» 코드칸, 66-survive.js) → 1부 전투
    로스터는 오프라인 선택창과 같은 표를 쓴다 (P345 의 부별 목록 · PART1_CHARS ·
@@ -124,19 +125,17 @@ var VSPICK = (function () {
     sel = firstPickable();
   }
 
-  /* 시작 버튼 글자 — 뱀서류를 고른 동안만 «뱀서류 가기» (#9477 ①) */
+  /* 시작 버튼 글자 — #10673 부터 맨 아래 버튼은 늘 «배틀 시작» 이다.
+     (대전 방식은 이제 «배틀 시작» 을 눌렀을 때 뜨는 팝업에서 고른다 — 69-modepick.js)
+     예전에는 뱀서류를 고른 동안 «뱀서류 가기» 로 바뀌었다. */
   function syncStart() {
     var b = $('btn-start');
     if (!b) return;
-    var on = (typeof GS !== 'undefined') && GS.mode === 'survive';
-    if (on) {
-      if (b.dataset.vsBase == null) b.dataset.vsBase = (b.textContent || '배틀 시작').trim();
-      b.textContent = '뱀서류 가기';
-      b.classList.add('vs-go');
-    } else {
-      if (b.dataset.vsBase != null) b.textContent = b.dataset.vsBase;
-      b.classList.remove('vs-go');
+    if (b.dataset.vsBase != null) {
+      b.textContent = b.dataset.vsBase;
+      delete b.dataset.vsBase;
     }
+    b.classList.remove('vs-go');
   }
 
   /* ---------------- 열기 / 닫기 ---------------- */

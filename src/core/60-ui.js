@@ -1194,6 +1194,9 @@ const UI = {
     });
     this.el.startBtn.addEventListener('click', () => {
       SFX.unlock();
+      /* 🎮 «배틀 시작» 은 바로 싸우지 않고 모드 선택 팝업을 먼저 연다 (#10673).
+         예전에는 이 화면 아래에 «대전 방식» 칸이 늘 펼쳐져 있었다. */
+      if (typeof MODEPICK !== 'undefined' && MODEPICK && MODEPICK.open && MODEPICK.open()) return;
       // 3·4·5부 화면이면 그 캐릭터로 같은 전투 무대에서 바로 시작한다 (1부 대전은 그대로)
       if (typeof P345 !== 'undefined' && P345 && P345.interceptStart()) return;
       this.startBattle();
