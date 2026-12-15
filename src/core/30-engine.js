@@ -334,6 +334,9 @@ function camFocusBall(B) {
   if (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn()) {
     const V = VSURV._V && VSURV._V();
     if (V && V.party && V.party.length) {
+      /* 🏛 30웨이브 최종보스 DIO — 탑이 솟는 동안은 «탑» 을 비춘다 (#11281).
+         아직 적도 없는 연출 구간이라 화면이 잠시 DIO 에게 가도 문제없다. */
+      if (V.dio && V.dio.ph === 0 && V.dio.b && !V.dio.b.dead) return V.dio.b;
       const me = V.me || V.party[0];
       if (me && !me.dead) return me;
       for (const a of V.party) if (!a.dead) return a;
