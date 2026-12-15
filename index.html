@@ -29272,6 +29272,9 @@ const VSURV = (function () {
     maxFoesBase: 58,
     maxFoesPerWave: 9,
     maxFoesCap: 118,
+    /* #11252 — «다음 웨이브» 건너뛰기 한 번은 이만큼까지는 상한을 넘겨서 부른다.
+       10초에 한 번뿐이라 필드는 최대 118 + 14 로 유지된다 (성능·화면 밀도 그대로). */
+    skipGrace: 14,
     magnetBase: 118,       /* 코인이 보석과 함께 오므로 조금 더 끌어당긴다 (#9288) */
     gemMagnetSpeed: 560,
     gemLife: 30,
@@ -29726,6 +29729,51 @@ const VSURV = (function () {
   function foeCap() {
     return Math.min(CFG.maxFoesCap, CFG.maxFoesBase + V.wave * CFG.maxFoesPerWave);
   }
+  /* #11252 — 건너뛰기 몫이 쓸 수 있는 «느슨한 상한».
+     예전에는 건너뛰기도 foeCap() 에 막혀, 필드가 이미 그만큼 차 있으면 한 마리도
+     못 내보냈다 — 버튼을 눌러도 «WAVE N · 건너뛰기» 표시만 오르고 적이 안 나오던 원인.
+     건너뛰기 한 번은 이 상한까지는 넘겨서 반드시 새 적을 부른다. */
+  function skipCap() {
+    return CFG.maxFoesCap + CFG.skipGrace;
+  }
+  /* #11252 — 건너뛰기 몫이 «들어갈 자리» 를 만든다.
+     가만히 서서 건너뛰기만 누르면 필드가 상한에 닿아 새 적이 또 막힌다.
+     그때는 화면 밖에 있는 잡몹부터 조용히 걷어 내 자리를 비켜 준다.
+     · 보스·중간보스·강적(왕 첸·잭·두비)은 절대 걷어내지 않는다 — 그 웨이브의 핵심이다.
+     · 걷어 낸 잡몹은 경험치·코인을 남기지 않는다. 죽인 것이 아니라 «안 부른 것» 으로 친다. */
+  function makeRoomForFoes(need) {
+    if (!V || !V.B) return 0;
+    let over = foeCount() + (need | 0) - skipCap();
+    if (over <= 0) return 0;
+    const B = V.B, bx = B.bounds;
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const cam = B.cam || { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    const hw = GS.W / z * .5, hh = GS.H / z * .5;
+    const cand = [];
+    for (const f of V.foes) {
+      if (f.dead || f.elite || f.boss || f.midboss) continue;
+      f.__sd = Math.hypot(f.x - cam.x, f.y - cam.y);
+      f.__so = (Math.abs(f.x - cam.x) > hw + f.r || Math.abs(f.y - cam.y) > hh + f.r) ? 1 : 0;
+      cand.push(f);
+    }
+    /* 화면 밖 → 먼 것 → 먼저 나온 것 순 */
+    cand.sort(function (a, b) {
+      if (a.__so !== b.__so) return b.__so - a.__so;
+      if (Math.abs(a.__sd - b.__sd) > 1) return b.__sd - a.__sd;
+      return a.id - b.id;
+    });
+    let n = 0;
+    for (const f of cand) {
+      if (over <= 0) break;
+      f.dead = true; f.hp = 0;
+      const i = V.foes.indexOf(f);
+      if (i >= 0) V.foes.splice(i, 1);
+      const k = B.balls.indexOf(f);
+      if (k >= 0) B.balls.splice(k, 1);
+      over--; n++;
+    }
+    return n;
+  }
   function foeCount() {
     let n = 0;
     for (const b of V.B.balls) if (b.vsFoe && !b.dead) n++;
@@ -29828,12 +29876,15 @@ const VSURV = (function () {
   function waveEliteCount(w) { return eliteLineup(w).length; }
   /* 웨이브가 시작하자마자 그 웨이브의 강적을 «빠짐없이» 부른다 —
      부른 만큼 V.waveSpawned 에 세어, waveTotal·클리어 조건과 어긋나지 않게 한다 (#11063) */
-  function spawnEliteLineup(w) {
+  function spawnEliteLineup(w, opt) {
     if (!V || V.over) return 0;
+    const cap = (opt && opt.cap != null) ? opt.cap : Infinity;   /* #11252 — 건너뛰기는 상한을 넘겨서 */
+    const silent = !!(opt && opt.silent);                        /* 배너는 건너뛰기 쪽에서 한 번만 */
     let n = 0;
     for (const kind of eliteLineup(w)) {
+      if (foeCount() >= cap) break;
       const p = spawnPos();
-      spawnAt(kind, p.x, p.y);
+      spawnAt(kind, p.x, p.y, silent);
       V.waveSpawned++;
       n++;
     }
@@ -29848,9 +29899,9 @@ const VSURV = (function () {
   /* #9707 — 보스 웨이브인가 (10 · 20 · 30) */
   function isBossWave(w) { return !!waveBossKind(w); }
   const FINAL_WAVE = 30;                  /* 이 웨이브를 다 잡으면 «스테이지 클리어» */
-  function spawnBatch(n) {
+  function spawnBatch(n, capOverride) {
     if (!V || V.over) return 0;
-    const cap = foeCap();
+    const cap = (capOverride != null) ? capOverride : foeCap();   /* #11252 — 건너뛰기만 skipCap() */
     let made = 0;
     for (let i = 0; i < n; i++) {
       /* #9288 — 그 웨이브에 배정된 마릿수를 넘겨서는 안 나온다 */
@@ -29863,7 +29914,7 @@ const VSURV = (function () {
     }
     return made;
   }
-  function spawnAt(kind, x, y) { return makeFoe(kind, x, y); }
+  function spawnAt(kind, x, y, silent) { return makeFoe(kind, x, y, silent); }
 
   function makeFoe(kindId, x, y, silent) {
     const B = V.B, k = FOES[kindId] || FOES.zombie;
@@ -29981,10 +30032,11 @@ const VSURV = (function () {
 
   /* #9721 — «다음 웨이브» 건너뛰기.
      · 지금 필드에 살아 있는 적(보스·잡몹)은 그대로 둔다 — 지우지 않는다.
-     · 웨이브 번호만 다음으로 올리고, 다음 웨이브의 적을 «위에 더» 부른다.
-     · 그 웨이브의 적 수(waveTotal)에도 다음 웨이브 몫을 더해,
-       남은 원래 적 + 새로 나온 적을 «모두» 잡아야 그다음 웨이브로 넘어간다.
-       (연속으로 여러 번 건너뛰어도 더해진 총합만큼만 스폰되므로 수가 꼬이지 않는다.)
+     · 웨이브 번호를 다음으로 올리고, 그 웨이브의 적(강적·잡몹)을 바로 부른다.
+     · #11252 — 큐는 «이번 웨이브 몫» 으로 다시 잡는다 (더하지 않는다).
+       더하던 예전 방식은 새 적이 필드 상한에 막혀도 숫자만 끝없이 불어나
+       «표시만 뜨고 적이 안 나오는» 상태를 만들었다. 지금은 남은 적 = 살아 있는 적 + 이번 웨이브 몫.
+     · 필드가 상한에 닿아 있으면 화면 밖 잡몹부터 자리를 비켜 주고, 그래도 부를 수 있게 skipCap() 까지 넘긴다.
      · 온라인에서는 방장만 — 게스트는 방장 스냅샷으로 따라온다. */
   function canSkipWave() {
     if (!V || V.over || V.paused) return false;
@@ -30000,20 +30052,47 @@ const VSURV = (function () {
     V.wave = n;
     V.skipCd = CFG.skipSec;
     V.skips = (V.skips | 0) + 1;
-    /* 살아 있는 적은 그대로 — 다음 웨이브 몫만 큐에 더한다 */
-    V.waveTotal += waveTotal(n);
-    UI.banner('WAVE ' + n + '  ·  건너뛰기', 1200);
-    SFX.play('select');
+    V.clearT = 0; V.spawnAcc = 0;
+    /* #11252 — 큐를 «이번에 더 부른 몫» 으로 다시 잡는다.
+       예전: V.waveTotal += waveTotal(n) — 15번 건너뛰면 16웨이브에 «남은 적 958» 이 되어,
+       그 숫자는 화면에만 뜨고 스폰은 동시 상한에 막혀 웨이브가 영영 끝나지 않았다.
+       이제 살아 있는 적은 그대로 두고(죽이지 않는다), 새 웨이브 몫만 큐에 다시 잡는다.
+       → 남은 적 숫자도 «필드 + 이번 웨이브 몫» 으로 끝없이 불어나지 않는다. */
+    V.waveTotal = 0;
+    V.waveSpawned = 0;
+    const cap = skipCap();
     const bk = waveBossKind(n);
+    let elites = 0, isBoss = false, isFinal = false, made = 0;
     if (bk) {
-      /* 다음이 보스 웨이브라면 보스 한 마리만 추가 (#9707) */
+      /* 다음이 보스 웨이브 — 보스 한 마리만 (#9707) */
+      makeRoomForFoes(1);
       const p = spawnPos();
-      spawnAt(bk, p.x, p.y);
-      V.waveSpawned += 1;
+      const fb = spawnAt(bk, p.x, p.y, true);   /* 배너는 아래에서 한 번만 */
+      V.waveTotal = 1; V.waveSpawned = 1;
+      isBoss = true;
+      isFinal = !!(FOES[bk] && FOES[bk].final);
+      /* 🏛 30웨이브 최종보스 — 건너뛰어 들어와도 «탑 3페이즈» 가 처음부터 시작된다.
+         (spawnAt 을 silent 로 부르면 makeFoe 안의 dioBegin 이 건너뛰어지므로 여기서 직접) */
+      if (isFinal && fb) dioBegin(V.B, fb);
+      /* 💀 웨이브가 넘어가면 흑발·사슬은 풀린다 (#11172 · #11194) */
+      for (const m of V.party) { m.vsBind = null; m.vsChain = null; }
     } else {
-      spawnEliteLineup(n);              /* 건너뛴 웨이브의 강적 몫도 그대로 (#11063) */
-      spawnBatch(2 + Math.min(8, n));
+      /* 그 웨이브의 강적(왕 첸·잭·두비) + 첫 무리 — 자리를 비켜 준 뒤 상한을 넘겨서 부른다 */
+      const horde = Math.min(150, 12 + n * 6);
+      const want = 2 + Math.min(8, n);
+      makeRoomForFoes(waveEliteCount(n) + want);
+      elites = spawnEliteLineup(n, { cap: cap, silent: true });   /* 건너뛴 웨이브의 강적 몫 (#11063) */
+      V.waveTotal = elites + horde;        /* 부른 강적은 큐에 세고, 나머지 잡몹은 아래에서 */
+      V.waveSpawned = elites;
+      made = spawnBatch(want, cap);
     }
+    /* 표시는 한 번만 — 강적·보스 배너가 «WAVE N · 건너뛰기» 를 덮어쓰지 않게 (#11252) */
+    let msg = '⏭ WAVE ' + n + ' · 건너뛰기';
+    if (isFinal) msg = '⏭ WAVE ' + n + ' · 👑 DIO!';
+    else if (isBoss) msg = '⏭ WAVE ' + n + ' · 💀 보스!';
+    else if (!elites && !made) msg += ' · 적이 가득';
+    UI.banner(msg, 1200);
+    SFX.play('select');
     updateHud();
     return V.wave;
   }
