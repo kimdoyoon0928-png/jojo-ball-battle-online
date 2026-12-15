@@ -29595,7 +29595,7 @@ const VSURV = (function () {
      ============================================================ */
   const ELEM = {
     zap: {
-      nm: '전격', ico: '⚸', short: '전격',
+      nm: '전격', ico: '🌩', short: '전격',
       chain: function (L) { return 1 + L; },              /* Lv1 → 2마리, Lv5 → 6마리 */
       dmgK: function (L) { return .30 + .06 * L; },
       range: 210, stun: .12, gap: .16
@@ -34211,7 +34211,7 @@ const VSURV = (function () {
     /* ⚔ 특수 능력·4타 특수기 위력 (#11512) — 스킬을 쓰는 맛이 나게 */
     out.push({ k: 'spow', ico: '⚔️', name: '특수 강화', desc: '특수 능력·4타 특수기 위력 +15%', max: 4 });
     /* ⚸🔥☠ 속성 능력 (#11509) — 적중할 때마다 전기·불·독이 터진다 */
-    out.push({ k: 'zap', ico: '⚸', name: '전격', tag: '속성', desc: '적중하면 번개가 주변 적에게 연쇄한다 (Lv 마다 +1마리 · 감전 경직)', max: 5 });
+    out.push({ k: 'zap', ico: '🌩', name: '전격', tag: '속성', desc: '적중하면 번개가 주변 적에게 연쇄한다 (Lv 마다 +1마리 · 감전 경직)', max: 5 });
     out.push({ k: 'fire', ico: '🔥', name: '화염', tag: '속성', desc: '적중한 적이 불타 지속 피해 · Lv2 부터 불티가 폭발한다', max: 5 });
     out.push({ k: 'poison', ico: '☠️', name: '맹독', tag: '속성', desc: '적중한 적이 중독되어 지속 피해 · 둔화 (Lv2 부터 중첩)', max: 5 });
     /* 스킬이 없는 모드(뱀서류)는 여기서 끝 — 아래 «숨 고르기»·스킬 강화 카드는 스킬용이다 */
