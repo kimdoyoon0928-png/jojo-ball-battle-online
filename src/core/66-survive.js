@@ -188,6 +188,54 @@ const VSURV = (function () {
     w: 9               /* 몸 굵기(px · 몸 반지름 82 기준) */
   };
 
+  /* ============================================================
+     🦇 30웨이브 최종보스 DIO — «탑 위의 왕» (#11281 · #11294)
+     ------------------------------------------------------------
+     사용자가 정한 그대로:
+       ① 30웨이브가 시작되면 아레나 가운데에 DIO 가 서고, 발밑에서 거대한
+          고대 석탑이 솟아올라 DIO 를 위로 들어 올린다. 탑 위에 있는 동안
+          (1·2페이즈) DIO 는 «완전 무적» — 때려도 피해가 0 이고 움직이지 않는다.
+       ② 1차 군단 — 경찰(ghoul) 100 · 4인조(zombie) 100 · 아담스(adams) 100 = 300.
+          300 을 한 프레임에 만들면 폰이 죽으므로 «예약 300 · 필드 상한» 으로 나눠 부른다.
+       ③ 다 잡으면 2차 군단 — 왕첸(elite) 50 · 잭(jack) 30 · 두비(doobie) 10 = 90.
+       ④ 90 을 다 잡으면 탑이 내려가고, 가운데 DIO «앞에» 타커스·브루포드가 함께 선다.
+          이때부터 DIO 를 때릴 수 있고, DIO 는 네 가지 기술을 쓴다.
+            · 공열안자경 — 눈에서 나가는 붉은 관통 레이저 «두 줄»
+            · 기화냉동법 — 냉기 파동에 닿으면 얼음에 갇힌다
+            · 칼 던지기  — 은빛 단검을 부채꼴로
+            · 돌진 → 무다무다 러쉬 (#11294) — 달려들어 닿으면 무다무다 연타
+       ⑤ HP 가 1 이 되면 더는 죽지 않고 «다음에 보자! WRYYYY!» 를 외치며
+          하늘로 날아가 사라진다 → 30웨이브 클리어.
+     ============================================================ */
+  const DIO = {
+    riseDur: 1.55,       /* 탑이 솟아오르는 시간(초) */
+    riseH: 460,          /* 탑이 DIO 를 들어 올리는 높이 (무대 px · S 배) */
+    fallDur: 1.25,       /* 탑이 내려가는 시간(초) */
+    armyCap: 46,         /* 필드에 동시에 세워 두는 군단원 상한 — 폰 렉 방지 */
+    spawnRate: 9,        /* 초당 보충 소환 수 */
+    gap: .95,            /* 기술 사이 최소 쉼(초) */
+    escapeDur: 1.55,     /* 도망 — 하늘로 날아가 사라지는 시간 */
+    groundY: .44         /* 아레나 세로에서 DIO 가 서는 자리 (탑이 위로 솟을 자리를 남긴다) */
+  };
+  /* 1차 군단 300 · 2차 군단 90 — 사용자가 정한 마릿수 그대로 */
+  const DIO1 = [['ghoul', 100], ['zombie', 100], ['adams', 100]];
+  const DIO2 = [['elite', 50], ['jack', 30], ['doobie', 10]];
+  const DIOATK = {
+    /* 👁 공열안자경 — 눈에서 나가는 붉은 관통 레이저 «두 줄» */
+    eye:    { cd: 7.2,  wind: .80, dur: 1.00, tick: .14, dmg: .11, hw: 24, sweep: .16 },
+    /* ❄ 기화냉동법 — 발밑에서 퍼지는 냉기 파동 → 닿으면 얼음에 갇힌다 */
+    freeze: { cd: 10.5, wind: .62, dur: .55, r: 300, dmg: .95, stun: 1.25, ice: 1.45 },
+    /* 🔪 칼 던지기 — 은빛 단검 일곱 자루를 부채꼴로 */
+    knife:  { cd: 4.6,  wind: .38, n: 7, spread: .155, spd: 400, dmg: .55, life: 1.8, r: 11 },
+    /* 💨 돌진 — 닿으면 무다무다 러쉬로 이어진다 (#11294) */
+    dash:   { cd: 6.8,  wind: .55, dur: .34, spd: 980, reach: 560, dmg: .80 }
+  };
+  /* 👊 무다무다 러쉬 — 돌진이 닿은 뒤 그 앞에서 고속 연타, 마지막에 날려 버린다 */
+  const RUSH = { dur: 1.35, gap: .068, max: 20, dmg: .085, knock: 640, fin: .45, lock: .24 };
+  /* 스냅샷에 실을 기술 코드 — 손님 화면도 같은 그림을 그린다 */
+  const DIO_CODE = { eye: 1, freeze: 2, knife: 3, dash: 4, rush: 5 };
+  const DIO_NAME = { 1: 'eye', 2: 'freeze', 3: 'knife', 4: 'dash', 5: 'rush' };
+
   /* 경찰봉 그림 — BATON_SRC(build_online.py 가 심는다) 하나만 지연 로딩한다 */
   let BATON_IMG = null, BATON_TRIED = false;
   function batonImg() {
@@ -654,6 +702,8 @@ const VSURV = (function () {
       awk: 0, awkT: 0, awkMoteT: 0, awkEndPend: false, awNoGainT: 0,
       specialT: 0, specialCd: 0, specialFlash: 0,
       freezeT: 0, shockT: 0, bleed: null, nameT: k.boss || k.midboss ? 2.2 : k.elite ? 1.4 : 0,
+      /* 🏛 최종보스 DIO — 탑 위로 떠 있는 높이(무대 px) · 무적 표시 (#11281) */
+      dz: 0, dioGuard: 0,
       /* 👮 경찰봉 · 💥 돌진 · 👅 혀 채찍 · 💚 팀 힐 · 🔪 칼 · 🐍 뱀
          (#11085 · #11105 · #11131 · #11140 · #11153 · #11156)
          ⚠️ 이 블록은 리터럴의 «맨 끝» 에 둔다 — 위쪽에 charge 같은 이름을 쓰면
@@ -676,10 +726,14 @@ const VSURV = (function () {
     } else if (k.final) {
       V.boss = b;
       V.finalBoss = b;
-      if (!silent) UI.banner('👑 최종보스 DIO 강림!!', 2000);
-      SFX.play('bdstart');
-      B.flash = Math.max(B.flash, .3); B.flashColor = '#ffa42a';
-      B.shake = Math.max(B.shake, 12 * S);
+      if (!silent) {
+        UI.banner('👑 최종보스 DIO 강림!!', 2000);
+        SFX.play('bdstart');
+        B.flash = Math.max(B.flash, .3); B.flashColor = '#ffa42a';
+        B.shake = Math.max(B.shake, 12 * S);
+        /* 🏛 탑 3페이즈 시작 (#11281) — 아레나 가운데에서 탑이 솟아오른다 */
+        dioBegin(B, b);
+      }
     } else if (k.boss) {
       V.boss = b;
       if (!silent) UI.banner('😈 DIO 강림!', 1500);
@@ -805,7 +859,9 @@ const VSURV = (function () {
       /* #9288 — 시간이 아니라 «그 웨이브 적을 다 잡으면» 다음 웨이브.
          배정된 마릿수를 다 스폰하고, 살아 있는 적이 하나도 없으면 클리어. */
       const left = V.waveTotal - V.waveSpawned;
-      if (left > 0) {
+      /* 🏛 30웨이브 DIO 가 탑에 있거나 싸우는 동안은 «일반 스폰 없음». (#11281)
+         소환수 300 · 90 은 DIO 가 자기 페이즈에 맞춰 직접 부른다. */
+      if (left > 0 && !V.dio) {
         const rate = (2.4 + V.wave * .9) * (V.party.length > 1 ? 1 + (V.party.length - 1) * .16 : 1);
         V.spawnAcc += dt * rate;
         while (V.spawnAcc >= 1) {
@@ -827,6 +883,9 @@ const VSURV = (function () {
       }
     }
 
+    /* 🏛 최종보스 DIO — 탑 상승 · 군단 300/90 · 탑 하강 · 지상전 4기술 · 도망 (#11281)
+       무적 판정을 «맞기 전에» 세워야 하므로 updateBattle 보다 먼저 돈다. */
+    dioTick(B, dt);
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
     updateBattle(B, dt);
     /* 🔪🐍 잭의 칼 · 두비의 뱀 — 적이 던진 것의 이동과 판정 (#11153 · #11156) */
@@ -2598,6 +2657,600 @@ const VSURV = (function () {
     }
   }
 
+  /* ============================================================
+     🦇 최종보스 DIO — 탑 3페이즈 상태 기계 (#11281 · #11294)
+     ------------------------------------------------------------
+     상태는 V.dio 하나에 모아 둔다. 방장이 상태를 굴리고, 손님은 vsApply 가
+     받은 값으로 «같은 그림» 만 그린다(ghost). 그래서 예고선·빔·돌진·무다무다가
+     양쪽 화면에서 같은 박자로 보인다.
+     ============================================================ */
+  function armyQueue(list) {
+    const q = [];
+    for (const it of list) q.push({ k: it[0], n: it[1] });
+    return q;
+  }
+  function armyTotal(list) {
+    let t = 0;
+    for (const it of list) t += it[1];
+    return t;
+  }
+  /* 예약된 군단에서 «한 마리» 꺼낸다 — 세 종류가 골고루 섞이게 돌아가며 */
+  function dioNextKind(d) {
+    const q = d.q || [];
+    for (let i = 0; i < q.length; i++) {
+      const j = ((d.qi | 0) + i) % q.length;
+      if (q[j].n > 0) {
+        q[j].n--;
+        d.qi = (j + 1) % q.length;
+        return q[j].k;
+      }
+    }
+    return null;
+  }
+  /* 이번 페이즈에 아직 살아 있는(안 잡힌) 소환수 */
+  function dioLeft() {
+    const d = V && V.dio;
+    return d ? Math.max(0, (d.tot | 0) - (d.killed | 0)) : 0;
+  }
+  /* DIO 의 «지금 화면 위치» — 탑 위·도망 중에는 dz 만큼 떠 있다 */
+  function dioVisY(f) { return f.y - (f.dz || 0); }
+
+  /* 30웨이브가 시작되며 DIO 가 나올 때 — 탑 연출을 처음부터 세운다 */
+  function dioBegin(B, b) {
+    if (!V || !b) return null;
+    const S = GS.S, bx = B.bounds;
+    /* 아레나 «가운데» 에 서고, 탑이 솟을 자리를 위로 남긴다 */
+    b.x = bx.x + bx.w * .5;
+    b.y = bx.y + bx.h * DIO.groundY;
+    b.vx = 0; b.vy = 0; b.dz = 0;
+    b.isDio = 1; b.dioGuard = 1;
+    b.hp = b.maxHp;
+    const d = {
+      b: b, ph: 0, phT: 0, dz: 0, rise: 0, desc: 0, esc: 0,
+      q: [], qi: 0, tot: 0, spawned: 0, killed: 0, spawnAcc: 0,
+      act: null, gap: 0, beams: false, beamAcc: 0, beamAng: 0,
+      cd: { eye: 2.6, freeze: 5.2, knife: 1.8, dash: 3.4 },
+      tgt: null, quote: 0, ghost: false
+    };
+    V.dio = d;
+    /* 발밑에서 탑이 솟기 시작하는 순간 */
+    const gy = b.y + b.r * .5;
+    addFx(B, { t: 'shockwave', x: b.x, y: gy, r: b.r * 3.6, life: .7, dur: .7, color: '#d8cbb4' });
+    addFx(B, { t: 'ring', x: b.x, y: gy, r: b.r * .35, r2: b.r * 3.2, life: .7, dur: .7, color: '#ffe38a', w: 5 * S });
+    sparks(B, b.x, gy, 26, '#e6d6b4', 2);
+    B.shake = Math.max(B.shake, 14 * S);
+    B.flash = Math.max(B.flash, .18); B.flashColor = '#ffa42a';
+    SFX.play('slam');
+    return d;
+  }
+
+  /* 페이즈를 옮긴다 — 1 · 2 · 3(탑 하강) · 5(도망) */
+  function dioPhase(n) {
+    const d = V && V.dio;
+    if (!d) return;
+    const B = V.B, b = d.b, S = GS.S;
+    const bx = B.bounds;
+    /* 막 잡은 페이즈가 «덜 잡혔는데» 넘어가지 않도록 — 남은 수를 다시 센다 */
+    d.ph = n; d.phT = 0; d.act = null; d.beams = false; d.gap = 0; d.spawnAcc = 0;
+    if (n === 1) {
+      d.q = armyQueue(DIO1); d.qi = 0;
+      d.tot = armyTotal(DIO1); d.spawned = 0; d.killed = 0; d.spawnAcc = 7;
+      b.dioGuard = 1;
+      UI.banner('1차 군단 300!', 1900);
+      SFX.play('bdstart');
+      addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .5, r2: b.r * 2.6, life: .5, dur: .5, color: '#ffd76a', w: 3.4 * S });
+      return;
+    }
+    if (n === 2) {
+      d.q = armyQueue(DIO2); d.qi = 0;
+      d.tot = armyTotal(DIO2); d.spawned = 0; d.killed = 0; d.spawnAcc = 7;
+      b.dioGuard = 1;
+      UI.banner('2차 군단 90!', 1900);
+      SFX.play('bdstart');
+      addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .5, r2: b.r * 3, life: .55, dur: .55, color: '#c48bff', w: 4 * S });
+      sparks(B, b.x, dioVisY(b), 24, '#c9a6ff', 1.8);
+      B.shake = Math.max(B.shake, 10 * S);
+      return;
+    }
+    if (n === 3) {
+      /* 90 을 다 잡았다 — 탑이 내려가고 DIO «앞에» 타커스 · 브루포드가 선다 */
+      d.desc = 0;
+      UI.banner('DIO 가 내려온다!', 1800);
+      SFX.play('bdfin');
+      B.flash = Math.max(B.flash, .22); B.flashColor = '#ffa42a';
+      B.shake = Math.max(B.shake, 12 * S);
+      const me = V.party[0] || b;
+      const ang = Math.atan2(me.y - b.y, me.x - b.x) || Math.PI / 2;
+      const ax = Math.cos(ang), ay = Math.sin(ang);
+      const px = -Math.sin(ang), py = Math.cos(ang);
+      const put = function (kind, off) {
+        const x = clamp(b.x + ax * 250 * S + px * off * S, bx.x + 40 * S, bx.x + bx.w - 40 * S);
+        const y = clamp(b.y + ay * 250 * S + py * off * S, bx.y + 40 * S, bx.y + bx.h - 40 * S);
+        const f = makeFoe(kind, x, y, true);
+        f.dioGuard = 0;
+        addFx(B, { t: 'poof', x: x, y: y, r: f.r * 2, life: .34, dur: .34, color: '#c9a6ff' });
+        addFx(B, { t: 'ring', x: x, y: y, r: f.r * .5, r2: f.r * 2.2, life: .36, dur: .36, color: f.char.color, w: 2.6 * S });
+        sparks(B, x, y, 16, f.char.color, 1.6);
+        return f;
+      };
+      put('tarkus', -120);
+      put('bruford', 120);
+      V.boss = b;              /* 중간보스가 보스 바를 가져가지 않게 — 다시 DIO */
+      if (B.nums.length < 18) B.nums.push({ x: b.x, y: dioVisY(b) - b.r - 24 * S, vx: 0, vy: -30, life: 1.3, max: 1.3, text: '타커스 · 브루포드 참전!', color: '#ffd27a', size: 13 });
+      return;
+    }
+    if (n === 5) {
+      d.ph = 5; d.esc = 0; d.quote = 3.4; d.beams = false;
+      b.hp = 1; b.invulnT = 1e6; b.dioGuard = 1; b.dmg = 0;
+      b.vx = 0; b.vy = 0;
+      V.boss = b;
+      UI.banner('다음에 보자! WRYYYY!', 2600);
+      SFX.play('bdfin');
+      B.flash = Math.max(B.flash, .38); B.flashColor = '#ffa42a';
+      B.shake = Math.max(B.shake, 18 * S);
+      addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .4, r2: b.r * 3.4, life: .6, dur: .6, color: '#ffd76a', w: 5 * S });
+      addFx(B, { t: 'poof', x: b.x, y: dioVisY(b), r: b.r * 1.8, life: .5, dur: .5, color: '#ffb95a' });
+      sparks(B, b.x, dioVisY(b), 30, '#ffe38a', 2.2);
+      if (B.nums.length < 18) B.nums.push({ x: b.x, y: dioVisY(b) - b.r - 30 * S, vx: 0, vy: -26, life: 1.6, max: 1.6, text: '다음에 보자! WRYYYY!', color: '#ffd76a', size: 17 });
+    }
+  }
+
+  /* 매 프레임 — 방장만 */
+  function dioTick(B, dt) {
+    const d = V && V.dio;
+    if (!d) return;
+    const b = d.b;
+    if (!b) { V.dio = null; return; }
+    d.phT += dt;
+    const S = GS.S;
+    /* ① 탑이 솟아오른다 */
+    if (d.ph === 0) {
+      d.rise = Math.min(1, d.rise + dt / DIO.riseDur);
+      const e = 1 - Math.pow(1 - d.rise, 3.1);        /* 빠르게 솟았다가 부드럽게 */
+      d.dz = DIO.riseH * S * e;
+      b.dz = d.dz;
+      b.invulnT = 1e6; b.dioGuard = 1;
+      b.vx = 0; b.vy = 0;
+      if (d.rise > .18 && !d.dust) {
+        d.dust = 1;
+        B.shake = Math.max(B.shake, 10 * S);
+        addFx(B, { t: 'shockwave', x: b.x, y: b.y + b.r * .5, r: b.r * 4.2, life: .5, dur: .5, color: '#cfc0a6' });
+        sparks(B, b.x, b.y + b.r * .4, 18, '#d8c9ad', 1.7);
+      }
+      if (d.rise >= 1) dioPhase(1);
+      return;
+    }
+    /* ② ③ 탑 위 — 완전 무적 · 제자리 · 군단 소환 */
+    if (d.ph === 1 || d.ph === 2) {
+      b.invulnT = 1e6; b.dioGuard = 1;
+      b.vx = 0; b.vy = 0;
+      b.dz = DIO.riseH * S;
+      d.dz = b.dz;
+      dioSpawnTick(B, dt);
+      if (d.tot > 0 && d.tot - d.killed <= 0) {
+        if (d.ph === 1) dioPhase(2);
+        else dioPhase(3);
+      }
+      return;
+    }
+    /* ④ 탑이 내려온다 → 지상전 */
+    if (d.ph === 3) {
+      b.invulnT = 1e6; b.dioGuard = 1;
+      d.desc = Math.min(1, d.desc + dt / DIO.fallDur);
+      const e = Math.pow(d.desc, 1.9);
+      d.dz = DIO.riseH * S * (1 - e);
+      b.dz = d.dz;
+      b.vx = 0; b.vy = 0;
+      if (d.desc >= 1 && !d.landed) {
+        d.landed = 1;
+        b.dz = 0; d.dz = 0;
+        b.dioGuard = 0; b.invulnT = 0;
+        d.ph = 4; d.phT = 0; d.gap = 1.0;
+        B.shake = Math.max(B.shake, 20 * S);
+        B.hitStop = Math.max(B.hitStop, .07);
+        addFx(B, { t: 'shockwave', x: b.x, y: b.y + b.r * .5, r: b.r * 4.4, life: .6, dur: .6, color: '#ffb03a' });
+        addFx(B, { t: 'slam', x: b.x, y: b.y + b.r * .3, r: b.r * .5, life: .55, dur: .55, color: '#ffd27a' });
+        sparks(B, b.x, b.y + b.r * .4, 30, '#ffd27a', 2.2);
+        SFX.play('slam');
+      }
+      return;
+    }
+    /* ⑤ 지상전 — 네 가지 기술 */
+    if (d.ph === 4) {
+      b.dioGuard = 0;
+      dioBeamTick(B, dt);
+      dioPattern(B, b, dt);
+      return;
+    }
+    /* ⑥ 도망 — 하늘로 */
+    if (d.ph === 5) dioEscapeTick(B, dt);
+  }
+
+  /* 예약된 군단을 «필드 상한» 안에서 계속 보충한다 */
+  function dioSpawnTick(B, dt) {
+    const d = V.dio;
+    if (!d) return;
+    let left = (d.tot | 0) - (d.spawned | 0);
+    if (left <= 0) return;
+    const cap = Math.min(foeCap(), DIO.armyCap);
+    d.spawnAcc += dt * DIO.spawnRate;
+    let guard = 0;
+    while (d.spawnAcc >= 1 && guard++ < 14) {
+      if (left <= 0) break;
+      if (foeCount() >= cap) { d.spawnAcc = 0; break; }
+      const k = dioNextKind(d);
+      if (!k) break;
+      d.spawnAcc -= 1;
+      const pos = spawnPos();
+      const f = makeFoe(k, pos.x, pos.y, true);
+      f.dioMin = 1;
+      f.dioPh = d.ph;
+      d.spawned++;
+      left--;
+    }
+  }
+
+  /* ============================================================
+     🦇 DIO 의 네 가지 기술 (#11281 ⑤ · #11294)
+     ------------------------------------------------------------
+     쿨은 «맞아서 경직된 동안에도» 돈다 (브루포드·타커스와 같은 방식).
+     동작은 d.act 하나로 굴리고, 그림은 d.act 만 보고 그린다 —
+     그래서 손님 화면도 같은 예고선·빔·돌진을 그린다.
+     ============================================================ */
+  function dioPattern(B, b, dt) {
+    const d = V.dio;
+    if (!d || d.ph !== 4) return;
+    const S = GS.S;
+    if (!b || b.dead) return;
+    if (d.act) { dioAct(B, dt, d); return; }
+    for (const k in d.cd) d.cd[k] = Math.max(0, d.cd[k] - dt);
+    if (d.gap > 0) { d.gap = Math.max(0, d.gap - dt); return; }
+    const n = partyNearest(b);
+    if (!n.p) return;
+    const ready = [];
+    if (d.cd.dash <= 0 && n.d < DIOATK.dash.reach * S && n.d > 120 * S) ready.push('dash');
+    if (d.cd.eye <= 0) ready.push('eye');
+    if (d.cd.freeze <= 0 && n.d < DIOATK.freeze.r * S * 1.2) ready.push('freeze');
+    if (d.cd.knife <= 0) ready.push('knife');
+    if (!ready.length) return;
+    const k = ready[(Math.random() * ready.length) | 0];
+    const ang = Math.atan2(n.p.y - b.y, n.p.x - b.x);
+    d.act = {
+      k: k, t: 0, ang: ang, fired: false, n: 0, next: 0, hits: 0,
+      tx: n.p.x, ty: n.p.y, tgt: null
+    };
+    d.cd[k] = DIOATK[k].cd + rnd(-.9, 1.6);
+    b.face = ang; b.vx = 0; b.vy = 0;
+    if (k === 'dash' || k === 'freeze') SFX.play('whiff');
+    else if (k === 'eye') SFX.play('zap');
+    else SFX.play('whiff');
+    if (B.nums.length < 16) {
+      const nm = k === 'eye' ? '공열안자경' : k === 'freeze' ? '기화냉동법' : k === 'knife' ? '칼 던지기!' : '돌진! — 무다무다';
+      B.nums.push({ x: b.x, y: dioVisY(b) - b.r - 26 * S, vx: 0, vy: -40, life: .85, max: .85, text: nm, color: k === 'freeze' ? '#9fe0ff' : k === 'knife' ? '#dfe9ff' : '#ffd27a', size: 12 });
+    }
+  }
+
+  function dioAct(B, dt, d) {
+    const b = d.b, S = GS.S, A = d.act;
+    A.t += dt;
+    const C = DIOATK[A.k] || DIOATK.knife;
+    /* 👁 공열안자경 — 예고선 → 두 줄 발사 → 서서히 쓸기 */
+    if (A.k === 'eye') {
+      if (!A.fired && A.t >= C.wind) {
+        A.fired = true;
+        d.beams = true; d.beamAcc = 0; d.beamAng = A.ang;
+        b.castFlash = .3;
+        const o = dioEyePos(b, A.ang, 0);
+        addFx(B, { t: 'ring', x: o.x, y: o.y, r: b.r * .2, r2: b.r * 1.6, life: .3, dur: .3, color: '#ff2a3f', w: 3 * S });
+        sparks(B, o.x, o.y, 14, '#ff5a6a', 1.4);
+        B.shake = Math.max(B.shake, 9 * S);
+        B.flash = Math.max(B.flash, .09); B.flashColor = '#ff2a3f';
+        SFX.play('beam');
+      }
+      if (A.fired) {
+        A.ang += Math.cos(A.t * 2.6) * C.sweep * dt;
+        d.beamAng = A.ang;
+        b.face = A.ang;
+      }
+      if (A.t >= C.wind + C.dur) {
+        d.beams = false;
+        d.act = null; d.gap = DIO.gap;
+      }
+      return;
+    }
+    /* ❄ 기화냉동법 — 냉기를 모아 터뜨린다 */
+    if (A.k === 'freeze') {
+      if (!A.fired && A.t >= C.wind) { A.fired = true; dioFreezeFire(B, d); }
+      if (A.t >= C.wind + C.dur + .3) { d.act = null; d.gap = DIO.gap; }
+      return;
+    }
+    /* 🔪 칼 던지기 — 부채꼴로 일곱 자루 */
+    if (A.k === 'knife') {
+      if (!A.fired && A.t >= C.wind) {
+        A.fired = true;
+        const n = partyNearest(b);
+        if (n.p) A.ang = Math.atan2(n.p.y - b.y, n.p.x - b.x);
+        dioKnifeFire(B, d);
+      }
+      if (A.t >= C.wind + .5) { d.act = null; d.gap = .55; }
+      return;
+    }
+    /* 💨 돌진 → 무다무다 러쉬 (#11294) */
+    if (A.k === 'dash') {
+      if (!A.fired && A.t >= C.wind) {
+        A.fired = true;
+        const n = partyNearest(b);
+        if (n.p) A.ang = Math.atan2(n.p.y - b.y, n.p.x - b.x);
+        b.face = A.ang;
+        B.shake = Math.max(B.shake, 8 * S);
+        addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .5, r2: b.r * 1.9, life: .3, dur: .3, color: '#ffb95a', w: 3 * S });
+        sparks(B, b.x - Math.cos(A.ang) * b.r * .6, b.y - Math.sin(A.ang) * b.r * .6, 14, '#ffd27a', 1.6);
+        SFX.play('whiff');
+      }
+      if (A.fired) {
+        const sp = C.spd * S;
+        b.x += Math.cos(A.ang) * sp * dt;
+        b.y += Math.sin(A.ang) * sp * dt;
+        const bx2 = B.bounds, rr = b.r;
+        if (b.x - rr < bx2.x) b.x = bx2.x + rr;
+        if (b.x + rr > bx2.x + bx2.w) b.x = bx2.x + bx2.w - rr;
+        if (b.y - rr < bx2.y) b.y = bx2.y + rr;
+        if (b.y + rr > bx2.y + bx2.h) b.y = bx2.y + bx2.h - rr;
+        const hit = dioDashHit(B, d);
+        if (hit) { dioRushStart(B, d, hit); return; }
+        if (A.t >= C.wind + C.dur) {
+          d.act = null; d.gap = .6;
+          addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 1.4, life: .3, dur: .3, color: '#ffd27a' });
+        }
+      }
+      return;
+    }
+    /* 👊 무다무다 러쉬 */
+    if (A.k === 'rush') { dioRushTick(B, dt, d); return; }
+    d.act = null;
+  }
+
+  /* 눈 위치 — 조준 방향의 «양옆» 으로 살짝 벌려 두 줄을 만든다 */
+  function dioEyePos(b, ang, off) {
+    const r = b.r, fy = dioVisY(b);
+    const ex = b.x + Math.cos(ang) * r * .44;
+    const ey = fy - r * .28 + Math.sin(ang) * r * .44;
+    const px = -Math.sin(ang), py = Math.cos(ang);
+    const k = off * r * .42;
+    return { x: ex + px * k, y: ey + py * k };
+  }
+
+  /* 레이저가 벽에 닿는 거리 */
+  function dioBeamLen(B, x, y, ang) {
+    const bx = B.bounds, dx = Math.cos(ang), dy = Math.sin(ang);
+    let L = 2000;
+    if (dx > 1e-6) L = Math.min(L, (bx.x + bx.w - x) / dx);
+    else if (dx < -1e-6) L = Math.min(L, (bx.x - x) / dx);
+    if (dy > 1e-6) L = Math.min(L, (bx.y + bx.h - y) / dy);
+    else if (dy < -1e-6) L = Math.min(L, (bx.y - y) / dy);
+    return Math.max(20 * GS.S, L);
+  }
+  /* 두 줄의 양 끝 — 그리기와 판정이 같은 식을 쓴다 */
+  function dioBeamSeg(B, d) {
+    const b = d.b, ang = (d.act && d.act.k === 'eye') ? d.act.ang : (d.beamAng || 0);
+    const out = [];
+    for (let i = -1; i <= 1; i += 2) {
+      const o = dioEyePos(b, ang, i);
+      const L = dioBeamLen(B, o.x, o.y, ang);
+      out.push({ x1: o.x, y1: o.y, x2: o.x + Math.cos(ang) * L, y2: o.y + Math.sin(ang) * L });
+    }
+    return out;
+  }
+  /* 켜져 있는 동안의 피해 틱 */
+  function dioBeamTick(B, dt) {
+    const d = V.dio;
+    if (!d || !d.beams || !d.act || d.act.k !== 'eye') return;
+    if (d.act.t < DIOATK.eye.wind) return;
+    const S = GS.S, b = d.b, C = DIOATK.eye;
+    const segs = dioBeamSeg(B, d);
+    d.beamAcc -= dt;
+    if (d.beamAcc > 0) return;
+    d.beamAcc = C.tick;
+    const dmg = b.dmg * C.dmg;
+    let hit = 0;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      let on = false;
+      for (const s of segs) {
+        if (distToSegment(p.x, p.y, s.x1, s.y1, s.x2, s.y2) <= p.r + C.hw * S) { on = true; break; }
+      }
+      if (!on) continue;
+      p.invulnT = 0;
+      hurtParty(B, p, b, C.dmg);
+      sparks(B, p.x, p.y, 3, '#ff5a6a', 1.1);
+      hit++;
+    }
+    if (hit) { B.shake = Math.max(B.shake, 2.6 * S); B.hitStop = Math.max(B.hitStop, .012); }
+  }
+
+  /* ❄ 기화냉동법 — 반경 안의 모두가 얼음에 갇힌다 */
+  function dioFreezeFire(B, d) {
+    const b = d.b, S = GS.S, C = DIOATK.freeze;
+    const R = C.r * S, fy = b.y + b.r * .4;
+    d.freezeT = C.dur + .4;
+    d.freezeX = b.x; d.freezeY = fy; d.freezeR = R;
+    addFx(B, { t: 'shockwave', x: b.x, y: fy, r: R * 1.15, life: .55, dur: .55, color: '#bfe9ff' });
+    addFx(B, { t: 'ring', x: b.x, y: fy, r: b.r * .4, r2: R, life: .5, dur: .5, color: '#9fe0ff', w: 5 * S });
+    addFx(B, { t: 'poof', x: b.x, y: fy, r: R * .9, life: .45, dur: .45, color: '#d8f2ff' });
+    sparks(B, b.x, fy, 26, '#d8f2ff', 2);
+    sparks(B, b.x, fy, 16, '#6fd0ff', 1.7);
+    B.shake = Math.max(B.shake, 11 * S);
+    B.flash = Math.max(B.flash, .12); B.flashColor = '#bfe9ff';
+    SFX.play('icebreak');
+    let n = 0;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      if (dist(b.x, fy, p.x, p.y) > R + p.r) continue;
+      p.invulnT = 0;
+      hurtParty(B, p, b, C.dmg);
+      if (p.dead) continue;
+      /* 얼음에 갇힌다 — 이동도 공격도 멈춘다 */
+      p.stun = Math.max(p.stun || 0, C.stun);
+      p.freezeT = Math.max(p.freezeT || 0, C.ice);
+      p.vx = 0; p.vy = 0;
+      addFx(B, { t: 'ice', x: p.x, y: p.y, r: p.r * 1.1, r2: p.r * 2, life: C.ice, dur: C.ice, color: '#bfe9ff' });
+      if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 10, vx: 0, vy: -50, life: .95, max: .95, text: '빙결!', color: '#9fe0ff', size: 13 });
+      n++;
+    }
+    if (n) B.shake = Math.max(B.shake, 14 * S);
+  }
+
+  /* 🔪 칼 던지기 — 은빛 단검 부채꼴 */
+  function dioKnifeFire(B, d) {
+    const b = d.b, S = GS.S, C = DIOATK.knife, A = d.act;
+    if (!V.shots) V.shots = [];
+    if (V.shots.length > 56) V.shots.splice(0, V.shots.length - 56);
+    for (let i = 0; i < C.n; i++) {
+      const a = A.ang + (i - (C.n - 1) / 2) * C.spread;
+      V.shots.push({
+        k: 'knife',
+        x: b.x + Math.cos(a) * b.r * .92, y: dioVisY(b) + Math.sin(a) * b.r * .92,
+        vx: Math.cos(a) * C.spd * S, vy: Math.sin(a) * C.spd * S,
+        ang: a, t: 0, r: C.r * S, life: C.life, dmg: C.dmg, owner: b, ph: rnd(0, 6.3)
+      });
+    }
+    addFx(B, { t: 'ring', x: b.x + Math.cos(A.ang) * b.r * .7, y: dioVisY(b) + Math.sin(A.ang) * b.r * .7, r: 8 * S, r2: 42 * S, life: .26, dur: .26, color: '#dfe9ff', w: 2.6 * S });
+    sparks(B, b.x + Math.cos(A.ang) * b.r * .8, dioVisY(b) + Math.sin(A.ang) * b.r * .8, 10, '#dfe9ff', 1.2);
+    SFX.play('shoot');
+  }
+
+  /* 돌진이 몸에 닿았나 — 닿은 사람 중 가장 가까운 한 명 */
+  function dioDashHit(B, d) {
+    const b = d.b;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const dd = dist(b.x, b.y, p.x, p.y);
+      if (dd <= b.r * .86 + p.r + 6 * GS.S) return p;
+    }
+    return null;
+  }
+
+  /* 👊 무다무다 러쉬 시작 — 닿은 순간부터 대상 앞에서 연타 */
+  function dioRushStart(B, d, p) {
+    const b = d.b, S = GS.S;
+    const ang = Math.atan2(p.y - b.y, p.x - b.x);
+    d.act = { k: 'rush', t: 0, ang: ang, next: 0, hits: 0, tgt: p, fired: true, tx: p.x, ty: p.y };
+    d.tgt = p;
+    d.cd.dash = DIOATK.dash.cd + 2.4;      /* 러쉬 뒤에는 더 쉰다 */
+    d.gap = 1.5;
+    b.face = ang; b.vx = 0; b.vy = 0;
+    p.invulnT = 0;
+    hurtParty(B, p, b, DIOATK.dash.dmg);
+    if (!p.dead) {
+      p.stun = Math.max(p.stun || 0, RUSH.lock);
+      p.vx = 0; p.vy = 0;
+    }
+    addFx(B, { t: 'impact', x: p.x, y: p.y, r: p.r * 1.6, life: .3, dur: .3, color: '#ffd27a' });
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .5, r2: p.r * 2.6, life: .3, dur: .3, color: '#ffb95a', w: 3 * S });
+    sparks(B, p.x, p.y, 14, '#ffd27a', 1.6);
+    B.shake = Math.max(B.shake, 16 * S);
+    B.hitStop = Math.max(B.hitStop, .06);
+    SFX.play('heavy');
+    UI.banner('무다무다무다!', 900);
+    if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 22 * S, vx: 0, vy: -30, life: 1.0, max: 1.0, text: '무다무다무다!', color: '#ffd76a', size: 15 });
+  }
+
+  /* 👊 무다무다 러쉬 — 고속 연타 → 마지막 한 방에 날아간다 */
+  function dioRushTick(B, dt, d) {
+    const b = d.b, S = GS.S, A = d.act;
+    const p = A.tgt;
+    if (!p || p.dead) {
+      d.act = null; d.gap = .8; d.tgt = null;
+      return;
+    }
+    A.tx = p.x; A.ty = p.y;
+    /* 대상 «바로 앞» 에 붙어 선다 */
+    const dx = Math.cos(A.ang), dy = Math.sin(A.ang);
+    const near = p.r + b.r * .72;
+    b.x = clamp(p.x - dx * near, B.bounds.x + b.r, B.bounds.x + B.bounds.w - b.r);
+    b.y = clamp(p.y - dy * near, B.bounds.y + b.r, B.bounds.y + B.bounds.h - b.r);
+    b.vx = 0; b.vy = 0;
+    b.face = A.ang;
+    p.stun = Math.max(p.stun || 0, RUSH.lock);
+    if (!p.freezeT) { p.vx = 0; p.vy = 0; }
+    A.next -= dt;
+    let guard = 0;
+    while (A.next <= 0 && A.hits < RUSH.max && guard++ < 4) {
+      A.next += RUSH.gap;
+      A.hits++;
+      p.invulnT = 0;
+      hurtParty(B, p, b, RUSH.dmg);
+      const aa = A.ang + rnd(-.85, .85);
+      addFx(B, { t: 'fist', x: p.x, y: p.y, ang: aa, len: p.r * 1.4 + 26 * S, sr: p.r * .5, step: 2 + (A.hits % 2), fin: 0, hamon: 0, sc: .9, life: .19, dur: .19, color: '#ffe9bc' });
+      sparks(B, p.x, p.y, 3, '#ffd27a', .9);
+      B.shake = Math.max(B.shake, 3.2 * S);
+      if (A.hits % 4 === 0) SFX.play('hit');
+      if (A.hits % 3 === 0 && B.nums.length < 18) {
+        B.nums.push({ x: p.x + rnd(-14, 14), y: p.y - p.r - rnd(4, 26), vx: rnd(-16, 16), vy: -46, life: .55, max: .55, text: '무다무다무다!', color: '#ffe38a', size: 13 });
+      }
+      if (p.dead) break;
+    }
+    if (A.t >= RUSH.dur || A.hits >= RUSH.max || p.dead) {
+      /* 마지막 — 정면 강타로 날려 버린다 */
+      if (!p.dead) {
+        p.invulnT = 0;
+        hurtParty(B, p, b, RUSH.fin);
+        if (!p.dead) {
+          try { pushBall(p, dx, dy, RUSH.knock * S); } catch (e) {}
+          p.squash = Math.max(p.squash || 0, .26);
+        }
+      }
+      addFx(B, { t: 'fist', x: p.x, y: p.y, ang: A.ang, len: p.r * 1.8 + 44 * S, sr: p.r * .6, step: 4, fin: 1, hamon: 0, sc: 1.12, life: .3, dur: .3, color: '#ffe9a8' });
+      addFx(B, { t: 'impact', x: p.x, y: p.y, r: p.r * 2.2, life: .34, dur: .34, color: '#ffd27a' });
+      addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .4, r2: p.r * 3.4, life: .34, dur: .34, color: '#ffe38a', w: 4 * S });
+      sparks(B, p.x, p.y, 18, '#ffe38a', 2);
+      B.shake = Math.max(B.shake, 18 * S);
+      B.hitStop = Math.max(B.hitStop, .06);
+      UI.banner('무다무다무다!', 700);
+      SFX.play('slam');
+      d.act = null; d.tgt = null; d.gap = 1.3;
+    }
+  }
+
+  /* ⑥ 도망 — HP 1 이 되면 «다음에 보자! WRYYYY!» 하고 하늘로 */
+  function dioEscapeTick(B, dt) {
+    const d = V.dio;
+    if (!d) return;
+    const b = d.b, S = GS.S;
+    d.esc = Math.min(1, d.esc + dt / DIO.escapeDur);
+    const e = Math.pow(d.esc, 1.55);
+    d.dz = e * GS.H * 1.15;
+    b.dz = d.dz;
+    b.hp = 1; b.invulnT = 1e6;
+    b.vx = 0; b.vy = 0;
+    if (d.quote > 0) d.quote = Math.max(0, d.quote - dt);
+    if (Math.random() < .5) {
+      sparks(B, b.x + rnd(-b.r, b.r) * .5, dioVisY(b) + rnd(-b.r, b.r) * .4, 2, '#ffd76a', 1.1);
+    }
+    if (d.esc >= 1) {
+      addFx(B, { t: 'poof', x: b.x, y: dioVisY(b), r: b.r * 2, life: .5, dur: .5, color: '#ffb95a' });
+      addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .4, r2: b.r * 3, life: .45, dur: .45, color: '#ffe38a', w: 4 * S });
+      sparks(B, b.x, dioVisY(b), 26, '#ffe38a', 2);
+      dioArmyClear(B);
+      b.dead = true; b.hp = 0; b.koT = 0;
+      V.boss = null; V.finalBoss = null;
+      V.waveSpawned = V.waveTotal;      /* 남은 스폰 없음 — 바로 클리어 */
+      V.dio = null;
+      stageClear();
+    }
+  }
+  /* 도망칠 때 남은 졸개(타커스·브루포드 포함)도 함께 걷힌다 */
+  function dioArmyClear(B) {
+    if (!V) return;
+    for (const f of V.foes) {
+      if (f.dead) continue;
+      f.dead = true; f.hp = 0; f.koT = 0;
+      f.dot = null; f.bleed = null; f.vsBind = null;
+      V.kills++;
+      addFx(B, { t: 'poof', x: f.x, y: f.y - (f.dz || 0), r: f.r * 2, life: .32, dur: .32, color: '#c9a6ff' });
+    }
+  }
+
   /* ---------------- 적 AI ---------------- */
   /* 중간보스·최종보스의 «한 방» — 가까이 있으면 바닥을 내리쳐 주변을 날린다.
      보통 적은 쓰지 않는다 (elite/midboss/final 만).
@@ -2606,6 +3259,8 @@ const VSURV = (function () {
     if (!b.elite && !b.midboss && !b.final) return;
     if (b.kind === 'bruford') { brufordPattern(B, b, dt); return; }
     if (b.kind === 'tarkus') { tarkusPattern(B, b, dt); return; }
+    /* 🏛 최종보스 DIO — 탑 3페이즈를 지나 지상전에서만 네 가지 기술 (#11281 · #11294) */
+    if (b.kind === 'diofinal') { if (V.dio && V.dio.ph === 4) dioPattern(B, b, dt); return; }
     const S = GS.S;
     if (b.bossAtkCd == null) b.bossAtkCd = b.final ? 2.6 : b.midboss ? 3.4 : 4.6;
     b.bossAtkCd -= dt;
@@ -2803,12 +3458,12 @@ const VSURV = (function () {
         n.vx = Math.cos(n.ang) * sp; n.vy = Math.sin(n.ang) * sp;
       }
       n.x += n.vx * dt; n.y += n.vy * dt;
-      let gone = n.t > (n.k === 'snake' ? SNAKE.life : KNIFE.life);
+      let gone = n.t > (n.life || (n.k === 'snake' ? SNAKE.life : KNIFE.life));
       if (!gone) {
         for (const p of V.party) {
           if (p.dead) continue;
           if (dist(n.x, n.y, p.x, p.y) > p.r + n.r) continue;
-          hurtParty(B, p, n.owner, n.k === 'snake' ? SNAKE.dmg : KNIFE.dmg);
+          hurtParty(B, p, n.owner, n.dmg || (n.k === 'snake' ? SNAKE.dmg : KNIFE.dmg));
           if (n.k === 'snake') { try { applyBleed(B, p, n.owner, { hit: 6, dur: 2.4 }); } catch (e) {} }
           sparks(B, n.x, n.y, 4, n.k === 'snake' ? '#7bf5a0' : '#dfe9ff', 1.1);
           gone = true; break;
@@ -2921,6 +3576,28 @@ const VSURV = (function () {
 
   function vsFoeControl(B, b, dt) {
     const bx = B.bounds, S = GS.S;
+    /* 🏛 최종보스 DIO (#11281) — 탑 위(0~3)는 제자리·완전 무적, 지상전(4)은 자기 기술,
+       도망(5)은 하늘로 날아가는 중 — 이 셋은 엔진의 «쫓아오기·접촉 피해» 를 쓰지 않는다. */
+    if (b.kind === 'diofinal' && V.dio && V.dio.b === b) {
+      const d = V.dio;
+      b.touchCd = Math.max(0, (b.touchCd || 0) - dt);
+      if (d.ph <= 3 || d.ph === 5) {
+        b.invulnT = 1e6;
+        b.vx = 0; b.vy = 0;
+        b.move.x = 0; b.move.y = 0;
+        return;
+      }
+      if (d.ph === 4) {
+        b.dioGuard = 0;
+        /* 기술이 몸을 직접 움직이는 중(돌진·러쉬)·경직에 맞은 중에는 «패턴의 박자» 만 돈다 */
+        if (d.act || b.stun > 0) {
+          dioPattern(B, b, dt);
+          b.vx = 0; b.vy = 0;
+          return;
+        }
+        /* 평소 — 아래로 내려가 쫓아오며 닿으면 피해 (기술은 foeSpecial 이 보낸다) */
+      }
+    }
     /* 💀 중간보스 고유 패턴 (#11172 · #11194) — 경직에 맞고 있어도 자기 «박자» 대로 돈다.
        (평타를 계속 맞으면 경직이 끊기지 않아 패턴이 영영 안 나오는 것을 막는다.)
        플레이어의 흑발 속박(vsBind)에 묶였을 때만 패턴도 처음부터 멈춘다. */
@@ -3566,10 +4243,22 @@ const VSURV = (function () {
     /* 🪙 코인 · 남은 적 (#9288) */
     const cEl = $('vs-coin'); if (cEl && p) cEl.textContent = String(p.vs.coin | 0);
     const rEl = $('vs-remain');
-    if (rEl) rEl.textContent = String(Math.max(0, (V.waveTotal - V.waveSpawned)) + foeCount());
-    const wm = $('vs-wave-cap'); if (wm) wm.textContent = V.waveSpawned + '/' + V.waveTotal;
+    if (rEl) {
+      /* 🏛 30웨이브 DIO — «이번 군단에 남은 적» 을 그대로 보여 준다 (#11281) */
+      const dl = (V.dio && (V.dio.ph === 1 || V.dio.ph === 2)) ? dioLeft() : -1;
+      rEl.textContent = String(dl >= 0 ? dl : Math.max(0, (V.waveTotal - V.waveSpawned)) + foeCount());
+    }
+    const wm = $('vs-wave-cap');
+    if (wm) wm.textContent = (V.dio && (V.dio.ph === 1 || V.dio.ph === 2))
+      ? (V.dio.killed | 0) + '/' + (V.dio.tot | 0) + ' 군단'
+      : V.waveSpawned + '/' + V.waveTotal;
     const wf = $('vs-wave-fill');
-    if (wf) wf.style.width = clamp(V.waveTotal ? V.waveSpawned / V.waveTotal : 0, 0, 1) * 100 + '%';
+    if (wf) {
+      const frac = (V.dio && (V.dio.ph === 1 || V.dio.ph === 2))
+        ? (V.dio.tot ? (V.dio.killed | 0) / (V.dio.tot | 0) : 0)
+        : (V.waveTotal ? V.waveSpawned / V.waveTotal : 0);
+      wf.style.width = clamp(frac, 0, 1) * 100 + '%';
+    }
     syncSkip();
     const xp = $('vs-xp');
     if (xp && p) xp.style.width = clamp(p.vs.xp / p.vs.need, 0, 1) * 100 + '%';
@@ -3718,7 +4407,7 @@ const VSURV = (function () {
       if (sub) {
         const who = V.party.length > 1 ? V.party.length + '인 협동' : '솔로';
         sub.textContent = win
-          ? 'WAVE ' + FINAL_WAVE + ' · 최종보스 DIO 격파 — ' + who
+          ? 'WAVE ' + FINAL_WAVE + ' · DIO «다음에 보자!» — ' + who
           : 'WAVE ' + V.wave + ' · ' + who + ' — DIO 의 시생인 떼에 삼켜졌다';
       }
       const st = $('vr-time'); if (st) st.textContent = fmtTime(t);
@@ -3801,6 +4490,9 @@ const VSURV = (function () {
       c.restore();
     }
 
+    /* 🏛 최종보스 DIO 의 고대 석탑 — 바닥과 공 «사이» 에 (§11281) */
+    drawDioTower(c, B);
+
   }
 
   /* 보스 · 중간보스 체력 바 — 적들 «위에» 그려야 가려지지 않는다 (#9301)
@@ -3834,6 +4526,25 @@ const VSURV = (function () {
     c.fillText((boss.char.name || 'DIO') + (mid ? ' · 중간보스' : '')
       + '   HP ' + fmtHp(boss.hp) + ' / ' + fmtHp(boss.maxHp),
       x + w / 2, y - 1 * S);
+    /* 🏛 최종보스 DIO — 지금 페이즈와 남은 소환수 (#11281)
+       «탑 위 · 무적» / «1차 군단 · 남은 적 300» / «지상전» 을 보스 바 아래에 한 줄로 */
+    if (V.dio && V.dio.b === boss) {
+      const d = V.dio;
+      let txt = '', col = '#ffd76a';
+      if (d.ph === 0) { txt = '🏛 탑이 솟는다 · 무적'; }
+      else if (d.ph === 1) { txt = '🛡 탑 위 · 무적 — 1차 군단 남은 ' + dioLeft(); col = '#ffe38a'; }
+      else if (d.ph === 2) { txt = '🛡 탑 위 · 무적 — 2차 군단 남은 ' + dioLeft(); col = '#cbb8ff'; }
+      else if (d.ph === 3) { txt = '🏛 탑이 내려온다…'; }
+      else if (d.ph === 4) { txt = '⚔ 지상전 — DIO'; col = '#ffb0c0'; }
+      else if (d.ph === 5) { txt = '💨 다음에 보자! WRYYYY!'; col = '#ffd76a'; }
+      if (txt) {
+        c.font = '900 ' + Math.max(10, Math.round(11 * S)) + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+        c.fillStyle = col;
+        c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 4 * S;
+        c.fillText(txt, sw / 2, y + h + 16 * S);
+        c.shadowBlur = 0;
+      }
+    }
     c.restore();
   }
 
@@ -3897,6 +4608,8 @@ const VSURV = (function () {
     drawBeams(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
     drawBossBar(c, B);
+    /* 🏛 「다음에 보자! WRYYYY!」 말풍선 (#11281 ⑤) */
+    drawDioQuote(c, B);
     /* 동료 이름표 */
     for (let i = 1; i < V.party.length; i++) {
       const a = V.party[i];
@@ -4163,29 +4876,36 @@ const VSURV = (function () {
   /* 보스 몸을 감싸는 빛무리 · 도는 고리 · 발밑 고리 · 떠오르는 빛 */
   function drawBossAura(c, B, f, r) {
     const S = GS.S, k = bossAuraOf(f), t = B.t + (f.seed || 0);
+    const fy = f.y - (f.dz || 0);              /* 🏛 탑 위로 떠 있으면 같이 올라간다 (#11281) */
     const isFinal = (f.kind === 'diofinal' || !!f.final);
     const pulse = .5 + .5 * Math.sin(t * 3.2);
     const big = isFinal ? 1.18 : 1;
     c.save();
     /* 1. 몸 전체를 감싸는 빛무리 */
     const R = r * (2.35 + pulse * .35) * big;
-    const g = c.createRadialGradient(f.x, f.y, r * .3, f.x, f.y, R);
+    const g = c.createRadialGradient(f.x, fy, r * .3, f.x, fy, R);
     g.addColorStop(0, rgba(k.a, .34 + pulse * .14));
     g.addColorStop(.45, rgba(k.b, .26));
     g.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = g;
-    c.beginPath(); c.arc(f.x, f.y, R, 0, TAU); c.fill();
+    c.beginPath(); c.arc(f.x, fy, R, 0, TAU); c.fill();
     /* 2. 발밑 고리 — 땅에 서 있는 느낌 */
     c.strokeStyle = rgba(k.ring, .42 + .22 * pulse);
     c.lineWidth = 2 * S;
     c.beginPath(); c.ellipse(f.x, f.y + r * .62, r * (1.45 + pulse * .1) * big, r * .5 * big, 0, 0, TAU); c.stroke();
+    /* 3. 발밑 고리 (떠 있을 때는 그림 높이에) */
+    if (f.dz > 1) {
+      c.strokeStyle = rgba(k.ring, .3 + .2 * pulse);
+      c.lineWidth = 1.8 * S;
+      c.beginPath(); c.ellipse(f.x, fy + r * .62, r * (1.25 + pulse * .1), r * .42, 0, 0, TAU); c.stroke();
+    }
     /* 3. 몸 주위를 도는 두 겁 고리 (보스마다 속도·각도 다름) */
     for (let i = 0; i < 2; i++) {
       const ph = (t * (i ? 1.9 : 1.15) + i * 2.1) % TAU;
       c.strokeStyle = rgba(i ? k.a : k.ring, (i ? .38 : .55) * (.7 + .3 * pulse));
       c.lineWidth = (i ? 1.3 : 1.9) * S;
       c.beginPath();
-      c.arc(f.x, f.y, r * (1.3 + i * .22) * big, ph, ph + Math.PI * (1.1 - i * .3));
+      c.arc(f.x, fy, r * (1.3 + i * .22) * big, ph, ph + Math.PI * (1.1 - i * .3));
       c.stroke();
     }
     /* 4. 떠오르는 작은 빛 */
@@ -4195,7 +4915,7 @@ const VSURV = (function () {
       const ang = i * 2.399 + t * .45;
       const rad = r * (1.1 + .5 * (.5 + .5 * Math.sin(i * 3.1 + t * 1.7))) * big;
       const px = f.x + Math.cos(ang) * rad;
-      const py = f.y + Math.sin(ang) * rad * .78 - ph * r * 1.5;
+      const py = fy + Math.sin(ang) * rad * .78 - ph * r * 1.5;
       c.fillStyle = rgba(k.spark, (1 - ph) * .8);
       c.beginPath(); c.arc(px, py, (1.5 + (isFinal ? .9 : 0)) * S * (1 - ph * .45), 0, TAU); c.fill();
     }
@@ -4205,7 +4925,7 @@ const VSURV = (function () {
       const rg = (t * .75) % 1;
       c.strokeStyle = rgba(k.a, .5 * (1 - rg));
       c.lineWidth = 2.4 * S * (1 - rg * .55);
-      c.beginPath(); c.arc(f.x, f.y, r * (1.15 + rg * 1.6) * big, 0, TAU); c.stroke();
+      c.beginPath(); c.arc(f.x, fy, r * (1.15 + rg * 1.6) * big, 0, TAU); c.stroke();
     } else if (k.kind === 'steel') {
       /* 타커스 — 묵직한 강철 반짝임 */
       const sh = .5 + .5 * Math.sin(t * 5.4);
@@ -4219,24 +4939,46 @@ const VSURV = (function () {
       c.lineWidth = 1.6 * S;
       for (let i = 0; i < 4; i++) {
         const a2 = i * Math.PI / 2 + t * .3;
-        const x0 = f.x + Math.cos(a2) * r * 1.15, y0 = f.y + Math.sin(a2) * r * .55 + r * .5;
+        const x0 = f.x + Math.cos(a2) * r * 1.15, y0 = fy + Math.sin(a2) * r * .55 + r * .5;
         c.beginPath(); c.moveTo(x0, y0);
         c.lineTo(x0 + Math.cos(a2) * r * .3, y0 + Math.sin(a2) * r * .3); c.stroke();
       }
     }
+    /* 6. 🛡 탑 위의 왕 — «완전 무적» 의 보호막 (#11281)
+       때려도 피해가 0 인 것이 한눈에 보이게 금빛 육각 방패를 두른다. */
+    if (f.dioGuard) {
+      const t2 = B.t * 2.2;
+      c.globalAlpha = .5 + .2 * Math.sin(t2);
+      c.strokeStyle = '#ffe38a';
+      c.lineWidth = 2.4 * S;
+      c.shadowColor = '#ffb95a'; c.shadowBlur = 18 * S;
+      c.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a2 = -Math.PI / 2 + i / 6 * TAU + Math.sin(t2 * .4) * .05;
+        const rr = r * 1.36;
+        const px = f.x + Math.cos(a2) * rr, py = fy + Math.sin(a2) * rr;
+        if (i) c.lineTo(px, py); else c.moveTo(px, py);
+      }
+      c.closePath(); c.stroke();
+      c.shadowBlur = 0;
+      c.globalAlpha = .10 + .06 * Math.sin(t2);
+      c.fillStyle = '#ffe9a8';
+      c.fill();
+      c.globalAlpha = 1;
+    }
     c.restore();
   }
-
   /* 보스 머리 위 이름표 — 이름 + 남은 체력 숫자 + 얇은 체력 굵기 (#9732) */
   function drawBossPlate(c, B, f, r) {
     const S = GS.S, mid = !!f.midboss;
     const isFinal = (f.kind === 'diofinal' || !!f.final);
     const k = bossAuraOf(f);
-    const nm = (isFinal ? '👑 ' : mid ? '💀 ' : '') + (f.char.name || 'DIO');
+    const guarded = !!f.dioGuard;
+    const nm = (guarded ? '🛡 ' : isFinal ? '👑 ' : mid ? '💀 ' : '') + (f.char.name || 'DIO');
     const hp = Math.max(0, Math.ceil(f.hp)), mx = Math.max(1, Math.round(f.maxHp));
     const fsN = Math.max(11, Math.round(12 * S));
     const fsH = Math.max(10, Math.round(9.5 * S));
-    const hpTxt = 'HP ' + fmtHp(hp) + ' / ' + fmtHp(mx);
+    const hpTxt = (guarded ? '무적 · ' : '') + 'HP ' + fmtHp(hp) + ' / ' + fmtHp(mx);
     c.save();
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = '900 ' + fsN + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
@@ -4247,7 +4989,7 @@ const VSURV = (function () {
     const w = Math.max(wN, wH) + pad * 2;
     const h = fsN + fsH + 5 * S;
     /* 화면 밖으로 나가지 않게 붙잡는다 — 보스가 화면 가까이 왔을 때 이름이 잘리지 않게 (#9732) */
-    const sx0 = scrX(f.x), sy0 = scrY(f.y);
+    const sx0 = scrX(f.x), sy0 = scrY(f.y - (f.dz || 0));
     if (sx0 < -60 || sx0 > GS.W + 60 || sy0 < -60 || sy0 > GS.H + 60) { c.restore(); return; }
     /* 🎥 카메라 배율과 상관없이 «화면 크기 그대로» — 거대한 보스 머리 위에 붙는다 (#10979) */
     c.setTransform(GS.dpr, 0, 0, GS.dpr, 0, 0);
@@ -4259,6 +5001,8 @@ const VSURV = (function () {
     const topSafe = (V && V.party && V.party.length > 1) ? 198 : 176;
     let csy = sy0 - rScr - 11 * S;                 /* 이름표 바닥 (스크린 좌표) */
     if (csy - h < topSafe) csy = sy0 + rScr + 12 * S + h;
+    /* 🏛 탑 위·도망 중처럼 보스가 화면 끝까지 올라가도 이름표가 잘리지 않게 (#11281) */
+    csy = clamp(csy, h + 8, GS.H - 6);
     const cx = csx, by = csy;
     const x = cx - w / 2, y = by - h;
     /* 판 */
@@ -5013,6 +5757,299 @@ const VSURV = (function () {
     c.globalAlpha = 1; c.shadowBlur = 0;
   }
 
+  /* ============================================================
+     🏛🏛🏛 최종보스 DIO — 탑 · 네 가지 기술 · 도망 연출 (#11281 · #11294)
+     ------------------------------------------------------------
+     판정과 별개로 «상태»(V.dio.ph · d.act)만 보고 그린다.
+     그래서 방장 화면과 손님 화면이 같은 예고선·빔·돌진·무다무다를 그린다.
+     ============================================================ */
+  /* 고대 석탑 — DIO 발밑에서 솟아 DIO 를 들어 올린다 */
+  function drawDioTower(c, B) {
+    const d = V && V.dio;
+    if (!d || !d.b) return;
+    const f = d.b, S = GS.S;
+    const dz = f.dz || 0;
+    if (dz < 2) return;
+    const r = f.r;
+    const baseY = f.y + r * .58;
+    const topY = f.y - dz + r * .58;
+    const H = baseY - topY;
+    if (H < 10) return;
+    const hw = r * 1.02;                 /* 보스 몸보다 «조금 더 넓게» — 기둥이 보이게 */
+    const botW = hw * 1.10, topW = hw * .86;
+    c.save();
+    /* 기둥 몸통 — 아래는 넓고 위는 조금 좀은 사다리골 */
+    const g = c.createLinearGradient(f.x - botW, 0, f.x + botW, 0);
+    g.addColorStop(0, '#2c2619');
+    g.addColorStop(.16, '#5c5241');
+    g.addColorStop(.40, '#a3967f');
+    g.addColorStop(.60, '#8b7f6b');
+    g.addColorStop(.86, '#4a4234');
+    g.addColorStop(1, '#241f16');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(f.x - botW, baseY);
+    c.lineTo(f.x - topW, topY);
+    c.lineTo(f.x + topW, topY);
+    c.lineTo(f.x + botW, baseY);
+    c.closePath(); c.fill();
+    const rows = Math.max(3, Math.round(H / (r * .34)));
+    /* 돌 블록 이음매 — 가로 */
+    c.strokeStyle = 'rgba(14,11,7,.62)'; c.lineWidth = 1.6 * S;
+    for (let i = 1; i < rows; i++) {
+      const q = i / rows;
+      const y = baseY - H * q;
+      const w2 = botW + (topW - botW) * q;
+      c.beginPath(); c.moveTo(f.x - w2, y); c.lineTo(f.x + w2, y); c.stroke();
+    }
+    /* 세로 이음매 — 줄마나 어긋나게 */
+    for (let i = 0; i < rows; i++) {
+      const q = (i + .5) / rows;
+      const y0 = baseY - H * q + H / rows * .5;
+      const y1 = baseY - H * q - H / rows * .5;
+      const w2 = botW + (topW - botW) * q;
+      const off = (i % 2 ? .34 : -.34) * w2;
+      c.beginPath(); c.moveTo(f.x + off, y0); c.lineTo(f.x + off, y1); c.stroke();
+    }
+    /* 양쪽 모서리 하이라이트 — 기둥이 밝게 서 있는 것처럼 */
+    c.strokeStyle = 'rgba(255,236,190,.30)';
+    c.lineWidth = 2.2 * S;
+    c.beginPath(); c.moveTo(f.x - botW, baseY); c.lineTo(f.x - topW, topY); c.stroke();
+    c.beginPath(); c.moveTo(f.x + botW, baseY); c.lineTo(f.x + topW, topY); c.stroke();
+    /* 받침대(아래) — 두 단으로 넓게 */
+    c.fillStyle = '#6d6250';
+    c.fillRect(f.x - botW - 13 * S, baseY - 2 * S, (botW + 13 * S) * 2, 15 * S);
+    c.fillStyle = '#8d8170';
+    c.fillRect(f.x - botW - 6 * S, baseY - 12 * S, (botW + 6 * S) * 2, 10 * S);
+    c.strokeStyle = 'rgba(14,11,7,.5)'; c.lineWidth = 1.4 * S;
+    c.strokeRect(f.x - botW - 13 * S, baseY - 2 * S, (botW + 13 * S) * 2, 15 * S);
+    /* 위·아래 테두리 — 금빛 */
+    c.fillStyle = '#e6c477';
+    c.fillRect(f.x - topW - 8 * S, topY - 11 * S, (topW + 8 * S) * 2, 11 * S);
+    c.fillStyle = '#b9924a';
+    c.fillRect(f.x - topW - 12 * S, topY - 22 * S, (topW + 12 * S) * 2, 8 * S);
+    /* 새겨진 룬 — 금빛으로 은은하게 맥동 */
+    const t = B.t, nr = Math.max(2, Math.round(rows * .7));
+    for (let i = 0; i < nr; i++) {
+      const q = (i + .6) / (nr + .2);
+      const y = baseY - H * q;
+      if (y < topY + 10 * S || y > baseY - 20 * S) continue;
+      const w2 = botW + (topW - botW) * q;
+      c.globalAlpha = .42 + .38 * Math.sin(t * 2.4 + i * 1.7);
+      c.fillStyle = '#ffd76a';
+      c.beginPath();
+      c.moveTo(f.x, y - 8 * S);
+      c.lineTo(f.x + w2 * .30, y);
+      c.lineTo(f.x, y + 8 * S);
+      c.lineTo(f.x - w2 * .30, y);
+      c.closePath(); c.fill();
+    }
+    c.globalAlpha = 1;
+    c.restore();
+  }
+
+  /* 기술 연출 — 예고선 · 레이저 두 줄 · 냉기 · 단검 · 돌진 · 무다무다 */
+  function drawDioPat(c, B, f, r) {
+    const d = V && V.dio;
+    if (!d) return;
+    const S = GS.S;
+    const A = d.act;
+    const fy = dioVisY(f);
+    /* 탑이 솟는 동안 — 발밑에서 퍼지는 돌가루 */
+    if (d.ph === 0) {
+      const k = clamp(d.rise || 0, 0, 1);
+      c.save();
+      c.globalAlpha = .26 * (1 - k * .45);
+      c.fillStyle = '#cfc0a6';
+      for (let i = 0; i < 3; i++) {
+        const rr = r * (1.1 + i * .5) * (1 + k * .55);
+        c.beginPath(); c.ellipse(f.x, f.y + r * .55, rr, rr * .32, 0, 0, TAU); c.fill();
+      }
+      c.restore();
+      return;
+    }
+    if (!A) return;
+    /* 👁 공열안자경 — 붉은 관통 레이저 «두 줄» */
+    if (A.k === 'eye') {
+      const C = DIOATK.eye, firing = A.t >= C.wind;
+      const segs = dioBeamSeg(B, d);
+      c.save();
+      c.lineCap = 'round';
+      for (const s of segs) {
+        if (!firing) {
+          const k = clamp(A.t / C.wind, 0, 1);
+          c.globalAlpha = .30 + .45 * k;
+          c.strokeStyle = '#ff2a3f';
+          c.lineWidth = 1.6 * S;
+          c.setLineDash([10 * S, 8 * S]);
+          c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+          c.setLineDash([]);
+        } else {
+          const w = C.hw * S;
+          /* 바깥 번짐 → 진한 붉은 줄기 → 하얀 심지 (세 겹) */
+          c.globalAlpha = .34;
+          c.strokeStyle = '#ff1030'; c.lineWidth = w * 2.4;
+          c.shadowColor = '#ff1e3a'; c.shadowBlur = 26 * S;
+          c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+          c.globalAlpha = .95;
+          c.strokeStyle = '#ff3446'; c.lineWidth = w * 1.05;
+          c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+          c.globalAlpha = 1;
+          c.strokeStyle = '#fff0f2'; c.lineWidth = w * .30;
+          c.beginPath(); c.moveTo(s.x1, s.y1); c.lineTo(s.x2, s.y2); c.stroke();
+          c.shadowBlur = 0;
+        }
+      }
+      c.restore();
+      return;
+    }
+    /* ❄ 기화냉동법 — 냉기가 모여 터진다 */
+    if (A.k === 'freeze') {
+      const C = DIOATK.freeze, R = C.r * S;
+      const gy = f.y + r * .4;
+      if (A.t < C.wind) {
+        warnDisc(c, f.x, gy, R, clamp(A.t / C.wind, 0, 1), '#9fe0ff');
+        c.save();
+        c.globalAlpha = .55;
+        for (let i = 0; i < 12; i++) {
+          const a0 = i / 12 * TAU + B.t * 1.3;
+          const k2 = ((B.t * .9 + i * .37) % 1);
+          const rr = R * (1 - k2 * .82);
+          c.fillStyle = i % 2 ? '#d8f2ff' : '#8fd8ff';
+          c.beginPath(); c.arc(f.x + Math.cos(a0) * rr, gy + Math.sin(a0) * rr * .72, 2.4 * S, 0, TAU); c.fill();
+        }
+        c.restore();
+      } else {
+        const q = clamp((A.t - C.wind) / C.dur, 0, 1);
+        c.save();
+        c.globalAlpha = .42 * (1 - q);
+        c.fillStyle = '#cdefff';
+        c.beginPath(); c.arc(f.x, gy, R * (.55 + q * .7), 0, TAU); c.fill();
+        c.globalAlpha = .8 * (1 - q);
+        c.strokeStyle = '#9fe0ff'; c.lineWidth = 3 * S;
+        c.beginPath(); c.arc(f.x, gy, R * (.6 + q * .5), 0, TAU); c.stroke();
+        c.restore();
+      }
+      return;
+    }
+    /* 🔪 칼 던지기 — 부챌골 예고선 */
+    if (A.k === 'knife') {
+      const C = DIOATK.knife;
+      if (A.t < C.wind) {
+        const k = clamp(A.t / C.wind, 0, 1);
+        const hx = f.x + Math.cos(A.ang) * r * .82, hy = fy + Math.sin(A.ang) * r * .82;
+        c.save();
+        c.globalAlpha = .26 + .40 * k;
+        c.strokeStyle = '#dfe9ff'; c.lineWidth = 1.4 * S;
+        c.setLineDash([7 * S, 7 * S]);
+        for (let i = 0; i < C.n; i++) {
+          const a = A.ang + (i - (C.n - 1) / 2) * C.spread;
+          c.beginPath(); c.moveTo(hx, hy); c.lineTo(hx + Math.cos(a) * r * 2.6, hy + Math.sin(a) * r * 2.6); c.stroke();
+        }
+        c.setLineDash([]);
+        c.restore();
+      }
+      return;
+    }
+    /* 💨 돌진 — 예고선 뒤로 순식간에 붙는다 */
+    if (A.k === 'dash') {
+      const C = DIOATK.dash;
+      const dx = Math.cos(A.ang), dy = Math.sin(A.ang);
+      c.save();
+      if (!A.fired) {
+        const k = clamp(A.t / C.wind, 0, 1);
+        c.globalAlpha = .30 + .45 * k;
+        c.strokeStyle = '#ffb95a'; c.lineWidth = 2 * S;
+        c.setLineDash([12 * S, 8 * S]);
+        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x + dx * C.reach * S, f.y + dy * C.reach * S); c.stroke();
+        c.setLineDash([]);
+        const ex = f.x + dx * C.reach * S, ey = f.y + dy * C.reach * S;
+        c.fillStyle = '#ffd27a';
+        c.beginPath();
+        c.moveTo(ex, ey);
+        c.lineTo(ex - dx * 26 * S - dy * 14 * S, ey - dy * 26 * S + dx * 14 * S);
+        c.lineTo(ex - dx * 26 * S + dy * 14 * S, ey - dy * 26 * S - dx * 14 * S);
+        c.closePath(); c.fill();
+        c.globalAlpha = .16 + .12 * k;
+        c.fillStyle = '#ffb95a';
+        c.beginPath(); c.arc(f.x, f.y, r * 1.45, 0, TAU); c.fill();
+      } else {
+        c.globalAlpha = .5;
+        c.strokeStyle = '#ffd27a'; c.lineWidth = 3 * S; c.lineCap = 'round';
+        for (let i = 0; i < 5; i++) {
+          const off = (i - 2) * r * .34;
+          const ox = -dy * off, oy = dx * off;
+          c.beginPath();
+          c.moveTo(f.x - dx * r * (1.1 + i * .16) + ox, fy - dy * r * (1.1 + i * .16) + oy);
+          c.lineTo(f.x - dx * r * (2.1 + i * .26) + ox, fy - dy * r * (2.1 + i * .26) + oy);
+          c.stroke();
+        }
+      }
+      c.restore();
+      return;
+    }
+    /* 👊 무다무다 러쉬 — 대상 주변에 주먹 잔상이 돌아붙는다 */
+    if (A.k === 'rush') {
+      const tx = (A.tx != null) ? A.tx : (A.tgt ? A.tgt.x : f.x);
+      const ty = (A.ty != null) ? A.ty : (A.tgt ? A.tgt.y : f.y);
+      c.save();
+      c.globalAlpha = .2;
+      c.fillStyle = '#ffd27a';
+      c.beginPath(); c.arc(tx, ty, r * .95, 0, TAU); c.fill();
+      c.globalAlpha = .72;
+      c.strokeStyle = '#ffe38a'; c.lineWidth = 2.2 * S; c.lineCap = 'round';
+      for (let i = 0; i < 14; i++) {
+        const a = B.t * 24 + i * .45;
+        const r0 = r * .30, r1 = r * (.52 + .20 * ((i % 3) + 1));
+        c.beginPath();
+        c.moveTo(tx + Math.cos(a) * r0, ty + Math.sin(a) * r0);
+        c.lineTo(tx + Math.cos(a) * r1, ty + Math.sin(a) * r1);
+        c.stroke();
+      }
+      c.restore();
+      return;
+    }
+  }
+
+  /* 「다음에 보자! WRYYYY!」 — 머리 위 만화 말풍선 (#11281 ⑤) */
+  function drawDioQuote(c, B) {
+    const d = V && V.dio;
+    if (!d || !d.b || !(d.quote > 0)) return;
+    const f = d.b, S = GS.S;
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const sx = scrX(f.x), sy = scrY(dioVisY(f)) - f.r * z - 18 * S;
+    if (sx < -220 || sx > GS.W + 220) return;
+    const a = Math.min(1, d.quote / .35);
+    c.save();
+    c.setTransform(GS.dpr, 0, 0, GS.dpr, 0, 0);
+    const fs = Math.max(16, Math.round(19 * S + 4));
+    const l1 = '다음에 보자!', l2 = 'WRYYYY!';
+    c.font = '900 ' + fs + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+    const w = Math.max(c.measureText(l1).width, c.measureText(l2).width) + fs * 1.3;
+    const h = fs * 2.35;
+    const x = clamp(sx - w / 2, 6, Math.max(6, GS.W - w - 6));
+    const y = clamp(sy - h, 88, Math.max(88, GS.H - h - 40));
+    c.globalAlpha = a;
+    c.fillStyle = 'rgba(255,251,242,.97)';
+    roundRect(c, x, y, w, h, 9 * S); c.fill();
+    c.strokeStyle = '#7d0c1e'; c.lineWidth = 2.2 * S;
+    roundRect(c, x, y, w, h, 9 * S); c.stroke();
+    /* 꼬리 — DIO 쪽으로 */
+    const tx = clamp(sx, x + 18, x + w - 18);
+    c.beginPath();
+    c.moveTo(tx - 9 * S, y + h - 1);
+    c.lineTo(tx, y + h + 13 * S);
+    c.lineTo(tx + 9 * S, y + h - 1);
+    c.closePath();
+    c.fillStyle = 'rgba(255,251,242,.97)'; c.fill();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#1a0810';
+    c.fillText(l1, x + w / 2, y + fs * .74);
+    c.fillStyle = '#c01028';
+    c.fillText(l2, x + w / 2, y + fs * 1.72);
+    c.restore();
+  }
+
   function drawFoe(c, B, f) {
     const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
@@ -5023,7 +6060,10 @@ const VSURV = (function () {
     /* 💀 중간보스 고유 패턴 (#11172 · #11194) — 바닥 예고는 몸보다 먼저 깐다.
        도약 중이면 몸이 «화면 위로» 솟아오른다 (그림자만 바닥에 남는다) */
     const jz = leapHeight(patState(f), S);
+    /* 🏛 최종보스 DIO — 탑 위로 떠 있는 만큼 그림만 올린다 (그림자·바닥 판정은 그대로) (#11281) */
+    const dz = f.final ? (f.dz || 0) : 0;
     if (f.midboss) drawBossPattern(c, B, f, r);
+    if (f.final || (V.dio && V.dio.b === f)) drawDioPat(c, B, f, r);
 
     c.globalAlpha = alpha;
     if (f.boss || f.midboss) drawBossAura(c, B, f, r);   /* #9732 — 보스 아우라 */
@@ -5066,7 +6106,7 @@ const VSURV = (function () {
     }
     c.globalAlpha = alpha;
     c.drawImage(spr, (64 - CS) * sprQ, (64 - CS) * sprQ, CS * 2 * sprQ, CS * 2 * sprQ,
-      f.x - CS * scale, f.y - jz - CS * scale, CS * 2 * scale, CS * 2 * scale);
+      f.x - CS * scale, f.y - jz - dz - CS * scale, CS * 2 * scale, CS * 2 * scale);
     if (f.hitFlash > 0) {
       c.globalAlpha = Math.min(.75, f.hitFlash * 3);
       c.fillStyle = '#fff';
@@ -5096,7 +6136,7 @@ const VSURV = (function () {
     }
     if (!f.dead && (f.elite || f.boss || f.hp < f.maxHp - .5)) {
       const bw = Math.max(18 * S, r * 2), bh = 3.2 * S;
-      const bx2 = f.x - bw / 2, by2 = f.y + r + 3 * S;
+      const bx2 = f.x - bw / 2, by2 = f.y - dz + r + 3 * S;
       c.fillStyle = 'rgba(6,3,10,.6)';
       c.fillRect(bx2, by2, bw, bh);
       c.fillStyle = f.boss ? '#ff6a86' : f.elite ? '#8fd8ff' : '#7bf5a0';
@@ -5115,6 +6155,17 @@ const VSURV = (function () {
     if (!V) return false;
     if (b.vsFoe) {
       if (b.dead) return true;
+      /* 🏛 최종보스 DIO — HP 가 1 이 되면 «더는 죽지 않는다» (#11281 ⑤).
+         «다음에 보자! WRYYYY!» 를 외치며 하늘로 날아가 사라지면 30웨이브 클리어. */
+      if (b.kind === 'diofinal' && V.dio && V.dio.b === b) {
+        b.hp = 1; b.dead = false; b.koT = 0;
+        b.invulnT = 1e6; b.dioGuard = 1;
+        b.vx = 0; b.vy = 0;
+        if (V.dio.ph !== 5) dioPhase(5);
+        return true;
+      }
+      /* 🏛 DIO 의 군단원이 쓰러졌다 — 그 페이즈 «남은 수» 를 줄인다 (#11281) */
+      if (b.dioMin && V.dio && b.dioPh === V.dio.ph) V.dio.killed++;
       b.dead = true; b.hp = 0; b.koT = 0; b.vx *= .2; b.vy *= .2;
       b.dot = null;
       b.bleed = null;                 /* 출혈 틱으로 쓰러졌다 — 남은 틱을 지운다 (#10447) */
@@ -5459,6 +6510,20 @@ const VSURV = (function () {
       if (V.t - (sw.t || 0) > 1) continue;
       s.sw.push([sw.x, sw.y, sw.r, sw.seq]);
     }
+    /* 🏛 최종보스 DIO 의 탑 · 기술 (#11281 · #11294) — 손님 화면도 같은 탑·빔·돌진·무다무다
+       [페이즈, 탑 높이, 남은 소환수, 전체 수, 기술코드, 기술 경과(초), 각도(×1000), 무적,
+        도망 진행, 러쉬 대상 x, y] */
+    if (V.dio && V.dio.b) {
+      const d = V.dio, A2 = d.act;
+      s.dg = [d.ph, Math.round(d.dz || 0), dioLeft(), d.tot | 0,
+        A2 ? (DIO_CODE[A2.k] || 0) : 0,
+        A2 ? Math.round(Math.min(9.99, A2.t) * 100) / 100 : 0,
+        A2 ? Math.round((A2.ang || 0) * 1000) : 0,
+        d.b.dioGuard ? 1 : 0,
+        +(d.esc || 0).toFixed(2),
+        (A2 && A2.k === 'rush' && A2.tgt) ? Math.round(A2.tgt.x) : 0,
+        (A2 && A2.k === 'rush' && A2.tgt) ? Math.round(A2.tgt.y) : 0];
+    }
     return s;
   }
 
@@ -5558,6 +6623,48 @@ const VSURV = (function () {
       b.dead = true; b.koT = 2;
       const k = B.balls.indexOf(b); if (k >= 0) B.balls.splice(k, 1);
       const j = V.foes.indexOf(b); if (j >= 0) V.foes.splice(j, 1);
+    }
+    /* 🏛 최종보스 DIO — 탑 높이·페이즈·기술 (#11281 · #11294)
+       방장이 보낸 값으로 «같은 그림» 만 그린다 (판정은 방장 몫). */
+    if (Array.isArray(s.dg)) {
+      const a = s.dg;
+      const dz2 = (a[1] || 0) * ((kx + ky) * .5);
+      let d = V.dio;
+      const boss = V.foes.find(function (f) { return f.kind === 'diofinal' && !f.dead; }) || null;
+      if (boss && !d) {
+        d = V.dio = {
+          b: boss, ph: 0, phT: 0, dz: 0, rise: 1, desc: 1, esc: 0,
+          q: [], qi: 0, tot: 0, spawned: 0, killed: 0, spawnAcc: 0,
+          act: null, gap: 0, beams: false, beamAcc: 0, beamAng: 0,
+          cd: { eye: 9, freeze: 9, knife: 9, dash: 9 }, tgt: null, quote: 0, ghost: true
+        };
+      }
+      if (d) {
+        if (boss) d.b = boss;
+        d.ph = a[0] | 0;
+        d.dz = dz2;
+        d.tot = a[3] | 0;
+        d.killed = Math.max(0, (a[3] | 0) - (a[2] | 0));
+        d.esc = a[8] || 0;
+        d.quote = d.ph >= 5 ? Math.max(d.quote || 0, .5) : 0;
+        if (d.b) { d.b.dz = dz2; d.b.dioGuard = a[7] ? 1 : 0; }
+        const code = a[4] | 0;
+        if (code && DIO_NAME[code]) {
+          const nm = DIO_NAME[code];
+          const ang2 = (a[6] || 0) / 1000;
+          if (!d.act || d.act.k !== nm) d.act = { k: nm, t: a[5] || 0, ang: ang2, ghost: 1, fired: true, hits: 0 };
+          else if (Math.abs((a[5] || 0) - d.act.t) > .22) d.act.t = a[5] || 0;
+          d.act.ang = ang2;
+          d.act.fired = (a[5] || 0) >= ((DIOATK[nm] && DIOATK[nm].wind) || 0);
+          if (nm === 'rush') {
+            d.act.tx = MX(a[9] || 0); d.act.ty = MY(a[10] || 0);
+            d.act.tgt = null;
+          }
+          d.beams = (nm === 'eye' && d.act.fired && (a[5] || 0) <= (DIOATK.eye.wind + DIOATK.eye.dur));
+        } else { d.act = null; d.beams = false; }
+      } else if (V.dio) V.dio = null;
+    } else if (V.dio && V.dio.ghost) {
+      V.dio = null;
     }
     /* 보석·아이템 */
     V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
@@ -5782,6 +6889,8 @@ const VSURV = (function () {
       /* 💀 중간보스 패턴의 «동작 흐른 시간» 은 12Hz 스냅샷 사이에 내 화면에서 흘린다 */
       if (f.gAct) f.gT = (f.gT || 0) + dt;
     }
+    /* 🏛 DIO 기술의 «동작 흐른 시간» 도 스냅샷 사이에 흘려보낸다 (#11281) */
+    if (V.dio && V.dio.act) V.dio.act.t += dt;
     /* 🔪🐍 날아가는 칼·뱀 — 방장이 보낸 자리에서 이 화면에서도 계속 나아간다 */
     if (V.shots && V.shots.length) {
       for (const n of V.shots) { n.x += n.vx * dt; n.y += n.vy * dt; }
@@ -6187,6 +7296,26 @@ const VSURV = (function () {
     }
     V.foes.length = 0;
     V.boss = null; V.finalBoss = null; V.pendBossKind = null;
+    /* 🏛 30웨이브 탑 페이즈도 같이 걷힌다 — 다시 30웨이브를 시험할 수 있게 (#11281) */
+    V.dio = null;
+    return n;
+  }
+  /* 🧪 검증용 — 지금 페이즈의 DIO 군단을 한 번에 쓰러뜨린다 (남은 수 계산은 그대로) */
+  function testDioArmy() {
+    if (!V || !V.dio) return 0;
+    const d = V.dio, B = V.B;
+    let n = 0;
+    for (const f of V.foes) {
+      if (f.dead || !f.dioMin || f.dioPh !== d.ph) continue;
+      f.dead = true; f.hp = 0; f.koT = 0;
+      n++;
+      V.kills++;
+      addFx(B, { t: 'poof', x: f.x, y: f.y, r: f.r * 2, life: .3, dur: .3, color: '#c9a6ff' });
+    }
+    (d.q || []).forEach(function (g) { g.n = 0; });
+    d.spawned = d.tot | 0;
+    d.killed = d.tot | 0;
+    updateHud();
     return n;
   }
   /* 그 웨이브로 바로 이동 — 그 웨이브의 엘리트·보스도 함께 부른다 (보스 웨이브는 보스 단독, #9707) */
@@ -6331,6 +7460,22 @@ const VSURV = (function () {
     testLevelUp: testLevelUp,
     testCoinInf: testCoinInf,
     testState: testState,
+    /* 🏛 30웨이브 DIO 탑 페이즈 (#11281 · #11294) — 검증용 */
+    testDioArmy: testDioArmy,
+    dioState: function () {
+      const d = V && V.dio;
+      if (!d) return null;
+      const b = d.b || {};
+      return {
+        ph: d.ph, dz: Math.round(d.dz || 0), rise: +(d.rise || 0).toFixed(2), desc: +(d.desc || 0).toFixed(2),
+        esc: +(d.esc || 0).toFixed(2), tot: d.tot | 0, spawned: d.spawned | 0, killed: d.killed | 0,
+        left: dioLeft(), act: d.act ? d.act.k : null, actT: d.act ? +(d.act.t || 0).toFixed(2) : 0,
+        guard: !!(b.dioGuard), hp: Math.round(b.hp || 0), maxHp: Math.round(b.maxHp || 0),
+        x: Math.round(b.x || 0), y: Math.round(b.y || 0), r: Math.round(b.r || 0),
+        foes: foeCount(), waveSpawned: V.waveSpawned, waveTotal: V.waveTotal,
+        cd: d.cd ? Object.assign({}, d.cd) : null
+      };
+    },
     testCoinMax: TEST_COIN,
     /* 👊 내 평타 버튼 (#8929) — 60-ui 의 bindAimButton 이 부른다 */
     holdStart: holdStart,
@@ -6456,11 +7601,13 @@ const VSURV = (function () {
           };
         }),
         foes: V.foes.filter(function (f) { return !f.dead; }).length,
-        gems: V.gems.length, items: V.items.length,
-        paused: V.paused, over: V.over, best: V.best,
+        gems: V.gems.length, items: V.items.length,        paused: V.paused, over: V.over, best: V.best,
         test: testState(),
         cards: p && p.vs.cards ? p.vs.cards.map(function (c) { return { k: c.k, name: c.name }; }) : null,
-        boss: V.boss && !V.boss.dead ? Math.round(V.boss.hp) : 0
+        boss: V.boss && !V.boss.dead ? Math.round(V.boss.hp) : 0,
+        /* 🏛 30웨이브 DIO 탑 페이즈 (#11281) */
+        dio: V.dio ? { ph: V.dio.ph, left: dioLeft(), tot: V.dio.tot | 0, act: V.dio.act ? V.dio.act.k : null,
+          dz: Math.round(V.dio.b && V.dio.b.dz || 0), guard: !!(V.dio.b && V.dio.b.dioGuard) } : null
       };
     }
   };
