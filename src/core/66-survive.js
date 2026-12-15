@@ -83,6 +83,14 @@ const VSURV = (function () {
   /* 1~4 웨이브 — 사용자가 보낸 그림 3장(1부 시생인 4인조 · 시생인 · 아담스)만 나온다.
      5웨이브부터는 기존 풀(박쥐·두비의 시생인)에 엘리트 «왕 첸» 이 섞인다 (#9456).
      coin — 처치했을 때 «경험치 보석과 함께» 오르는 코인 양 (적마다 다르다). */
+  /* 적 종류 — r 은 «몸 반지름»(무대 px · 화면 배율 S 를 곱해 쓴다) 이고 히트박스·그림·테두리가 함께 커진다.
+     #10970 · #10979 — 크기 사다리를 웨이브 순서대로 또렷하게 벌렸다:
+       일반 시생인(22~27) < 왕첸 엘리트(40 · 5w~) < 잭 더 리퍼(58 · 15w~) < 두비(82 · 25w~)
+       < 중간보스 브루포드(100 · 10w) < 타커스(130 · 20w) < 최종보스 DIO(180 · 30w)
+     값은 «무대 px» 라 화면에서는 카메라 배율이 곱해진다. 웨이브가 오르면 카메라가 멀어져
+     화면 속 크기가 작아지므로, 사다리가 «화면에서도» 유지되게 뒤 단계일수록 더 크게 잡았다
+     (화면 반지름 412px 기기 기준 ≈ 왕첸 32 · 잭 39 · 두비 46 · 브루포드 74 · 타커스 79 · DIO 94).
+     보스는 «훨씬» 크게 — 화면에서 위압감이 느껴질 만큼(플레이어의 6~8배) 키웠다. */
   const FOES = {
     zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  coin: 1,  col: '#9be7a6', av: 'vs_zombie', mass: .55, early: true },
     ghoul:   { nm: '시생인',        hp: 32,  spd: 70,  dmg: 9,  r: 25, xp: 2,  coin: 2,  col: '#c7b1ff', av: 'vs_ghoul',  mass: .7,  early: true },
@@ -90,18 +98,18 @@ const VSURV = (function () {
     bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  coin: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
     brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85 },
     /* #9456 — 왕 첸은 일반 풀에서 빠지고 «엘리트» 로 나온다 (아래 elite). 정의는 _spawn 용으로 남겨 둔다 */
-    wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 24, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8 },
-    doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 30, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2 },
+    wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 34, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8 },
+    doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 82, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2 },
     /* 5웨이브부터 나오는 엘리트 — 이름·그림이 «왕 첸» 이다 (#9456) */
     elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true },
-    jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 24, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
+    jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 58, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
     /* 10웨이브 중간보스 브루포드 — 그림은 «vs_bruford» (진짜 브루포드 흑기사 얼굴 · 원형으로 잘라 넣었다).
        15웨이브부터 섞이는 잭 더 리퍼는 av:'jack' 이라 둘의 얼굴이 다르다 (#9396 정정). */
-    bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 46, xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
-    tarkus:  { nm: '타커스',        hp: 1500, spd: 56,  dmg: 26, r: 52, xp: 70, coin: 60, col: '#ffa2c0', av: 'tarkus',     mass: 3.4,  elite: true, midboss: true },
-    boss:    { nm: 'DIO',           hp: 2400, spd: 54, dmg: 24, r: 55, xp: 80, coin: 60, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true },
+    bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 100,  xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
+    tarkus:  { nm: '타커스',        hp: 1500, spd: 56,  dmg: 26, r: 130, xp: 70, coin: 60, col: '#ffa2c0', av: 'tarkus',     mass: 3.4,  elite: true, midboss: true },
+    boss:    { nm: 'DIO',           hp: 2400, spd: 54,  dmg: 24, r: 150, xp: 80, coin: 60, col: '#ff6a86', av: 'dio',      mass: 3.8, boss: true },
     /* 30웨이브 최종보스 — 1부 디오 (#9334). 타커스보다 훨씬 크고 단단하다 */
-    diofinal:{ nm: 'DIO',           hp: 4200, spd: 62,  dmg: 34, r: 68, xp: 320, coin: 260, col: '#ffa42a', av: 'vs_diofinal', mass: 5.2, boss: true, final: true }
+    diofinal:{ nm: 'DIO',           hp: 4200, spd: 62,  dmg: 34, r: 180, xp: 320, coin: 260, col: '#ffa42a', av: 'vs_diofinal', mass: 5.2, boss: true, final: true }
   };
 
   /* ---------------- 상태 ---------------- */
@@ -381,7 +389,9 @@ const VSURV = (function () {
   function spawnPos() {
     const bx = V.B.bounds, W = GS.W, H = GS.H;
     const cam = (V.B && V.B.cam) ? V.B.cam : { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
-    const hw = W * .5 + 36, hh = H * .5 + 36;
+    /* 🎥 카메라가 멀어졌으면(배율<1) 화면이 담는 세계가 그만큼 넓다 — «보이는 테두리» 도 따라 넓어진다 (#10956) */
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(V.B) : 1;
+    const hw = W / z * .5 + 36, hh = H / z * .5 + 36;
     const m = 18 * GS.S;
     const side = (Math.random() * 4) | 0;
     let x, y;
@@ -1917,8 +1927,10 @@ const VSURV = (function () {
     const b = V && V.me;
     const dx = (+x || 0) - SPAIM.ox, dy = (+y || 0) - SPAIM.oy;
     const d = Math.hypot(dx, dy);
-    /* ☄️ 도약은 «끈 거리» 가 곧 착지 거리다 — 화면 1px = 무대 1px (#10606) */
-    SPAIM.px = d;
+    /* ☄️ 도약은 «끈 거리» 가 곧 착지 거리다 — 화면 1px = 무대 1px (#10606).
+       🎥 카메라가 멀어졌으면 화면 1px 이 무대 1/z px 이므로 그만큼 나눠 준다 (#10956) */
+    const zc = (typeof camZoomOf === 'function') ? camZoomOf(V && V.B) : 1;
+    SPAIM.px = d / zc;
     if (d > SP_AIM_DEAD) { SPAIM.dir = { x: dx / d, y: dy / d }; SPAIM.drag = true; }
     else { SPAIM.dir = spAimAutoDir(b); SPAIM.drag = false; }
     spAimSync();
@@ -2158,7 +2170,9 @@ const VSURV = (function () {
     if (b.bossAtkCd == null) b.bossAtkCd = b.final ? 2.6 : b.midboss ? 3.4 : 4.6;
     b.bossAtkCd -= dt;
     if (b.bossAtkCd > 0 || b.dead) return;
-    const rad = (b.final ? 210 : b.midboss ? 180 : 140) * S;
+    /* #10979 — 거대해진 보스는 «몸이 커진 만큼» 기술 반경도 넓혀야 닿는다.
+       (몸 반지름 + 내 반지름보다 작으면 붙어 있어도 한 방이 빗나간다) */
+    const rad = Math.max((b.final ? 210 : b.midboss ? 180 : 140) * S, b.r * 1.5);
     let near = null, bd = Infinity;
     for (const p of V.party) {
       if (p.dead) continue;
@@ -3046,19 +3060,19 @@ const VSURV = (function () {
 
   }
 
-  /* 보스 · 중간보스 체력 바 — 적들 «위에» 그려야 가려지지 않는다 (#9301) */
+  /* 보스 · 중간보스 체력 바 — 적들 «위에» 그려야 가려지지 않는다 (#9301)
+     🎥 카메라 줌과 무관하게 «화면 위쪽» 에 붙어 있고 크기도 그대로다 —
+     그래서 세계 변환을 걷어 내고 화면 좌표로 직접 그린다 (#10956) */
   function drawBossBar(c, B) {
     if (!V) return;
     const S = GS.S;
     const boss = V.boss;
     if (!boss || boss.dead) return;
-    /* 카메라가 움직여도 보스 바는 화면 위쪽에 붙어 있게 (세계 좌표 → 화면 좌표) */
-    const cpx = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.px || 0) : 0;
-    const cpy = (typeof GS !== 'undefined' && GS.cam) ? (GS.cam.py || 0) : 0;
     const sw = GS.W, sy0 = (V.party.length > 1 ? 182 : 156);
     const w = Math.min(sw * .72, 300 * S), h = 10 * S;
-    const x = (typeof GS !== 'undefined' ? GS.W / 2 : 0) - w / 2 - cpx, y = sy0 - cpy;
+    const x = sw / 2 - w / 2, y = sy0;
     c.save();
+    c.setTransform(GS.dpr, 0, 0, GS.dpr, 0, 0);
     c.fillStyle = 'rgba(6,3,10,.72)';
     roundRect(c, x - 3 * S, y - 3 * S, w + 6 * S, h + 6 * S, (h + 6 * S) / 2); c.fill();
     c.fillStyle = 'rgba(255,255,255,.10)';
@@ -3299,11 +3313,21 @@ const VSURV = (function () {
 
   /* 적 그림 — 종류별로 한 번만 오프스크린에 그려 두고 찍어 낸다 (수십~백 마리 성능) */
   const FOE_SPR = {};
+  /* 큰 적은 스프라이트를 «2~3배 해상도» 로 구워 둔다 (#10970 · #10979)
+     엘리트 왕첸 · 잭 · 두비 · 보스처럼 몸이 큰 적은 128px 스프라이트를 크게 늘려
+     찍으면 흐려진다. 몸 반지름(r) 40 이상이면 256px, 100 이상(브루포드·타커스·DIO)은
+     384px 로 굽는다. (- 그림 비율·그리는 자리는 그대로, 원본 해상도만 살린다) */
+  function foeSpriteQ(kind) {
+    const k = FOES[kind] || FOES.zombie;
+    const r = k.r || 0;
+    return r >= 100 ? 3 : (k.elite || k.boss || k.midboss || k.final || r >= 40) ? 2 : 1;
+  }
   function foeSprite(kind) {
     const k = FOES[kind] || FOES.zombie;
     const key = kind + (k.av && foeImg(k.av) && foeImg(k.av).complete ? '#' : '-');
     if (FOE_SPR[key]) return FOE_SPR[key];
-    const R = 64;
+    const Q = foeSpriteQ(kind);
+    const R = 64 * Q;
     const cv = document.createElement('canvas');
     cv.width = cv.height = R * 2;
     const g = cv.getContext('2d');
@@ -3311,7 +3335,7 @@ const VSURV = (function () {
     if (k.bat) {
       g.translate(cx, cy);
       g.fillStyle = '#2c1636';
-      g.strokeStyle = k.col; g.lineWidth = 3;
+      g.strokeStyle = k.col; g.lineWidth = 3 * Q;
       for (const sgn of [-1, 1]) {
         g.beginPath();
         g.moveTo(0, 0);
@@ -3344,7 +3368,7 @@ const VSURV = (function () {
       }
       /* 테두리를 조금 두껍게 — 커진 적이 어두운 필드 위에서도 또렷하게 (#9026) */
       g.strokeStyle = k.midboss ? '#5fc8ff' : k.boss ? '#ff6a86' : k.elite ? '#8fd8ff' : 'rgba(255,255,255,.5)';
-      g.lineWidth = (k.boss || k.midboss) ? 7 : k.elite ? 5.5 : 4.5;
+      g.lineWidth = ((k.boss || k.midboss) ? 7 : k.elite ? 5.5 : 4.5) * Q;
       g.beginPath(); g.arc(cx, cy, R * .62, 0, TAU); g.stroke();
     }
     FOE_SPR[key] = cv;
@@ -3470,13 +3494,17 @@ const VSURV = (function () {
     /* 화면 밖으로 나가지 않게 붙잡는다 — 보스가 화면 가까이 왔을 때 이름이 잘리지 않게 (#9732) */
     const sx0 = scrX(f.x), sy0 = scrY(f.y);
     if (sx0 < -60 || sx0 > GS.W + 60 || sy0 < -60 || sy0 > GS.H + 60) { c.restore(); return; }
+    /* 🎥 카메라 배율과 상관없이 «화면 크기 그대로» — 거대한 보스 머리 위에 붙는다 (#10979) */
+    c.setTransform(GS.dpr, 0, 0, GS.dpr, 0, 0);
     const half = w / 2;
     const csx = Math.min(Math.max(sx0, half + 5), GS.W - half - 5);
+    /* 화면에 보이는 보스 몸 반지름 (무대 반지름 × 배율) */
+    const rScr = r * ((typeof camZoomOf === 'function') ? camZoomOf(B) : 1);
     /* 위쪽 HUD·보스 바 자리면 머리 위 대신 발밑에 단다 */
     const topSafe = (V && V.party && V.party.length > 1) ? 198 : 176;
-    let csy = sy0 - r - 11 * S;                 /* 이름표 바닥 (스크린 좌표) */
-    if (csy - h < topSafe) csy = sy0 + r + 12 * S + h;
-    const cx = wldX(csx), by = wldY(csy);
+    let csy = sy0 - rScr - 11 * S;                 /* 이름표 바닥 (스크린 좌표) */
+    if (csy - h < topSafe) csy = sy0 + rScr + 12 * S + h;
+    const cx = csx, by = csy;
     const x = cx - w / 2, y = by - h;
     /* 판 */
     c.fillStyle = 'rgba(8,4,14,.78)';
@@ -3643,6 +3671,7 @@ const VSURV = (function () {
     const spawnK = f.spawnT > 0 ? 1 - f.spawnT / .4 : 1;
     const r = f.r * (.55 + .45 * clamp(spawnK, 0, 1));
     const spr = foeSprite(f.kind);
+    const sprQ = foeSpriteQ(f.kind);
 
     c.globalAlpha = alpha;
     if (f.boss || f.midboss) drawBossAura(c, B, f, r);   /* #9732 — 보스 아우라 */
@@ -3679,7 +3708,7 @@ const VSURV = (function () {
       return;
     }
     c.globalAlpha = alpha;
-    c.drawImage(spr, 64 - CS, 64 - CS, CS * 2, CS * 2,
+    c.drawImage(spr, (64 - CS) * sprQ, (64 - CS) * sprQ, CS * 2 * sprQ, CS * 2 * sprQ,
       f.x - CS * scale, f.y - CS * scale, CS * 2 * scale, CS * 2 * scale);
     if (f.hitFlash > 0) {
       c.globalAlpha = Math.min(.75, f.hitFlash * 3);
@@ -4940,6 +4969,8 @@ const VSURV = (function () {
       for (let i = 0; i < (n || 1); i++) { const p = spawnPos(); spawnAt(kind || pickKind(), p.x, p.y); k++; }
       return k;
     },
+    /* 🎥 검증용 — 적이 나올 자리(화면 테두리 바깥)가 지금 카메라 배율을 따르는지 (#10956) */
+    _spawnPos: function () { return V ? spawnPos() : null; },
     _addXp: function (n) {
       if (!V) return;
       for (const p of V.party) {

@@ -345,11 +345,17 @@ function drawArenaBg(c, B, cam) {
     ccy = (ccy + (B.bd.a.y + B.bd.v.y) / 2) / 2;
   }
   const bx = B.bounds || {};
-  const key = [W, H, GS.dpr | 0, B.mode, GS.mapId, bx.x | 0, bx.y | 0, bx.w | 0, bx.h | 0, bx.ww | 0, bx.wh | 0].join(',');
-  const cw = W + BG_M * 2, ch = H + BG_M * 2;
-  const ds = Math.min(2, Math.max(1, GS.dpr || 1));
-  /* 캐시는 «보이는 화면 + 둘레 여백» — 화면 중심이 아니라 화면 네 변 기준 */
-  const ox = ccx - W / 2 - BG_M, oy = ccy - H / 2 - BG_M;
+  /* 🎥 배율이 1 보다 작으면 화면이 더 넓은 세계를 담는다 — 캐시도 그만큼 넓게 (키에 배율 포함) (#10956) */
+  const cz = (cam && cam.z > 0) ? cam.z : 1;
+  const key = [W, H, GS.dpr | 0, B.mode, GS.mapId, bx.x | 0, bx.y | 0, bx.w | 0, bx.h | 0, bx.ww | 0, bx.wh | 0,
+    cz.toFixed(3)].join(',');
+  const cw = W / cz + BG_M * 2, ch = H / cz + BG_M * 2;
+  /* 캐시 해상도 — 화면에 찍힐 때 «기기 픽셀과 1:1» 이 되게 배율을 곱해 둔다.
+     배율 0.75 면 축소되니 그만큼 낮게 굽고, 1.26 이면 높게 굽는다. (면적·메모리는 예전과 비슷) (#10956) */
+  const ds = Math.min(2.6, Math.max(1, (GS.dpr || 1) * cz));
+  /* 캐시는 «보이는 화면 + 둘레 여백» — 화면 중심이 아니라 화면 네 변 기준
+     (배율이 1이 아니면 보이는 세계가 W/z 라, 캐시도 그 폭의 한가운데에 둔다) (#10956) */
+  const ox = ccx - cw / 2, oy = ccy - ch / 2;
   const moved = !bgV || bgV.key !== key ||
     Math.abs(ccx - bgV.cx) > BG_M * .8 || Math.abs(ccy - bgV.cy) > BG_M * .8;
   if (moved) {
@@ -655,13 +661,15 @@ function drawMinimap(c, B) {
   c.strokeStyle = 'rgba(242,194,48,.48)'; c.lineWidth = 1;
   c.strokeRect(ax + .5, ay + .5, aw - 1, ah - 1);
 
-  /* 지금 카메라 시야 사각형 */
+  /* 지금 카메라 시야 사각형 — 배율만큼 넓어진다 (#10956) */
   const cam = B.cam || { x: ww / 2, y: wh / 2 };
+  const mz = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+  const vw2 = W / mz / 2, vh2 = H / mz / 2;
   /* 시야 사각형 — 아레나 안쪽으로 잘라 그린다 */
-  const rx0 = clamp(cam.x - W / 2, Math.min(bx.x, bx.x + bx.w), Math.max(bx.x, bx.x + bx.w));
-  const rx1 = clamp(cam.x + W / 2, Math.min(bx.x, bx.x + bx.w), Math.max(bx.x, bx.x + bx.w));
-  const ry0 = clamp(cam.y - H / 2, Math.min(bx.y, bx.y + bx.h), Math.max(bx.y, bx.y + bx.h));
-  const ry1 = clamp(cam.y + H / 2, Math.min(bx.y, bx.y + bx.h), Math.max(bx.y, bx.y + bx.h));
+  const rx0 = clamp(cam.x - vw2, Math.min(bx.x, bx.x + bx.w), Math.max(bx.x, bx.x + bx.w));
+  const rx1 = clamp(cam.x + vw2, Math.min(bx.x, bx.x + bx.w), Math.max(bx.x, bx.x + bx.w));
+  const ry0 = clamp(cam.y - vh2, Math.min(bx.y, bx.y + bx.h), Math.max(bx.y, bx.y + bx.h));
+  const ry1 = clamp(cam.y + vh2, Math.min(bx.y, bx.y + bx.h), Math.max(bx.y, bx.y + bx.h));
   c.save();
   c.setLineDash([3 * 1, 2.4 * 1]);
   c.strokeStyle = 'rgba(255,255,255,.60)'; c.lineWidth = 1.1;
@@ -7706,12 +7714,17 @@ function cameraFor(B) {
   const W = GS.W, H = GS.H;
   const bd = B.bd;
   const big = !!(B.bounds && (B.bounds.ww > W + .5 || B.bounds.wh > H + .5));
+  /* 🎥 뱀서류 카메라 줌 (#10956) — 다른 모드는 언제나 1. 화면 중심(W/2,H/2)을 고정점으로
+     두고 그 둘레로 확대·축소하고, «비출 곳»(B.cam)이 화면 한가운데 오도록 민다. */
+  const zoom = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
   /* 다른 사람의 비트다운이 내 카메라를 채가면 안 된다 — 내 공이 엮였을 때만 (#9001) */
   const me = (typeof camFocusBall === 'function') ? camFocusBall(B) : B.player;
   const bdMine = !!(bd && bd.a && bd.v && (bd.a === me || bd.v === me));
-  const panX = big && !bdMine && B.cam ? W / 2 - B.cam.x : 0;
-  const panY = big && !bdMine && B.cam ? H / 2 - B.cam.y : 0;
-  if (!bd || !bd.a || !bd.v || (big && !bdMine)) return { x: W / 2, y: H / 2, z: 1, px: panX, py: panY };
+  if (!bd || !bd.a || !bd.v || (big && !bdMine)) {
+    const cx = (big && !bdMine && B.cam) ? B.cam.x : W / 2;
+    const cy = (big && !bdMine && B.cam) ? B.cam.y : H / 2;
+    return { x: cx, y: cy, z: zoom, px: W / 2 - cx, py: H / 2 - cy };
+  }
   const t = bd.t;
   let z = 1.34;
   if (t < .3) z = lerp(1, 1.34, 1 - Math.pow(1 - clamp(t / .3, 0, 1), 2));
