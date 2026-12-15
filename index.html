@@ -29614,10 +29614,13 @@ const VSURV = (function () {
          5웨이브부터: 기존 풀(박쥐·두비의 시생인) + 엘리트 «왕 첸», 10웨이브마다 DIO (#9456).
      #9707 — 보스 웨이브(10 브루포드 · 20 타커스 · 30 최종보스 DIO)는 잡몹·엘리트 없이
        «보스 한 마리만» 나온다. 그 웨이브의 적 수는 1 이라, 보스를 잡으면 바로 CLEAR 다.
+     #11063 — 5웨이브부터 나오는 강적(왕 첸·잭·두비)은 «웨이브마다 정해진 마릿수» 로만 나온다.
+       5~9 왕 첸1 · 11~14 왕 첸2 · 15~19 왕 첸3+잭1 · 21~24 왕 첸4+잭2 · 25~29 왕 첸5+잭3+두비1.
+       잭·두비는 일반 무리(latePool)에서 빼서, 이 마릿수 말고는 나오지 않는다.
      ============================================================ */
   /* 그 웨이브에 나올 적 총 마릿수 — 웨이브마다 6마리씩 는다.
-     보스 웨이브는 보스 단독이라 1 (#9707) */
-  function waveTotal(w) { return isBossWave(w) ? 1 : Math.min(150, 12 + w * 6); }
+     보스 웨이브는 보스 단독이라 1 (#9707). 5웨이브부터는 «강적 몫» 도 이 수에 들어간다 (#11063) */
+  function waveTotal(w) { return isBossWave(w) ? 1 : Math.min(150, 12 + w * 6) + waveEliteCount(w); }
   /* 웨이브 하나의 «강해지는 정도» — 조금씩 */
   function waveMul(w) {
     const k = Math.max(0, w - 1);
@@ -29632,14 +29635,12 @@ const VSURV = (function () {
     return r < .40 ? 'zombie' : r < .70 ? 'ghoul' : 'adams';
   }
   /* 5웨이브부터 — 기존 풀 (#9456 — 왕 첸은 일반 풀에서 빼고 엘리트로 옮겼다).
-     15웨이브부터 잭 더 리퍼(#9301), 25웨이브부터 두비(#9323)가 무리에 섞인다. */
+     #11063 — 잭(#9301)·두비(#9323)도 일반 무리에서 뺐다. 이제 둘은 위에 정해진
+     마릿수(waveElite 각 웨이브 몫)만큼만 나온다. */
   function latePool(w) {
-    const pool = [
+    return [
       ['zombie', 22], ['ghoul', 18], ['adams', 15], ['bat', 16], ['brawler', 13]
     ];
-    if (w >= 15) pool.push(['jack', 14]);
-    if (w >= 25) pool.push(['doobie', 12]);
-    return pool;
   }
   function lateKind(w) {
     const pool = latePool(w);
@@ -29653,9 +29654,41 @@ const VSURV = (function () {
     const w = V ? V.wave : 1;
     return w <= 4 ? earlyKind(w) : lateKind(w);
   }
-  /* 웨이브에 붙는 엘리트·보스 — 5웨이브부터 엘리트 1,
-     10웨이브 중간보스 브루포드 · 20웨이브 타커스 · 30웨이브부터 10웨이브마다 DIO (#9301 · #9312) */
-  function waveElite(w) { return (w >= 5 && !waveBossKind(w)) ? 1 : 0; }   /* 보스 웨이브는 보스만 단독 (#9707) */
+  /* 웨이브에 붙는 강적 구성 — 보스 웨이브는 보스만 단독 (#9707)
+     #11063 사용자 지정 마릿수:
+       5~9   : 왕 첸 1
+       11~14 : 왕 첸 2                      (10웨이브 이후)
+       15~19 : 왕 첸 3 · 잭 1
+       21~24 : 왕 첸 4 · 잭 2                (20웨이브 이후)
+       25~29 : 왕 첸 5 · 잭 3 · 두비 1
+     30웨이브는 최종보스 DIO 단독, 그 뒤는 다시 31~ …이 없으므로 여기까지다. */
+  function eliteLineup(w) {
+    if (w < 5 || isBossWave(w)) return [];
+    let wang = 1, jack = 0, doobie = 0;
+    if (w >= 25) { wang = 5; jack = 3; doobie = 1; }
+    else if (w >= 21) { wang = 4; jack = 2; }
+    else if (w >= 15) { wang = 3; jack = 1; }
+    else if (w >= 11) { wang = 2; }
+    const line = [];
+    for (let i = 0; i < wang; i++) line.push('elite');      /* 왕 첸 */
+    for (let i = 0; i < jack; i++) line.push('jack');       /* 잭 더 리퍼 */
+    for (let i = 0; i < doobie; i++) line.push('doobie');   /* 두비 */
+    return line;
+  }
+  function waveEliteCount(w) { return eliteLineup(w).length; }
+  /* 웨이브가 시작하자마자 그 웨이브의 강적을 «빠짐없이» 부른다 —
+     부른 만큼 V.waveSpawned 에 세어, waveTotal·클리어 조건과 어긋나지 않게 한다 (#11063) */
+  function spawnEliteLineup(w) {
+    if (!V || V.over) return 0;
+    let n = 0;
+    for (const kind of eliteLineup(w)) {
+      const p = spawnPos();
+      spawnAt(kind, p.x, p.y);
+      V.waveSpawned++;
+      n++;
+    }
+    return n;
+  }
   function waveBossKind(w) {
     if (w === 10) return 'bruford';
     if (w === 20) return 'tarkus';
@@ -29772,11 +29805,8 @@ const VSURV = (function () {
     }
     UI.banner('WAVE ' + V.wave + '  ·  적 ' + V.waveTotal + '마리', 1200);
     SFX.play('select');
-    /* 웨이브에 붙은 엘리트 — 시작하자마자 등장 */
-    if (waveElite(V.wave)) {
-      const p = spawnPos();
-      spawnAt('elite', p.x, p.y);
-    }
+    /* 웨이브에 붙은 강적(왕 첸·잭·두비) — 시작하자마자 지정 마릿수만큼 등장 (#11063) */
+    spawnEliteLineup(V.wave);
     /* 첫 무리는 바로 보이게 */
     spawnBatch(2 + Math.min(8, V.wave));
   }
@@ -29813,6 +29843,7 @@ const VSURV = (function () {
       spawnAt(bk, p.x, p.y);
       V.waveSpawned += 1;
     } else {
+      spawnEliteLineup(n);              /* 건너뛴 웨이브의 강적 몫도 그대로 (#11063) */
       spawnBatch(2 + Math.min(8, n));
     }
     updateHud();
@@ -33972,7 +34003,7 @@ const VSURV = (function () {
       updateHud();
       return V.wave;
     }
-    if (waveElite(n)) { const p = spawnPos(); spawnAt('elite', p.x, p.y); }
+    spawnEliteLineup(n);
     spawnBatch(2 + Math.min(8, n));
     updateHud();
     return V.wave;
