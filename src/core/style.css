@@ -1344,6 +1344,32 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 @keyframes vcw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 
 /* ============================================================
+   🎁 보물 상자 팝업 (#11512) — 중간보스가 떨어뜨린 상자를 열면
+   전장이 멈추고 1~5개 능력이 «한꺼번에» 뜬다.
+   ============================================================ */
+.vs-chest{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;
+  padding:14px;background:radial-gradient(circle at 50% 42%,rgba(60,40,10,.55),rgba(6,3,10,.86) 70%);
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.vs-chest.hidden{display:none}
+.chest-wrap{width:min(430px,100%)}
+.chest-head{margin-bottom:13px}
+.chest-head b{color:#ffe38a !important;
+  text-shadow:0 3px 0 #7a4a08,0 0 26px rgba(255,210,63,.85) !important;
+  animation:chestPop .34s ease-out}
+.vs-chest.jack .chest-head b{animation:chestJack .6s ease-in-out infinite alternate}
+.chest-head span{color:#ffe9b8 !important}
+.chest-list{gap:8px}
+.vc-card.chest{pointer-events:none;cursor:default;border-color:rgba(255,210,63,.55);
+  background:linear-gradient(160deg,rgba(255,210,63,.20),rgba(52,22,8,.92));
+  box-shadow:0 0 24px -8px rgba(255,210,63,.95);
+  animation:chestIn .30s ease-out backwards;animation-delay:calc(var(--i,0) * .08s)}
+.vc-card.chest .vc-tx b{color:#fff6cf}
+.vc-card.chest .vc-lv{color:#ffd23f}
+@keyframes chestIn{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes chestPop{from{transform:skewX(-7deg) scale(.6);opacity:0}to{transform:skewX(-7deg) scale(1);opacity:1}}
+@keyframes chestJack{from{transform:skewX(-7deg) scale(1);filter:brightness(1)}to{transform:skewX(-7deg) scale(1.07);filter:brightness(1.35)}}
+
+/* ============================================================
    🦇 뱀서류 — 전용 캐릭터·인원 선택 화면 (#9477)
    메인 화면에서 «뱀서류 가기» 를 누르면 열린다. 부 탭 + 캐릭터 그리드,
    그 아래 인원(1~4인)과 «시작». 시작을 누르면 그 위에 스테이지 선택이 뜬다.

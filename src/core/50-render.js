@@ -739,6 +739,22 @@ function drawMinimap(c, B) {
     c.lineWidth = 1; c.strokeStyle = 'rgba(90,10,26,.9)'; c.stroke();
     c.restore();
   }
+  /* 🎁 보물 상자 · 💣🧲⏱ 바닥 아이템 — 미니맵에도 표시 (#11512) */
+  if (vs) {
+    for (const it of (vs.items || [])) {
+      const col = it.kind === 'bomb' ? '#ffb03a' : it.kind === 'magnet' ? '#8fe9ff'
+        : it.kind === 'clock' ? '#dff4ff' : '#7bf5a0';
+      dot(MX(it.x), MY(it.y), miniR * 1.5, col, 'rgba(0,0,0,.55)', .8);
+    }
+    if (vs.chest && !vs.chest.got) {
+      const x = MX(vs.chest.x), y = MY(vs.chest.y), r = miniR * 2.6;
+      c.save();
+      c.translate(x, y); c.rotate(Math.PI / 4);
+      c.fillStyle = '#ffe38a'; c.fillRect(-r * .6, -r * .6, r * 1.2, r * 1.2);
+      c.lineWidth = 1; c.strokeStyle = 'rgba(90,40,0,.9)'; c.strokeRect(-r * .6, -r * .6, r * 1.2, r * 1.2);
+      c.restore();
+    }
+  }
   /* 나 — 금색 + 흰 테 (맨 위) */
   if (me) {
     dot(MX(me.x), MY(me.y), miniR * 2.5, '#ffe38a', 'rgba(255,255,255,.95)', 1.3);

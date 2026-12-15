@@ -1354,6 +1354,32 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 @keyframes vcw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 
 /* ============================================================
+   🎁 보물 상자 팝업 (#11512) — 중간보스가 떨어뜨린 상자를 열면
+   전장이 멈추고 1~5개 능력이 «한꺼번에» 뜬다.
+   ============================================================ */
+.vs-chest{position:absolute;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;
+  padding:14px;background:radial-gradient(circle at 50% 42%,rgba(60,40,10,.55),rgba(6,3,10,.86) 70%);
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.vs-chest.hidden{display:none}
+.chest-wrap{width:min(430px,100%)}
+.chest-head{margin-bottom:13px}
+.chest-head b{color:#ffe38a !important;
+  text-shadow:0 3px 0 #7a4a08,0 0 26px rgba(255,210,63,.85) !important;
+  animation:chestPop .34s ease-out}
+.vs-chest.jack .chest-head b{animation:chestJack .6s ease-in-out infinite alternate}
+.chest-head span{color:#ffe9b8 !important}
+.chest-list{gap:8px}
+.vc-card.chest{pointer-events:none;cursor:default;border-color:rgba(255,210,63,.55);
+  background:linear-gradient(160deg,rgba(255,210,63,.20),rgba(52,22,8,.92));
+  box-shadow:0 0 24px -8px rgba(255,210,63,.95);
+  animation:chestIn .30s ease-out backwards;animation-delay:calc(var(--i,0) * .08s)}
+.vc-card.chest .vc-tx b{color:#fff6cf}
+.vc-card.chest .vc-lv{color:#ffd23f}
+@keyframes chestIn{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes chestPop{from{transform:skewX(-7deg) scale(.6);opacity:0}to{transform:skewX(-7deg) scale(1);opacity:1}}
+@keyframes chestJack{from{transform:skewX(-7deg) scale(1);filter:brightness(1)}to{transform:skewX(-7deg) scale(1.07);filter:brightness(1.35)}}
+
+/* ============================================================
    🦇 뱀서류 — 전용 캐릭터·인원 선택 화면 (#9477)
    메인 화면에서 «뱀서류 가기» 를 누르면 열린다. 부 탭 + 캐릭터 그리드,
    그 아래 인원(1~4인)과 «시작». 시작을 누르면 그 위에 스테이지 선택이 뜬다.
@@ -2847,6 +2873,18 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <div class="vc-head"><b id="vs-card-title">LEVEL UP!</b><span id="vs-card-sub">강화를 하나 골라라</span></div>
       <div id="vs-card-list" class="vc-list"></div>
       <p class="vc-foot">기본 전투·생존 강화만 나온다 · 카드를 고르면 바로 이어진다</p>
+    </div>
+  </div>
+
+  <!-- ===== 🎁 보물 상자 팝업 — 중간보스 처치 보상 (#11512) ===== -->
+  <div id="vs-chest" class="vs-chest hidden" role="dialog" aria-modal="true" aria-label="보물 상자">
+    <div class="vc-wrap chest-wrap">
+      <div class="vc-head chest-head">
+        <b id="vs-chest-title">TREASURE!</b>
+        <span id="vs-chest-sub">상자에서 능력 3개 획득!</span>
+      </div>
+      <div id="vs-chest-list" class="vc-list chest-list"></div>
+      <p class="vc-foot">상자를 열었습니다 · 화면을 누르면 이어진다</p>
     </div>
   </div>
 
@@ -6753,7 +6791,12 @@ function tickCamera(B, dt) {
 
 /* ---------- fx / text ---------- */
 function addFx(B, o) {
-  o.life = o.life || .4; o.dur = o.dur || o.life; B.fx.push(o);
+  o.life = o.life || .4; o.dur = o.dur || o.life;
+  /* 🧱 #11512 — 뱀서류에서 화면 효과가 무한히 쌓여 프레임이 죽던 것.
+     300 마리가 죽고 맞는 동안 B.fx 는 수천 개까지 자랐다(하나도 안 버려졌다).
+     상한을 넘으면 «오래된 것» 부터 꾸러미로 버린다 (splice 한 번에 → GC 도 한 번에). */
+  if (B.mode === 'survive' && B.fx.length >= 300) B.fx.splice(0, 60);
+  B.fx.push(o);
   /* 온라인 대전 — 호스트가 낸 이펙트를 게스트 화면으로도 보낸다 (오프라인에는 없는 함수) */
   if (typeof netFxNote === 'function') netFxNote(B, o);
 }
@@ -6763,8 +6806,10 @@ function popDamage(B, target, amount, src, kind) {
     x: target.x + rnd(-16, 16), y: target.y - target.r * .4 + rnd(-10, 8),
     vx: rnd(-34, 34), vy: -95 - rnd(0, 25), life: .85, max: .85,
     text: String(amount),
-    color: kind === 'heal' ? '#7bf5a0' : kind === 'bleed' ? '#ff4d5e' : (src && src.isPlayer ? '#fff0a8' : '#ffd9d9'),
-    size: kind === 'bleed' ? (amount >= 22 ? 18 : 15) : amount >= 40 ? 26 : amount >= 22 ? 20 : 16
+    color: kind === 'heal' ? '#7bf5a0' : kind === 'bleed' ? '#ff4d5e'
+      : kind === 'fire' ? '#ff9a3a' : kind === 'poison' ? '#b6ff6a' : kind === 'zap' ? '#8fe9ff'
+      : (src && src.isPlayer ? '#fff0a8' : '#ffd9d9'),
+    size: (kind === 'bleed' || kind === 'fire' || kind === 'poison' || kind === 'zap') ? (amount >= 22 ? 18 : 15) : amount >= 40 ? 26 : amount >= 22 ? 20 : 16
   });
 }
 function callout(B, text, color, sub) {
@@ -6859,6 +6904,8 @@ function sayIntro(B) {
 
 function sparks(B, x, y, n, color, power) {
   power = power || 1;
+  /* 🧱 #11512 — 적이 300 마리 몰린 뱀서류에서는 스파크를 절반으로 (시각은 거의 같고 부하는 절반) */
+  if (B.mode === 'survive' && B.balls.length > 70) n = Math.max(1, Math.ceil(n * .5));
   for (let i = 0; i < n; i++) {
     const a = rnd(0, TAU), sp = rnd(60, 260) * power;
     B.fx.push({
@@ -7093,6 +7140,12 @@ function dealDamage(B, target, amount, src, opt) {
     if (B.nums.length < 18) B.nums.push({ x: target.x + rnd(-14, 14), y: target.y - target.r - 4, vx: 0, vy: -42, life: .9, max: .9, text: '화상', color: '#ffa04a', size: 12 });
   }
   if (!opt.noNum) popDamage(B, target, dmg, src, opt.numKind);
+  /* 🦇 뱀서류 — ⚸🔥☠ 속성 적중 효과 (#11509). 실제로 피해가 들어간 직후에만 부른다.
+     (가드·무적·아군은 위에서 return 되었으므로 «맞았을 때» 만 여기 온다) */
+  if (target.vsFoe && !target.dead && src && src !== target && !opt.noElem
+      && typeof VSURV !== 'undefined' && VSURV && VSURV.onHit) {
+    try { VSURV.onHit(B, target, src, dmg, opt); } catch (e) {}
+  }
   const guarded = target.guardKind === 'block';
   if (opt.stun) target.stun = Math.max(target.stun, opt.stun * (guarded ? .2 : 1));
   if (opt.slow && !guarded) { target.slowT = Math.max(target.slowT, opt.slow); }
@@ -7328,6 +7381,13 @@ function vsReachMul(b) {
   const m = (b && b.vs && +b.vs.reach) ? +b.vs.reach : 1;
   return (isFinite(m) && m > 0) ? m : 1;
 }
+/* 🦇 뱀서류 — «특수 능력 · 4타 특수기» 위력 배율 (#11512).
+   66-survive 가 b.vs.spPow 에 넣어 두고(기본 2.6 · «특수 강화» 카드마다 +15%),
+   여기서는 4타 특수기(죠나단 내리찍기 · 스피드왜건 망치)가 같은 값을 곱한다. */
+function vsSkillMul(b) {
+  const m = (b && b.vs && +b.vs.spPow) ? +b.vs.spPow : 1;
+  return (isFinite(m) && m > 0) ? m : 1;
+}
 
 /* 죠나단·디오·스탠드·파문 전사·죠린·리사리사의 기본 공격 — 주먹이 나간다.
    1~3타는 잽·스트레이트·훅의 각도만 살짝 달라지고, 4타 막타는 한 단계 큰 주먹.
@@ -7388,7 +7448,8 @@ function vsJonSlamRadius(b, P, S) {
 function vsJonSlam(B, b, ang, P, cfg, hp) {
   const S = GS.S;
   const R = vsJonSlamRadius(b, P, S);
-  const dmg0 = Math.round(cfg.dmg * 1.75 * (hp ? specialM1Mul(b) : 1));
+  /* #11512 — 4타 특수기 위력 상향 (1.75 → 2.2 배 · 특수 강화 카드 배율까지) */
+  const dmg0 = Math.round(cfg.dmg * 2.2 * vsSkillMul(b) * (hp ? specialM1Mul(b) : 1));
   const forkN = (b && b.vs && (b.vs.fork | 0)) || 0;
 
   /* ---- 판정 : 죠나단 자신을 중심으로 한 원 안의 적 «전부» ---- */
@@ -7513,7 +7574,8 @@ function vsSwHammerImpact(B, b, ang, cx, cy, R, dmg0) {
 function vsSpeedwagonHammerSlam(B, b, ang, P, cfg, hp) {
   const S = GS.S;
   const G = vsSwHammerGeom(b, P, S);
-  const dmg0 = Math.max(1, Math.round(cfg.dmg * 2.0 * (hp ? specialM1Mul(b) : 1)));
+  /* #11512 — 망치 4타도 특수기라 같은 배율을 받는다 (2.0 → 2.5 배) */
+  const dmg0 = Math.max(1, Math.round(cfg.dmg * 2.5 * vsSkillMul(b) * (hp ? specialM1Mul(b) : 1)));
   const cx = b.x + Math.cos(ang) * G.d, cy = b.y + Math.sin(ang) * G.d;
   /* 1) 망치가 뒤 위에서 묵직하게 호를 그리며 내려온다 (찍히는 순간 = 0.16초 뒤) */
   const hamFx = {
@@ -9755,7 +9817,7 @@ function vsZepCutter3(B, b, ang, P, cfg, special) {
   const fork = (b.vs && (b.vs.fork | 0)) || 0;
   const spread = VS_ZEP_CUT.spread + (fork > 0 ? VS_ZEP_CUT.forkAdd * fork : 0);
   /* 기본 공격(4타) 피해를 그대로 기준으로 삼는다 — 0.9~1.1배 × 3발 */
-  const base = (cfg.dmg || 10) * (P ? P.dmgMul : 1) * (special ? specialM1Mul(b) : 1);
+  const base = (cfg.dmg || 10) * (P ? P.dmgMul : 1) * vsSkillMul(b) * (special ? specialM1Mul(b) : 1);
   for (const k of [-1, 0, 1]) {
     const aa = ang + k * spread;
     const dmg = Math.max(1, Math.round(base * (k ? VS_ZEP_CUT.dmgSide : VS_ZEP_CUT.dmgCenter)));
@@ -15215,15 +15277,7 @@ function simulate(B, dt) {
   }
 
   // ball-ball
-  for (let i = 0; i < B.balls.length; i++) {
-    const a = B.balls[i];
-    if (a.dead) continue;
-    for (let j = i + 1; j < B.balls.length; j++) {
-      const c = B.balls[j];
-      if (c.dead) continue;
-      ballCollide(B, a, c);
-    }
-  }
+  collideBalls(B);
 
   if (!B.ts) updateProjs(B, dt);
 
@@ -15242,6 +15296,65 @@ const WALLSLAM = {
   crackLife: 7.0,  // 균열이 남아 있는 시간
   maxCracks: 14    // 동시에 남는 균열 수 상한 (아레나가 지저분해지지 않게)
 };
+
+/* ================= 공-공 충돌 =================
+   예전에는 B.balls 를 그대로 «모든 쌍» 으로 돌렸다 (O(N²)). 대전 모드에서는 공이
+   서너 개라 문제가 없었지만, 뱀서류는 30웨이브에 130~300 마리가 한 판에 산다 —
+   300² ≈ 45,000 쌍을 매 프레임 재다가 폰이 멈췄다 (#11512).
+   → 뱀서류에서 공이 많을 때만 «공간 격자» 로 이웃 칸끼리만 본다.
+     칸 크기 = 가장 큰 공의 지름이라, 겹칠 수 있는 두 공은 반드시 이웃 칸(3×3)에 있다. */
+let _gridBins = null;
+function collideBalls(B) {
+  const balls = B.balls, n = balls.length;
+  if (B.mode !== 'survive' || n <= 40) {
+    for (let i = 0; i < n; i++) {
+      const a = balls[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < n; j++) {
+        const c = balls[j];
+        if (c.dead) continue;
+        ballCollide(B, a, c);
+      }
+    }
+    return;
+  }
+  let maxR = 0;
+  for (const b of balls) if (!b.dead && b.r > maxR) maxR = b.r;
+  const cell = Math.max(48, maxR * 2 + 8);
+  const grid = new Map();
+  for (const b of balls) {
+    if (b.dead) continue;
+    if (!isFinite(b.x) || !isFinite(b.y)) continue;
+    const key = (Math.floor(b.x / cell) + 4096) * 8192 + (Math.floor(b.y / cell) + 4096);
+    let arr = grid.get(key);
+    if (!arr) { arr = []; grid.set(key, arr); }
+    arr.push(b);
+  }
+  for (const arr of grid.values()) {
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        if (arr[i].id < arr[j].id) ballCollide(B, arr[i], arr[j]);
+        else ballCollide(B, arr[j], arr[i]);
+      }
+    }
+  }
+  /* 이웃 칸 — 오른쪽·아래·대각선 네 칸만 (한 쌍을 두 번 안 보게) */
+  const NEI = [[1, 0], [-1, 1], [0, 1], [1, 1]];
+  for (const [key, arr] of grid) {
+    const cx = Math.floor(key / 8192) - 4096, cy = (key % 8192) - 4096;
+    for (const d of NEI) {
+      const k2 = (cx + d[0] + 4096) * 8192 + (cy + d[1] + 4096);
+      const other = grid.get(k2);
+      if (!other) continue;
+      for (const a of arr) {
+        for (const c of other) {
+          if (a.id < c.id) ballCollide(B, a, c);
+          else ballCollide(B, c, a);
+        }
+      }
+    }
+  }
+}
 
 function wallSlam(B, b, speed, side, pow) {
   const S = GS.S, bx = B.bounds;
@@ -17605,6 +17718,22 @@ function drawMinimap(c, B) {
     c.fillStyle = '#ffd75e'; c.fill();
     c.lineWidth = 1; c.strokeStyle = 'rgba(90,10,26,.9)'; c.stroke();
     c.restore();
+  }
+  /* 🎁 보물 상자 · 💣🧲⏱ 바닥 아이템 — 미니맵에도 표시 (#11512) */
+  if (vs) {
+    for (const it of (vs.items || [])) {
+      const col = it.kind === 'bomb' ? '#ffb03a' : it.kind === 'magnet' ? '#8fe9ff'
+        : it.kind === 'clock' ? '#dff4ff' : '#7bf5a0';
+      dot(MX(it.x), MY(it.y), miniR * 1.5, col, 'rgba(0,0,0,.55)', .8);
+    }
+    if (vs.chest && !vs.chest.got) {
+      const x = MX(vs.chest.x), y = MY(vs.chest.y), r = miniR * 2.6;
+      c.save();
+      c.translate(x, y); c.rotate(Math.PI / 4);
+      c.fillStyle = '#ffe38a'; c.fillRect(-r * .6, -r * .6, r * 1.2, r * 1.2);
+      c.lineWidth = 1; c.strokeStyle = 'rgba(90,40,0,.9)'; c.strokeRect(-r * .6, -r * .6, r * 1.2, r * 1.2);
+      c.restore();
+    }
   }
   /* 나 — 금색 + 흰 테 (맨 위) */
   if (me) {
@@ -29310,7 +29439,15 @@ const VSURV = (function () {
     gemLife: 30,
     cards: 3,
     playerIframes: .34,   /* 연속 접촉 피해 사이의 무적 */
-    allyRevive: 11        /* 동료가 쓰러진 뒤 다시 일어서는 시간(초) */
+    allyRevive: 11,       /* 동료가 쓰러진 뒤 다시 일어서는 시간(초) */
+    /* 🧱 안정화 상한 (#11512) — 폰에서 300 마리가 몰려도 판이 «터지지 않게»
+       프레임마다 쌓이는 것들에 전부 천장을 둔다. 넘치면 «오래된 것» 부터 버린다. */
+    fxCap: 300,           /* 화면 효과(스파크·링·참격) 동시 수 */
+    gemCap: 220,          /* 바닥에 굴러다니는 경험치 보석 수 (넘치면 가까운 보석에 합친다) */
+    dropCap: 16,          /* 바닥 아이템(회복·폭탄·자석·시계) 동시 수 */
+    zapCap: 18,           /* ⚸ 연쇄 번개 줄기 동시 수 */
+    dotBudget: 26,        /* 한 프레임에 처리하는 도트 피해 «건수» 상한 (300 마리 대비) */
+    foeCapHard: 320       /* 필드 적 «비상» 상한 — 여기까지 오면 버그로 본다 (실제 판은 132/군단 46) */
   };
 
   /* ---------------- 적 ----------------
@@ -29343,10 +29480,14 @@ const VSURV = (function () {
     brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85, baton: true },
     /* #9456 — 왕 첸은 일반 풀에서 빠지고 «엘리트» 로 나온다 (아래 elite). 정의는 _spawn 용으로 남겨 둔다 */
     wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 34, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8, heal: true },
-    doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 82, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2, snake: true },
+    /* #11512 — 강적 체력 «대폭» 하향 (사용자: «왕첸같은애들 체력이 너무많아»).
+       두비 150→85 · 왕첸 340→160 · 잭 64→36. 아래 ELITE_SCALE 로 웨이브 배율도
+       잡몹(.24/웨이브)보다 훨씬 완만하게(.09/웨이브) 두어, 후반 웨이브에서
+       강적 하나가 2천~3천을 넘던 것이 5백 안팎에서 멈춘다. */
+    doobie:  { nm: '두비',          hp: 85,  spd: 92,  dmg: 18, r: 82, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2, snake: true },
     /* 5웨이브부터 나오는 엘리트 — 이름·그림이 «왕 첸» 이다 (#9456) */
-    elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true, heal: true },
-    jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 58, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85, knife: true },
+    elite:   { nm: '왕 첸',         hp: 160, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true, heal: true },
+    jack:    { nm: '잭 더 리퍼',    hp: 36,  spd: 112, dmg: 14, r: 58, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85, knife: true },
     /* 10웨이브 중간보스 브루포드 — 그림은 «vs_bruford» (진짜 브루포드 흑기사 얼굴 · 원형으로 잘라 넣었다).
        15웨이브부터 섞이는 잭 더 리퍼는 av:'jack' 이라 둘의 얼굴이 다르다 (#9396 정정). */
     bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 100,  xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
@@ -29424,6 +29565,58 @@ const VSURV = (function () {
     turn: 2.6,         /* 쫓아오는 각속도(rad/s) — 살짝만 따라온다 */
     w: 9               /* 몸 굵기(px · 몸 반지름 82 기준) */
   };
+
+  /* ============================================================
+     ⚔ 특수 능력 위력 (#11512 — 사용자: «캐릭터들 스킬딜이 약하고»)
+     ------------------------------------------------------------
+     특수 능력(⚔️ 버튼)과 뱀서류 전용 4타 특수기(죠나단 내리찍기 · 체페리
+     파문 커터 3발 · 스피드왜건 망치)는 기본 공격의 «몇 배» 로 계산된다.
+     평타가 한 대 9~11 인 데 반해 특수 능력이 40~50 이라, 웨이브가 오르면
+     강적·보스에게 «간지러운» 수준이었다.
+       · spDmg(b, spec) = basicOf(캐릭터).dmg × spec.mul × b.vs.spPow
+       · 4타 특수기도 30-engine 의 vsSkillMul(b) 로 같은 배율을 받는다
+       · «특수 강화» 카드(⚔️) 한 장마다 +15% (최대 4장 → ×1.6)
+     ============================================================ */
+  const SPOW_BASE = 2.6;
+
+  /* ============================================================
+     ⚸🔥☠ 속성 능력 (#11509) — 전기 · 불 · 독
+     ------------------------------------------------------------
+     레벨업 카드 세 장이 붙는 «적중 시 효과» 다. 각각 따로 오르고,
+     같은 공격에 여러 속성이 같이 붙으면 셋 다 터진다.
+       ⚸ 전격 — 맞은 적 주변으로 번개가 «연쇄» 한다 (1+Lv 마리 · 짧은 경직)
+       🔥 화염 — 맞은 적이 불타 지속 피해 · 3틱마다 불티 폭발 (Lv2+)
+       ☠ 맹독 — 맞은 적이 중독되어 지속 피해 + 둔화 (Lv 에 따라 중첩)
+     기존 출혈(b.bleed)·빙결(b.freezeT)·각성 화상(b.dot)과는 «다른 칸» 을
+     쓴다 (b.elem) — 서로 덮어쓰지 않는다.
+     성능: 300 마리가 몰려도 프레임이 죽지 않게
+       · 도트 피해는 한 프레임에 CFG.dotBudget 건까지만 처리한다 (나머지는 다음 프레임)
+       · 연쇄 번개는 «한 공격당 한 번» · 줄기는 CFG.zapCap 개까지만 남긴다
+     ============================================================ */
+  const ELEM = {
+    zap: {
+      nm: '전격', ico: '⚸', short: '전격',
+      chain: function (L) { return 1 + L; },              /* Lv1 → 2마리, Lv5 → 6마리 */
+      dmgK: function (L) { return .30 + .06 * L; },
+      range: 210, stun: .12, gap: .16
+    },
+    fire: {
+      nm: '화염', ico: '🔥', short: '화염',
+      dur: 3.0, tick: .5,
+      dmgK: function (L) { return .22 + .05 * L; },
+      boomAt: 3,                                          /* 3틱마다 폭발 (Lv2+) */
+      boomR: function (L) { return 58 + L * 12; },
+      boomK: function (L) { return .30 + .06 * L; }
+    },
+    poison: {
+      nm: '맹독', ico: '☠️', short: '맹독',
+      dur: 4.2, tick: .7,
+      dmgK: function (L) { return .16 + .05 * L; },
+      stackMax: function (L) { return 1 + Math.min(2, (L / 2) | 0); },   /* Lv2=2 · Lv4=3 */
+      slow: .85
+    }
+  };
+  const EL_KEYS = ['zap', 'fire', 'poison'];
 
   /* ============================================================
      🦇 30웨이브 최종보스 DIO — «탑 위의 왕» (#11281 · #11294)
@@ -29604,7 +29797,11 @@ const VSURV = (function () {
          unlock 은 예전 세이브·온라인 스냅샷 모양을 맞추려고 남겨 둔다(항상 false). */
       noSkill: true,
       unlock: { s1: false, s2: false, s3: false, awk: false },
-      up: { baspd: 0, barng: 0, bamul: 0, atk: 0, move: 0, hp: 0, magnet: 0, xpup: 0, cdown: 0, s1cd: 0, s2cd: 0, ultcd: 0, fork: 0 },
+      up: { baspd: 0, barng: 0, bamul: 0, atk: 0, move: 0, hp: 0, magnet: 0, xpup: 0, cdown: 0, s1cd: 0, s2cd: 0, ultcd: 0, fork: 0, spow: 0, zap: 0, fire: 0, poison: 0 },
+      /* ⚸🔥☠ 속성 능력 단계 (#11509) — 카드로 오른다. 0 이면 «아무 일도 없다» */
+      el: { zap: 0, fire: 0, poison: 0 },
+      /* ⚔ 특수 능력 · 4타 특수기 위력 배율 (#11512 — «스킬딜이 약하다» 상향) */
+      spPow: SPOW_BASE,
       cdMul: { s1: 1, s2: 1, ult: 1, basic: 1 },
       reach: 1, multi: 0, fork: 0, magnet: CFG.magnetBase,
       xpMul: 1, skillPow: 1, reviveT: 0, dmgTaken: 0
@@ -29659,6 +29856,8 @@ const VSURV = (function () {
 
     V = {
       B, party: [p], foes: [], gems: [], items: [],
+      /* ⚸ 연쇄 번개 줄기 · 🎁 보물 상자 (#11509 · #11512) */
+      zaps: [], chest: null, chestOpen: null, itemT: 14,
       hats: [],                    /* 🎩 스피드왜건 «칼날 모자» — 날거나 적에게 붙어 도는 중 (#10401) */
       beams: [],                   /* 👁 디오 «공열안자경» — 끊기지 않는 관통 빔 (#10469) */
       /* ☄️ 타커스 «도약 대지강타» 착지 충격파 — 게스트 화면에도 보여 준다 (#10606) */
@@ -29742,6 +29941,10 @@ const VSURV = (function () {
       }, 3400);
     }
     spawnBatch(3);
+    /* 🎁 상자 팝업은 새 판에 이어 가지 않는다 */
+    try { closeChest(); } catch (e) {}
+    const chestBox = $('vs-chest');
+    if (chestBox) chestBox.classList.add('hidden');
     /* 🧪 TEST MODE — 새 판에도 «대미지 배율» 을 다시 얹는다 (#9442) */
     TEST.dmgApplied = 1;
     testApplyDmg();
@@ -29757,6 +29960,7 @@ const VSURV = (function () {
     try { spAimReset(); } catch (e) {}        /* ⚔️ 끌어서 조준 중이었으면 닫는다 (#10108) */
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
+    try { closeChest(); } catch (e) {}
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
     const r = $('vs-result'); if (r) r.classList.add('hidden');
     const h = $('vs-hud'); if (h) h.classList.add('hidden');
@@ -29770,6 +29974,10 @@ const VSURV = (function () {
   function foeCap() {
     return Math.min(CFG.maxFoesCap, CFG.maxFoesBase + V.wave * CFG.maxFoesPerWave);
   }
+  /* #11512 — 강적(왕 첸·잭·두비)만의 웨이브 배율. 잡몹은 waveMul.hp(.24/웨이브)를
+     그대로 쓰지만, 강적은 «처음부터 단단한» 몸이라 같은 배율을 곱하면 25웨이브에서
+     6.8배가 되어 한 마리에 2천이 넘었다. 강적은 .09/웨이브로 따로 잡는다. */
+  const ELITE_SCALE = .09;
   /* #11252 — 건너뛰기 몫이 쓸 수 있는 «느슨한 상한».
      예전에는 건너뛰기도 foeCap() 에 막혀, 필드가 이미 그만큼 차 있으면 한 마리도
      못 내보냈다 — 버튼을 눌러도 «WAVE N · 건너뛰기» 표시만 오르고 적이 안 나오던 원인.
@@ -29961,9 +30169,12 @@ const VSURV = (function () {
     const B = V.B, k = FOES[kindId] || FOES.zombie;
     const w = V.wave, S = GS.S, wm = waveMul(w);
     /* 보스·중간보스는 «웨이브 배율» 을 그대로 곱하지 않는다 — 30웨이브에서
-       체력이 5만을 넘어 잡을 수 없게 되기 때문이다. 자기 기준으로 조금씩만 강해진다. */
+       체력이 5만을 넘어 잡을 수 없게 되기 때문이다. 자기 기준으로 조금씩만 강해진다.
+       #11512 — 강적(왕 첸·잭·두비)도 같은 이유로 자기 배율(ELITE_SCALE)을 쓴다. */
     const bossy = !!(k.boss || k.midboss);
-    const hpMul = bossy ? (1 + (w - 1) * .06) : wm.hp;
+    const hpMul = bossy ? (1 + (w - 1) * .06)
+      : k.elite ? (1 + (w - 1) * ELITE_SCALE)
+      : wm.hp;
     const hp = Math.round(k.hp * hpMul);
     const dmgMul = bossy ? (1 + (w - 1) * .05) : wm.dmg;
     const char = {
@@ -30262,7 +30473,11 @@ const VSURV = (function () {
     tickSpecial(B, dt);          /* ⚔️ 특수 능력 게이지·꾹 누르기 (#9855) */
     updateGems(dt);
     updateItems(dt);
+    tickElem(B, dt);             /* ⚸🔥☠ 화상·중독 도트 틱 (#11509) */
+    updateChest(dt);             /* 🎁 보물 상자 먹기 (#11512) */
+    fieldItemTick(dt);           /* 💣🧲 바닥 아이템이 가끔 저절로 생긴다 */
     cleanup();
+    sanitizeBalls();             /* 🧱 NaN · 무한 좌표 차단 (#11512) */
     updatePartyUi();
 
     /* 플레이어가 쓰러졌다 — 잠깐 연출 뒤 결과 화면 */
@@ -30290,6 +30505,104 @@ const VSURV = (function () {
     for (let i = V.items.length - 1; i >= 0; i--) {
       if (V.items[i].life <= 0) V.items.splice(i, 1);
     }
+  }
+
+  /* ============================================================
+     🧱 안정화 — 폰에서 «자꾸 터지던» 것 막기 (#11512)
+     ------------------------------------------------------------
+     ① 필드 적 절대 상한 — 스폰이 어떻게 꼬여도 CFG.foeCapHard 이상은 안 받는다
+     ② NaN / Infinity 좌표·체력 차단 — 한 마리가 NaN 이 되면 그 뒤 판정이 전부
+        오염되어(거리 NaN → 충돌 무한 무시 · 그리기 오류) 프레임이 멈춘다
+     ③ 보석 합치기 — 바닥에 200개 넘게 쌓이면 «가까운 보석» 에 값을 합쳐 수를 줄인다
+     ============================================================ */
+  function sanitizeBalls() {
+    const B = V.B;
+    if (!B) return;
+    const bx = B.bounds;
+    /* ① 적 상한 — 죽은 것부터, 그 다음 «가장 먼 잡몹» 부터 걷어낸다 (비상용) */
+    if (V.foes.length > CFG.foeCapHard) {
+      let over = V.foes.length - CFG.foeCapHard;
+      for (let i = 0; i < V.foes.length && over > 0;) {
+        const f = V.foes[i];
+        if (!f.dead) { i++; continue; }
+        V.foes.splice(i, 1);
+        const k = B.balls.indexOf(f);
+        if (k >= 0) B.balls.splice(k, 1);
+        over--;
+      }
+      while (V.foes.length > CFG.foeCapHard && over > 0) {
+        let worst = -1, wd = -1;
+        for (let i = 0; i < V.foes.length; i++) {
+          const f = V.foes[i];
+          if (f.boss || f.midboss || f.final || f.elite) continue;
+          const d = dist2(f.x, f.y, bx.x + bx.w * .5, bx.y + bx.h * .5);
+          if (d > wd) { wd = d; worst = i; }
+        }
+        if (worst < 0) break;
+        const f = V.foes[worst];
+        f.dead = true; f.hp = 0;
+        V.foes.splice(worst, 1);
+        const k = B.balls.indexOf(f);
+        if (k >= 0) B.balls.splice(k, 1);
+        over--;
+      }
+    }
+    /* ② NaN / Infinity */
+    for (let i = V.foes.length - 1; i >= 0; i--) {
+      const f = V.foes[i];
+      if (!isFinite(f.x) || !isFinite(f.y) || !isFinite(f.vx) || !isFinite(f.vy)) {
+        f.dead = true; f.hp = 0;
+        V.foes.splice(i, 1);
+        const k = B.balls.indexOf(f);
+        if (k >= 0) B.balls.splice(k, 1);
+        continue;
+      }
+      if (!isFinite(f.hp)) f.hp = f.maxHp || 1;
+    }
+    for (const p of V.party) {
+      if (!isFinite(p.x) || !isFinite(p.y)) {
+        p.x = clamp((bx.x + bx.w * .5) || 0, 0, 4000);
+        p.y = clamp((bx.y + bx.h * .66) || 0, 0, 4000);
+        p.vx = 0; p.vy = 0;
+      }
+      if (!isFinite(p.hp)) p.hp = p.maxHp || 1;
+    }
+    for (let i = B.projs.length - 1; i >= 0; i--) {
+      const q = B.projs[i];
+      if (!isFinite(q.x) || !isFinite(q.y)) B.projs.splice(i, 1);
+    }
+    /* ③ 보석 합치기 — 넘치면 가장 가까운(이미 먹히는 중인) 보석에 값을 더한다 */
+    if (V.gems.length > CFG.gemCap) {
+      const extra = V.gems.splice(CFG.gemCap);
+      for (const g of extra) {
+        let best = V.gems[0], bd = Infinity;
+        for (let i = 0; i < V.gems.length; i += 3) {
+          const o = V.gems[i];
+          const d2 = dist2(g.x, g.y, o.x, o.y);
+          if (d2 < bd) { bd = d2; best = o; }
+        }
+        if (!best) { V.gems.push(g); continue; }
+        best.val += g.val;
+        best.coin = (best.coin | 0) + (g.coin | 0);
+        if (best.val >= 12) best.kind = 'big';
+      }
+    }
+  }
+
+  /* 💣🧲⏱ 바닥 아이템이 «가끔 저절로» 생긴다 — 적을 못 잡는 상황에서도 아이템을 보게 */
+  function fieldItemTick(dt) {
+    if (V.remote || V.over) return;
+    V.itemT = (V.itemT || 0) - dt;
+    if (V.itemT > 0) return;
+    V.itemT = 15 + rnd(0, 8);
+    if (V.items.length >= 3) return;
+    const p = V.me || V.party[0];
+    if (!p || p.dead) return;
+    const a = rnd(0, TAU), d = rnd(120, 190) * GS.S;
+    const bx = V.B.bounds;
+    dropItem(clamp(p.x + Math.cos(a) * d, bx.x + 24, bx.x + bx.w - 24),
+      clamp(p.y + Math.sin(a) * d, bx.y + 24, bx.y + bx.h - 24),
+      rollItemKind(), 26);
   }
 
   /* ---------------- 자동 일반공격 ---------------- */
@@ -30521,7 +30834,9 @@ const VSURV = (function () {
   }
   function spDmg(b, spec, k) {
     const cfg = basicOf(b.char.id);
-    return Math.max(1, Math.round(cfg.dmg * (spec.mul || 3.2) * (k == null ? 1 : k)));
+    /* #11512 — 특수 능력 위력 배율(b.vs.spPow)까지 곱한다 */
+    const pw = (b && b.vs && isFinite(b.vs.spPow) && b.vs.spPow > 0) ? b.vs.spPow : SPOW_BASE;
+    return Math.max(1, Math.round(cfg.dmg * (spec.mul || 3.2) * (k == null ? 1 : k) * pw));
   }
   /* 지점 한 곳을 둘러싼 적을 한 번에 */
   function spPointHit(B, b, px, py, R, dmg, opt) {
@@ -33304,8 +33619,22 @@ const VSURV = (function () {
       life: CFG.gemLife, t: 0, pull: false
     });
   }
-  function dropItem(x, y, kind) {
-    V.items.push({ x, y, kind: kind || 'heart', life: 22, t: 0 });
+  function dropItem(x, y, kind, life) {
+    if (!V) return null;
+    kind = kind || 'heart';
+    /* 🧱 바닥 아이템도 상한 — 넘치면 «가장 오래된 것» 과 자리를 바꾼다 (#11512) */
+    if (V.items.length >= CFG.dropCap) V.items.shift();
+    const it = { x: x, y: y, kind: kind, life: (life == null ? 22 : life), t: 0 };
+    V.items.push(it);
+    return it;
+  }
+  /* 무작위 필드 아이템 — 회복 62% · 폭탄 16% · 자석 14% · 시계 8% */
+  function rollItemKind() {
+    const r = Math.random();
+    if (r < .62) return 'heart';
+    if (r < .78) return 'bomb';
+    if (r < .92) return 'magnet';
+    return 'clock';
   }
 
   function updateGems(dt) {
@@ -33325,7 +33654,7 @@ const VSURV = (function () {
       const magnet = best.vs ? best.vs.magnet * S : CFG.magnetBase * S;
       if (g.pull || d < magnet) {
         g.pull = true;
-        const sp = CH_MAG(g.t) * S;
+        const sp = CH_MAG(g.t) * S * (g.fast || 1);
         const nx = (best.x - g.x) / (d || 1), ny = (best.y - g.y) / (d || 1);
         g.x += nx * sp * dt; g.y += ny * sp * dt;
       } else {
@@ -33372,21 +33701,451 @@ const VSURV = (function () {
   function gemColor(g) { return g.kind === 'big' ? '#ffe38a' : g.kind === 'mid' ? '#8fe9ff' : '#7bf5a0'; }
 
   function updateItems(dt) {
+    const S = GS.S;
     for (let i = V.items.length - 1; i >= 0; i--) {
       const it = V.items[i];
       it.t += dt; it.life -= dt;
       if (it.life <= 0) { V.items.splice(i, 1); continue; }
+      /* 가장 가까운 우리 편 — 반경 안이면 «빨려든다» (먹기 쉽게 · #11512) */
+      let best = null, bd = Infinity;
       for (const p of V.party) {
         if (p.dead) continue;
-        if (dist(p.x, p.y, it.x, it.y) < p.r + 16 * GS.S) {
-          healBall(V.B, p, p.maxHp * .34);
-          if (V.B.nums.length < 18) V.B.nums.push({ x: it.x, y: it.y - 10, vx: 0, vy: -52, life: .9, max: .9, text: '회복!', color: '#7bf5a0', size: 14 });
-          SFX.play('heal');
-          V.items.splice(i, 1);
-          break;
-        }
+        const d2 = dist2(p.x, p.y, it.x, it.y);
+        if (d2 < bd) { bd = d2; best = p; }
+      }
+      if (!best) continue;
+      const d = Math.sqrt(bd);
+      const pullR = 96 * S;
+      if (d > .001 && d < pullR) {
+        const sp = (240 + (1 - d / pullR) * 260) * S;
+        it.x += (best.x - it.x) / d * sp * dt;
+        it.y += (best.y - it.y) / d * sp * dt;
+      }
+      if (d < best.r + 20 * S) {
+        takeItem(it, best);
+        V.items.splice(i, 1);
       }
     }
+  }
+
+  /* ============================================================
+     🎁 바닥 아이템을 먹었다 (#11512)
+     ------------------------------------------------------------
+       💖 회복  — 지금 체력의 34% 를 채운다 (예전 그대로)
+       💣 폭탄  — 화면이 번쩍이고 «내 화면 안» 의 적이 모조리 쓸린다
+                   잡몹은 즉사, 강적은 최대 체력의 55%, 보스는 6%
+       🧲 자석  — 맵 전체의 경험치 보석·코인이 나에게로 «한꺼번에» 빨려온다
+       ⏱ 시계  — 적 전부가 3초 동안 얼어붙는다 (이동·공격 정지)
+     온라인 협동은 방장이 판정하고, 손님 화면에는 같은 폭발·빨아들이기가
+     스냅샷(s.it / s.ib)으로 보인다.
+     ============================================================ */
+  function takeItem(it, p) {
+    const B = V.B, S = GS.S;
+    const say = function (txt, col) {
+      if (B.nums.length < 18) B.nums.push({ x: it.x, y: it.y - 12, vx: 0, vy: -56, life: .95, max: .95, text: txt, color: col, size: 14 });
+    };
+    if (it.kind === 'bomb') {
+      bombBlast(B, p);
+      say('💣 폭발!', '#ffb03a');
+    } else if (it.kind === 'magnet') {
+      magnetSweep(B, p);
+      say('🧲 자석!', '#8fe9ff');
+    } else if (it.kind === 'clock') {
+      clockFreeze(B, p);
+      say('⏱ 시간 정지!', '#bfeaff');
+    } else {
+      healBall(B, p, p.maxHp * .34);
+      say('회복!', '#7bf5a0');
+      SFX.play('heal');
+    }
+    /* 🛰 온라인 — 손님 화면에도 같은 발동을 보여 준다 (vsPack 의 s.ib) */
+    if (it.kind !== 'heart' && VN.on && VN.host) {
+      if (!V.ib) V.ib = [];
+      V.ib.push({ seq: (V.ibSeq = (V.ibSeq | 0) + 1), x: it.x, y: it.y, kind: it.kind, t: B.t });
+      if (V.ib.length > 8) V.ib.shift();
+    }
+  }
+
+  /* 💣 폭탄 — 내 화면 안(조금 넘게)의 적 전부에게 큰 피해 + 넉백 */
+  function bombBlast(B, p) {
+    const S = GS.S, bx = B.bounds;
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const cam = B.cam || { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    const R = Math.max(GS.W, GS.H) / z * .62;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: R * 1.5, life: .55, dur: .55, color: '#ffd23f', w: 7 * S });
+    addFx(B, { t: 'shockwave', x: p.x, y: p.y, r: R * 1.6, life: .5, dur: .5, color: '#ff9a3a' });
+    addFx(B, { t: 'impact', x: p.x, y: p.y, r: R * .6, life: .35, dur: .35, color: '#fff2cf' });
+    sparks(B, p.x, p.y, 26, '#ffd23f', 2.2);
+    sparks(B, p.x, p.y, 16, '#ff7a3a', 1.8);
+    B.flash = Math.max(B.flash, .42); B.flashColor = '#ffd23f';
+    B.shake = Math.max(B.shake, 16 * S);
+    B.hitStop = Math.max(B.hitStop, .05);
+    SFX.play('clash');
+    let n = 0;
+    for (const f of V.foes) {
+      if (f.dead) continue;
+      if (Math.hypot(f.x - cam.x, f.y - cam.y) > R + f.r) continue;
+      const dmg = f.boss || f.midboss ? Math.max(1, Math.round(f.maxHp * .06))
+        : f.elite ? Math.max(1, Math.round(f.maxHp * .55))
+        : f.hp + 1;                                  /* 잡몹은 그 자리에서 쓸린다 */
+      dealDamage(B, f, dmg, p, { raw: true, ignoreGuard: true, noHamon: true, noElem: true, tag: 'bomb', silent: true, kill: 1 });
+      n++;
+      if (!f.dead) {
+        const a = Math.atan2(f.y - p.y, f.x - p.x);
+        pushBall(f, Math.cos(a), Math.sin(a), 720 * S);
+        f.stun = Math.max(f.stun, .45);
+      }
+    }
+    if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 26 * S, vx: 0, vy: -46, life: 1.1, max: 1.1, text: '💣 ' + n + '마리!', color: '#ffd23f', size: 16 });
+  }
+
+  /* 🧲 자석 — 맵 전체의 보석·코인을 한꺼번에 끌어온다 */
+  function magnetSweep(B, p) {
+    const S = GS.S;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: Math.max(GS.W, GS.H) * .8, life: .6, dur: .6, color: '#8fe9ff', w: 4 * S });
+    SFX.play('buff');
+    for (const g of V.gems) { g.pull = true; g.fast = 2.3; g.life = Math.max(g.life, 4); }
+    /* 잠깐 빨아들이는 동안 나도 끌려가는 느낌 — 화면 테두리에서 빛줄기가 모인다 */
+    for (let i = 0; i < 10; i++) {
+      const a = rnd(0, TAU), rr = rnd(60, 200) * S;
+      addFx(B, { t: 'spark', x: p.x + Math.cos(a) * rr, y: p.y + Math.sin(a) * rr,
+        vx: -Math.cos(a) * 260, vy: -Math.sin(a) * 260, size: 2.4 * S, life: .5, dur: .5, color: '#8fe9ff' });
+    }
+  }
+
+  /* ⏱ 시계 — 적 전부가 3초 동안 멈춘다 */
+  function clockFreeze(B, p) {
+    const S = GS.S;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: Math.max(GS.W, GS.H) * .9, life: .55, dur: .55, color: '#dff4ff', w: 3.4 * S });
+    B.flash = Math.max(B.flash, .2); B.flashColor = '#dff4ff';
+    SFX.play('zap');
+    for (const f of V.foes) {
+      if (f.dead) continue;
+      f.stun = Math.max(f.stun || 0, 3.0);
+      f.slowT = Math.max(f.slowT || 0, 3.0);
+      f.cd.s1 = Math.max(f.cd.s1 || 0, 1.2);
+      f.cd.s2 = Math.max(f.cd.s2 || 0, 1.2);
+      f.vx = 0; f.vy = 0;
+    }
+    for (const m of V.party) { m.vsBind = null; m.vsChain = null; }
+  }
+
+  /* ============================================================
+     ⚸🔥☠ 속성 적중 (#11509)
+     ------------------------------------------------------------
+     dealDamage 가 «실제로 피해를 넣은 직후» 30-engine 이 부른다.
+     → VSURV.onHit(B, target, src, dmg, opt)
+     방장만 판정한다 (손님은 스냅샷으로 같은 그림만 본다).
+     ============================================================ */
+  function elemOnHit(B, target, src, dmg, opt) {
+    if (!V || !B || V.remote || B.netGuest) return;
+    if (!target || target.dead || !target.vsFoe) return;
+    const el = (src && src.vs && src.vs.el) ? src.vs.el : null;
+    if (!el) return;
+    const LZ = el.zap | 0, LF = el.fire | 0, LP = el.poison | 0;
+    if (!LZ && !LF && !LP) return;
+    const S = GS.S;
+    const pow = Math.max(1, Math.round(dmg / ((B.dmgScale || 1) * (target.takenMul || 1))));
+    const e = target.elem || (target.elem = {});
+    /* ⚸ 전격 — 같은 적에게 0.16초에 한 번만 (연타로 줄기가 폭주하지 않게) */
+    if (LZ > 0 && (B.t - (target.zapCd || -9)) >= ELEM.zap.gap) {
+      target.zapCd = B.t;
+      zapChain(B, target, src, pow, LZ);
+    }
+    /* 🔥 화염 — 계속 불탄다. 다시 맞으면 시간만 새로, 피해는 센 쪽 */
+    if (LF > 0) {
+      const cur = e.fire;
+      const tickDmg = Math.max(1, Math.round(pow * ELEM.fire.dmgK(LF)));
+      e.fire = {
+        t: ELEM.fire.dur, tick: (cur && cur.tick > 0) ? Math.min(cur.tick, ELEM.fire.tick) : ELEM.fire.tick,
+        dmg: Math.max(tickDmg, (cur && cur.dmg) || 0), pow: Math.max(pow, (cur && cur.pow) || 0),
+        L: Math.max(LF, (cur && cur.L) || 0), src: src || (cur && cur.src) || null, n: (cur && cur.n) || 0
+      };
+      if (!cur) {
+        addFx(B, { t: 'burnmark', x: target.x, y: target.y, r: target.r, life: .45, dur: .45, color: '#ff7a3a' });
+        sparks(B, target.x, target.y, 5, '#ff9a3a', 1.05);
+      }
+    }
+    /* ☠ 맹독 — 중첩되면 틱 피해가 커지고, 맞은 적이 느려진다 */
+    if (LP > 0) {
+      const cur = e.poison;
+      const tickDmg = Math.max(1, Math.round(pow * ELEM.poison.dmgK(LP)));
+      e.poison = {
+        t: ELEM.poison.dur, tick: (cur && cur.tick > 0) ? Math.min(cur.tick, ELEM.poison.tick) : ELEM.poison.tick,
+        dmg: Math.max(tickDmg, (cur && cur.dmg) || 0), pow: Math.max(pow, (cur && cur.pow) || 0),
+        L: Math.max(LP, (cur && cur.L) || 0), src: src || (cur && cur.src) || null, n: (cur && cur.n) || 0,
+        stack: Math.min(ELEM.poison.stackMax(LP), ((cur && cur.stack) || 0) + 1)
+      };
+      target.slowT = Math.max(target.slowT || 0, ELEM.poison.slow);
+      if (!cur) sparks(B, target.x, target.y, 4, '#9dff5a', .95);
+    }
+  }
+
+  /* ⚸ 연쇄 번개 — 맞은 적에서 가까운 적으로 줄기가 튄다 */
+  function zapChain(B, target, src, pow, L) {
+    const S = GS.S;
+    const range2 = (ELEM.zap.range * S) * (ELEM.zap.range * S);
+    const dmgC = Math.max(1, Math.round(pow * ELEM.zap.dmgK(L)));
+    const want = ELEM.zap.chain(L);
+    const seen = {};
+    seen[target.id] = 1;
+    target.zapT = Math.max(target.zapT || 0, .24);
+    let from = target, hit = 0;
+    for (let k = 0; k < want; k++) {
+      let best = null, bd = range2;
+      for (const f of V.foes) {
+        if (f.dead || seen[f.id]) continue;
+        const d2 = dist2(from.x, from.y, f.x, f.y);
+        if (d2 < bd) { bd = d2; best = f; }
+      }
+      if (!best) break;
+      seen[best.id] = 1;
+      addZap(B, from.x, from.y, best.x, best.y);
+      best.zapT = Math.max(best.zapT || 0, .22);
+      dealDamage(B, best, dmgC, src, {
+        raw: true, ignoreGuard: true, noHamon: true, noElem: true, silent: true, tag: 'zap',
+        stun: ELEM.zap.stun
+      });
+      from = best; hit++;
+      /* 쓸러진 시체도 «줄기는 이어진다» — 그 자리에서 다음 적으로 튄다 */
+      if (best.dead) { from = { x: best.x, y: best.y, id: best.id }; }
+    }
+    if (hit) sparks(B, target.x, target.y, 4, '#bfe9ff', 1.1);
+  }
+  function addZap(B, x1, y1, x2, y2) {
+    if (!V.zaps) V.zaps = [];
+    V.zaps.push({ x1: x1, y1: y1, x2: x2, y2: y2, t: .26, life: .26, seed: rnd(0, 999) });
+    if (V.zaps.length > CFG.zapCap) V.zaps.splice(0, V.zaps.length - CFG.zapCap);
+  }
+
+  /* 🔥 불티 폭발 — 붙은 적 주변에 한 번 더 */
+  function fireBoom(B, f, e) {
+    const S = GS.S, L = e.L || 1;
+    const R = ELEM.fire.boomR(L) * S;
+    const dmg = Math.max(1, Math.round((e.pow || e.dmg || 1) * ELEM.fire.boomK(L)));
+    addFx(B, { t: 'ring', x: f.x, y: f.y, r: f.r * .7, r2: R, life: .28, dur: .28, color: '#ff9a3a', w: 3 * S });
+    addFx(B, { t: 'aura', x: f.x, y: f.y, r: R * .8, life: .22, dur: .22, color: '#ff6a2a' });
+    sparks(B, f.x, f.y, 5, '#ffb03a', 1.2);
+    let budget = 6;
+    for (const o of V.foes) {
+      if (o === f || o.dead) continue;
+      if (budget <= 0) break;
+      if (Math.hypot(o.x - f.x, o.y - f.y) > R + o.r) continue;
+      budget--;
+      dealDamage(B, o, dmg, e.src, { raw: true, ignoreGuard: true, noHamon: true, noElem: true, silent: true, tag: 'fire' });
+    }
+  }
+
+  /* 도트 틱 — 한 프레임 예산(CFG.dotBudget) 안에서만 돌린다 */
+  let dotBudgetLeft = 0;
+  function tickElem(B, dt) {
+    if (!V || V.remote) return;
+    dotBudgetLeft = CFG.dotBudget;
+    /* ⚸ 번개 줄기 수명 */
+    if (V.zaps && V.zaps.length) {
+      for (let i = V.zaps.length - 1; i >= 0; i--) {
+        V.zaps[i].t -= dt;
+        if (V.zaps[i].t <= 0) V.zaps.splice(i, 1);
+      }
+    }
+    for (const f of V.foes) {
+      if (f.dead) continue;
+      if (f.zapT > 0) f.zapT = Math.max(0, f.zapT - dt);
+      if (!f.elem) continue;
+      tickOneDot(B, f, 'fire', dt);
+      if (!f.dead) tickOneDot(B, f, 'poison', dt);
+      if (!f.elem) continue;
+      if (!f.elem.fire && !f.elem.poison) f.elem = null;
+    }
+  }
+  function tickOneDot(B, f, key, dt) {
+    const e = f.elem && f.elem[key];
+    if (!e) return;
+    e.t -= dt; e.tick -= dt;
+    if (e.t <= 0) { delete f.elem[key]; return; }
+    if (e.tick > 0) return;
+    const def = ELEM[key];
+    e.tick += def.tick;
+    e.n = (e.n | 0) + 1;
+    const stack = key === 'poison' ? Math.max(1, e.stack | 0) : 1;
+    const dmg = Math.max(1, Math.round(e.dmg * (1 + (stack - 1) * .5)));
+    /* 시각은 «예산과 무관하게» 먼저 — 피해가 밀려도 불꽃은 계속 보인다 */
+    if (key === 'fire') {
+      if (Math.random() < .5) sparks(B, f.x, f.y, 1, '#ff9a3a', .8);
+    } else if (Math.random() < .5) {
+      addFx(B, { t: 'spark', x: f.x + rnd(-8, 8) * GS.S, y: f.y + rnd(-4, 6) * GS.S,
+        vx: rnd(-12, 12), vy: -40 - rnd(0, 20), size: 2.2 * GS.S, life: .5, dur: .5, color: '#b6ff6a' });
+    }
+    if (dotBudgetLeft <= 0) return;              /* 예산 소진 — 다음 프레임에 이어서 */
+    dotBudgetLeft--;
+    dealDamage(B, f, dmg, e.src, {
+      raw: true, silent: true, ignoreGuard: true, noHamon: true, noElem: true, tag: key, numKind: key
+    });
+    if (f.dead) return;
+    if (key === 'fire') {
+      if ((e.L | 0) >= 2 && e.n % ELEM.fire.boomAt === 0) fireBoom(B, f, e);
+    } else {
+      f.slowT = Math.max(f.slowT || 0, ELEM.poison.slow);
+    }
+  }
+
+  /* ============================================================
+     🎁 중간보스 보물 상자 (#11512)
+     ------------------------------------------------------------
+     사용자: «중간보스들 잡으면 상자 나와서 1~5개의 능력들을 얻게 해줘»
+       · 중간보스(10 웨이브 브루포드 · 20 웨이브 타커스)가 쓰러지면 그 자리에
+         빛나는 상자가 떨어진다. 바닥에 «그대로 남아» 있고, 빛기둥·미니맵·
+         화면 가장자리 화살표로 어디 있는지 알려 준다.
+       · 먹으면 전장이 멈추고 상자 팝업이 뜨며 «1~5개» 의 능력을 한 번에 받는다.
+         1개 30% · 2개 28% · 3개 22% · 4개 14% · 5개 6% (5개는 잭팟 연출)
+       · 이미 만렙인 강화는 빼고 고른다. 전부 만렙이면 보너스 코인 + 회복.
+       · 온라인 협동 — 방장이 뽑고 적용하며, 손님 화면에는 같은 팝업이 뜬다.
+     ============================================================ */
+  const CHEST_ODDS = [.30, .28, .22, .14, .06];
+  function dropChest(x, y) {
+    if (!V) return null;
+    V.chest = { x: x, y: y, t: 0, life: 180, got: false };
+    const B = V.B;
+    addFx(B, { t: 'ring', x: x, y: y, r: 8 * GS.S, r2: 74 * GS.S, life: .55, dur: .55, color: '#ffe38a', w: 4 * GS.S });
+    sparks(B, x, y, 18, '#ffe38a', 1.7);
+    SFX.play('buff');
+    UI.banner('🎁 보물 상자!', 1500);
+    return V.chest;
+  }
+  function updateChest(dt) {
+    const ch = V && V.chest;
+    if (!ch || ch.got) return;
+    const S = GS.S;
+    ch.t += dt; ch.life -= dt;
+    if (ch.life <= 0) { V.chest = null; return; }
+    let best = null, bd = Infinity;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const d2 = dist2(p.x, p.y, ch.x, ch.y);
+      if (d2 < bd) { bd = d2; best = p; }
+    }
+    if (!best) return;
+    /* 상자도 살짝 빨려든다 — 보스가 죽은 자리라 멀리 떨어져 있어도 먹을 수 있게 */
+    const d = Math.sqrt(bd);
+    if (d < 150 * S && d > 1) {
+      ch.x += (best.x - ch.x) / d * 90 * S * dt;
+      ch.y += (best.y - ch.y) / d * 90 * S * dt;
+    }
+    if (d < best.r + 34 * S) openChest(best);
+  }
+  function rollChestCount() {
+    const r = Math.random();
+    let acc = 0;
+    for (let i = 0; i < CHEST_ODDS.length; i++) { acc += CHEST_ODDS[i]; if (r < acc) return i + 1; }
+    return 1;
+  }
+  function chestPool(b) {
+    return cardPool(b).filter(function (c) { return levelOf(b, c.k) < c.max; });
+  }
+  function openChest(b) {
+    if (!V || !V.chest || V.chest.got) return null;
+    /* 레벨업 카드를 고르는 중이면 미룬다 — 팝업 두 개가 겹치지 않게 (상자는 바닥에 남는다) */
+    if (b.vs.queue > 0 || b.vs.cards) return null;
+    V.chest.got = true;
+    const B = V.B, S = GS.S;
+    const n = rollChestCount();
+    const got = [];
+    const pool = chestPool(b);
+    addFx(B, { t: 'ring', x: V.chest.x, y: V.chest.y, r: 10 * S, r2: 120 * S, life: .6, dur: .6, color: '#ffe38a', w: 5 * S });
+    sparks(B, V.chest.x, V.chest.y, 24, '#ffe38a', 2);
+    B.flash = Math.max(B.flash, .22); B.flashColor = '#ffe38a';
+    SFX.play('win');
+    if (!pool.length) {
+      /* 전부 만렙 — 보너스 코인 + 회복 */
+      b.vs.coin = (b.vs.coin | 0) + 600;
+      healBall(B, b, b.maxHp * .5);
+      got.push({ ico: '🪙', name: '보너스 코인 +600', desc: '모든 강화가 만렙이라 코인과 회복으로 바꿨다', lv: 0, max: 0 });
+    } else {
+      const picks = pool.slice();
+      for (let i = 0; i < n; i++) {
+        if (!picks.length) { picks.push.apply(picks, pool); }
+        const k = (Math.random() * picks.length) | 0;
+        const card = picks.splice(k, 1)[0];
+        if (!card) break;
+        applyCard(b, card);
+        got.push({ ico: card.ico, name: card.name, desc: card.desc, tag: card.tag || '', lv: levelOf(b, card.k), max: card.max });
+        /* 이미 만렙이 된 카드는 다음 뽑기에서 빼기 위해 pool 에서도 지운다 */
+      }
+    }
+    V.chest = null;
+    V.chestOpen = { n: got.length, list: got, at: performance.now() };
+    V.paused = true;
+    V.pausedByChest = true;
+    renderChest(got);
+    /* 온라인 — 손님 화면에도 같은 팝업 */
+    if (VN.on && VN.host) {
+      vsNetSend('vsbox', { n: got.length, c: got.map(function (g) { return { i: g.ico, n: g.name, d: g.desc, l: g.lv, m: g.max }; }) });
+    }
+    return got;
+  }
+
+  /* 상자 팝업 — 2.9초 뒤 또는 화면을 누르면 닫히고 전장이 다시 흐른다 */
+  const CHEST_OPEN_FOR = 2.9;
+  function renderChest(got) {
+    const box = $('vs-chest');
+    if (!box) return;
+    hookChestTap();
+    const list = $('vs-chest-list');
+    const n = got.length;
+    const jack = n >= 4;
+    box.classList.toggle('jack', jack);
+    const ttl = $('vs-chest-title');
+    if (ttl) ttl.textContent = jack ? 'JACKPOT!!' : 'TREASURE!';
+    const sub = $('vs-chest-sub');
+    if (sub) sub.textContent = jack ? ('상자에서 능력 ' + n + '개가 한꺼번에!') : ('상자에서 능력 ' + n + '개 획득!');
+    if (list) {
+      list.innerHTML = got.map(function (g, i) {
+        const pips = (g.max > 1 && g.max <= 8) ? '<span class="vc-pips">' + Array.from({ length: g.max }, function (_, k) {
+          return '<i class="' + (k < g.lv ? 'on' : '') + '"></i>';
+        }).join('') + '</span>' : '';
+        return '<div class="vc-card chest" style="--i:' + i + '">' +
+          '<span class="vc-ico">' + g.ico + '</span>' +
+          '<span class="vc-tx"><b>' + g.name + (g.tag ? '<em>' + g.tag + '</em>' : '') + '</b>' +
+          '<span>' + g.desc + '</span>' + pips + '</span>' +
+          '<span class="vc-lv">' + (g.max > 1 ? (g.lv + '/' + g.max) : 'GET') + '</span>' +
+          '</div>';
+      }).join('');
+    }
+    box.classList.remove('hidden');
+    /* 다시 열 때 이전 타이머가 새 팝업을 닫지 않게 번호를 붙인다 */
+    const my = (V.chestSeq = (V.chestSeq | 0) + 1);
+    if (V.chestTimer) clearTimeout(V.chestTimer);
+    V.chestTimer = setTimeout(function () {
+      if (!V || V.chestSeq !== my) return;
+      closeChest();
+    }, CHEST_OPEN_FOR * 1000);
+  }
+  function closeChest() {
+    const box = $('vs-chest');
+    if (box) box.classList.add('hidden');
+    if (V) {
+      if (V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
+      V.chestOpen = null;
+      /* 상자 때문에 멈춘 것이면 다시 흐르게. 레벨업 카드가 떠 있으면 건드리지 않는다 */
+      if (V.pausedByChest) {
+        V.pausedByChest = false;
+        if (!(V.me && V.me.vs && V.me.vs.cards)) V.paused = false;
+      }
+    }
+  }
+  /* 상자 팝업 — 화면을 누르면 바로 닫힌다 (한 번만 건다) */
+  let CHEST_TAP = false;
+  function hookChestTap() {
+    if (CHEST_TAP) return;
+    const box = $('vs-chest');
+    if (!box) return;
+    CHEST_TAP = true;
+    const go = function (ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      closeChest();
+    };
+    box.addEventListener('pointerdown', go);
+    box.addEventListener('click', go);
   }
 
   /* ============================================================
@@ -33449,6 +34208,12 @@ const VSURV = (function () {
     out.push({ k: 'heal', ico: '🍷', name: '응급 처치', desc: '지금 체력을 40% 회복한다', max: 99 });
     out.push({ k: 'magnet', ico: '🧲', name: '자석의 힘', desc: '경험치 흡수 범위 +30%', max: 4 });
     out.push({ k: 'xpup', ico: '💎', name: '경험의 대가', desc: '경험치 획득 +15%', max: 4 });
+    /* ⚔ 특수 능력·4타 특수기 위력 (#11512) — 스킬을 쓰는 맛이 나게 */
+    out.push({ k: 'spow', ico: '⚔️', name: '특수 강화', desc: '특수 능력·4타 특수기 위력 +15%', max: 4 });
+    /* ⚸🔥☠ 속성 능력 (#11509) — 적중할 때마다 전기·불·독이 터진다 */
+    out.push({ k: 'zap', ico: '⚸', name: '전격', tag: '속성', desc: '적중하면 번개가 주변 적에게 연쇄한다 (Lv 마다 +1마리 · 감전 경직)', max: 5 });
+    out.push({ k: 'fire', ico: '🔥', name: '화염', tag: '속성', desc: '적중한 적이 불타 지속 피해 · Lv2 부터 불티가 폭발한다', max: 5 });
+    out.push({ k: 'poison', ico: '☠️', name: '맹독', tag: '속성', desc: '적중한 적이 중독되어 지속 피해 · 둔화 (Lv2 부터 중첩)', max: 5 });
     /* 스킬이 없는 모드(뱀서류)는 여기서 끝 — 아래 «숨 고르기»·스킬 강화 카드는 스킬용이다 */
     if (vs.noSkill) return out;
     out.push({ k: 'cdown', ico: '⏱', name: '숨 고르기', desc: '모든 스킬 쿨타임 -12%', max: 5 });
@@ -33514,6 +34279,15 @@ const VSURV = (function () {
       case 'fork': vs.fork = Math.min(2, (vs.fork | 0) + 1); break;
       case 'bamul': vs.multi = Math.min(6, vs.multi + 1); break;
       case 'atk': b.atkMul *= 1.12; break;
+      /* ⚔ 특수 강화 (#11512) — 특수 능력·4타 특수기 위력 */
+      case 'spow':
+        vs.spPow = (vs.spPow || SPOW_BASE) * 1.15;
+        break;
+      /* ⚸🔥☠ 속성 단계 (#11509) */
+      case 'zap': case 'fire': case 'poison':
+        vs.el = vs.el || { zap: 0, fire: 0, poison: 0 };
+        vs.el[card.k] = Math.min(5, (vs.el[card.k] | 0) + 1);
+        break;
       case 'move': b.spdMul = Math.min(1.9, b.spdMul * 1.1); break;
       case 'hp': b.maxHp += 120; healBall(B, b, 120); break;
       case 'heal': healBall(B, b, b.maxHp * .4); break;
@@ -34012,26 +34786,188 @@ const VSURV = (function () {
       c.restore();
     }
 
-    /* 회복 아이템 */
+    /* 💖💣🧲⏱ 바닥 아이템 (#11512) — 종류마다 모양·색을 확실히 다르게 그린다.
+       바닥에 은은한 빛곽을 깔고 아이콘을 통통 튀게 띄워 «줍자» 는 게 한눈에 보이게. */
     for (const it of V.items) {
       const pulse = .7 + .3 * Math.sin(it.t * 6);
+      const fade = it.life < 3 ? .35 + .65 * Math.abs(Math.sin(it.life * 6)) : 1;
+      const kind = it.kind || 'heart';
+      const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff' : '#7bf5a0';
+      const r0 = 14 * S;
       c.save();
-      c.globalAlpha = it.life < 3 ? .35 + .65 * Math.abs(Math.sin(it.life * 6)) : 1;
+      c.globalAlpha = fade;
+      /* 발밑 빛 — 어두운 바닥에서도 «아이템이 거기 있다» 는 게 보인다 */
+      const gy = it.y + 11 * S;
+      const gg = c.createRadialGradient(it.x, gy, 1, it.x, gy, 24 * S * pulse);
+      gg.addColorStop(0, col);
+      gg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.globalAlpha = fade * .45;
+      c.fillStyle = gg;
+      c.beginPath(); c.ellipse(it.x, gy, 24 * S * pulse, 9 * S * pulse, 0, 0, TAU); c.fill();
+      c.globalAlpha = fade;
       c.translate(it.x, it.y + Math.sin(it.t * 4) * 2 * S);
-      c.shadowColor = '#7bf5a0'; c.shadowBlur = 14 * S * pulse;
-      c.fillStyle = '#ff5d7a';
-      const r0 = 7 * S;
-      c.beginPath();
-      c.moveTo(0, r0 * .9);
-      c.bezierCurveTo(-r0 * 1.5, -r0 * .4, -r0 * .55, -r0 * 1.35, 0, -r0 * .45);
-      c.bezierCurveTo(r0 * .55, -r0 * 1.35, r0 * 1.5, -r0 * .4, 0, r0 * .9);
-      c.fill();
+      c.shadowColor = col; c.shadowBlur = 14 * S * pulse;
+      if (kind === 'bomb') {
+        /* 💣 — 검은 포탄 + 타오르는 도화선 */
+        c.fillStyle = '#20232b';
+        c.beginPath(); c.arc(0, r0 * .18, r0 * .92, 0, TAU); c.fill();
+        c.strokeStyle = '#4a5262'; c.lineWidth = 1.4 * S; c.stroke();
+        c.fillStyle = 'rgba(255,255,255,.55)';
+        c.beginPath(); c.arc(-r0 * .3, -r0 * .2, r0 * .22, 0, TAU); c.fill();
+        c.strokeStyle = '#c9a26a'; c.lineWidth = 2 * S; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(r0 * .5, -r0 * .5); c.quadraticCurveTo(r0 * .95, -r0 * 1.15, r0 * .55, -r0 * 1.5); c.stroke();
+        c.fillStyle = '#ffe38a';
+        c.beginPath(); c.arc(r0 * .55, -r0 * 1.5, 2.2 * S * pulse, 0, TAU); c.fill();
+      } else if (kind === 'magnet') {
+        /* 🧲 — 빨간 말굽 자석 (위가 벌어진 U) */
+        c.lineWidth = r0 * .52;
+        c.lineCap = 'butt';
+        c.strokeStyle = '#e8433a';
+        c.beginPath(); c.arc(0, r0 * .1, r0 * .8, Math.PI, 0); c.stroke();
+        c.strokeStyle = '#9fa8b8';
+        c.beginPath(); c.moveTo(-r0 * .8, r0 * .1); c.lineTo(-r0 * .8, r0 * .85); c.stroke();
+        c.beginPath(); c.moveTo(r0 * .8, r0 * .1); c.lineTo(r0 * .8, r0 * .85); c.stroke();
+      } else if (kind === 'clock') {
+        /* ⏱ — 흰 문자판 + 파란 태엽 */
+        c.fillStyle = '#eef8ff';
+        c.beginPath(); c.arc(0, 0, r0 * .92, 0, TAU); c.fill();
+        c.strokeStyle = '#5f8fb5'; c.lineWidth = 2 * S; c.stroke();
+        c.strokeStyle = '#1c3d55'; c.lineWidth = 1.8 * S; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r0 * .55); c.moveTo(0, 0); c.lineTo(r0 * .42, r0 * .18); c.stroke();
+      } else {
+        /* 💖 회복 — 빨간 하트 */
+        c.fillStyle = '#ff5d7a';
+        c.beginPath();
+        c.moveTo(0, r0 * .9);
+        c.bezierCurveTo(-r0 * 1.5, -r0 * .4, -r0 * .55, -r0 * 1.35, 0, -r0 * .45);
+        c.bezierCurveTo(r0 * .55, -r0 * 1.35, r0 * 1.5, -r0 * .4, 0, r0 * .9);
+        c.fill();
+      }
       c.restore();
+    }
+
+    /* ⚸ 연쇄 번개 줄기 (#11509) — 지직거리는 파란 번개 */
+    if (V.zaps && V.zaps.length) {
+      c.save();
+      c.lineCap = 'round';
+      for (const z of V.zaps) {
+        const k = clamp(z.t / (z.life || .26), 0, 1);
+        c.globalAlpha = k;
+        c.strokeStyle = 'rgba(150,225,255,.95)';
+        c.lineWidth = 3.4 * S;
+        c.shadowColor = '#8fe9ff'; c.shadowBlur = 12 * S;
+        c.beginPath();
+        const seg = 5, dx = z.x2 - z.x1, dy = z.y2 - z.y1;
+        const nx = -dy, ny = dx, len = Math.hypot(nx, ny) || 1;
+        c.moveTo(z.x1, z.y1);
+        for (let i = 1; i <= seg; i++) {
+          const q = i / seg;
+          const jitter = (i === seg) ? 0 : Math.sin(z.seed + i * 2.7 + B.t * 40) * 10 * S;
+          c.lineTo(z.x1 + dx * q + nx / len * jitter, z.y1 + dy * q + ny / len * jitter);
+        }
+        c.stroke();
+        c.shadowBlur = 0;
+        c.globalAlpha = k * .85;
+        c.strokeStyle = '#fff';
+        c.lineWidth = 1.5 * S;
+        c.stroke();
+      }
+      c.restore();
+      c.globalAlpha = 1; c.shadowBlur = 0;
     }
 
     /* 🏛 최종보스 DIO 의 고대 석탑 — 바닥과 공 «사이» 에 (§11281) */
     drawDioTower(c, B);
 
+  }
+
+  /* ============================================================
+     🎁 보물 상자 그림 (#11512)
+     ------------------------------------------------------------
+     바닥에 놓인 상자 + 하늘로 솟는 빛기둥. 상자가 «화면 밖» 에 있으면
+     화면 가장자리에 🎁 화살표를 띄운다 (놓치지 않게).
+     ============================================================ */
+  function drawChest(c, B) {
+    const ch = V && V.chest;
+    if (!ch || ch.got) return;
+    const S = GS.S;
+    const pulse = .72 + .28 * Math.sin(ch.t * 4.2);
+    const x = ch.x, y = ch.y;
+    c.save();
+    /* 1) 빛기둥 — 바닥에서 위로 올려 꽃힌 빛 */
+    const h = 260 * S;
+    const g = c.createLinearGradient(x, y - h, x, y + 8 * S);
+    g.addColorStop(0, 'rgba(255,227,138,0)');
+    g.addColorStop(.55, 'rgba(255,227,138,' + (.24 * pulse).toFixed(2) + ')');
+    g.addColorStop(1, 'rgba(255,240,190,' + (.58 * pulse).toFixed(2) + ')');
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(x - 10 * S, y + 8 * S); c.lineTo(x + 10 * S, y + 8 * S);
+    c.lineTo(x + 26 * S, y - h); c.lineTo(x - 26 * S, y - h);
+    c.closePath(); c.fill();
+    /* 2) 바닥 빛고리 */
+    c.globalAlpha = .5 * pulse;
+    c.strokeStyle = '#ffe38a'; c.lineWidth = 2.4 * S;
+    c.beginPath(); c.ellipse(x, y + 9 * S, 26 * S, 9 * S, 0, 0, TAU); c.stroke();
+    /* 3) 상자 몸통 */
+    c.globalAlpha = 1;
+    c.shadowColor = '#ffd23f'; c.shadowBlur = 16 * S * pulse;
+    const bw = 21 * S, bh = 15 * S, lid = 7 * S;
+    c.fillStyle = '#7b4a1e';
+    roundRect(c, x - bw, y - bh, bw * 2, bh, 2.4 * S); c.fill();
+    c.fillStyle = '#a9682a';
+    roundRect(c, x - bw, y - bh - lid, bw * 2, lid + 2 * S, 2.6 * S); c.fill();
+    c.shadowBlur = 0;
+    /* 청동 테두리 · 자물쇠 */
+    c.fillStyle = '#ffd23f';
+    c.fillRect(x - bw, y - bh + 2 * S, bw * 2, 2 * S);
+    c.fillRect(x - bw, y - bh - lid, bw * 2, 1.6 * S);
+    c.fillRect(x - 2.6 * S, y - bh + lid * .2, 5.2 * S, 6 * S);
+    c.fillStyle = '#fff3c4';
+    c.beginPath(); c.arc(x, y - bh + lid * .2 + 3 * S, 1.5 * S, 0, TAU); c.fill();
+    /* 4) 반짝이는 별 — 상자가 «열리길 기다리는» 느낌 */
+    for (let i = 0; i < 4; i++) {
+      const a = ch.t * 1.6 + i * 1.9;
+      const rr = 30 * S + Math.sin(ch.t * 2 + i) * 5 * S;
+      const sx = x + Math.cos(a) * rr, sy = y - 8 * S + Math.sin(a) * rr * .55;
+      c.globalAlpha = .45 + .55 * Math.abs(Math.sin(ch.t * 4 + i));
+      c.fillStyle = '#fff6cf';
+      c.beginPath();
+      c.moveTo(sx, sy - 3 * S); c.lineTo(sx + 1.1 * S, sy); c.lineTo(sx, sy + 3 * S); c.lineTo(sx - 1.1 * S, sy);
+      c.closePath(); c.fill();
+    }
+    c.restore();
+    c.globalAlpha = 1; c.shadowBlur = 0;
+    /* 5) 화면 밖이면 가장자리 화살표 (화면 좌표) */
+    drawChestMark(c, B, ch);
+  }
+
+  function drawChestMark(c, B, ch) {
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const cam = B.cam || { x: 0, y: 0 };
+    const W = GS.W, H = GS.H;
+    const sx = W / 2 + (ch.x - cam.x) * z, sy = H / 2 + (ch.y - cam.y) * z;
+    const pad = 46;
+    if (sx > pad && sx < W - pad && sy > pad && sy < H - pad) return;   /* 화면 안 — 표시 필요 없음 */
+    const cx = clamp(sx, pad, W - pad), cy = clamp(sy, pad + 34, H - pad - 40);
+    const ang = Math.atan2(sy - H / 2, sx - W / 2);
+    c.save();
+    c.setTransform(GS.dpr, 0, 0, GS.dpr, 0, 0);
+    c.globalAlpha = .9;
+    c.fillStyle = 'rgba(6,3,10,.6)';
+    c.beginPath(); c.arc(cx, cy, 15, 0, TAU); c.fill();
+    c.strokeStyle = '#ffe38a'; c.lineWidth = 1.8;
+    c.beginPath(); c.arc(cx, cy, 15, 0, TAU); c.stroke();
+    c.translate(cx, cy);
+    c.rotate(ang);
+    c.fillStyle = '#ffe38a';
+    c.beginPath(); c.moveTo(19, 0); c.lineTo(11, -5.4); c.lineTo(11, 5.4); c.closePath(); c.fill();
+    c.rotate(-ang);
+    c.font = '900 14px system-ui,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('🎁', 0, 0);
+    c.restore();
+    c.globalAlpha = 1;
   }
 
   /* 보스 · 중간보스 체력 바 — 적들 «위에» 그려야 가려지지 않는다 (#9301)
@@ -34107,8 +35043,18 @@ const VSURV = (function () {
     drawMarines(c, B);
     drawAmbulance(c, B);
     const list = [];
+    /* 🧱 화면 밖 적은 그리지 않는다 (#11512)
+       전에는 V.foes 전부(최대 130+)를 매 프레임 그렸다 — 화면에 하나도 없는 적까지
+       스프라이트·그라디언트·그림자를 만들었다. 보스·중간보스·최종보스는
+       «어디 있든» 그린다(화면 밖 화살표와 짝을 이룬다). */
+    const cz = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const cam = B.cam || { x: B.bounds.x + B.bounds.w * .5, y: B.bounds.y + B.bounds.h * .5 };
+    const hw = GS.W / cz * .5 + 80 * S, hh = GS.H / cz * .5 + 80 * S;
     for (const f of V.foes) {
       if (f.dead && f.koT > .9) continue;
+      if (!f.boss && !f.midboss && !f.final) {
+        if (Math.abs(f.x - cam.x) > hw + f.r * 2.2 || Math.abs(f.y - cam.y) > hh + f.r * 2.2) continue;
+      }
       list.push(f);
     }
     for (const b of V.party) list.push(b);
@@ -34147,6 +35093,8 @@ const VSURV = (function () {
     drawShots(c, B);
     /* 👁 디오 공열안자경 빔 — 캐릭터 위에 (관통하는 줄기가 잘 보이게) (#10469) */
     drawBeams(c, B);
+    /* 🎁 보물 상자 (#11512) — 적·플레이어 «위에» 그려야 가려지지 않는다 */
+    drawChest(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
     drawBossBar(c, B);
     /* 🏛 「다음에 보자! WRYYYY!」 말풍선 (#11281 ⑤) */
@@ -34677,6 +35625,132 @@ const VSURV = (function () {
     c.lineWidth = 1.8 * S;
     c.shadowColor = '#a98bff'; c.shadowBlur = 10 * S;
     c.beginPath(); c.arc(f.x, f.y, r * (1.42 - knot * .34), 0, TAU); c.stroke();
+    c.restore();
+    c.globalAlpha = 1; c.shadowBlur = 0;
+  }
+
+  /* ============================================================
+     ⚸🔥☠ 속성 표시 (#11509) — 적 머리·몸 주변에 «지금 무슨 상태인지» 를 그린다
+     ------------------------------------------------------------
+     출혈(붉은 테)과 섞이지 않게 «모양» 으로 구분한다:
+       🔥 화염 — 몸 위로 타오르는 주황 불꽃 + 주황 테
+       ☠ 맹독 — 보랏빛·연두빛 거품이 떠오르고 아래로 독이 고인 느낌
+       ⚸ 전격 — 몸을 훑는 하늘색 번개 세 가닥 (맞은 직후 0.22초만)
+     300 마리에 붙어도 부담이 없게 그림자(shadowBlur)는 «화염·독 테» 에만
+     짧게 쓰고, 나머지는 단순 경로로 그린다.
+     ============================================================ */
+  function drawFoeElem(c, B, f, r) {
+    const S = GS.S, sd = f.seed || 0, t = B.t + sd;
+    const e = f.elem;
+    c.save();
+    /* 몸빛 — «지금 불타는/중독된» 것이 색만으로도 읽히게 가산 합성으로 살짝 물들인다 */
+    if (e && (e.fire || e.poison)) {
+      c.globalCompositeOperation = 'lighter';
+      if (e.fire) {
+        c.globalAlpha = .20;
+        c.fillStyle = '#ff6a1a';
+        c.beginPath(); c.arc(f.x, f.y, r * .96, 0, TAU); c.fill();
+      }
+      if (e.poison) {
+        c.globalAlpha = .16;
+        c.fillStyle = '#7dff5a';
+        c.beginPath(); c.arc(f.x, f.y + r * .12, r * .92, 0, TAU); c.fill();
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+    /* 🔥 화염 */
+    if (e && e.fire) {
+      const k = Math.min(1, (e.t || 0) / .5);
+      c.globalAlpha = .40 * k;
+      const g = c.createRadialGradient(f.x, f.y, r * .2, f.x, f.y, r * 1.6);
+      g.addColorStop(0, 'rgba(255,170,60,.62)');
+      g.addColorStop(1, 'rgba(255,90,20,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(f.x, f.y, r * 1.6, 0, TAU); c.fill();
+      /* 몸을 감싸는 불꽃 세 갈래 — 속이 노란 심까지 */
+      for (let i = 0; i < 3; i++) {
+        const a = t * 2.2 + i * 2.1;
+        const bx0 = f.x + Math.cos(a) * r * .62;
+        const hgt = r * (1.35 + .3 * Math.sin(t * 7 + i * 1.7));
+        const wdt = r * .40;
+        c.globalAlpha = .92 * k;
+        c.fillStyle = i === 0 ? '#ffd23f' : i === 1 ? '#ff8a3a' : '#ff4d1a';
+        c.beginPath();
+        c.moveTo(bx0 - wdt, f.y - r * .05);
+        c.quadraticCurveTo(bx0 - wdt * .2, f.y - hgt * .7, bx0 + Math.sin(t * 9 + i) * wdt * .6, f.y - hgt);
+        c.quadraticCurveTo(bx0 + wdt * .75, f.y - hgt * .55, bx0 + wdt, f.y - r * .05);
+        c.closePath(); c.fill();
+        /* 불꽃 심 — 가운데만 밝게 */
+        c.globalAlpha = .55 * k;
+        c.fillStyle = '#fff6cf';
+        c.beginPath();
+        c.moveTo(bx0 - wdt * .34, f.y - r * .12);
+        c.quadraticCurveTo(bx0, f.y - hgt * .55, bx0 + Math.sin(t * 11 + i) * wdt * .3, f.y - hgt * .78);
+        c.quadraticCurveTo(bx0 + wdt * .34, f.y - hgt * .4, bx0 + wdt * .34, f.y - r * .12);
+        c.closePath(); c.fill();
+      }
+      c.globalAlpha = .8 * k;
+      c.strokeStyle = '#ff8a3a'; c.lineWidth = Math.max(2.4 * S, r * .16);
+      c.shadowColor = '#ff6a2a'; c.shadowBlur = 8 * S;
+      c.beginPath(); c.arc(f.x, f.y, r * 1.1 + Math.sin(t * 6) * 1.4 * S, 0, TAU); c.stroke();
+      c.shadowBlur = 0;
+    }
+    /* ☠ 맹독 */
+    if (e && e.poison) {
+      const k = Math.min(1, (e.t || 0) / .6);
+      const st = Math.max(1, e.stack | 0);
+      c.globalAlpha = .30 * k;
+      c.fillStyle = 'rgba(120,40,150,.5)';
+      c.beginPath(); c.arc(f.x, f.y + r * .25, r * 1.12, 0, TAU); c.fill();
+      c.globalAlpha = .72 * k;
+      c.strokeStyle = st >= 3 ? '#c07bff' : '#9dff5a';
+      c.lineWidth = Math.max(2 * S, r * .13) + st * .5 * S;
+      c.beginPath(); c.arc(f.x, f.y + r * .18, r * 1.06, 0, TAU); c.stroke();
+      /* 떠오르는 독방울 */
+      for (let i = 0; i < 2 + st; i++) {
+        const ph = ((t * .85 + i / (2 + st)) % 1);
+        c.globalAlpha = (1 - ph) * .8 * k;
+        c.fillStyle = i % 2 ? '#b6ff6a' : '#a06cff';
+        c.beginPath();
+        c.arc(f.x + Math.sin(i * 2.3 + sd) * r * .72, f.y + r * .55 - ph * r * 1.5,
+          Math.max(.8, (2.6 - ph * 1.3) * S), 0, TAU);
+        c.fill();
+      }
+    }
+    /* ⚸ 전격 — 맞은 직후 잠깐 지직거리는 번개 세 가닥 */
+    if ((f.zapT || 0) > 0) {
+      const k = clamp(f.zapT / .22, 0, 1);
+      c.globalAlpha = k;
+      c.strokeStyle = '#bfe9ff';
+      c.lineWidth = 2.2 * S;
+      c.lineCap = 'round';
+      c.shadowColor = '#8fe9ff'; c.shadowBlur = 8 * S;
+      for (let i = 0; i < 3; i++) {
+        const a0 = t * 6 + i * 2.2;
+        const x0 = f.x + Math.cos(a0) * r * .95, y0 = f.y + Math.sin(a0) * r * .95;
+        const a1 = a0 + 1.1;
+        c.beginPath(); c.moveTo(x0, y0);
+        c.lineTo((x0 + f.x) * .5 + Math.sin(t * 30 + i) * 5 * S, (y0 + f.y) * .5 + Math.cos(t * 26 + i) * 5 * S);
+        c.lineTo(f.x + Math.cos(a1) * r * .55, f.y + Math.sin(a1) * r * .55);
+        c.stroke();
+      }
+      c.shadowBlur = 0;
+    }
+    /* 상태 뱃지 — 머리 위에 작게 «불·독·번개» 표시 (한눈에 알아보게) */
+    const marks = [];
+    if (e && e.fire) marks.push('#ff8a3a');
+    if (e && e.poison) marks.push('#9dff5a');
+    if ((f.zapT || 0) > 0) marks.push('#8fe9ff');
+    if (marks.length) {
+      const my = f.y - r - 7 * S;
+      for (let i = 0; i < marks.length; i++) {
+        const mx = f.x + (i - (marks.length - 1) / 2) * 8 * S;
+        c.globalAlpha = .95;
+        c.fillStyle = marks[i];
+        c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1 * S;
+        c.beginPath(); c.arc(mx, my, 2.6 * S, 0, TAU); c.fill(); c.stroke();
+      }
+    }
     c.restore();
     c.globalAlpha = 1; c.shadowBlur = 0;
   }
@@ -35889,6 +36963,7 @@ const VSURV = (function () {
       }
       /* 🖤 박쥐도 묶이면 머리카락이 감긴다 (#10594) */
       if (f.vsBind && f.vsBind.t > 0 && !f.dead) drawFoeBind(c, B, f, r);
+      if (!f.dead && (f.elem || f.zapT > 0)) drawFoeElem(c, B, f, r);
       c.globalAlpha = 1;
       return;
     }
@@ -35907,6 +36982,8 @@ const VSURV = (function () {
     if (f.tongue && !f.dead) drawFoeTongue(c, B, f, r, alpha);
     /* 🩸 출혈 (#10447) — 붉은 테와 흘러내리는 핏방울. 한눈에 «지금 피를 흘리는 중» 임을 보여 준다 */
     if (f.bleed && !f.dead) drawFoeBleed(c, B, f, r);
+    /* ⚸🔥☠ 속성 표시 (#11509) — 불꽃·독방울·지직거리는 전기 */
+    if (!f.dead && (f.elem || f.zapT > 0)) drawFoeElem(c, B, f, r);
     /* 🖤 머리카락 속박 (#10594) — 몸에 칭칭 감긴 검은 흑발. 묶여 있는 동안 계속 보인다 */
     if (f.vsBind && f.vsBind.t > 0 && !f.dead) drawFoeBind(c, B, f, r);
     /* 🥊 경직 (#10606) — 맞고 얼어붙은 동안 머리 위에 잔별이 돈다 */
@@ -35988,15 +37065,22 @@ const VSURV = (function () {
         for (let i = 0; i < 8; i++) dropGem(b.x, b.y, Math.max(12, Math.round(b.xp / 7)), 'big', each);
         dropGem(b.x, b.y, Math.max(30, Math.round(b.xp / 2)), 'big', Math.max(1, coin - each * 8));
         dropItem(b.x, b.y, 'heart');
-        if (b.midboss) dropItem(b.x, b.y, 'heart');
+        if (b.midboss) {
+          /* 🎁 중간보스는 그 자리에 «보물 상자» 를 떨어뜨린다 (#11512) */
+          dropChest(b.x, b.y);
+          dropItem(b.x, b.y + 26 * S, Math.random() < .5 ? 'bomb' : 'magnet', 30);
+        }
       } else if (b.elite) {
         dropGem(b.x, b.y, 12, 'big', Math.max(1, Math.round(coin * .6)));
         const rest = Math.max(0, coin - Math.max(1, Math.round(coin * .6)));
         for (let i = 0; i < 3; i++) dropGem(b.x, b.y, 3, 'mid', Math.round(rest / 3));
         if (Math.random() < .5) dropItem(b.x, b.y, 'heart');
+        /* 강적은 아이템을 «자주» 남긴다 — 회복보다 폭탄·자석 쪽 */
+        if (Math.random() < .30) dropItem(b.x + rnd(-14, 14) * S, b.y + rnd(-10, 10) * S, rollItemKind());
       } else {
         dropGem(b.x, b.y, b.xp, b.xp >= 3 ? 'mid' : 'small', coin);
-        if (Math.random() < .07) dropItem(b.x, b.y, 'heart');
+        const rIt = Math.random();
+        if (rIt < .05) dropItem(b.x, b.y, rollItemKind());
       }
       return true;
     }
@@ -36205,7 +37289,11 @@ const VSURV = (function () {
            사슬이 보이게 [흑발 남은 시간, 사슬 남은 시간, 사슬 길이] 를 같이 보낸다 */
         b.vsBind ? +Math.max(0, b.vsBind.t).toFixed(2) : 0,
         b.vsChain ? +Math.max(0, b.vsChain.t).toFixed(2) : 0,
-        b.vsChain ? Math.round(b.vsChain.len) : 0]);
+        b.vsChain ? Math.round(b.vsChain.len) : 0,
+        /* ⚸🔥☠ 속성 단계 (#11509) — [전격, 불, 독] 을 4비트씩 묶어 보낸다 */
+        b.vs.el ? ((b.vs.el.zap | 0) | ((b.vs.el.fire | 0) << 4) | ((b.vs.el.poison | 0) << 8)) : 0,
+        /* ⚔ 특수 능력 위력 배율(×100) — 손님 화면 HUD 도 같은 값을 본다 */
+        Math.round((b.vs.spPow || SPOW_BASE) * 100)]);
     });
     for (const f of V.foes) {
       if (f.dead) continue;
@@ -36231,12 +37319,28 @@ const VSURV = (function () {
         bpCode(f), f.bp && f.bp.act ? +Math.min(9.99, f.bp.t).toFixed(2) : 0,
         f.bp && f.bp.act ? Math.round((f.bp.ang || 0) * 1000) : 0,
         f.bp && f.bp.act === 'leap' ? Math.round(f.bp.x1) : 0,
-        f.bp && f.bp.act === 'leap' ? Math.round(f.bp.y1) : 0]);
+        f.bp && f.bp.act === 'leap' ? Math.round(f.bp.y1) : 0,
+        /* ⚸🔥☠ 속성 상태 (#11509) — [화상 남음, 독 남음, 독 중첩, 전격 표시] */
+        f.elem && f.elem.fire ? +Math.max(0, f.elem.fire.t).toFixed(2) : 0,
+        f.elem && f.elem.poison ? +Math.max(0, f.elem.poison.t).toFixed(2) : 0,
+        f.elem && f.elem.poison ? (f.elem.poison.stack | 0) : 0,
+        f.zapT > 0 ? +Math.max(0, f.zapT).toFixed(2) : 0]);
       if (s.f.length >= 96) break;
     }
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
     if (s.g.length > 60) s.g = s.g.slice(-60);
-    for (const it of V.items) s.it.push([Math.round(it.x), Math.round(it.y)]);
+    for (const it of V.items) s.it.push([Math.round(it.x), Math.round(it.y), it.kind || 'heart']);
+    /* 💣🧲⏱ 아이템 발동 — 손님 화면에도 같은 폭발·빨아들이기 (#11512) */
+    s.ib = [];
+    if (V.ib) {
+      for (const it of V.ib) {
+        if (B.t - (it.t || 0) > 1.4) continue;
+        s.ib.push([it.seq | 0, Math.round(it.x), Math.round(it.y), it.kind]);
+        if (s.ib.length >= 6) break;
+      }
+    }
+    /* 🎁 보물 상자 자리 (#11512) */
+    s.ch = (V.chest && !V.chest.got) ? [Math.round(V.chest.x), Math.round(V.chest.y)] : null;
     /* 🔪🐍 적이 던진 칼·뱀 (#11153 · #11156) — 손님 화면에도 같은 자리에 그린다 */
     s.kn = [];
     if (V.shots) {
@@ -36364,6 +37468,12 @@ const VSURV = (function () {
         b.vsChain.t = ct2;
         b.vsChain.len = (a[20] || 0) * (kx + ky) * .5;
       } else b.vsChain = null;
+      /* ⚸🔥☠ 속성 단계 · ⚔ 특수 위력 배율 (#11509 · #11512) — 방장이 고른 값을 그대로 */
+      if (typeof a[21] === 'number') {
+        const v = a[21] | 0;
+        b.vs.el = { zap: v & 15, fire: (v >> 4) & 15, poison: (v >> 8) & 15 };
+      }
+      if (typeof a[22] === 'number' && a[22] > 0) b.vs.spPow = a[22] / 100;
     });
     /* 상점을 열어 둔 채로 코인·레벨이 바뀌면 바로 다시 그린다 (#9288) */
     try { if (!$('vs-shop').classList.contains('hidden')) renderShop(); } catch (e) {}
@@ -36405,6 +37515,18 @@ const VSURV = (function () {
       /* 💀 중간보스 고유 패턴 (#11172 · #11194) — 예고 링·검기·도약을 방장과 같은 박자로.
          동작이 «바뀔 때» 시작 시간을 받아 잡고, 그 뒤엔 내 화면에서 흘려보낸다(remoteTick). */
       bpApply(b, f[15] | 0, f[16] || 0, f[17] || 0, MX(f[18] || 0), MY(f[19] || 0), !!f[18]);
+      /* ⚸🔥☠ 속성 상태 (#11509) — 판정은 방장이 낸다. 손님은 «같은 그림» 만 그린다
+         (도트 피해가 두 번 들어가지 않게 dmg 0 으로 둔다) */
+      const ef = f[20] || 0, ep = f[21] || 0, es = f[22] | 0, ez = f[23] || 0;
+      if (ef > 0 || ep > 0) {
+        if (!b.elem) b.elem = {};
+        if (ef > 0) b.elem.fire = { t: ef, tick: 9, dmg: 0, L: 1, n: 0 };
+        else delete b.elem.fire;
+        if (ep > 0) b.elem.poison = { t: ep, tick: 9, dmg: 0, L: 1, n: 0, stack: es || 1 };
+        else delete b.elem.poison;
+        if (!b.elem.fire && !b.elem.poison) b.elem = null;
+      } else b.elem = null;
+      if (ez > 0) b.zapT = Math.max(b.zapT || 0, ez);
     }
     for (const id in V.foeById) {
       if (seen[id]) continue;
@@ -36469,7 +37591,33 @@ const VSURV = (function () {
     }
     /* 보석·아이템 */
     V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
-    V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
+    V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: it[2] || 'heart', life: 20, t: 0 }; });
+    /* 🎁 보물 상자 — 화면에 같은 상자가 보이게 (먹는 판정은 방장 몫) */
+    if (Array.isArray(s.ch)) {
+      if (!V.chest) V.chest = { x: MX(s.ch[0]), y: MY(s.ch[1]), t: 0, life: 180, got: false };
+      else { V.chest.x = MX(s.ch[0]); V.chest.y = MY(s.ch[1]); }
+    } else V.chest = null;
+    /* 💣🧲⏱ 아이템 발동 — 손님 화면에도 같은 번쩍임·빛고리를 낸다 (#11512) */
+    if (Array.isArray(s.ib) && s.ib.length) {
+      for (const it of s.ib) {
+        const seq = it[0] | 0;
+        if (seq <= (V.ibSeen | 0)) continue;
+        V.ibSeen = seq;
+        const bx2 = MX(it[1]), by2 = MY(it[2]);
+        const kd = it[3];
+        if (kd === 'bomb') {
+          addFx(B, { t: 'shockwave', x: bx2, y: by2, r: Math.max(GS.W, GS.H), life: .5, dur: .5, color: '#ff9a3a' });
+          addFx(B, { t: 'ring', x: bx2, y: by2, r: 8 * GS.S, r2: Math.max(GS.W, GS.H) * .8, life: .5, dur: .5, color: '#ffd23f', w: 6 * GS.S });
+          B.flash = Math.max(B.flash, .4); B.flashColor = '#ffd23f';
+          B.shake = Math.max(B.shake, 14 * GS.S);
+        } else if (kd === 'magnet') {
+          addFx(B, { t: 'ring', x: bx2, y: by2, r: 8 * GS.S, r2: Math.max(GS.W, GS.H) * .8, life: .55, dur: .55, color: '#8fe9ff', w: 4 * GS.S });
+        } else if (kd === 'clock') {
+          addFx(B, { t: 'ring', x: bx2, y: by2, r: 8 * GS.S, r2: Math.max(GS.W, GS.H) * .9, life: .5, dur: .5, color: '#dff4ff', w: 3.4 * GS.S });
+          B.flash = Math.max(B.flash, .2); B.flashColor = '#dff4ff';
+        }
+      }
+    }
     /* 🔪🐍 날아가는 칼·뱀 — 자리·방향을 받아 이 화면에서도 계속 나아가게 (이동은 remoteTick) */
     V.shots = (s.kn || []).map(function (n, i) {
       const kind = n[0] ? 'snake' : 'knife';
@@ -37225,6 +38373,69 @@ const VSURV = (function () {
     /* 🎬 지금 도망 컷신 중인가 — 미니맵·가장자리 표시를 물리기 위해 (#11436) */
     inCine: function () { return !!(V && V.dio && V.dio.cut); },
     onKill: onKill,
+    /* 🎁 상자 결과 (온라인 손님) — 방장이 보낸 목록을 같은 팝업으로 보여 준다 */
+    vsOnBox: function (p) {
+      if (!V || !p || !Array.isArray(p.c)) return;
+      const got = p.c.map(function (g) { return { ico: g.i || '🎁', name: g.n || '', desc: g.d || '', tag: '', lv: g.l | 0, max: g.m | 0 }; });
+      V.chestOpen = { n: got.length, list: got, at: performance.now() };
+      renderChest(got);
+    },
+    /* ⚸🔥☠ 속성 적중 — 30-engine.dealDamage 가 부른다 (#11509) */
+    onHit: elemOnHit,
+    /* 🎁 상자 팝업 닫기 — 화면을 누르거나 시간이 지나면 */
+    closeChest: closeChest,
+    /* 🧪 검증용 — 아이템·상자·속성 */
+    testItem: function (kind) {
+      const p = V && (V.me || V.party[0]);
+      if (!p) return null;
+      const it = dropItem(p.x + 12, p.y, kind || 'bomb', 60);
+      return it ? it.kind : null;
+    },
+    testTakeItem: function (kind) {
+      const p = V && (V.me || V.party[0]);
+      if (!p) return null;
+      takeItem({ x: p.x, y: p.y, kind: kind || 'bomb', t: 0, life: 60 }, p);
+      return true;
+    },
+    testChest: function () {
+      const p = V && (V.me || V.party[0]);
+      if (!p) return null;
+      dropChest(p.x + 24, p.y);
+      return !!(V && V.chest);
+    },
+    testOpenChest: function () {
+      const p = V && (V.me || V.party[0]);
+      if (!p || !V.chest) return null;
+      return openChest(p);
+    },
+    elemState: function () {
+      if (!V) return null;
+      const p = V.me || V.party[0];
+      const out = { el: p && p.vs.el ? Object.assign({}, p.vs.el) : null, spPow: p && p.vs ? +(p.vs.spPow || 0).toFixed(2) : null, foes: [] };
+      for (const f of V.foes) {
+        if (!f.elem && !(f.zapT > 0)) continue;
+        out.foes.push({
+          id: f.id, kind: f.kind,
+          fire: f.elem && f.elem.fire ? +f.elem.fire.t.toFixed(2) : 0,
+          poison: f.elem && f.elem.poison ? +f.elem.poison.t.toFixed(2) : 0,
+          stack: f.elem && f.elem.poison ? (f.elem.poison.stack | 0) : 0,
+          zapT: +(f.zapT || 0).toFixed(2), hp: Math.round(f.hp)
+        });
+        if (out.foes.length >= 40) break;
+      }
+      out.zaps = (V.zaps || []).length;
+      return out;
+    },
+    chestState: function () {
+      if (!V) return null;
+      return {
+        chest: V.chest ? { x: Math.round(V.chest.x), y: Math.round(V.chest.y), life: Math.round(V.chest.life) } : null,
+        open: V.chestOpen ? { n: V.chestOpen.n, list: V.chestOpen.list.map(function (g) { return g.ico + g.name; }) } : null,
+        paused: !!V.paused,
+        box: (function () { const el = document.getElementById('vs-chest'); return el ? !el.classList.contains('hidden') : null; })()
+      };
+    },
+    itemState: function () { return V ? V.items.map(function (it) { return { k: it.kind, x: Math.round(it.x), y: Math.round(it.y), life: Math.round(it.life) }; }) : null; },
     foeStep: vsFoeControl,
     allyThink: vsAllyThink,
     blockCast: blockCast,
@@ -37781,6 +38992,12 @@ const VSURV = (function () {
         const p = m && m.payload;
         if (!p || p.k !== netMyKey()) return;
         VSURV.guestCards(p);
+      });
+      /* 🎁 보물 상자 결과 (#11512) — 방장이 뽑은 능력 목록을 손님 화면에도 같은 팝업으로 */
+      ch.on('broadcast', { event: 'vsbox' }, function (m) {
+        const p = m && m.payload;
+        if (!p) return;
+        VSURV.vsOnBox(p);
       });
     }
 

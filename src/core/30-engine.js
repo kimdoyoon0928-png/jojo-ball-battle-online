@@ -408,7 +408,12 @@ function tickCamera(B, dt) {
 
 /* ---------- fx / text ---------- */
 function addFx(B, o) {
-  o.life = o.life || .4; o.dur = o.dur || o.life; B.fx.push(o);
+  o.life = o.life || .4; o.dur = o.dur || o.life;
+  /* 🧱 #11512 — 뱀서류에서 화면 효과가 무한히 쌓여 프레임이 죽던 것.
+     300 마리가 죽고 맞는 동안 B.fx 는 수천 개까지 자랐다(하나도 안 버려졌다).
+     상한을 넘으면 «오래된 것» 부터 꾸러미로 버린다 (splice 한 번에 → GC 도 한 번에). */
+  if (B.mode === 'survive' && B.fx.length >= 300) B.fx.splice(0, 60);
+  B.fx.push(o);
   /* 온라인 대전 — 호스트가 낸 이펙트를 게스트 화면으로도 보낸다 (오프라인에는 없는 함수) */
   if (typeof netFxNote === 'function') netFxNote(B, o);
 }
@@ -418,8 +423,10 @@ function popDamage(B, target, amount, src, kind) {
     x: target.x + rnd(-16, 16), y: target.y - target.r * .4 + rnd(-10, 8),
     vx: rnd(-34, 34), vy: -95 - rnd(0, 25), life: .85, max: .85,
     text: String(amount),
-    color: kind === 'heal' ? '#7bf5a0' : kind === 'bleed' ? '#ff4d5e' : (src && src.isPlayer ? '#fff0a8' : '#ffd9d9'),
-    size: kind === 'bleed' ? (amount >= 22 ? 18 : 15) : amount >= 40 ? 26 : amount >= 22 ? 20 : 16
+    color: kind === 'heal' ? '#7bf5a0' : kind === 'bleed' ? '#ff4d5e'
+      : kind === 'fire' ? '#ff9a3a' : kind === 'poison' ? '#b6ff6a' : kind === 'zap' ? '#8fe9ff'
+      : (src && src.isPlayer ? '#fff0a8' : '#ffd9d9'),
+    size: (kind === 'bleed' || kind === 'fire' || kind === 'poison' || kind === 'zap') ? (amount >= 22 ? 18 : 15) : amount >= 40 ? 26 : amount >= 22 ? 20 : 16
   });
 }
 function callout(B, text, color, sub) {
@@ -514,6 +521,8 @@ function sayIntro(B) {
 
 function sparks(B, x, y, n, color, power) {
   power = power || 1;
+  /* 🧱 #11512 — 적이 300 마리 몰린 뱀서류에서는 스파크를 절반으로 (시각은 거의 같고 부하는 절반) */
+  if (B.mode === 'survive' && B.balls.length > 70) n = Math.max(1, Math.ceil(n * .5));
   for (let i = 0; i < n; i++) {
     const a = rnd(0, TAU), sp = rnd(60, 260) * power;
     B.fx.push({
@@ -748,6 +757,12 @@ function dealDamage(B, target, amount, src, opt) {
     if (B.nums.length < 18) B.nums.push({ x: target.x + rnd(-14, 14), y: target.y - target.r - 4, vx: 0, vy: -42, life: .9, max: .9, text: '화상', color: '#ffa04a', size: 12 });
   }
   if (!opt.noNum) popDamage(B, target, dmg, src, opt.numKind);
+  /* 🦇 뱀서류 — ⚸🔥☠ 속성 적중 효과 (#11509). 실제로 피해가 들어간 직후에만 부른다.
+     (가드·무적·아군은 위에서 return 되었으므로 «맞았을 때» 만 여기 온다) */
+  if (target.vsFoe && !target.dead && src && src !== target && !opt.noElem
+      && typeof VSURV !== 'undefined' && VSURV && VSURV.onHit) {
+    try { VSURV.onHit(B, target, src, dmg, opt); } catch (e) {}
+  }
   const guarded = target.guardKind === 'block';
   if (opt.stun) target.stun = Math.max(target.stun, opt.stun * (guarded ? .2 : 1));
   if (opt.slow && !guarded) { target.slowT = Math.max(target.slowT, opt.slow); }
@@ -983,6 +998,13 @@ function vsReachMul(b) {
   const m = (b && b.vs && +b.vs.reach) ? +b.vs.reach : 1;
   return (isFinite(m) && m > 0) ? m : 1;
 }
+/* 🦇 뱀서류 — «특수 능력 · 4타 특수기» 위력 배율 (#11512).
+   66-survive 가 b.vs.spPow 에 넣어 두고(기본 2.6 · «특수 강화» 카드마다 +15%),
+   여기서는 4타 특수기(죠나단 내리찍기 · 스피드왜건 망치)가 같은 값을 곱한다. */
+function vsSkillMul(b) {
+  const m = (b && b.vs && +b.vs.spPow) ? +b.vs.spPow : 1;
+  return (isFinite(m) && m > 0) ? m : 1;
+}
 
 /* 죠나단·디오·스탠드·파문 전사·죠린·리사리사의 기본 공격 — 주먹이 나간다.
    1~3타는 잽·스트레이트·훅의 각도만 살짝 달라지고, 4타 막타는 한 단계 큰 주먹.
@@ -1043,7 +1065,8 @@ function vsJonSlamRadius(b, P, S) {
 function vsJonSlam(B, b, ang, P, cfg, hp) {
   const S = GS.S;
   const R = vsJonSlamRadius(b, P, S);
-  const dmg0 = Math.round(cfg.dmg * 1.75 * (hp ? specialM1Mul(b) : 1));
+  /* #11512 — 4타 특수기 위력 상향 (1.75 → 2.2 배 · 특수 강화 카드 배율까지) */
+  const dmg0 = Math.round(cfg.dmg * 2.2 * vsSkillMul(b) * (hp ? specialM1Mul(b) : 1));
   const forkN = (b && b.vs && (b.vs.fork | 0)) || 0;
 
   /* ---- 판정 : 죠나단 자신을 중심으로 한 원 안의 적 «전부» ---- */
@@ -1168,7 +1191,8 @@ function vsSwHammerImpact(B, b, ang, cx, cy, R, dmg0) {
 function vsSpeedwagonHammerSlam(B, b, ang, P, cfg, hp) {
   const S = GS.S;
   const G = vsSwHammerGeom(b, P, S);
-  const dmg0 = Math.max(1, Math.round(cfg.dmg * 2.0 * (hp ? specialM1Mul(b) : 1)));
+  /* #11512 — 망치 4타도 특수기라 같은 배율을 받는다 (2.0 → 2.5 배) */
+  const dmg0 = Math.max(1, Math.round(cfg.dmg * 2.5 * vsSkillMul(b) * (hp ? specialM1Mul(b) : 1)));
   const cx = b.x + Math.cos(ang) * G.d, cy = b.y + Math.sin(ang) * G.d;
   /* 1) 망치가 뒤 위에서 묵직하게 호를 그리며 내려온다 (찍히는 순간 = 0.16초 뒤) */
   const hamFx = {
@@ -3410,7 +3434,7 @@ function vsZepCutter3(B, b, ang, P, cfg, special) {
   const fork = (b.vs && (b.vs.fork | 0)) || 0;
   const spread = VS_ZEP_CUT.spread + (fork > 0 ? VS_ZEP_CUT.forkAdd * fork : 0);
   /* 기본 공격(4타) 피해를 그대로 기준으로 삼는다 — 0.9~1.1배 × 3발 */
-  const base = (cfg.dmg || 10) * (P ? P.dmgMul : 1) * (special ? specialM1Mul(b) : 1);
+  const base = (cfg.dmg || 10) * (P ? P.dmgMul : 1) * vsSkillMul(b) * (special ? specialM1Mul(b) : 1);
   for (const k of [-1, 0, 1]) {
     const aa = ang + k * spread;
     const dmg = Math.max(1, Math.round(base * (k ? VS_ZEP_CUT.dmgSide : VS_ZEP_CUT.dmgCenter)));
@@ -8870,15 +8894,7 @@ function simulate(B, dt) {
   }
 
   // ball-ball
-  for (let i = 0; i < B.balls.length; i++) {
-    const a = B.balls[i];
-    if (a.dead) continue;
-    for (let j = i + 1; j < B.balls.length; j++) {
-      const c = B.balls[j];
-      if (c.dead) continue;
-      ballCollide(B, a, c);
-    }
-  }
+  collideBalls(B);
 
   if (!B.ts) updateProjs(B, dt);
 
@@ -8897,6 +8913,65 @@ const WALLSLAM = {
   crackLife: 7.0,  // 균열이 남아 있는 시간
   maxCracks: 14    // 동시에 남는 균열 수 상한 (아레나가 지저분해지지 않게)
 };
+
+/* ================= 공-공 충돌 =================
+   예전에는 B.balls 를 그대로 «모든 쌍» 으로 돌렸다 (O(N²)). 대전 모드에서는 공이
+   서너 개라 문제가 없었지만, 뱀서류는 30웨이브에 130~300 마리가 한 판에 산다 —
+   300² ≈ 45,000 쌍을 매 프레임 재다가 폰이 멈췄다 (#11512).
+   → 뱀서류에서 공이 많을 때만 «공간 격자» 로 이웃 칸끼리만 본다.
+     칸 크기 = 가장 큰 공의 지름이라, 겹칠 수 있는 두 공은 반드시 이웃 칸(3×3)에 있다. */
+let _gridBins = null;
+function collideBalls(B) {
+  const balls = B.balls, n = balls.length;
+  if (B.mode !== 'survive' || n <= 40) {
+    for (let i = 0; i < n; i++) {
+      const a = balls[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < n; j++) {
+        const c = balls[j];
+        if (c.dead) continue;
+        ballCollide(B, a, c);
+      }
+    }
+    return;
+  }
+  let maxR = 0;
+  for (const b of balls) if (!b.dead && b.r > maxR) maxR = b.r;
+  const cell = Math.max(48, maxR * 2 + 8);
+  const grid = new Map();
+  for (const b of balls) {
+    if (b.dead) continue;
+    if (!isFinite(b.x) || !isFinite(b.y)) continue;
+    const key = (Math.floor(b.x / cell) + 4096) * 8192 + (Math.floor(b.y / cell) + 4096);
+    let arr = grid.get(key);
+    if (!arr) { arr = []; grid.set(key, arr); }
+    arr.push(b);
+  }
+  for (const arr of grid.values()) {
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        if (arr[i].id < arr[j].id) ballCollide(B, arr[i], arr[j]);
+        else ballCollide(B, arr[j], arr[i]);
+      }
+    }
+  }
+  /* 이웃 칸 — 오른쪽·아래·대각선 네 칸만 (한 쌍을 두 번 안 보게) */
+  const NEI = [[1, 0], [-1, 1], [0, 1], [1, 1]];
+  for (const [key, arr] of grid) {
+    const cx = Math.floor(key / 8192) - 4096, cy = (key % 8192) - 4096;
+    for (const d of NEI) {
+      const k2 = (cx + d[0] + 4096) * 8192 + (cy + d[1] + 4096);
+      const other = grid.get(k2);
+      if (!other) continue;
+      for (const a of arr) {
+        for (const c of other) {
+          if (a.id < c.id) ballCollide(B, a, c);
+          else ballCollide(B, c, a);
+        }
+      }
+    }
+  }
+}
 
 function wallSlam(B, b, speed, side, pow) {
   const S = GS.S, bx = B.bounds;
