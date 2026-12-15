@@ -32002,7 +32002,7 @@ const VSURV = (function () {
   /* 매 프레임 — 방장만 */
   function dioTick(B, dt) {
     const d = V && V.dio;
-    if (!d) return;
+    if (!d || V.over) return;          /* 끝난 판 — 소환도 패턴도 더 돌리지 않는다 */
     const b = d.b;
     if (!b) { V.dio = null; return; }
     d.phT += dt;
@@ -32073,7 +32073,7 @@ const VSURV = (function () {
   /* 예약된 군단을 «필드 상한» 안에서 계속 보충한다 */
   function dioSpawnTick(B, dt) {
     const d = V.dio;
-    if (!d) return;
+    if (!d || V.over) return;
     let left = (d.tot | 0) - (d.spawned | 0);
     if (left <= 0) return;
     const cap = Math.min(foeCap(), DIO.armyCap);
