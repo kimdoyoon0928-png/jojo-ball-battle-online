@@ -316,8 +316,12 @@ function vsCamTargetZoom(wave) {
 /* 지금 도는 뱀서류 판의 웨이브 — 뱀서류가 아니면 0 */
 function vsWaveOf(B) {
   if (typeof VSURV === 'undefined' || !VSURV.isOn || !VSURV.isOn()) return 0;
+  if (GS.mode !== 'survive') return 0;                  /* 뱀서류 판이 아니면 줌 없음 */
   const V = (VSURV._V && VSURV._V()) || null;
-  return V ? (V.wave | 0) : 0;
+  if (!V) return 0;
+  /* 지난 뱀서류 판이 남아 있어도 «이번 판» 이 아니면 안 건드린다 (1:1 · 2:2 무영향) */
+  if (B && V.B && V.B !== B) return 0;
+  return V.wave | 0;
 }
 /* 지금 화면에 적용할 배율 — 다른 모드는 언제나 1 */
 function camZoomOf(B) {
