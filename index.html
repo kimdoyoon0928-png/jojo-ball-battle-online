@@ -7152,6 +7152,15 @@ function ballCollide(B, a, b) {
      플레이어·동료는 무리에 밀려 굴러다니지 않고, 적끼리는 반씩 자리를 다툰다. */
   if (a.vsFoe || b.vsFoe) {
     const over = min - d, fa = !!a.vsFoe, fb = !!b.vsFoe;
+    /* 🏛 탑 위의 DIO — «완전 무적» 인 동안은 어떤 공·적과 부딪혀도 밀려나지 않는다 (#11370).
+       당겨지는 자리도 속도도 건드리지 않고, 겹친 만큼은 «상대만» 비켜 준다. */
+    const pa = !!a.dioGuard, pb = !!b.dioGuard;
+    if (pa || pb) {
+      if (pa && pb) return;
+      if (pa) { b.x += nx * over; b.y += ny * over; a.vx = 0; a.vy = 0; }
+      else { a.x -= nx * over; a.y -= ny * over; b.vx = 0; b.vy = 0; }
+      return;
+    }
     if (fa && fb) {
       a.x -= nx * over * .5; a.y -= ny * over * .5;
       b.x += nx * over * .5; b.y += ny * over * .5;
@@ -30044,7 +30053,9 @@ const VSURV = (function () {
     if (VN.on && !VN.host) return false;           /* 협동 — 방장만 */
     if (V.wave >= FINAL_WAVE) return false;        /* 30웨이브 — 다음이 없다 */
     if (V.clearT > 0) return false;                /* 이미 CLEAR — 곧 넘어간다 */
-    return V.skipCd <= 0;                          /* 웨이브 시작 10초 대기 (#9721) */
+    /* 🆕 그 웨이브의 적이 «다 나왔다» 면 10초를 기다리지 않고 바로 (#11379) */
+    if (V.waveTotal > 0 && V.waveSpawned >= V.waveTotal) return true;
+    return V.skipCd <= 0;                          /* 아직 더 나올 적이 남았다 — 10초 뒤 (﻿#9721) */
   }
   function skipWave() {
     if (!canSkipWave()) return 0;
@@ -30171,6 +30182,8 @@ const VSURV = (function () {
     dioTick(B, dt);
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
     updateBattle(B, dt);
+    /* 🏛 탑 위의 DIO 는 공격·충돌을 맞아도 제자리 (#11370) — 물리가 민 자리를 되돌린다 */
+    dioPin();
     /* 🔪🐍 잭의 칼 · 두비의 뱀 — 적이 던진 것의 이동과 판정 (#11153 · #11156) */
     shotUpdate(B, dt);
     tickLeap(B, dt);             /* ☄️ 타커스 도약 — 나는 동안의 위치·높이 (#10606) */
@@ -31970,6 +31983,59 @@ const VSURV = (function () {
     }
     return null;
   }
+  /* 🏛 군단을 «한 번에» 부른다 (#11370)
+     ------------------------------------------------------------
+     사용자 요청: "디오가 소환하는애들은 한 번에 나오게 해줘".
+     예전에는 1차 300 · 2차 90 을 필드 상한(46) 안에서 초당 9 마리씩 나눠 불렀다.
+     이제는 그 페이즈가 시작되는 «그 순간» 예약된 군단을 전부 세운다. 지금 세우는 자리는
+     화면 테두리 네 변에 고르게 펼친다 — 300 마리가 한 점에 겹치지 않고 «포위» 된다. */
+  function dioArmyPos(i, n) {
+    const B = V.B, bx = B.bounds, S = GS.S;
+    const cam = (B && B.cam) ? B.cam : { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const hw = GS.W / z * .5 + 30, hh = GS.H / z * .5 + 30;
+    const per = Math.max(1, Math.ceil(n / 4));
+    const side = Math.min(3, Math.floor(i / per));
+    const q = ((i % per) + .35 + Math.random() * .3) / per;   /* 0~1 사이 고른 간격 */
+    let x, y;
+    if (side === 0) { x = cam.x - hw + q * hw * 2; y = cam.y - hh; }
+    else if (side === 1) { x = cam.x + hw; y = cam.y - hh + q * hh * 2; }
+    else if (side === 2) { x = cam.x + hw - q * hw * 2; y = cam.y + hh; }
+    else { x = cam.x - hw; y = cam.y + hh - q * hh * 2; }
+    const m = 18 * S;
+    return {
+      x: clamp(x + rnd(-10, 10) * S, bx.x + m, bx.x + bx.w - m),
+      y: clamp(y + rnd(-10, 10) * S, bx.y + m, bx.y + bx.h - m)
+    };
+  }
+  function dioSummonArmy() {
+    const d = V && V.dio;
+    if (!d || V.over) return 0;
+    const left0 = Math.max(0, (d.tot | 0) - (d.spawned | 0));
+    if (!left0) return 0;
+    const B = V.B, S = GS.S;
+    let made = 0;
+    while (true) {
+      const k = dioNextKind(d);
+      if (!k) break;
+      const pos = dioArmyPos(made, left0);
+      const f = makeFoe(k, pos.x, pos.y, true);
+      f.dioMin = 1;
+      f.dioPh = d.ph;
+      /* 세우자마자 «나타나는» 연출 — 300 개를 다 그리면 무거우므로 반짝임만 */
+      f.spawnT = Math.max(f.spawnT, .22);
+      d.spawned++;
+      made++;
+    }
+    if (made) {
+      /* 한 번에 나왔다는 것이 한눈에 보이게 — 발밑에서 퍼지는 고리 하나 */
+      addFx(B, { t: 'shockwave', x: d.b.x, y: d.b.y + d.b.r * .5, r: d.b.r * 7, life: .55, dur: .55, color: d.ph === 2 ? '#c48bff' : '#d8cbb4' });
+      B.shake = Math.max(B.shake, 8 * S);
+      updateHud();
+    }
+    return made;
+  }
+
   /* 이번 페이즈에 아직 살아 있는(안 잡힌) 소환수 */
   function dioLeft() {
     const d = V && V.dio;
@@ -31977,6 +32043,26 @@ const VSURV = (function () {
   }
   /* DIO 의 «지금 화면 위치» — 탑 위·도망 중에는 dz 만큼 떠 있다 */
   function dioVisY(f) { return f.y - (f.dz || 0); }
+
+  /* 🏛 탑 위의 DIO 는 «못 박힌» 자리에서 1px 도 움직이지 않는다 (#11370)
+     ------------------------------------------------------------
+     예전에는 상승·페이즈 1·2 에서 vx·vy 만 0 으로 두었는데, 그 뒤에 도는
+     물리(공끼리 부딪혀 밀어내기 · 넉백 pushBall)가 위치를 조금씩 밀어
+     DIO 가 탑에서 미끄러져 내려왔다. 이제 프레임 끝에 자리·속도·경직·끌림을
+     통째로 되돌려 놓는다 — 어떤 공격·충돌·스킬을 맞아도 제자리다. */
+  function dioPin() {
+    const d = V && V.dio;
+    if (!d || !d.b || V.over) return;
+    if (d.ph > 3 && d.ph !== 5) return;       /* 지상전(4)은 걸어다니며 싸운다 */
+    const b = d.b;
+    if (d.hx != null) b.x = d.hx;
+    if (d.hy != null) b.y = d.hy;
+    b.vx = 0; b.vy = 0;
+    b.knockT = 0; b.knockSpd = 0; b.kickFly = 0; b.slamDampT = 0;
+    b.stun = 0; b.slowT = 0; b.freezeT = 0; b.shockT = 0;
+    b.dash = null; b.orbit = null; b.charge = null;
+    if (b.move) { b.move.x = 0; b.move.y = 0; }
+  }
 
   /* 30웨이브가 시작되며 DIO 가 나올 때 — 탑 연출을 처음부터 세운다 */
   function dioBegin(B, b) {
@@ -31990,6 +32076,9 @@ const VSURV = (function () {
     b.hp = b.maxHp;
     const d = {
       b: b, ph: 0, phT: 0, dz: 0, rise: 0, desc: 0, esc: 0,
+      /* 🏛 탑 위의 «못 박힌 자리» (#11370) — 상승·페이즈 1·2·하강·도망 동안
+         DIO 는 이 좌표에서 1px 도 움직이지 않는다 */
+      hx: b.x, hy: b.y,
       q: [], qi: 0, tot: 0, spawned: 0, killed: 0, spawnAcc: 0,
       act: null, gap: 0, beams: false, beamAcc: 0, beamAng: 0,
       cd: { eye: 2.6, freeze: 5.2, knife: 1.8, dash: 3.4 },
@@ -32022,6 +32111,7 @@ const VSURV = (function () {
       UI.banner('1차 군단 300!', 1900);
       SFX.play('bdstart');
       addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .5, r2: b.r * 2.6, life: .5, dur: .5, color: '#ffd76a', w: 3.4 * S });
+      dioSummonArmy();                 /* 🏛 300 마리를 «한 번에» (#11370) */
       return;
     }
     if (n === 2) {
@@ -32033,6 +32123,7 @@ const VSURV = (function () {
       addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .5, r2: b.r * 3, life: .55, dur: .55, color: '#c48bff', w: 4 * S });
       sparks(B, b.x, dioVisY(b), 24, '#c9a6ff', 1.8);
       B.shake = Math.max(B.shake, 10 * S);
+      dioSummonArmy();                 /* 🏛 90 마리를 «한 번에» (#11370) */
       return;
     }
     if (n === 3) {
@@ -35343,8 +35434,9 @@ const VSURV = (function () {
     /* 💀 중간보스 고유 패턴 (#11172 · #11194) — 바닥 예고는 몸보다 먼저 깐다.
        도약 중이면 몸이 «화면 위로» 솟아오른다 (그림자만 바닥에 남는다) */
     const jz = leapHeight(patState(f), S);
-    /* 🏛 최종보스 DIO — 탑 위로 떠 있는 만큼 그림만 올린다 (그림자·바닥 판정은 그대로) (#11281) */
-    const dz = f.final ? (f.dz || 0) : 0;
+    /* 🏛 최종보스 DIO — 탑 위로 떠 있는 만큼 그림만 올린다 (그림자·바닥 판정은 그대로) (#11281)
+       #11370 — f.final 대신 «높이가 있는가» 로 본다. 표식이 빠져도 DIO 가 탑 위에 선다. */
+    const dz = f.dz || 0;
     if (f.midboss) drawBossPattern(c, B, f, r);
     if (f.final || (V.dio && V.dio.b === f)) drawDioPat(c, B, f, r);
 

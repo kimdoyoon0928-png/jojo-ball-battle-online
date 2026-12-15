@@ -820,6 +820,15 @@ function ballCollide(B, a, b) {
      플레이어·동료는 무리에 밀려 굴러다니지 않고, 적끼리는 반씩 자리를 다툰다. */
   if (a.vsFoe || b.vsFoe) {
     const over = min - d, fa = !!a.vsFoe, fb = !!b.vsFoe;
+    /* 🏛 탑 위의 DIO — «완전 무적» 인 동안은 어떤 공·적과 부딪혀도 밀려나지 않는다 (#11370).
+       당겨지는 자리도 속도도 건드리지 않고, 겹친 만큼은 «상대만» 비켜 준다. */
+    const pa = !!a.dioGuard, pb = !!b.dioGuard;
+    if (pa || pb) {
+      if (pa && pb) return;
+      if (pa) { b.x += nx * over; b.y += ny * over; a.vx = 0; a.vy = 0; }
+      else { a.x -= nx * over; a.y -= ny * over; b.vx = 0; b.vy = 0; }
+      return;
+    }
     if (fa && fb) {
       a.x -= nx * over * .5; a.y -= ny * over * .5;
       b.x += nx * over * .5; b.y += ny * over * .5;
