@@ -304,6 +304,26 @@ function placeBalls(B) {
 }
 
 /* ---------- 카메라 — 세계가 화면보다 큰 판에서 내 공을 따라간다 (#9001) ---------- */
+/* 🎥 뱀서류 «5웨이브마다 한 단계씩 멀어지는» 카메라 (#10956)
+   처음엔 화면이 가깝고(1.26배 확대), 웨이브가 5씩 오를 때마다 한 단계씩 시야가 넓어진다.
+   1~4w 1.26 → 5~9w 1.16 → 10~14w 1.06 → 15~19w .96 → 20~24w .88 → 25~29w .81 → 30w .75
+   배율은 B.camZ 에 살아 있고, 웨이브가 바뀌면 tickCamera 가 «뚝» 이 아니라 부드럽게 따라간다. */
+const VS_CAM_ZOOM = [1.26, 1.16, 1.06, .96, .88, .81, .75];
+function vsCamTargetZoom(wave) {
+  const i = clamp(Math.floor((Math.max(1, wave | 0) || 1) / 5), 0, VS_CAM_ZOOM.length - 1);
+  return VS_CAM_ZOOM[i];
+}
+/* 지금 도는 뱀서류 판의 웨이브 — 뱀서류가 아니면 0 */
+function vsWaveOf(B) {
+  if (typeof VSURV === 'undefined' || !VSURV.isOn || !VSURV.isOn()) return 0;
+  const V = (VSURV._V && VSURV._V()) || null;
+  return V ? (V.wave | 0) : 0;
+}
+/* 지금 화면에 적용할 배율 — 다른 모드는 언제나 1 */
+function camZoomOf(B) {
+  if (B && typeof B.camZ === 'number' && B.camZ > 0) return B.camZ;
+  return 1;
+}
 /* 지금 카메라가 비출 공 — 뱀서류는 «나», 죽었으면 살아 있는 동료 / 다른 모드도 같다 */
 function camFocusBall(B) {
   if (!B) return null;
@@ -333,20 +353,37 @@ function camTargetOf(B) {
   const f = camFocusBall(B);
   let fx = f ? f.x : ww / 2;
   let fy = f ? f.y : wh / 2;
-  fx = clamp(fx, Math.min(ww / 2, W / 2), Math.max(ww / 2, ww - W / 2));
-  fy = clamp(fy, Math.min(wh / 2, H / 2), Math.max(wh / 2, wh - H / 2));
+  /* 배율이 1 보다 작으면(멀어지면) 화면이 담는 세계가 넓어진다 — 그만큼 덜 조인다 (#10956) */
+  const z = camZoomOf(B);
+  const vx = W / z, vy = H / z;
+  fx = clamp(fx, Math.min(ww / 2, vx / 2), Math.max(ww / 2, ww - vx / 2));
+  fy = clamp(fy, Math.min(wh / 2, vy / 2), Math.max(wh / 2, wh - vy / 2));
   return { x: fx, y: fy, big: true };
 }
 
 /* 판을 열 때는 한 번에 붙인다 (부드럽게 따라오면 처음에 엉뚱한 곳을 비춘다) */
 function snapCamera(B) {
   if (!B) return;
+  /* 판을 열 때는 배율도 목표값으로 한 번에 맞춘다 — 첫 프레임부터 «가까운» 시점 */
+  const wz = vsWaveOf(B);
+  B.camZ = wz > 0 ? vsCamTargetZoom(wz) : 1;
   const t = camTargetOf(B);
   B.cam = { x: t.x, y: t.y };
 }
 
 function tickCamera(B, dt) {
   if (!B) return;
+  /* 🎥 뱀서류 카메라 줌 (#10956) — 웨이브에 맞춘 목표 배율로 부드럽게 다가간다.
+     test 코드로 웨이브를 건너뛰어도 «뚝» 끊기지 않고 이 보간을 타고 따라온다. */
+  const wz = vsWaveOf(B);
+  if (wz > 0) {
+    const tz = vsCamTargetZoom(wz);
+    if (!(B.camZ > 0)) B.camZ = tz;
+    else {
+      B.camZ += (tz - B.camZ) * Math.min(1, Math.max(0, dt) * 2.4);
+      if (Math.abs(B.camZ - tz) < .0015) B.camZ = tz;
+    }
+  } else B.camZ = 1;
   const t = camTargetOf(B);
   if (!B.cam) { B.cam = { x: t.x, y: t.y }; return; }
   if (!t.big) { B.cam.x = t.x; B.cam.y = t.y; return; }
@@ -356,8 +393,9 @@ function tickCamera(B, dt) {
   /* 카메라가 세계 밖을 비추지 않게 한 번 더 조인다 */
   const bx = B.bounds || {};
   const W = GS.W, H = GS.H, ww = bx.ww || W, wh = bx.wh || H;
-  B.cam.x = clamp(B.cam.x, Math.min(ww / 2, W / 2), Math.max(ww / 2, ww - W / 2));
-  B.cam.y = clamp(B.cam.y, Math.min(wh / 2, H / 2), Math.max(wh / 2, wh - H / 2));
+  const z = camZoomOf(B), vx = W / z, vy = H / z;
+  B.cam.x = clamp(B.cam.x, Math.min(ww / 2, vx / 2), Math.max(ww / 2, ww - vx / 2));
+  B.cam.y = clamp(B.cam.y, Math.min(wh / 2, vy / 2), Math.max(wh / 2, wh - vy / 2));
 }
 
 /* ---------- fx / text ---------- */
