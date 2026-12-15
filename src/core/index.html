@@ -205,6 +205,37 @@
             </div>
           </div>
         </section>
+
+        <!-- ---------- 4 · 🏺 유물 (#11533) — 전설 2 · 신화 1 장착 ---------- -->
+        <section id="lob-relic" class="lob-pane hidden" aria-label="유물">
+          <div id="rl-banner" class="rl-banner hidden" role="status"></div>
+          <div class="sec-label"><span>장착 칸</span><i>전설 2 · 신화 1 — 장착하면 모든 판에 적용</i></div>
+          <div id="rl-slots" class="rl-slots"></div>
+          <div class="sec-label"><span>특별한 유물</span><i>돌가면은 «사용» 해야 뱀파이어</i></div>
+          <div id="rl-actions" class="rl-actions"></div>
+          <div class="sec-label"><span>보관함</span><i>누르면 장착 / 해제</i></div>
+          <div id="rl-own" class="rl-own"></div>
+          <p id="rl-note" class="rl-note"></p>
+        </section>
+
+        <!-- ---------- 5 · 🔒 잠금 (#11522) — 맨 아래 코드창에 «테스트» ---------- -->
+        <section id="lob-lock" class="lob-pane hidden" aria-label="잠금">
+          <div class="lk-hero">
+            <div class="lk-ico">🔒</div>
+            <b class="lk-tt">잠금</b>
+            <p class="lk-sub">추후 오픈 예정</p>
+            <p class="lk-hold">이 자리는 아직 비어 있다.<br>아래 코드칸에 코드를 넣으면 열린다.</p>
+            <span class="lk-down">↓ 맨 아래에 코드 입력칸이 있다</span>
+          </div>
+          <div class="lk-code">
+            <label class="lk-lab" for="lk-code">코드</label>
+            <div class="lk-row">
+              <input id="lk-code" class="lk-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="코드 입력" aria-label="코드 입력">
+              <button type="button" id="lk-go" class="lk-go">적용</button>
+            </div>
+            <p id="lk-msg" class="lk-msg" role="status"></p>
+          </div>
+        </section>
       </div>
 
       <!-- 옛 선택창(1부 그리드 · 상세 · 상대 목록 · 2:2 편성) — 화면에는 내지 않고
@@ -248,11 +279,11 @@
       <button type="button" class="ln-btn ctr on" data-ltab="mode" aria-pressed="true">
         <span class="ln-ico">⚔️</span><span class="ln-lb">모드선택</span>
       </button>
-      <button type="button" class="ln-btn lock" data-ltab="lock1" aria-pressed="false" aria-disabled="true">
-        <span class="ln-ico">🔒</span><span class="ln-lb">잠김</span>
+      <button type="button" class="ln-btn" data-ltab="relic" aria-pressed="false" title="유물 — 전설 2 · 신화 1 장착 (모든 판) (#11533)">
+        <span class="ln-ico">🏺</span><span class="ln-lb">유물</span>
       </button>
-      <button type="button" class="ln-btn lock" data-ltab="lock2" aria-pressed="false" aria-disabled="true">
-        <span class="ln-ico">🔒</span><span class="ln-lb">잠김</span>
+      <button type="button" class="ln-btn lock" data-ltab="lock2" aria-pressed="false" title="잠금 — 맨 아래 코드칸">
+        <span class="ln-ico">🔒</span><span class="ln-lb">잠금</span>
       </button>
     </nav>
     <div id="lob-toast" class="lob-toast" role="status" aria-live="polite"></div>
@@ -312,10 +343,20 @@
         <span class="vh-chip vh-lv"><i>⭐</i><b id="vs-lv">1</b></span>
         <span class="vh-chip vh-remain" title="이번 웨이브에 남은 적 — 다 잡으면 다음 웨이브"><i>🎯</i><b id="vs-remain">0</b></span>
         <button type="button" id="vs-coin-chip" class="vh-chip vh-coin" title="코인으로 기본 능력치 강화 (상점 열기)"><i>🪙</i><b id="vs-coin">0</b></button>
+        <span class="vh-chip vh-token" title="토큰 — 🌀 포탈에서 유물 뽑기·룰렛에 쓴다"><i>🎟</i><b id="vs-token">0</b></span>
         <button type="button" id="vs-ska" class="vh-chip vh-ska on" aria-pressed="true" title="스킬 자동 시전 켜기/끄기"><i>✦</i><b>스킬자동 ON</b></button>
       </div>
       <div class="vh-xp"><i id="vs-xp"></i><span id="vs-xp-txt">0 / 6</span></div>
       <div class="vh-wavebar" title="이번 웨이브 스폰 진행"><i id="vs-wave-fill"></i><span id="vs-wave-cap">0/0</span></div>
+      <!-- 🏺 유물 버튼 — 가진 유물의 것만 보인다 (#11589) -->
+      <div id="vs-relic-row" class="vh-row vh-relic">
+        <button type="button" id="vs-awkb" class="vh-rb awk hidden" title="각성 — 게이지를 채우면 15초 모든 능력치 상승">
+          <i>⚡</i><b>각성</b><span class="rb-g"><i id="vs-awkfill"></i></span>
+        </button>
+        <button type="button" id="vs-dashb" class="vh-rb dash hidden" title="대시 — 짧게 무적이 되어 빠져나간다"><i>💨</i><b>대시</b></button>
+        <button type="button" id="vs-starb" class="vh-rb star hidden" title="역대 죠죠 소환 — 1판에 한 번"><i>⭐</i><b>소환</b></button>
+        <button type="button" id="vs-ajab" class="vh-rb aja hidden" title="에이자의 적석 — 1회용 완전생물"><i>💎</i><b>100배</b></button>
+      </div>
       <!-- #9721 — 웨이브 시작 10초 뒤에 나타나는 «다음 웨이브» 건너뛰기 -->
       <button type="button" id="vs-skip" class="vs-skip hidden" title="지금 적을 그대로 두고 다음 웨이브 적을 더 부른다">⏭ 다음 웨이브</button>
     </div>
@@ -589,6 +630,64 @@
       </div>
       <div id="vs-chest-list" class="vc-list chest-list"></div>
       <p class="vc-foot">상자를 열었습니다 · 화면을 누르면 이어진다</p>
+    </div>
+  </div>
+
+  <!-- ===== 🌀 유물의 포탈 — 10웨이브 중간보스 뒤 중앙에 열린다 (#11522 · #11604) ===== -->
+  <div id="vs-portal" class="vs-portal hidden" role="dialog" aria-modal="true" aria-label="유물의 포탈">
+    <div class="pt-wrap">
+      <div class="pt-head">
+        <b>🌀 유물의 포탈</b>
+        <span class="pt-res"><i>🎟</i><b id="pt-token">0</b><i>🪙</i><b id="pt-coin">0</b></span>
+        <button type="button" id="pt-close" class="pt-close" aria-label="포탈 나가기">✕</button>
+      </div>
+      <div class="pt-tabs" role="tablist" aria-label="포탈 메뉴">
+        <button type="button" class="pt-tab on" data-pt="draw" role="tab" aria-selected="true">🏺 유물 뽑기</button>
+        <button type="button" class="pt-tab" data-pt="rou" role="tab" aria-selected="false">🎰 룰렛</button>
+      </div>
+
+      <!-- ① 유물 뽑기 -->
+      <div id="pt-draw" class="pt-pane">
+        <div id="pt-odds" class="pt-odds" aria-label="등급별 확률"></div>
+        <div class="pt-buys">
+          <button type="button" id="pt-d1" class="pt-buy"><b>1회 뽑기</b><span><i>🎟</i>1</span></button>
+          <button type="button" id="pt-d10" class="pt-buy ten"><b>10회 뽑기</b><span><i>🎟</i>9</span></button>
+        </div>
+        <div id="pt-result" class="pt-result" aria-live="polite"></div>
+        <div class="sec-label"><span>이번 판에 모은 유물</span><i>일반·희귀·영웅은 이 판에서만</i></div>
+        <div id="pt-runlist" class="pt-runlist"></div>
+      </div>
+
+      <!-- ② 룰렛 -->
+      <div id="pt-rou" class="pt-pane hidden">
+        <div class="pt-wheelwrap"><canvas id="pt-wheel" width="360" height="360" aria-label="룰렛 원판"></canvas></div>
+        <div id="pt-last" class="pt-last" aria-live="polite"></div>
+        <div class="pt-betrow">
+          <div id="pt-curr" class="pt-curr" role="group" aria-label="베팅 재화">
+            <button type="button" data-cur="coin" class="on" aria-pressed="true">🪙 코인</button>
+            <button type="button" data-cur="token" aria-pressed="false">🎟 토큰</button>
+          </div>
+          <span id="pt-have" class="pt-have">🪙 0</span>
+        </div>
+        <div id="pt-bets" class="pt-bets">
+          <button type="button" class="pt-betb red on" data-bet="red" aria-pressed="true">빨강 <b>×2</b></button>
+          <button type="button" class="pt-betb black" data-bet="black" aria-pressed="false">검정 <b>×2</b></button>
+          <button type="button" class="pt-betb green" data-bet="green" aria-pressed="false">초록 <b>×36</b></button>
+        </div>
+        <div id="pt-amt" class="pt-amt" role="group" aria-label="베팅 금액">
+          <button type="button" data-amt="1" class="on">1</button>
+          <button type="button" data-amt="5">5</button>
+          <button type="button" data-amt="10">10</button>
+          <button type="button" data-amt="max">MAX</button>
+        </div>
+        <button type="button" id="pt-spin" class="pt-spin">🎰 걸고 돌리기</button>
+        <p class="pt-rule">표준 37칸 — 빨강 18 · 검정 18 · 초록 <b>0</b> 1칸 · 빨강·검정 ×2 · 초록 ×36</p>
+      </div>
+
+      <div class="pt-foot">
+        <button type="button" id="pt-leave" class="pt-leave">나가기</button>
+        <button type="button" id="pt-next-wave" class="pt-next">다음 웨이브 11 ▶</button>
+      </div>
     </div>
   </div>
 

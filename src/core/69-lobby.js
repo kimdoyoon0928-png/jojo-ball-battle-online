@@ -29,7 +29,9 @@
 var LOBBY = (function () {
   'use strict';
 
-  var TABS = ['shop', 'char', 'mode', 'lock1', 'lock2'];
+  /* ④ 는 2026-12-15 «🏺 유물» 로 열렸다 (#11522 · #11533). ⑤ 는 계속 잠금 —
+     대신 탭 맨 아래에 코드칸이 있어 «테스트» 로 30분 신성 효과를 켤 수 있다. */
+  var TABS = ['shop', 'char', 'mode', 'relic', 'lock2'];
   var PARTS = ['all', '1', '2', '3', '4', '5', '6', 'special'];
 
   var TAB = 'mode';          /* 지금 탭 */
@@ -141,9 +143,9 @@ var LOBBY = (function () {
   /* ---------------- 탭 ---------------- */
   function showTab(k, quiet) {
     if (TABS.indexOf(k) < 0) return;
-    if (k === 'lock1' || k === 'lock2') { toast('🔒 추후 오픈 예정'); return; }
     TAB = k;
-    var panes = { shop: $('lob-shop'), char: $('lob-char'), mode: $('lob-mode') };
+    var panes = { shop: $('lob-shop'), char: $('lob-char'), mode: $('lob-mode'),
+      relic: $('lob-relic'), lock2: $('lob-lock') };
     Object.keys(panes).forEach(function (n) {
       if (panes[n]) panes[n].classList.toggle('hidden', n !== k);
     });
@@ -155,6 +157,8 @@ var LOBBY = (function () {
     });
     if (k === 'char') { renderCharTab(); }
     if (k === 'mode') { renderDuel(); renderSurvive(); }
+    if (k === 'relic') { try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI.relicTab) PORTAL_UI.relicTab.render(); } catch (e) {} }
+    if (k === 'lock2') { try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI.lockTab) PORTAL_UI.lockTab.bind(); } catch (e) {} }
     if (!quiet) { var s = $('scr-select'); if (s) s.scrollTop = 0; }
   }
 
@@ -623,7 +627,6 @@ var LOBBY = (function () {
         var b = ev.target && ev.target.closest ? ev.target.closest('.ln-btn') : null;
         if (!b) return;
         var k = b.getAttribute('data-ltab');
-        if (k === 'lock1' || k === 'lock2') { sfx('ui'); toast('🔒 추후 오픈 예정'); return; }
         sfx('ui');
         showTab(k);
       });
