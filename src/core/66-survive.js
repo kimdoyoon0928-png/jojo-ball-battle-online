@@ -92,17 +92,24 @@ const VSURV = (function () {
      (화면 반지름 412px 기기 기준 ≈ 왕첸 32 · 잭 39 · 두비 46 · 브루포드 74 · 타커스 79 · DIO 94).
      보스는 «훨씬» 크게 — 화면에서 위압감이 느껴질 만큼(플레이어의 6~8배) 키웠다. */
   const FOES = {
-    zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  coin: 1,  col: '#9be7a6', av: 'vs_zombie', mass: .55, early: true },
-    ghoul:   { nm: '시생인',        hp: 32,  spd: 70,  dmg: 9,  r: 25, xp: 2,  coin: 2,  col: '#c7b1ff', av: 'vs_ghoul',  mass: .7,  early: true },
-    adams:   { nm: '아담스',        hp: 54,  spd: 96,  dmg: 12, r: 26, xp: 4,  coin: 4,  col: '#ffb0c0', av: 'vs_adams',  mass: .95, early: true },
+    /* 👮 경찰봉(#11085) · 💥 돌진(#11105) — 사용자가 보낸 그림을 avatars.json 과
+       한 장씩 대조해 확인한 짝이다 (2026-12-15).
+         · 7120 «경찰 좀비 얼굴» = av:'vs_ghoul' = **ghoul**  → 경찰봉을 휘두른다
+         · 7122 «4인조 시생인»   = av:'vs_zombie' = **zombie** → 몸으로 돌진한다
+       (이름 `av` 만 보고 반대로 붙이기 쉽다 — 그림과 av 는 서로 뒤바뀌어 들어가 있다) */
+    zombie:  { nm: '시생인',        hp: 18,  spd: 78,  dmg: 7,  r: 22, xp: 1,  coin: 1,  col: '#9be7a6', av: 'vs_zombie', mass: .55, early: true, charge: true },
+    ghoul:   { nm: '시생인',        hp: 32,  spd: 70,  dmg: 9,  r: 25, xp: 2,  coin: 2,  col: '#c7b1ff', av: 'vs_ghoul',  mass: .7,  early: true, baton: true },
+    adams:   { nm: '아담스',        hp: 54,  spd: 96,  dmg: 12, r: 26, xp: 4,  coin: 4,  col: '#ffb0c0', av: 'vs_adams',  mass: .95, early: true, tongue: true },
     bat:     { nm: '흡혈 박쥐',     hp: 9,   spd: 128, dmg: 4,  r: 15, xp: 1,  coin: 1,  col: '#c9a6ff', bat: true,      mass: .3  },
-    brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85 },
+    /* 「두비의 시생인」 — 그림이 경찰 좀비(vs_ghoul)와 «같은 얼굴» 이라 봉도 같이 든다.
+       (같은 얼굴인데 한 쪽만 떨봉이 없으면 «빠진 것» 처럼 보인다 · 2026-12-15) */
+    brawler: { nm: '두비의 시생인', hp: 46,  spd: 84,  dmg: 11, r: 27, xp: 3,  coin: 3,  col: '#ffc48a', av: 'vs_ghoul',  mass: .85, baton: true },
     /* #9456 — 왕 첸은 일반 풀에서 빠지고 «엘리트» 로 나온다 (아래 elite). 정의는 _spawn 용으로 남겨 둔다 */
-    wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 34, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8 },
-    doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 82, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2 },
+    wangchan:{ nm: '왕 첸',         hp: 72,  spd: 106, dmg: 13, r: 34, xp: 6,  coin: 6,  col: '#e0b0ff', av: 'vs_wangchan', mass: .8, heal: true },
+    doobie:  { nm: '두비',          hp: 150, spd: 92,  dmg: 18, r: 82, xp: 12, coin: 12, col: '#e27ad2', av: 'vs_doobie',  mass: 1.2, snake: true },
     /* 5웨이브부터 나오는 엘리트 — 이름·그림이 «왕 첸» 이다 (#9456) */
-    elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true },
-    jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 58, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85 },
+    elite:   { nm: '왕 첸',         hp: 340, spd: 62,  dmg: 16, r: 40, xp: 16, coin: 15, col: '#e0b0ff', av: 'vs_wangchan', mass: 2.4, elite: true, heal: true },
+    jack:    { nm: '잭 더 리퍼',    hp: 64,  spd: 112, dmg: 14, r: 58, xp: 5,  coin: 5,  col: '#c9a6ff', av: 'jack',      mass: .85, knife: true },
     /* 10웨이브 중간보스 브루포드 — 그림은 «vs_bruford» (진짜 브루포드 흑기사 얼굴 · 원형으로 잘라 넣었다).
        15웨이브부터 섞이는 잭 더 리퍼는 av:'jack' 이라 둘의 얼굴이 다르다 (#9396 정정). */
     bruford: { nm: '브루포드',      hp: 900,  spd: 60,  dmg: 20, r: 100,  xp: 45, coin: 40, col: '#8fd8ff', av: 'vs_bruford', mass: 3,    elite: true, midboss: true },
@@ -111,6 +118,97 @@ const VSURV = (function () {
     /* 30웨이브 최종보스 — 1부 디오 (#9334). 타커스보다 훨씬 크고 단단하다 */
     diofinal:{ nm: 'DIO',           hp: 4200, spd: 62,  dmg: 34, r: 180, xp: 320, coin: 260, col: '#ffa42a', av: 'vs_diofinal', mass: 5.2, boss: true, final: true }
   };
+
+  /* ============================================================
+     👮 경찰봉 휘두르기 · 💥 4인조 돌진 (#11085 · #11105)
+     ------------------------------------------------------------
+     경찰 좀비(ghoul · av vs_ghoul) — 사거리 안에 들어오면 경찰봉을 크게 호를 그리며
+     휘두른다. 봉은 «항상 손에 들고» 있고(대기 자세), 쿨마다 한 번씩 부채꼴로 내려친다.
+     맞는 순간은 «봉이 몸 앞을 지나가는» 순간(hitAt) — 그때 닿은 공이 피해를 입는다.
+     기존의 «몸으로 부딪혀 닿는 피해» 는 이 좀비에게는 쓰지 않는다(봉이 그 몫을 한다).
+
+     시생인 4인조(zombie · av vs_zombie) — 멀찍이서도 몸을 낮추고 붉은 기를 모은 뒤
+     곧장 플레이어에게 돌진한다. 예고(wind) 동안 방향을 잡고 거의 멈춰 서므로
+     플레이어가 옆으로 비켜설 수 있다.
+     ============================================================ */
+  const BATON = {
+    dur: .62,          /* 한 번 휘두르는 시간(초) */
+    hitAt: .46,        /* 이 진행도에서 봉이 몸 앞을 지나간다 = 맞는 순간 */
+    cd: 1.05,          /* 다음 휘두르기까지(초) */
+    reach: 30,         /* 발밑에서 이만큼(S 배) 안이면 휘두른다 */
+    len: 3.2,          /* 경찰봉 길이 = 몸 반지름 × 이 값 */
+    thick: 1.9,        /* 봉 굵기 보정 — 원본 그림은 실물 비율이라 그대로 쓰면 너무 가늘다 */
+    px: .6735,         /* 그림 안 «손잡이 밑동» 위치 (가로 비율) — 이 점을 축으로 돈다 */
+    py: .101,          /* 〃 (세로 비율) */
+    idle: 1.9,         /* 대기 자세 — 정면에서 이만큼 돌린 각(아래로 늘어뜨린다) */
+    from: -2.3,        /* 휘두르기 시작 각(정면 기준) */
+    to: 1.6,           /* 끝 각 */
+    arc: 1.75          /* 맞는 각도 — 정면 ± 이 라디안 */
+  };
+  const CHARGE = {
+    range: 215,        /* 이만큼(S 배) 안에 들어오면 돌진을 준비한다 */
+    wind: .40,         /* 예고(기를 모으는) 시간(초) */
+    dur: .30,          /* 돌진하는 시간(초) */
+    mul: 3.3,          /* 돌진 속도 = 평소 속도 × 이 값 */
+    cd: 3.3,           /* 돌진 쿨(초) */
+    dmg: 1.25,         /* 부딪혔을 때 피해 배율 */
+    hitGap: .45        /* 돌진 중 같은 공을 다시 때리기까지 */
+  };
+
+  /* 👅 아담스 «긴 혀 채찍» (#11131) — 1부 데이터의 아담스 S2 와 같은 결:
+     예고 → 혀가 죽 뻗어 후려침 → 되감기. 뻗기/되감기는 «길이 하나» 로만 처리한다. */
+  const TONGUE = {
+    range: 178,        /* 이만큼(S 배) 안이면 혀를 뻗는다 */
+    wind: .34,         /* 예고 */
+    out: .20,          /* 뻗기 */
+    hold: .09,         /* 끝까지 뻗은 순간 */
+    back: .26,         /* 되감기 */
+    all: .89,          /* wind + out + hold + back */
+    cd: 2.7,
+    dmg: 1.2,          /* 피해 배율 */
+    w: 7.5             /* 혀 굵기(px · 몸 반지름 26 기준) */
+  };
+
+  /* 💚 왕첸 «자기 팀 힐» (#11140) — 깎인 같은 편을 반경 안에서 채워 준다 */
+  const HEAL = {
+    range: 195,        /* 이 반경(S 배) 안의 같은 편 (자기 포함) */
+    cast: 1.15,        /* 모으는 시간 — 다 모이면 터진다 */
+    cd: 7.0,           /* 쿨(초) */
+    pct: .15,          /* 최대 체력의 15% */
+    min: 8             /* 적어도 이만큼 */
+  };
+
+  /* 🔪 잭 «칼 던지기» (#11153) · 🐍 두비 «뱀» (#11156) — 둘 다 «날아가는 것» 하나로 굴린다 */
+  const KNIFE = {
+    range: 245, wind: .30, cd: 2.3, spd: 330, dmg: .85, n: 3, spread: .26, life: 1.7
+  };
+  const SNAKE = {
+    range: 205, wind: .34, cd: 3.4, spd: 200, dmg: .95, n: 2, spread: .55, life: 3.6,
+    turn: 2.6,         /* 쫓아오는 각속도(rad/s) — 살짝만 따라온다 */
+    w: 9               /* 몸 굵기(px · 몸 반지름 82 기준) */
+  };
+
+  /* 경찰봉 그림 — BATON_SRC(build_online.py 가 심는다) 하나만 지연 로딩한다 */
+  let BATON_IMG = null, BATON_TRIED = false;
+  function batonImg() {
+    if (BATON_IMG || BATON_TRIED) return BATON_IMG;
+    BATON_TRIED = true;
+    try {
+      const src = (typeof BATON_SRC !== 'undefined') ? BATON_SRC : '';
+      if (!src) return null;
+      const im = new Image();
+      im.src = src;
+      BATON_IMG = im;
+    } catch (e) { BATON_IMG = null; }
+    return BATON_IMG;
+  }
+  /* 휘두르기 진행도(0~1) → 정면 기준 봉의 각도 */
+  function batonRel(p) {
+    if (p < .2) return BATON.from - .3 * Math.sin(p / .2 * Math.PI * .5);   /* 뒤로 젖히는 준비 */
+    const q = clamp((p - .2) / .45, 0, 1);
+    const e = q * q * (3 - 2 * q);                                          /* smoothstep — 빠르게 지나간다 */
+    return (BATON.from - .3) + (BATON.to - BATON.from + .3) * e;
+  }
 
   /* ---------------- 상태 ---------------- */
   let V = null;              /* 지금 도는 판 */
@@ -534,6 +632,7 @@ const VSURV = (function () {
     };
     const b = {
       id: ++UID.n, char: char, team: 1, isPlayer: false, isDummy: false, vsFoe: true,
+      /* 👮 경찰봉 · 💥 돌진 · 👅 혀 채찍 · 💚 팀 힐 (#11085 · #11105 · #11131 · #11140) */
       kind: kindId, av: k.av || null, bat: !!k.bat, elite: !!k.elite, boss: !!k.boss, midboss: !!k.midboss,
       x: x, y: y, vx: 0, vy: 0, r: k.r * S,
       hp: hp, maxHp: hp, dead: false, koT: 0,
@@ -555,7 +654,16 @@ const VSURV = (function () {
       awk: 0, awkT: 0, awkMoteT: 0, awkEndPend: false, awNoGainT: 0,
       specialT: 0, specialCd: 0, specialFlash: 0,
       freezeT: 0, shockT: 0, bleed: null, nameT: k.boss || k.midboss ? 2.2 : k.elite ? 1.4 : 0,
-      ai: { think: 0, mag: .6, err: 0, aggr: 1, target: null, castGap: 9, dodgeT: 0, drift: 0, guardWant: false, guardHold: 0, guardCd: 0 }
+      /* 👮 경찰봉 · 💥 돌진 · 👅 혀 채찍 · 💚 팀 힐 · 🔪 칼 · 🐍 뱀
+         (#11085 · #11105 · #11131 · #11140 · #11153 · #11156)
+         ⚠️ 이 블록은 리터럴의 «맨 끝» 에 둔다 — 위쪽에 charge 같은 이름을 쓰면
+         엔진의 같은 이름 필드(charge: null …)가 나중에 덮어쓴다. */
+      baton: !!k.baton, swingT: 0, swingCd: rnd(.2, .9),
+      dasher: !!k.charge, dashT: 0, dashPhase: null, dashAng: 0, dashCd: rnd(1.0, 2.6), dashHitT: 0,
+      tongue: !!k.tongue, tongT: 0, tongCd: rnd(1.0, 3.0), tongAng: 0, tongHit: false,
+      healer: !!k.heal, healT: 0, healCd: rnd(1.5, 4.0),
+      knife: !!k.knife, knCd: rnd(.8, 2.4), knWind: 0, knAng: 0,
+      snake: !!k.snake, snCd: rnd(1.2, 3.2), snWind: 0
     };
     V.foes.push(b);
     B.balls.push(b);
@@ -719,6 +827,8 @@ const VSURV = (function () {
 
     /* 기존 엔진 — 스킬 · 투사체 · 판정 · 연출 전부 그대로 */
     updateBattle(B, dt);
+    /* 🔪🐍 잭의 칼 · 두비의 뱀 — 적이 던진 것의 이동과 판정 (#11153 · #11156) */
+    shotUpdate(B, dt);
     tickLeap(B, dt);             /* ☄️ 타커스 도약 — 나는 동안의 위치·높이 (#10606) */
     updateHats(B, dt);           /* 🎩 스피드왜건 칼날 모자 — 날기 · 붙어 돌기 · 옮겨붙기 (#10401) */
     updateBeams(B, dt);          /* 👁 디오 공열안자경 — 집중 조준 · 사망 시 전환 · 관통 피해 (#10469) */
@@ -2227,6 +2337,289 @@ const VSURV = (function () {
     }
   }
 
+  /* 👅 아담스 — 긴 혀를 뻗는 동안 true (그동안 서서 후려친다) */
+  function tongueTick(B, b, best, d, dt) {
+    const S = GS.S;
+    b.tongCd = Math.max(0, b.tongCd - dt);
+    if (b.tongT > 0) {
+      const before = TONGUE.all - b.tongT;
+      b.tongT = Math.max(0, b.tongT - dt);
+      const el = TONGUE.all - b.tongT;
+      const hitAt = TONGUE.wind + TONGUE.out * .86;      /* 혀가 끝까지 뻗는 순간 */
+      if (!b.tongHit && before < hitAt && el >= hitAt) { b.tongHit = true; tongueHit(B, b); }
+      return true;
+    }
+    if (!best || b.tongCd > 0) return false;
+    if (d > b.r + TONGUE.range * S) return false;
+    b.tongAng = Math.atan2(best.y - b.y, best.x - b.x);
+    b.face = b.tongAng;
+    b.tongT = TONGUE.all; b.tongHit = false;
+    b.tongCd = TONGUE.cd + rnd(-.3, .5);
+    try { SFX.play('hiss'); } catch (e) {}
+    return true;
+  }
+  /* 혀 길이 — 입에서 뻗는 최대 거리 */
+  function tongueLen(b) { return b.r * .55 + TONGUE.range * GS.S * .92; }
+  function tongueHit(B, b) {
+    const S = GS.S;
+    const mx = b.x + Math.cos(b.tongAng) * b.r * .5;
+    const my = b.y + Math.sin(b.tongAng) * b.r * .3;
+    const L = tongueLen(b);
+    const ex = mx + Math.cos(b.tongAng) * L, ey = my + Math.sin(b.tongAng) * L;
+    let n = 0;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      if (distToSegment(p.x, p.y, mx, my, ex, ey) > p.r + TONGUE.w * S) continue;
+      hurtParty(B, p, b, TONGUE.dmg);
+      n++;
+    }
+    if (n) {
+      B.shake = Math.max(B.shake, 4 * S);
+      addFx(B, { t: 'ring', x: ex, y: ey, r: 4 * S, r2: 26 * S, life: .24, dur: .24, color: '#ff8ae0', w: 3 * S });
+    }
+  }
+
+  /* 💚 왕첸 — 주변의 깎인 같은 편을 모아 채운다 (시전 중이면 true) */
+  function foeHealTick(B, b, dt) {
+    const S = GS.S;
+    b.healCd = Math.max(0, b.healCd - dt);
+    if (b.healT > 0) {
+      b.healT = Math.max(0, b.healT - dt);
+      if (b.healT <= 0) healBurst(B, b);
+      return true;
+    }
+    if (b.healCd > 0) return false;
+    const R = HEAL.range * S;
+    let need = false;
+    for (const o of V.foes) {
+      if (o.dead || o.hp >= o.maxHp - 1) continue;
+      if (dist(b.x, b.y, o.x, o.y) > R) continue;
+      need = true; break;
+    }
+    if (!need) return false;
+    b.healT = HEAL.cast;
+    b.healCd = HEAL.cd + rnd(-.8, 1.2);
+    try { SFX.play('heal'); } catch (e) {}
+    return true;
+  }
+  function healBurst(B, b) {
+    const S = GS.S, R = HEAL.range * S;
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: R, life: .46, dur: .46, color: '#6ef7a8', w: 4.5 * S });
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .6, r2: R * .72, life: .34, dur: .34, color: '#c48bff', w: 3 * S });
+    let n = 0;
+    for (const o of V.foes) {
+      if (o.dead || o.hp >= o.maxHp - 1) continue;
+      if (dist(b.x, b.y, o.x, o.y) > R) continue;
+      const amt = Math.max(HEAL.min, Math.round(o.maxHp * HEAL.pct));
+      o.hp = Math.min(o.maxHp, o.hp + amt);
+      n++;
+      if (B.nums.length < 20) {
+        B.nums.push({ x: o.x, y: o.y - o.r - 10, vx: 0, vy: -44, life: .85, max: .85,
+          text: '+' + amt, color: '#7bf5a0', size: 13 });
+      }
+    }
+    if (n) B.shake = Math.max(B.shake, 2 * S);
+  }
+
+  /* 🔪 잭 — 예고 뒤 메스 세 자루를 부채꼴로 던진다 */
+  function knifeTick(B, b, best, d, dt) {
+    const S = GS.S;
+    b.knCd = Math.max(0, b.knCd - dt);
+    if (b.knWind > 0) {
+      b.knWind -= dt;
+      if (best) { b.knAng = Math.atan2(best.y - b.y, best.x - b.x); b.face = b.knAng; }
+      if (b.knWind <= 0) throwShots(B, b, 'knife', KNIFE);
+      return true;
+    }
+    if (!best || b.knCd > 0) return false;
+    if (d > KNIFE.range * S) return false;
+    b.knAng = Math.atan2(best.y - b.y, best.x - b.x);
+    b.face = b.knAng;
+    b.knWind = KNIFE.wind;
+    b.knCd = KNIFE.cd + rnd(-.3, .6);
+    try { SFX.play('whiff'); } catch (e) {}
+    return true;
+  }
+
+  /* 🐍 두비 — 꿈틀거리며 쫓아오는 독사 두 마리 */
+  function snakeTick(B, b, best, d, dt) {
+    const S = GS.S;
+    b.snCd = Math.max(0, b.snCd - dt);
+    if (b.snWind > 0) {
+      b.snWind -= dt;
+      if (best) { b.knAng = Math.atan2(best.y - b.y, best.x - b.x); b.face = b.knAng; }
+      if (b.snWind <= 0) throwShots(B, b, 'snake', SNAKE);
+      return true;
+    }
+    if (!best || b.snCd > 0) return false;
+    if (d > SNAKE.range * S) return false;
+    b.knAng = Math.atan2(best.y - b.y, best.x - b.x);
+    b.face = b.knAng;
+    b.snWind = SNAKE.wind;
+    b.snCd = SNAKE.cd + rnd(-.5, .8);
+    try { SFX.play('hiss'); } catch (e) {}
+    return true;
+  }
+
+  /* 날아가는 것 — 칼·뱀을 한 배열(V.shots)에 담아 같이 굴린다 */
+  function throwShots(B, b, kind, C) {
+    const S = GS.S;
+    if (!V.shots) V.shots = [];
+    if (V.shots.length > 48) V.shots.splice(0, V.shots.length - 48);
+    for (let i = 0; i < C.n; i++) {
+      const a = b.knAng + (i - (C.n - 1) / 2) * C.spread;
+      V.shots.push({
+        k: kind,
+        x: b.x + Math.cos(a) * b.r * 1.02, y: b.y + Math.sin(a) * b.r * 1.02,
+        vx: Math.cos(a) * C.spd * S, vy: Math.sin(a) * C.spd * S,
+        ang: a, t: 0, r: (kind === 'snake' ? SNAKE.w * 1.6 : 8) * S, owner: b, ph: rnd(0, 6.3)
+      });
+    }
+    try { SFX.play(kind === 'snake' ? 'hiss' : 'shoot'); } catch (e) {}
+  }
+
+  /* 방장 몫 — 날아가는 칼·뱀의 이동과 피해 판정 */
+  function shotUpdate(B, dt) {
+    const S = GS.S, bx = B.bounds;
+    const list = V.shots;
+    if (!list || !list.length) return;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const n = list[i];
+      n.t += dt;
+      if (n.k === 'snake') {
+        /* 살아 있는 공 중 가장 가까운 쪽으로 살짝 꺾으며 꿈틀거린다 */
+        let best = null, bd = Infinity;
+        for (const p of V.party) {
+          if (p.dead) continue;
+          const dd = dist2(n.x, n.y, p.x, p.y);
+          if (dd < bd) { bd = dd; best = p; }
+        }
+        if (best) {
+          const want = Math.atan2(best.y - n.y, best.x - n.x);
+          let da = Math.atan2(Math.sin(want - n.ang), Math.cos(want - n.ang));
+          const mx = SNAKE.turn * dt;
+          n.ang += clamp(da, -mx, mx);
+        }
+        const sp = SNAKE.spd * S;
+        n.vx = Math.cos(n.ang) * sp; n.vy = Math.sin(n.ang) * sp;
+      }
+      n.x += n.vx * dt; n.y += n.vy * dt;
+      let gone = n.t > (n.k === 'snake' ? SNAKE.life : KNIFE.life);
+      if (!gone) {
+        for (const p of V.party) {
+          if (p.dead) continue;
+          if (dist(n.x, n.y, p.x, p.y) > p.r + n.r) continue;
+          hurtParty(B, p, n.owner, n.k === 'snake' ? SNAKE.dmg : KNIFE.dmg);
+          if (n.k === 'snake') { try { applyBleed(B, p, n.owner, { hit: 6, dur: 2.4 }); } catch (e) {} }
+          sparks(B, n.x, n.y, 4, n.k === 'snake' ? '#7bf5a0' : '#dfe9ff', 1.1);
+          gone = true; break;
+        }
+      }
+      if (!gone && (n.x < bx.x - 60 || n.x > bx.x + bx.w + 60 || n.y < bx.y - 60 || n.y > bx.y + bx.h + 60)) gone = true;
+      if (gone) list.splice(i, 1);
+    }
+  }
+
+  /* 👮 경찰봉 — 쿨마다 한 번 크게 휘두른다. 휘두르는 중이면 true (그동안 발을 붙인다) */
+  let batonSfxAt = -9;
+  function batonTick(B, b, best, d, dt) {
+    const S = GS.S;
+    b.swingCd = Math.max(0, b.swingCd - dt);
+    if (b.swingT > 0) {
+      const before = 1 - b.swingT / BATON.dur;
+      b.swingT = Math.max(0, b.swingT - dt);
+      const after = 1 - b.swingT / BATON.dur;
+      /* 봉이 몸 앞을 지나가는 순간 — 여기서 맞는다 */
+      if (before < BATON.hitAt && after >= BATON.hitAt) batonHit(B, b);
+      return true;
+    }
+    if (!best || b.swingCd > 0) return false;
+    if (d > b.r + best.r + BATON.reach * S) return false;          /* 아직 사거리 밖 */
+    b.face = Math.atan2(best.y - b.y, best.x - b.x);
+    b.swingT = BATON.dur;
+    b.swingCd = BATON.cd + rnd(-.1, .2);
+    /* 수십 마리가 한꺼번에 휘두르면 소리가 무더기로 난다 — 0.12초에 한 번만 */
+    if (B.now - batonSfxAt > .12) { batonSfxAt = B.now; try { SFX.play('whiff'); } catch (e) {} }
+    return true;
+  }
+
+  /* 봉이 지나간 자리에 있던 공을 친다 — 정면 부채꼴(BATON.arc) 안, 봉 끝까지 */
+  function batonHit(B, b) {
+    const S = GS.S;
+    const reach = b.r * BATON.len * BATON.px + b.r * .62;      /* 손 + 봉 길이 = 몸 중심에서 봉 끝까지 */
+    let n = 0;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const d = dist(b.x, b.y, p.x, p.y);
+      if (d > reach + p.r) continue;
+      const da = Math.atan2(p.y - b.y, p.x - b.x) - (b.face || 0);
+      const off = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.abs(off) > BATON.arc) continue;                 /* 뒤통수 쪽은 안 맞는다 */
+      hurtParty(B, p, b);
+      n++;
+      addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .5, r2: p.r * 1.35, life: .2, dur: .2, color: '#e7eeff', w: 2 * S });
+    }
+    if (n) B.shake = Math.max(B.shake, 3 * S);
+  }
+
+  /* 💥 4인조 «돌진» — 예고·돌진 동안은 이 함수가 몸을 직접 움직인다 (true = 추적 건너뜀) */
+  function foeDashTick(B, b, best, dt) {
+    if (!b.dasher) return false;
+    const S = GS.S, bx = B.bounds;
+    b.dashCd = Math.max(0, b.dashCd - dt);
+    b.dashHitT = Math.max(0, b.dashHitT - dt);
+    /* --- ① 예고: 제자리에서 몸을 낮추고 플레이어 쪽으로 방향을 잡는다 --- */
+    if (b.dashPhase === 'wind') {
+      b.dashT -= dt;
+      if (best) { b.dashAng = Math.atan2(best.y - b.y, best.x - b.x); b.face = b.dashAng; }
+      b.vx *= .80; b.vy *= .80;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.dashT <= 0) {
+        b.dashPhase = 'go'; b.dashT = CHARGE.dur;
+        const sp = b.spd * CHARGE.mul * S;
+        b.vx = Math.cos(b.dashAng) * sp; b.vy = Math.sin(b.dashAng) * sp;
+        try { SFX.play('whiff'); } catch (e) {}
+      }
+      return true;
+    }
+    /* --- ② 돌진: 정해진 방향으로 곧게 --- */
+    if (b.dashPhase === 'go') {
+      b.dashT -= dt;
+      const sp = b.spd * CHARGE.mul * S;
+      b.vx = Math.cos(b.dashAng) * sp;
+      b.vy = Math.sin(b.dashAng) * sp;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      let bumped = 0;
+      for (const p of V.party) {
+        if (p.dead) continue;
+        if (dist(b.x, b.y, p.x, p.y) > b.r + p.r + 3) continue;
+        if (b.dashHitT > 0) continue;
+        b.dashHitT = CHARGE.hitGap;
+        hurtParty(B, p, b, CHARGE.dmg);
+        bumped++;
+      }
+      if (bumped) { B.shake = Math.max(B.shake, 5 * S); b.dashT = Math.min(b.dashT, .06); }
+      const r = b.r;
+      if (b.x - r < bx.x || b.x + r > bx.x + bx.w || b.y - r < bx.y || b.y + r > bx.y + bx.h) {
+        b.x = clamp(b.x, bx.x + r, bx.x + bx.w - r);
+        b.y = clamp(b.y, bx.y + r, bx.y + bx.h - r);
+        b.dashT = 0;
+      }
+      if (b.dashT <= 0) { b.dashPhase = null; b.vx *= .2; b.vy *= .2; }
+      return true;
+    }
+    /* --- ③ 새 돌진 준비 --- */
+    if (!best || b.dashCd > 0) return false;
+    const d = dist(b.x, b.y, best.x, best.y);
+    if (d > CHARGE.range * S || d < b.r + best.r + 10 * S) return false;
+    b.dashAng = Math.atan2(best.y - b.y, best.x - b.x);
+    b.face = b.dashAng;
+    b.dashPhase = 'wind'; b.dashT = CHARGE.wind;
+    b.dashCd = CHARGE.cd + rnd(-.4, .7);
+    addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .7, r2: b.r * 1.9, life: .22, dur: .22, color: '#ff5a96', w: 2.4 * S });
+    return true;
+  }
+
   function vsFoeControl(B, b, dt) {
     const bx = B.bounds, S = GS.S;
     /* 🖤 브루포드 머리카락에 묶인 적 (#10594) — 이동도 접촉 피해도 보스 기술도 멈춘다.
@@ -2263,9 +2656,19 @@ const VSURV = (function () {
       const d = dist2(b.x, b.y, p.x, p.y);
       if (d < bd) { bd = d; best = p; }
     }
-    const spd = b.spd * S * (b.slowT > 0 ? .55 : 1);
+    const d0 = best ? Math.sqrt(bd) || 1 : Infinity;
+    /* 💥 4인조 — 예고·돌진 중에는 이 몸을 여기서 따로 움직인다 */
+    if (!b.dead && foeDashTick(B, b, best, dt)) return;
+    /* 👮 경찰 좀비 — 봉을 휘두르는 동안은 발을 붙이고 선다 */
+    let spd = b.spd * S * (b.slowT > 0 ? .55 : 1);
+    if (!b.dead && batonTick(B, b, best, d0, dt)) spd *= .18;
+    /* 👅 혀 · 💚 힐 · 🔪 칼 · 🐍 뱀 (#11131 · #11140 · #11153 · #11156) */
+    if (!b.dead && b.tongue && tongueTick(B, b, best, d0, dt)) spd *= .16;
+    if (!b.dead && b.healer && foeHealTick(B, b, dt)) spd *= .30;
+    if (!b.dead && b.knife && knifeTick(B, b, best, d0, dt)) spd *= .25;
+    if (!b.dead && b.snake && snakeTick(B, b, best, d0, dt)) spd *= .30;
     if (best) {
-      const d = Math.sqrt(bd) || 1;
+      const d = d0;
       tx = (best.x - b.x) / d; ty = (best.y - b.y) / d;
       b.face = Math.atan2(ty, tx);
       /* 박쥐는 살짝 흔들리며 날아온다 */
@@ -2275,8 +2678,8 @@ const VSURV = (function () {
         const nx = tx * c - ty * s, ny = tx * s + ty * c;
         tx = nx; ty = ny;
       }
-      /* 접촉 피해 */
-      if (!b.dead && d < best.r + b.r + 2 && b.touchCd <= 0) {
+      /* 접촉 피해 — 경찰봉 좀비는 «봉» 이 그 몫을 한다 (batonTick) */
+      if (!b.dead && !b.baton && d < best.r + b.r + 2 && b.touchCd <= 0) {
         b.touchCd = b.boss ? .55 : .8;
         hurtParty(B, best, b);
       }
@@ -2295,9 +2698,9 @@ const VSURV = (function () {
     if (Math.abs(b.vx) + Math.abs(b.vy) > 40 * S) b.face = Math.atan2(b.vy, b.vx);
   }
 
-  function hurtParty(B, p, foe) {
+  function hurtParty(B, p, foe, mul) {
     if (p.dead || p.invulnT > 0) return;
-    const dmg = Math.max(1, Math.round(foe.dmg * (1 + (V.wave - 1) * .05)));
+    const dmg = Math.max(1, Math.round(foe.dmg * (mul || 1) * (1 + (V.wave - 1) * .05)));
     dealDamage(B, p, dmg, foe, { raw: true, noHamon: true, tag: 'vstouch' });
     if (p.vs) { p.vs.dmgTaken += dmg; addAwk(B, p, 1.6); }
     p.invulnT = Math.max(p.invulnT, CFG.playerIframes);
@@ -3169,6 +3572,8 @@ const VSURV = (function () {
     drawSummonPlates(c, B);
     /* 🎩 스피드왜건 칼날 모자 — 적 위에 그린다 (#10401) */
     drawHats(c, B);
+    /* 🔪🐍 잭의 칼 · 두비의 뱀 (#11153 · #11156) */
+    drawShots(c, B);
     /* 👁 디오 공열안자경 빔 — 캐릭터 위에 (관통하는 줄기가 잘 보이게) (#10469) */
     drawBeams(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
@@ -3696,6 +4101,282 @@ const VSURV = (function () {
     c.globalAlpha = 1;
   }
 
+  /* ============================================================
+     👮 경찰봉(#11085) · 💥 돌진 예고(#11105) 그림
+     ============================================================ */
+  function drawFoeBaton(c, B, f, r, alpha) {
+    const im = batonImg();
+    if (!im || !im.complete || !im.naturalWidth) return;
+    const S = GS.S;
+    const p = f.swingT > 0 ? clamp(1 - f.swingT / BATON.dur, 0, 1) : -1;
+    const rel = p >= 0 ? batonRel(p) : BATON.idle + Math.sin(B.now * 2.4 + f.seed) * .05;
+    const face = (typeof f.face === 'number') ? f.face : Math.PI / 2;
+    const ang = face + rel;
+    /* 손 — 몸 옆면, 조금 앞. 봉은 이 점을 축으로 돈다 */
+    const hx = f.x + Math.cos(face + .95) * r * .82;
+    const hy = f.y + Math.sin(face + .95) * r * .82 + r * .05;
+    const len = r * BATON.len;
+    const wid = len * (im.naturalHeight / im.naturalWidth) * BATON.thick;
+    const tipR = len * BATON.px;                 /* 손에서 봉 끝까지 */
+    /* 휘두르는 자리 — 봉이 지나간 길을 밝게 남긴다 (한눈에 «휘둘렀다» 가 보이게) */
+    if (p > .24 && p < .82) {
+      const a0 = face + batonRel(Math.max(.2, p - .3));
+      let a1 = ang;
+      c.save();
+      c.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        c.globalAlpha = alpha * (.62 - i * .16);
+        c.strokeStyle = i ? 'rgba(196,225,255,.95)' : '#ffffff';
+        c.shadowColor = 'rgba(190,220,255,.9)';
+        c.shadowBlur = (i ? 6 : 12) * S;
+        c.lineWidth = (7.5 - i * 2.2) * S;
+        c.beginPath();
+        c.arc(hx, hy, tipR * (1 - i * .1), Math.min(a0, a1), Math.max(a0, a1));
+        c.stroke();
+      }
+      c.restore();
+    }
+    c.save();
+    c.translate(hx, hy);
+    c.rotate(ang + Math.PI);                   /* 그림의 긴 쪽이 «정면» 을 향하게 */
+    c.globalAlpha = alpha * (p >= 0 ? 1 : .9);
+    /* 어두운 봉이 어두운 바닥에 묻히지 않게 가장자리에 옅은 빛을 두른다 */
+    c.shadowColor = 'rgba(200,224,255,.95)';
+    c.shadowBlur = 8 * S;
+    c.drawImage(im, -BATON.px * len, -BATON.py * wid, len, wid);
+    /* 봉 중간의 «빛 줄» — 검은 봉이 작게 줄어도 한 줄로 보이게 */
+    c.shadowBlur = 0;
+    c.globalAlpha = alpha * .55;
+    c.strokeStyle = '#eaf2ff';
+    c.lineWidth = Math.max(1.1, 1.4 * S);
+    c.beginPath();
+    c.moveTo(-BATON.px * len + len * .04, 0);
+    c.lineTo((1 - BATON.px) * len - len * .02, 0);
+    c.stroke();
+    c.globalAlpha = alpha * .85;
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc((1 - BATON.px) * len - len * .02, 0, Math.max(1.2, 1.6 * S), 0, TAU); c.fill();
+    c.restore();
+    c.shadowBlur = 0;
+  }
+
+  function drawFoeCharge(c, B, f, r, alpha) {
+    const S = GS.S;
+    const wind = f.dashPhase === 'wind';
+    const go = f.dashPhase === 'go';
+    if (!wind && !go) return;
+    const k = wind ? clamp(1 - (f.dashT || 0) / CHARGE.wind, 0, 1) : 1;
+    const pulse = .5 + .5 * Math.sin(B.now * (wind ? 26 : 12));
+    c.save();
+    c.globalAlpha = alpha;
+    if (go) {
+      /* 돌진 잔상 — 방금 지나온 자리에 보랏빛 원을 남긴다 */
+      c.fillStyle = 'rgba(196,110,255,.42)';
+      for (let i = 1; i <= 3; i++) {
+        c.beginPath();
+        c.arc(f.x - Math.cos(f.dashAng) * i * r * .62, f.y - Math.sin(f.dashAng) * i * r * .62,
+          r * (1 - i * .18), 0, TAU);
+        c.fill();
+      }
+    } else {
+      /* 기 모으는 빛무리 — 붉은 기가 몸을 감싸고 바닥에 고리가 돈다 */
+      const R = r * (1.9 + .45 * pulse + .7 * k);
+      const g = c.createRadialGradient(f.x, f.y, r * .45, f.x, f.y, R);
+      g.addColorStop(0, 'rgba(255,86,140,' + (.42 + .26 * pulse).toFixed(3) + ')');
+      g.addColorStop(.55, 'rgba(196,72,255,.30)');
+      g.addColorStop(1, 'rgba(120,40,220,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(f.x, f.y, R, 0, TAU); c.fill();
+      /* 바닥 고리 — «지금 돌진 준비 중» */
+      c.strokeStyle = 'rgba(255,120,170,' + (.45 + .45 * pulse).toFixed(3) + ')';
+      c.lineWidth = 2.6 * S;
+      c.beginPath();
+      c.ellipse(f.x, f.y + r * .6, r * (1.25 + .8 * k), r * (.48 + .3 * k), 0, 0, TAU);
+      c.stroke();
+      /* 방향선 — «이쪽으로 온다» 를 미리 보여 준다 */
+      const L = (r + CHARGE.range * S * .78) * (.55 + .45 * k);
+      c.save();
+      c.translate(f.x, f.y); c.rotate(f.dashAng);
+      const lg = c.createLinearGradient(0, 0, L, 0);
+      lg.addColorStop(0, 'rgba(255,120,170,' + (.7 + .28 * pulse).toFixed(3) + ')');
+      lg.addColorStop(1, 'rgba(255,120,170,0)');
+      c.fillStyle = lg;
+      c.shadowColor = 'rgba(255,90,150,.9)'; c.shadowBlur = 8 * S;
+      c.beginPath();
+      c.moveTo(r * .55, -3.4 * S); c.lineTo(L, -1.5 * S);
+      c.lineTo(L + 11 * S, 0); c.lineTo(L, 1.5 * S); c.lineTo(r * .55, 3.4 * S);
+      c.closePath(); c.fill();
+      c.shadowBlur = 0;
+      c.restore();
+    }
+    c.restore();
+  }
+
+  /* 👅 아담스의 혀 — 예고(입가의 보랏빛 기) → 뻗기 → 되감기 */
+  function tongueReach(el) {
+    const W0 = TONGUE.wind, O = TONGUE.out, H = TONGUE.hold, Bk = TONGUE.back;
+    if (el <= W0) return 0;
+    if (el <= W0 + O) { const q = (el - W0) / O; return 1 - (1 - q) * (1 - q); }
+    if (el <= W0 + O + H) return 1;
+    const q = clamp((el - W0 - O - H) / Bk, 0, 1);
+    return 1 - q * q;
+  }
+  function drawFoeTongue(c, B, f, r, alpha) {
+    if (!(f.tongT > 0) || f.dead) return;
+    const S = GS.S;
+    const el = TONGUE.all - f.tongT;
+    const k = tongueReach(el);
+    const ang = f.tongAng || 0;
+    const mx = f.x + Math.cos(ang) * r * .5, my = f.y + Math.sin(ang) * r * .3;
+    /* 예고 — 아직 혀가 나오기 전 «이쪽으로 온다» 는 얇은 보랏빛 선 */
+    if (k <= .001) {
+      const q = clamp(el / TONGUE.wind, 0, 1);
+      const pulse = .5 + .5 * Math.sin(B.now * 30);
+      c.save();
+      c.globalAlpha = alpha * (.25 + .35 * q) * (.7 + .3 * pulse);
+      c.translate(mx, my); c.rotate(ang);
+      const L = (TONGUE.range * S) * (.4 + .6 * q);
+      const g = c.createLinearGradient(0, 0, L, 0);
+      g.addColorStop(0, 'rgba(255,120,230,.9)');
+      g.addColorStop(1, 'rgba(190,90,255,0)');
+      c.strokeStyle = g; c.lineWidth = 2.2 * S;
+      c.beginPath(); c.moveTo(r * .4, 0); c.lineTo(L, 0); c.stroke();
+      c.restore();
+      return;
+    }
+    const L = tongueLen(f) * k;
+    const w0 = TONGUE.w * S * (r / 26), w1 = w0 * .62;
+    const seg = 9;
+    const pts = [];
+    for (let i = 0; i <= seg; i++) {
+      const q = i / seg;
+      const y = Math.sin(q * Math.PI * 1.7 - B.now * 11) * L * .05 * q;
+      pts.push([L * q, y, w0 + (w1 - w0) * q]);
+    }
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(mx, my); c.rotate(ang);
+    c.beginPath();
+    c.moveTo(pts[0][0], pts[0][1] - pts[0][2]);
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1] - pts[i][2]);
+    for (let i = pts.length - 1; i >= 0; i--) c.lineTo(pts[i][0], pts[i][1] + pts[i][2]);
+    c.closePath();
+    const g = c.createLinearGradient(0, 0, L, 0);
+    g.addColorStop(0, '#7d368f');
+    g.addColorStop(.5, '#bf55cf');
+    g.addColorStop(1, '#ff8ae0');
+    c.fillStyle = g;
+    c.shadowColor = 'rgba(255,120,230,.85)'; c.shadowBlur = 9 * S;
+    c.fill();
+    c.shadowBlur = 0;
+    /* 가운데 밝은 줄 + 끝 갈라짐 */
+    c.strokeStyle = 'rgba(255,205,245,.8)';
+    c.lineWidth = Math.max(1, w0 * .42); c.lineCap = 'round';
+    c.beginPath();
+    for (let i = 0; i < pts.length; i++) { if (i) c.lineTo(pts[i][0], pts[i][1]); else c.moveTo(pts[i][0], pts[i][1]); }
+    c.stroke();
+    const tip = pts[pts.length - 1];
+    c.strokeStyle = '#ff9ae8'; c.lineWidth = Math.max(1, w0 * .5);
+    for (const s of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(tip[0] - w0 * .4, tip[1]);
+      c.lineTo(tip[0] + w0 * .9, tip[1] + s * w0 * 1.1);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* 💚 왕첸의 힐 — 모으는 동안 발밑에 크는 초록·자주 고리 */
+  function drawFoeHeal(c, B, f, r, alpha) {
+    if (!(f.healT > 0) || f.dead) return;
+    const S = GS.S;
+    const k = clamp(1 - f.healT / HEAL.cast, 0, 1);
+    const pulse = .5 + .5 * Math.sin(B.now * 12);
+    c.save();
+    c.globalAlpha = alpha;
+    for (let i = 0; i < 2; i++) {
+      c.strokeStyle = i ? 'rgba(206,150,255,' + (.55 + .35 * pulse).toFixed(3) + ')'
+        : 'rgba(110,247,168,' + (.65 + .3 * pulse).toFixed(3) + ')';
+      c.lineWidth = (i ? 2.4 : 3.4) * S;
+      c.shadowColor = i ? 'rgba(200,140,255,.9)' : 'rgba(110,247,168,.95)';
+      c.shadowBlur = (i ? 6 : 10) * S;
+      c.beginPath();
+      c.ellipse(f.x, f.y + r * .55, r * (1.25 + 1.0 * k) * (i ? .82 : 1), r * (.5 + .38 * k) * (i ? .82 : 1), 0, 0, TAU);
+      c.stroke();
+    }
+    c.shadowBlur = 0;
+    /* 떠오르는 초록 빛 — 다 모이면 터진다 */
+    for (let i = 0; i < 7; i++) {
+      const ph = (B.now * .9 + i / 7) % 1;
+      const a2 = i * 1.6 + B.now * .6;
+      c.globalAlpha = alpha * (1 - ph) * (.9 - .5 * ph);
+      c.fillStyle = '#9dffc4';
+      c.beginPath();
+      c.arc(f.x + Math.cos(a2) * r * 1.05, f.y + r * .55 - ph * r * 1.9, 3 * S * (1 - ph * .45), 0, TAU);
+      c.fill();
+    }
+    c.globalAlpha = alpha;
+    c.restore();
+  }
+
+  /* 🔪🐍 잭의 칼 · 두비의 뱀 — 날아가는 것 */
+  function drawShots(c, B) {
+    const list = V && V.shots;
+    if (!list || !list.length) return;
+    const S = GS.S;
+    for (const n of list) {
+      c.save();
+      c.translate(n.x, n.y);
+      c.rotate(n.ang);
+      if (n.k === 'snake') {
+        /* 꿈틀거리는 몸통 — 작은 사인 물결 + 머리 */
+        const W = n.r * 1.7, L = n.r * 5.6;
+        c.globalAlpha = .95;
+        c.strokeStyle = '#5fd07a';
+        c.lineWidth = Math.max(2, n.r * .62);
+        c.lineCap = 'round';
+        c.shadowColor = 'rgba(110,255,150,.8)'; c.shadowBlur = 7 * S;
+        c.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const q = i / 8;
+          const x = -L * .5 + L * q;
+          const y = Math.sin(q * Math.PI * 2.2 - B.now * 16 + n.ph) * W * .45;
+          if (i) c.lineTo(x, y); else c.moveTo(x, y);
+        }
+        c.stroke();
+        c.shadowBlur = 0;
+        /* 머리 + 눈 + 혀 */
+        c.fillStyle = '#8cf0a2';
+        c.beginPath(); c.ellipse(L * .5, 0, n.r * .95, n.r * .68, 0, 0, TAU); c.fill();
+        c.fillStyle = '#1a2a1c';
+        c.beginPath(); c.arc(L * .5 + n.r * .25, -n.r * .22, n.r * .17, 0, TAU); c.fill();
+        c.strokeStyle = '#ff6ad0'; c.lineWidth = Math.max(1, n.r * .16);
+        c.beginPath(); c.moveTo(L * .5 + n.r * .9, 0); c.lineTo(L * .5 + n.r * 1.7, 0); c.stroke();
+      } else {
+        /* 메스 — 밝은 날과 짧은 자루 */
+        const L = Math.max(16 * S, n.r * 4.2), W = Math.max(2 * S, n.r * .6);
+        c.globalAlpha = .96;
+        const g = c.createLinearGradient(-L * .5, 0, L * .5, 0);
+        g.addColorStop(0, 'rgba(190,215,255,.25)');
+        g.addColorStop(.6, '#e6efff');
+        g.addColorStop(1, '#ffffff');
+        c.fillStyle = g;
+        c.shadowColor = 'rgba(180,210,255,.9)'; c.shadowBlur = 8 * S;
+        c.beginPath();
+        c.moveTo(L * .5, 0);
+        c.lineTo(-L * .1, -W * .6); c.lineTo(-L * .32, -W * .42);
+        c.lineTo(-L * .32, W * .42); c.lineTo(-L * .1, W * .6);
+        c.closePath(); c.fill();
+        c.shadowBlur = 0;
+        c.globalAlpha = .8;
+        c.strokeStyle = 'rgba(200,225,255,.55)'; c.lineWidth = Math.max(1, n.r * .35);
+        c.beginPath(); c.moveTo(-L * .45, 0); c.lineTo(-L * .95, 0); c.stroke();
+      }
+      c.restore();
+    }
+    c.globalAlpha = 1;
+  }
+
   function drawFoe(c, B, f) {
     const S = GS.S;
     const alpha = f.dead ? Math.max(0, 1 - f.koT / .9) : 1;
@@ -3716,6 +4397,10 @@ const VSURV = (function () {
     }
     c.fillStyle = 'rgba(0,0,0,.3)';
     c.beginPath(); c.ellipse(f.x + 2 * S, f.y + r * .66, r * .82, r * .4, 0, 0, TAU); c.fill();
+    /* 💥 4인조 — 돌진 예고는 몸 뒤(바닥)에 먼저 깔린다 (#11105) */
+    if (f.dasher && !f.dead) drawFoeCharge(c, B, f, r, alpha);   /* 💥 4인조 돌진 예고 (#11105) */
+    /* 💚 왕첸의 힐 고리는 발밑에 (#11140) */
+    if (f.healer && !f.dead) drawFoeHeal(c, B, f, r, alpha);
 
     const scale = r / 39.68;          /* 스프라이트의 몸통 반지름(R*.62) 이 r 이 되게 */
     const w = 128 * scale;
@@ -3747,6 +4432,10 @@ const VSURV = (function () {
       c.beginPath(); c.arc(f.x, f.y, r, 0, TAU); c.fill();
       c.globalAlpha = alpha;
     }
+    /* 👮 경찰봉 — 몸 위에 그려야 «손에 들고 휘두르는» 것으로 보인다 (#11085) */
+    if (f.baton && !f.dead) drawFoeBaton(c, B, f, r, alpha);
+    /* 👅 혀는 몸 위에 그린다 — 입에서 나가 플레이어까지 뻗는다 (#11131) */
+    if (f.tongue && !f.dead) drawFoeTongue(c, B, f, r, alpha);
     /* 🩸 출혈 (#10447) — 붉은 테와 흘러내리는 핏방울. 한눈에 «지금 피를 흘리는 중» 임을 보여 준다 */
     if (f.bleed && !f.dead) drawFoeBleed(c, B, f, r);
     /* 🖤 머리카락 속박 (#10594) — 몸에 칭칭 감긴 검은 흑발. 묶여 있는 동안 계속 보인다 */
@@ -4041,12 +4730,30 @@ const VSURV = (function () {
       s.f.push([f.id, f.kind, Math.round(f.x), Math.round(f.y), Math.round(f.hp), Math.round(f.maxHp),
         f.bleed ? +Math.max(0, f.bleed.t || 0).toFixed(2) : 0,
         /* 🖤 브루포드 머리카락 속박 (#10594) — 손님 화면에도 같은 감김을 그린다 */
-        f.vsBind ? +Math.max(0, f.vsBind.t || 0).toFixed(2) : 0]);
+        f.vsBind ? +Math.max(0, f.vsBind.t || 0).toFixed(2) : 0,
+        /* 👮 봉 휘두르기 · 💥 돌진 (#11085 · #11105) — 손님 화면도 같은 자세로 보이게
+           진행도·보는 방향·돌진 상태를 같이 보낸다 */
+        f.swingT > 0 ? Math.round((1 - f.swingT / BATON.dur) * 100) : -1,
+        Math.round((f.face || 0) * 180 / Math.PI),
+        f.dashPhase === 'wind' ? 1 : f.dashPhase === 'go' ? 2 : 0,
+        Math.round((f.dashAng || 0) * 180 / Math.PI),
+        f.dashPhase === 'wind' ? Math.round((f.dashT || 0) * 100) : 0,
+        /* 👅 혀 경과(초×100) · 💚 힐 남은 시간(초×100) */
+        f.tongT > 0 ? Math.round((TONGUE.all - f.tongT) * 100) : -1,
+        f.healT > 0 ? Math.round(f.healT * 100) : 0]);
       if (s.f.length >= 96) break;
     }
     for (const g of V.gems) s.g.push([Math.round(g.x), Math.round(g.y), g.kind]);
     if (s.g.length > 60) s.g = s.g.slice(-60);
     for (const it of V.items) s.it.push([Math.round(it.x), Math.round(it.y)]);
+    /* 🔪🐍 적이 던진 칼·뱀 (#11153 · #11156) — 손님 화면에도 같은 자리에 그린다 */
+    s.kn = [];
+    if (V.shots) {
+      for (const n of V.shots) {
+        s.kn.push([n.k === 'snake' ? 1 : 0, Math.round(n.x), Math.round(n.y), Math.round(n.ang * 100) / 100]);
+        if (s.kn.length >= 24) break;
+      }
+    }
     /* 🔮 소환수 · 소환물 (#9026) — 방장 화면에만 있으면 손님 화면에서는 «투명» 이다.
        [id, 종류, x, y, hp, 최대hp, 주인(파티 번호), 크기배율(×100), 방패] */
     s.mn = [];
@@ -4164,6 +4871,19 @@ const VSURV = (function () {
          여기서는 «머리카락이 감힌 모습» 만 맞춰 준다. 시간은 방장이 센다. */
       if (f[7] > 0) { if (!b.vsBind) b.vsBind = { t: f[7], max: f[7], seed: b.seed || 0 }; b.vsBind.t = f[7]; }
       else b.vsBind = null;
+      /* 👮 경찰봉 · 💥 돌진 자세 (#11085 · #11105) */
+      if (typeof f[8] === 'number') b.swingT = f[8] >= 0 ? (1 - f[8] / 100) * BATON.dur : 0;
+      if (typeof f[9] === 'number') b.face = f[9] * Math.PI / 180;
+      if (typeof f[10] === 'number') {
+        b.dashPhase = f[10] === 1 ? 'wind' : f[10] === 2 ? 'go' : null;
+        if (b.dashPhase === 'wind') b.dashT = (f[12] || 0) / 100;
+      }
+      if (typeof f[11] === 'number') b.dashAng = f[11] * Math.PI / 180;
+      if (typeof f[13] === 'number') {
+        b.tongT = f[13] >= 0 ? Math.max(0, TONGUE.all - f[13] / 100) : 0;
+        if (b.tongT > 0) b.tongAng = b.face || 0;
+      }
+      if (typeof f[14] === 'number') b.healT = f[14] / 100;
     }
     for (const id in V.foeById) {
       if (seen[id]) continue;
@@ -4176,6 +4896,14 @@ const VSURV = (function () {
     /* 보석·아이템 */
     V.gems = (s.g || []).map(function (g, i) { return { x: MX(g[0]), y: MY(g[1]), vx: 0, vy: 0, val: 1, kind: g[2], life: 20, t: i * .1, pull: false }; });
     V.items = (s.it || []).map(function (it) { return { x: MX(it[0]), y: MY(it[1]), kind: 'heart', life: 20, t: 0 }; });
+    /* 🔪🐍 날아가는 칼·뱀 — 자리·방향을 받아 이 화면에서도 계속 나아가게 (이동은 remoteTick) */
+    V.shots = (s.kn || []).map(function (n, i) {
+      const kind = n[0] ? 'snake' : 'knife';
+      const C = kind === 'snake' ? SNAKE : KNIFE;
+      const sp = C.spd * GS.S;
+      return { k: kind, x: MX(n[1]), y: MY(n[2]), vx: Math.cos(n[3]) * sp, vy: Math.sin(n[3]) * sp,
+        ang: n[3], t: 0, r: (kind === 'snake' ? SNAKE.w * 1.6 : 8) * GS.S, owner: null, ph: i };
+    });
     /* 🔨 망치 — 처음 보는 것만 그린다. 나이를 반영해 늦게 도착해도 같은 박자로 */
     if (Array.isArray(s.hm)) {
       if (!V.hmSeen) V.hmSeen = {};
@@ -4380,6 +5108,15 @@ const VSURV = (function () {
       if (typeof f.tx !== 'number') continue;
       const k = Math.min(1, dt * 13);
       f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k;
+      /* 👮 봉 휘두르기 · 💥 돌진 진행도 — 손님 화면에서도 시간이 흐르게 (#11085 · #11105) */
+      if (f.swingT > 0) f.swingT = Math.max(0, f.swingT - dt);
+      if (f.dashT > 0) f.dashT = Math.max(0, f.dashT - dt);
+      if (f.tongT > 0) f.tongT = Math.max(0, f.tongT - dt);
+      if (f.healT > 0) f.healT = Math.max(0, f.healT - dt);
+    }
+    /* 🔪🐍 날아가는 칼·뱀 — 방장이 보낸 자리에서 이 화면에서도 계속 나아간다 */
+    if (V.shots && V.shots.length) {
+      for (const n of V.shots) { n.x += n.vx * dt; n.y += n.vy * dt; }
     }
     /* 🔮 소환수도 부드럽게 따라온다 (#9026) */
     for (const b of B.balls) {
