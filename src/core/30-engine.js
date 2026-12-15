@@ -168,6 +168,7 @@ function newBattle(mode, playerId, oppId, opts) {
   try { document.body.classList.remove('leaf-cine'); } catch (e) {}
   try { document.body.classList.remove('dio-cine'); } catch (e) {}
   try { document.body.classList.remove('dio-s1-cine'); } catch (e) {}
+  try { document.body.classList.remove('dio-esc-cine'); } catch (e) {}
   B.zepCine = null;
   B.jonWater = null; B.jonCine = null;
   B.zepS2Cine = null;
@@ -9536,7 +9537,7 @@ function resetRoundState(B) {
   B.roundWinner = null;
   /* 만화 컷신 DOM·음성 정리 */
   try {
-    ['zep-cine', 'jon-cine', 'zep-s2-cine', 'leaf-cine', 'dio-cine', 'dio-s1-cine', 'dio-s2-cine']
+    ['zep-cine', 'jon-cine', 'zep-s2-cine', 'leaf-cine', 'dio-cine', 'dio-s1-cine', 'dio-s2-cine', 'dio-esc-cine']
       .forEach(k => document.body.classList.remove(k));
   } catch (e) {}
   try { if (typeof zepCineUI === 'function') zepCineUI(false); } catch (e) {}

@@ -217,7 +217,17 @@ const VSURV = (function () {
     armyCap: 46,         /* 필드에 동시에 세워 두는 군단원 상한 — 폰 렉 방지 */
     spawnRate: 9,        /* 초당 보충 소환 수 */
     gap: .95,            /* 기술 사이 최소 쉼(초) */
-    escapeDur: 1.55,     /* 도망 — 하늘로 날아가 사라지는 시간 */
+    /* 🎬 도망 «컷신» (#11424 · #11436) — 사용자 정정: «날아가는게 아니라 도망가는걸로».
+       지상(dz 0)에 선 DIO 가 한 번 외치고, 탑 없이 화면 옆으로 달려 사라진다.
+       escapeDur 는 컷신 전체 길이(초)이고, 아래 값은 그 안의 «진행도(0~1)» 다. */
+    escapeDur: 3.20,     /* 도망 컷신 전체 길이(초) */
+    escOpen: .16,        /* ① 여는 구간 끝 — 암전·레터박스가 다 들어온 지점 */
+    escTalk: .19,        /* ② 첫 대사 «다음에 보자!» 가 톡 튀는 지점 */
+    escYell: .29,        /* ② «WRYYYY!» 가 터지는 지점 */
+    escDash: .46,        /* ③ 지상 질주 시작 — 여기서 탑은 없고 발로 땅을 박찬다 */
+    escOut: .82,         /* ④ 화면 밖으로 사라짐 — 남은 구간은 막이 걷힌다 */
+    escCamZ: 1.18,       /* 컷신 카메라 배율 (30웨이브 기본 .75 보다 «가깝게» — 클로즈업) */
+    escCamOut: .70,      /* 질주할 때 카메라가 «뒤로 물러나는» 배율 — 달려 나가는 폭이 보인다 */
     groundY: .44         /* 아레나 세로에서 DIO 가 서는 자리 (탑이 위로 솟을 자리를 남긴다) */
   };
   /* 1차 군단 300 · 2차 군단 90 — 사용자가 정한 마릿수 그대로 */
@@ -509,6 +519,7 @@ const VSURV = (function () {
   /* 판을 접는다 — 선택 화면으로 돌아갈 때 상태·음성을 모두 정리 */
   function stop() {
     V = null;
+    try { document.body.classList.remove('dio-esc-cine'); } catch (e) {}
     try { spAimReset(); } catch (e) {}        /* ⚔️ 끌어서 조준 중이었으면 닫는다 (#10108) */
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
@@ -922,6 +933,21 @@ const VSURV = (function () {
       return;
     }
     const B = V.B;
+    /* 🎬 30웨이브 DIO «도망 컷신» (#11424 · #11436) — 전투를 멈추고 컷신만 흐른다.
+       그 사이에는 아무도 맞지 않고, 스폰·기술· 입력도 돌지 않는다.
+       (각성 시계처럼 «멈추면 안 되는 것» 도 없으니 통째로 쉬게 한다) */
+    if (V.dio && V.dio.cut) {
+      if (VN.on && VN.host) {
+        VN.sendT -= dt;
+        if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
+      }
+      B.now += dt;
+      dioCutCam(B, dt);
+      dioEscapeTick(B, dt);
+      updateVisuals(B, dt);
+      updateHud();
+      return;
+    }
     /* 🧪 TEST MODE — 코인 무한은 매 프레임 999,999 로 되돌린다 (#9442) */
     if (TEST.on && TEST.coinInf) {
       const tp = V.me || V.party[0];
@@ -2840,7 +2866,8 @@ const VSURV = (function () {
   function dioPin() {
     const d = V && V.dio;
     if (!d || !d.b || V.over) return;
-    if (d.ph > 3 && d.ph !== 5) return;       /* 지상전(4)은 걸어다니며 싸운다 */
+    if (d.cut || d.ph === 5) return;          /* 🎬 도망 컷신 — 지상으로 달려나간다 (#11436) */
+    if (d.ph > 3) return;                     /* 지상전(4)은 걸어다니며 싸운다 */
     const b = d.b;
     if (d.hx != null) b.x = d.hx;
     if (d.hy != null) b.y = d.hy;
@@ -2941,18 +2968,29 @@ const VSURV = (function () {
       return;
     }
     if (n === 5) {
-      d.ph = 5; d.esc = 0; d.quote = 3.4; d.beams = false;
+      /* 🎬 「다음에 보자! WRYYYY!」 도망 컷신 (#11424 · #11436)
+         - 탑은 «없다» — 높이(dz)를 0 으로 되돌리고 탑을 그리지 않는다.
+         - 전투를 멈추고(컷신) 지상에서 달려 도망간다. 카메라·대사는 컷신 몫. */
+      d.ph = 5; d.esc = 0; d.cutT = 0; d.cut = 1; d.quote = 0; d.beams = false;
+      d.act = null; d.dashed = 0; d.dir = 0; d.dashSpd = 0; d.tar = []; d.dustAcc = 0;
+      d.anchorX = b.x; d.anchorY = b.y;
+      d.dz = 0; d.rise = 0; d.desc = 1;
       b.hp = 1; b.invulnT = 1e6; b.dioGuard = 1; b.dmg = 0;
-      b.vx = 0; b.vy = 0;
+      b.vx = 0; b.vy = 0; b.dz = 0;
+      /* 못 박힌 자리(탑 밑동 = 지상)에서 출발한다 — 화면 위로 떠 있지 않다 */
+      if (d.hx != null) b.x = d.hx;
+      if (d.hy != null) b.y = d.hy;
       V.boss = b;
-      UI.banner('다음에 보자! WRYYYY!', 2600);
+      V.clearT = 0;                 /* «WAVE CLEAR» 가 겹쳐 뜨지 않게 */
+      /* 떠 있던 숫자·파편도 걸어 두고 — 컷신 화면을 깨끗하게 */
+      B.nums.length = 0;
+      try { document.body.classList.add('dio-esc-cine'); } catch (e) {}
+      B.flash = Math.max(B.flash, .30); B.flashColor = '#ffe38a';
+      B.shake = Math.max(B.shake, 16 * S);
+      B.hitStop = Math.max(B.hitStop, .10);
       SFX.play('bdfin');
-      B.flash = Math.max(B.flash, .38); B.flashColor = '#ffa42a';
-      B.shake = Math.max(B.shake, 18 * S);
-      addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .4, r2: b.r * 3.4, life: .6, dur: .6, color: '#ffd76a', w: 5 * S });
-      addFx(B, { t: 'poof', x: b.x, y: dioVisY(b), r: b.r * 1.8, life: .5, dur: .5, color: '#ffb95a' });
-      sparks(B, b.x, dioVisY(b), 30, '#ffe38a', 2.2);
-      if (B.nums.length < 18) B.nums.push({ x: b.x, y: dioVisY(b) - b.r - 30 * S, vx: 0, vy: -26, life: 1.6, max: 1.6, text: '다음에 보자! WRYYYY!', color: '#ffd76a', size: 17 });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .4, r2: b.r * 3.2, life: .55, dur: .55, color: '#ffd76a', w: 5 * S });
+      sparks(B, b.x, b.y, 24, '#ffe38a', 2);
     }
   }
 
@@ -3373,31 +3411,136 @@ const VSURV = (function () {
     }
   }
 
-  /* ⑥ 도망 — HP 1 이 되면 «다음에 보자! WRYYYY!» 하고 하늘로 */
+  /* ⑥ 도망 «컷신» — HP 1 이 되면 지상에서 «다음에 보자! WRYYYY!» 를 외치고
+     탑 없이(높이 0) 화면 옆으로 달려 사라진다 (#11424 · #11436).
+     ------------------------------------------------------------
+     ⚠️ 예전에는 d.dz 를 화면 높이만큼 올려 «하늘로 날아가게» 했다.
+     그 높이 때문에 DIO 발밑에 탑 기둥이 통째로 다시 그려져
+     «탑 위에서 도망간다» 는 버그가 났다(사용자 지적 #11424).
+     이제 도망 중에는 dz 가 «언제나 0» 이고, 몸은 «바닥을 따라 가로로» 움직인다. */
   function dioEscapeTick(B, dt) {
     const d = V.dio;
-    if (!d) return;
-    const b = d.b, S = GS.S;
-    d.esc = Math.min(1, d.esc + dt / DIO.escapeDur);
-    const e = Math.pow(d.esc, 1.55);
-    d.dz = e * GS.H * 1.15;
-    b.dz = d.dz;
-    b.hp = 1; b.invulnT = 1e6;
+    if (!d || !d.b || V.over) return;
+    const b = d.b, S = GS.S, bx = B.bounds;
+    d.cutT = (d.cutT || 0) + dt;
+    d.esc = Math.min(1, d.cutT / DIO.escapeDur);
+    const p = d.esc;
+    /* 지상 고정 — 어떤 경우에도 탑 높이는 0 (#11424) */
+    b.hp = 1; b.invulnT = 1e6; b.dioGuard = 1;
     b.vx = 0; b.vy = 0;
-    if (d.quote > 0) d.quote = Math.max(0, d.quote - dt);
-    if (Math.random() < .5) {
-      sparks(B, b.x + rnd(-b.r, b.r) * .5, dioVisY(b) + rnd(-b.r, b.r) * .4, 2, '#ffd76a', 1.1);
+    b.dz = 0; d.dz = 0;
+
+    const tDash = DIO.escDash * DIO.escapeDur;
+
+    /* ① 지상에 서서 외치는 구간 */
+    if (!d.dashed) {
+      b.y = (d.hy != null ? d.hy : b.y) + Math.sin(d.cutT * 2.2) * 1.1 * S;
+      if (Math.random() < .35) {
+        sparks(B, b.x + rnd(-b.r, b.r) * .6, b.y + rnd(-b.r * .2, b.r * .6), 2, '#ffd76a', 1.05);
+      }
     }
-    if (d.esc >= 1) {
-      addFx(B, { t: 'poof', x: b.x, y: dioVisY(b), r: b.r * 2, life: .5, dur: .5, color: '#ffb95a' });
-      addFx(B, { t: 'ring', x: b.x, y: dioVisY(b), r: b.r * .4, r2: b.r * 3, life: .45, dur: .45, color: '#ffe38a', w: 4 * S });
-      sparks(B, b.x, dioVisY(b), 26, '#ffe38a', 2);
-      dioArmyClear(B);
-      b.dead = true; b.hp = 0; b.koT = 0;
-      V.boss = null; V.finalBoss = null;
-      V.waveSpawned = V.waveTotal;      /* 남은 스폰 없음 — 바로 클리어 */
-      V.dio = null;
-      stageClear();
+
+    /* ② 발로 땅을 박차고 «지상 질주» — 탑도 없고 높이도 없다 */
+    if (!d.dashed && d.cutT >= tDash) {
+      d.dashed = 1;
+      d.tar = [];
+      d.anchorX = b.x; d.anchorY = b.y;      /* 집중선·ゴゴゴ·말풍선의 «화면 기준점» */
+      /* 플레이어들 «반대쪽» 으로 달아난다 — 쫓기지 않고 도망가는 모습 */
+      let sx = 0, n = 0;
+      for (const m of V.party) { if (!m.dead) { sx += m.x; n++; } }
+      const px = n ? sx / n : b.x;
+      d.dir = (px >= b.x) ? -1 : 1;
+      /* 카메라는 «이 자리에 고정» — 그 위로 DIO 가 화면을 가로질러 달려 나간다.
+         출발 순간 카메라를 «달리는 쪽 반대편» 으로 한 번 밀어(만화식 각도 전환),
+         화면의 80% 를 가로질러 달려 나가는 것이 보이게 한다. */
+      const zNow = (B.camZ > 0) ? B.camZ : DIO.escCamZ;
+      if (B.cam && B.cam.x != null) {
+        const want = b.x + d.dir * (GS.W * .30) / zNow;
+        const ww2 = bx.ww || GS.W, half2 = (GS.W / zNow) / 2;
+        B.cam.x = clamp(want, Math.min(ww2 / 2, half2), Math.max(ww2 / 2, ww2 - half2));
+      }
+      /* 속도는 «화면 밖으로 완전히 빠져나가는 데까지의 거리» 로 잡는다 (화면 크기 무관) */
+      const z0 = DIO.escCamOut;                       /* 물러난 뒤의 배율로 거리를 잰다 */
+      const camX = (B.cam && B.cam.x != null) ? B.cam.x : b.x;
+      const dr = b.r * z0;
+      const offWorld = camX + ((d.dir > 0 ? 1 : -1) * (GS.W / 2 + dr + 26 * S)) / z0;
+      const dist = Math.max(b.r * 2.2, Math.abs(offWorld - b.x));
+      const win = Math.max(.36, ((DIO.escOut * DIO.escapeDur) - tDash) * .85);
+      d.dashSpd = dist / win;
+      B.shake = Math.max(B.shake, 15 * S);
+      B.hitStop = Math.max(B.hitStop, .06);
+      B.flash = Math.max(B.flash, .20); B.flashColor = '#ffe9b0';
+      SFX.play('slam');
+      /* 박차는 순간 — 발밑 먼지·바닥 충격 */
+      addFx(B, { t: 'shockwave', x: b.x, y: b.y + b.r * .52, r: b.r * 3.4, life: .5, dur: .5, color: '#d8cbb4' });
+      addFx(B, { t: 'poof', x: b.x, y: b.y + b.r * .42, r: b.r * 1.5, life: .48, dur: .48, color: '#cfc0a6' });
+      sparks(B, b.x - d.dir * b.r * .3, b.y + b.r * .45, 20, '#e6d6b4', 1.9);
+    }
+
+    /* ③ 달리는 동안 — 몸은 «바닥 높이 그대로» 가로로 */
+    if (d.dashed) {
+      const k = clamp((d.cutT - tDash) / .11, 0, 1);       /* 출발 가속 */
+      b.x += d.dir * d.dashSpd * k * dt;
+      b.y = (d.hy != null ? d.hy : b.y) + Math.sin(d.cutT * 36) * 1.7 * S;
+      d.tar.push({ x: b.x, y: b.y, t: d.cutT });
+      if (d.tar.length > 30) d.tar.shift();
+      d.dustAcc = (d.dustAcc || 0) + dt;
+      if (d.dustAcc >= .04) {
+        d.dustAcc = 0;
+        const fx = b.x - d.dir * b.r * .45;
+        addFx(B, { t: 'poof', x: fx + rnd(-4, 4) * S, y: b.y + b.r * (.42 + rnd(0, .16)),
+          r: b.r * (.34 + Math.random() * .42), life: .34, dur: .34, color: '#cbbda4' });
+        sparks(B, fx, b.y + b.r * .5, 3, '#e2d4b8', 1.15);
+      }
+    }
+
+    /* ④ 다 달아났다 — 컷신 막을 걷고 30웨이브 클리어 */
+    if (p >= 1) dioEscapeDone(B);
+  }
+
+  /* 컷신 막 — 클리어 결과로 넘긴다 */
+  function dioEscapeDone(B) {
+    const d = V && V.dio;
+    if (!d || V.over) return;
+    const b = d.b;
+    try { document.body.classList.remove('dio-esc-cine'); } catch (e) {}
+    d.cut = 0;
+    if (b) {
+      addFx(B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2, life: .5, dur: .5, color: '#ffb95a' });
+      addFx(B, { t: 'ring', x: b.x, y: b.y, r: b.r * .4, r2: b.r * 3, life: .45, dur: .45, color: '#ffe38a', w: 4 * GS.S });
+      b.x = clamp(b.x, V.B.bounds.x + b.r, V.B.bounds.x + V.B.bounds.w - b.r);
+      b.dead = true; b.hp = 0; b.koT = 0; b.dz = 0;
+    }
+    dioArmyClear(B);
+    V.boss = null; V.finalBoss = null;
+    V.waveSpawned = V.waveTotal;        /* 남은 스폰 없음 — 바로 클리어 */
+    V.dio = null;
+    stageClear();
+  }
+
+  /* 🎥 컷신 카메라 — DIO 를 화면 가운데에 «가깝게» 잡는다 (탑·전투 화면이 아니라 인물 중심).
+     달리기 시작하면 카메라를 «그 자리에 고정» 한다 — 그래야 DIO 가 화면을 가로질러
+     달려 나가는 것이 보인다 (따라가면 영원히 제자리에 있는 것처럼 보인다). */
+  function dioCutCam(B, dt) {
+    const d = V && V.dio;
+    if (!d || !d.b) return;
+    const b = d.b, bx = B.bounds || {};
+    const W = GS.W, H = GS.H, ww = bx.ww || W, wh = bx.wh || H;
+    /* 외치는 동안은 클로즈업(1.18) → 달리기 시작하면 «뒤로 물러난다»(.70).
+       카메라는 그 자리에 고정되므로, 물러나는 만큼 DIO 가 화면 안에 더 오래 보인다. */
+    const zWant = d.dashed ? DIO.escCamOut : DIO.escCamZ;
+    if (!(B.camZ > 0)) B.camZ = zWant;
+    else B.camZ += (zWant - B.camZ) * Math.min(1, dt * (d.dashed ? 6.5 : 4.5));
+    if (d.dashed) return;                  /* 질주 중 — 잡아 둔 카메라 그대로 */
+    const z = B.camZ > 0 ? B.camZ : 1;
+    const vx = W / z, vy = H / z;
+    const tx = clamp(b.x, Math.min(ww / 2, vx / 2), Math.max(ww / 2, ww - vx / 2));
+    const ty = clamp(b.y - b.r * .1, Math.min(wh / 2, vy / 2), Math.max(wh / 2, wh - vy / 2));
+    if (!B.cam) B.cam = { x: tx, y: ty };
+    else {
+      const k = Math.min(1, dt * 7);
+      B.cam.x += (tx - B.cam.x) * k;
+      B.cam.y += (ty - B.cam.y) * k;
     }
   }
   /* 도망칠 때 남은 졸개(타커스·브루포드 포함)도 함께 걷힌다 */
@@ -4543,6 +4686,7 @@ const VSURV = (function () {
   function showResult(win) {
     if (!V || V.over) return;
     V.over = true;
+    try { document.body.classList.remove('dio-esc-cine'); } catch (e) {}
     V.paused = false;
     closeCards();
     closeShop();
@@ -4661,6 +4805,8 @@ const VSURV = (function () {
      그래서 세계 변환을 걷어 내고 화면 좌표로 직접 그린다 (#10956) */
   function drawBossBar(c, B) {
     if (!V) return;
+    /* 🎬 도망 컷신 — 보스 바·페이즈 글씨는 막 뒤로 물린다 (#11436) */
+    if (V.dio && V.dio.cut) return;
     const S = GS.S;
     const boss = V.boss;
     if (!boss || boss.dead) return;
@@ -5132,6 +5278,8 @@ const VSURV = (function () {
   /* 보스 머리 위 이름표 — 이름 + 남은 체력 숫자 + 얇은 체력 굵기 (#9732) */
   function drawBossPlate(c, B, f, r) {
     const S = GS.S, mid = !!f.midboss;
+    /* 🎬 도망 컷신 — 이름표·무적 표시는 막 뒤로 물린다 (#11436) */
+    if (V && V.dio && V.dio.cut && V.dio.b === f) return;
     const isFinal = (f.kind === 'diofinal' || !!f.final);
     const k = bossAuraOf(f);
     const guarded = !!f.dioGuard;
@@ -5929,6 +6077,9 @@ const VSURV = (function () {
     const d = V && V.dio;
     if (!d || !d.b) return;
     const f = d.b, S = GS.S;
+    /* 🎬 도망 컷신·도망 중에는 탑을 «절대» 그리지 않는다 (#11424)
+       — 높이가 남아 있었거나 물리가 dz 를 키워도 기둥이 다시 솟지 않게. */
+    if (d.ph >= 5 || d.cut) return;
     const dz = f.dz || 0;
     if (dz < 2) return;
     const r = f.r;
@@ -6009,6 +6160,71 @@ const VSURV = (function () {
     c.restore();
   }
 
+  /* 🎬 도망 컷신의 «세계» 연출 — 잔상 · 스피드선 · 지면 먼지 (#11436)
+     지상에서 «옆으로» 달리는 모습이 한눈에 보이게: 잔상은 뒤로 늘어서고,
+     스피드선은 달리는 방향 반대로 흐르고, 먼지는 발밑에 깔린다. */
+  function drawDioEscapeWorld(c, B, f, r) {
+    const d = V && V.dio;
+    if (!d) return;
+    const S = GS.S, dir = d.dir || 1;
+    /* ① 외치는 동안 — 몸 둘레가 불게 타오른다 */
+    if (!d.dashed) {
+      const pulse = .5 + .5 * Math.sin((B.now || 0) * 7);
+      const g = c.createRadialGradient(f.x, f.y, r * .4, f.x, f.y, r * (1.9 + pulse * .25));
+      g.addColorStop(0, 'rgba(255,120,60,.30)');
+      g.addColorStop(.6, 'rgba(180,30,40,.16)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(f.x, f.y, r * (2 + pulse * .25), 0, TAU); c.fill();
+      return;
+    }
+    /* ② 잔상 — 방금 지나온 자리에 붉은·금빛 잔영 (달리는 방향으로 늘어난 잔상) */
+    const tar = d.tar || [];
+    for (let i = 0; i < tar.length; i += 2) {
+      const g0 = tar[i];
+      const age = 1 - (d.cutT - g0.t) / .32;
+      if (age <= 0) continue;
+      c.save();
+      c.globalAlpha = .62 * age;
+      const g2 = c.createRadialGradient(g0.x, g0.y, r * .1, g0.x, g0.y, r * 1.3);
+      g2.addColorStop(0, 'rgba(255,226,150,.95)');
+      g2.addColorStop(.45, 'rgba(255,120,60,.7)');
+      g2.addColorStop(1, 'rgba(120,10,30,0)');
+      c.fillStyle = g2;
+      c.beginPath();
+      c.ellipse(g0.x, g0.y, r * (1.05 - age * .25), r * (.78 - age * .16), 0, 0, TAU);
+      c.fill();
+      c.restore();
+    }
+    /* ③ 스피드선 — 몸 뒤로 길게 흐르는 선 */
+    c.save();
+    c.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const yy = f.y + r * (-1.5 + i * .38) + Math.sin(i * 3.1) * 2 * S;
+      const len = r * (2.4 + (i % 3) * 1.3);
+      const x0 = f.x - dir * r * (.5 + (i % 4) * .3);
+      c.globalAlpha = .13 + .16 * ((i * 7) % 3) / 2;
+      c.strokeStyle = i % 3 === 0 ? '#ffd27a' : 'rgba(255,244,222,.9)';
+      c.lineWidth = (1 + (i % 3) * .7) * S;
+      c.beginPath();
+      c.moveTo(x0, yy);
+      c.lineTo(x0 - dir * len, yy + Math.sin(i) * 3 * S);
+      c.stroke();
+    }
+    c.restore();
+    /* ④ 지면 먼지 — 발밑에 깔리는 회백색 구름 (높이 없음 = 지상) */
+    c.save();
+    c.globalAlpha = .22;
+    c.fillStyle = '#cfc0a6';
+    for (let i = 0; i < 3; i++) {
+      const rr = r * (1.2 + i * .55);
+      c.beginPath();
+      c.ellipse(f.x - dir * r * (.2 + i * .5), f.y + r * .55, rr, rr * .3, 0, 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  }
+
   /* 기술 연출 — 예고선 · 레이저 두 줄 · 냉기 · 단검 · 돌진 · 무다무다 */
   function drawDioPat(c, B, f, r) {
     const d = V && V.dio;
@@ -6029,6 +6245,8 @@ const VSURV = (function () {
       c.restore();
       return;
     }
+    /* 🎬 도망 컷신 — 지상 질주 잔상·스피드선·발밑 먼지 (#11436) */
+    if (d.ph === 5) { drawDioEscapeWorld(c, B, f, r); return; }
     if (!A) return;
     /* 👁 공열안자경 — 붉은 관통 레이저 «두 줄» */
     if (A.k === 'eye') {
@@ -6208,6 +6426,180 @@ const VSURV = (function () {
     c.fillText(l1, x + w / 2, y + fs * .74);
     c.fillStyle = '#c01028';
     c.fillText(l2, x + w / 2, y + fs * 1.72);
+    c.restore();
+  }
+
+  /* ============================================================
+     🎬 30웨이브 DIO «도망 컷신» — 화면 막 (#11424 · #11436)
+     ------------------------------------------------------------
+     어두진 배경 + 상하 레터박스 + 죠죠풍 집중선 + ゴゴゴゴ +
+     «다음에 보자! WRYYYY!» 만화 말풍선 + 지상 질주 스피드선.
+     판정과 별개로 d.cut · d.esc 만 보고 그리므로 «손님 화면» 도 같은 막이 걷힌다.
+     ============================================================ */
+  function drawDioEscapeCine(c, B) {
+    const d = V && V.dio;
+    if (!d || !d.cut || !d.b) return;
+    const S = GS.S, W = GS.W, H = GS.H;
+    const p = clamp(d.esc || 0, 0, 1);
+    const openK = clamp(p / DIO.escOpen, 0, 1);
+    const closeK = clamp((p - DIO.escOut) / Math.max(.01, 1 - DIO.escOut), 0, 1);
+    const on = Math.min(openK, 1 - closeK);
+    if (on <= .01) return;
+    const t = d.cutT || 0;
+    const z = (typeof camZoomOf === 'function') ? camZoomOf(B) : 1;
+    const cx = scrX(d.b.x), cy = scrY(d.b.y);
+    const dr = Math.max(10, d.b.r * z);
+    /* 막의 «기준점» — 달려도 집중선·ゴゴゴ·말풍선은 처음 선 자리에 남는다 */
+    const ax = (d.anchorX != null) ? scrX(d.anchorX) : cx;
+    const ay = (d.anchorY != null) ? scrY(d.anchorY) : cy;
+    c.save();
+    c.setTransform(GS.dpr, 0, 0, GS.dpr, 0, 0);
+
+    /* ① 전장을 어둡게 — 인물만 남긴다 */
+    c.globalAlpha = on;
+    c.fillStyle = 'rgba(4,2,9,.62)';
+    c.fillRect(0, 0, W, H);
+    const vg = c.createRadialGradient(ax, ay, dr * .8, ax, ay, Math.max(W, H) * .9);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,.62)');
+    c.fillStyle = vg;
+    c.fillRect(0, 0, W, H);
+    c.globalAlpha = 1;
+
+    /* 레터박스 높이 — 뒤에서 대사·마무리 글씨가 «막 밖» 에 놓이도록 먼저 잰다 */
+    const barMax = Math.max(24 * S, Math.min(70, H * .085));
+    const barH = barMax * (1 - Math.pow(1 - openK, 3)) * (1 - closeK);
+
+    /* ② 죠죠풍 집중선 — 인물 둘레로 뻗는 금빛 선 */
+    c.save();
+    c.globalAlpha = .55 * on;
+    c.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const ang = i / 26 * TAU + t * .45 + (i % 2 ? .07 : 0);
+      const r0 = dr * (1.25 + (i % 3) * .12);
+      const r1 = dr * (2.5 + ((i * 7) % 5) * .34) + Math.sin(t * 8 + i) * 6 * S;
+      c.strokeStyle = i % 4 === 0 ? 'rgba(255,214,120,.75)' : 'rgba(255,246,226,.5)';
+      c.lineWidth = (1 + (i % 3) * .8) * S;
+      c.beginPath();
+      c.moveTo(ax + Math.cos(ang) * r0, ay + Math.sin(ang) * r0);
+      c.lineTo(ax + Math.cos(ang) * r1, ay + Math.sin(ang) * r1);
+      c.stroke();
+    }
+    c.restore();
+
+    /* ③ ゴゴゴゴ — 인물 옆에서 일렁이는 기합 */
+    const kata = d.dashed ? 3 : 6;
+    for (let i = 0; i < kata; i++) {
+      const a = -Math.PI * .92 + i * .60 + Math.sin(t * 1.6 + i) * .14;
+      const rr = dr * (1.55 + (i % 3) * .40);
+      const gx = ax + Math.cos(a) * rr;
+      const gy = ay + Math.sin(a) * rr * .8 - Math.sin(t * 3 + i) * 5 * S;
+      const fs = dr * (.34 + (i % 2) * .12) + 6 * S;
+      c.save();
+      c.globalAlpha = (.40 + .34 * Math.sin(t * 6 + i * 1.7)) * on;
+      drawMangaKata(c, 'ゴ', gx, gy, fs, Math.sin(t * 2 + i) * .16, '#ffd76a', '#2a0a12');
+      c.restore();
+    }
+
+    /* ④ 지상 질주 — 화면을 가로지르는 스피드선 */
+    const dashK = clamp((p - DIO.escDash) / .05, 0, 1) * clamp((DIO.escOut + .02 - p) / .06, 0, 1);
+    if (dashK > .01) {
+      c.save();
+      c.globalAlpha = .42 * dashK * on;
+      c.lineCap = 'round';
+      for (let i = 0; i < 16; i++) {
+        const yy = ay + dr * (-1.9 + (i / 15) * 3.8) + Math.sin(i * 2.7 + t * 18) * 3 * S;
+        const len = W * (.14 + ((i * 5) % 4) * .085);
+        /* 화면 전체에 흐르는 잔상 — x 만 조금씩 흘려 «바람» 을 낸다 */
+        const x0 = ((i * 149 + t * 1400) % (W + 120)) - 60;
+        c.strokeStyle = i % 3 === 0 ? 'rgba(255,214,120,.9)' : 'rgba(255,255,255,.8)';
+        c.lineWidth = (1 + (i % 3) * .8) * S;
+        c.beginPath();
+        c.moveTo(x0, yy);
+        c.lineTo(x0 + len, yy);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    /* ④-2 «달아났다» — DIO 가 화면 밖으로 빠져나간 뒤 빈 화면에 한 줄 */
+    const goneK = clamp((p - (DIO.escDash + .26)) / .10, 0, 1) * (1 - closeK);
+    if (goneK > .01) {
+      const fs2 = Math.max(13, Math.min(22, W * .048));
+      c.save();
+      c.globalAlpha = .92 * goneK * on;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '900 ' + Math.round(fs2) + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+      const ly = H - barH - fs2 * 1.6;
+      c.lineWidth = fs2 * .34; c.strokeStyle = 'rgba(8,2,6,.92)'; c.lineJoin = 'round';
+      c.strokeText('DIO 는 달아났다 — WRYYYY!', W / 2, ly);
+      c.fillStyle = '#ffd76a';
+      c.fillText('DIO 는 달아났다 — WRYYYY!', W / 2, ly);
+      c.restore();
+    }
+
+    /* ⑤ 상하 레터박스 — 영화/만화 컷신 프레임 */
+    if (barH > .5) {
+      c.fillStyle = 'rgba(0,0,0,.96)';
+      c.fillRect(0, 0, W, barH);
+      c.fillRect(0, H - barH, W, barH);
+      c.fillStyle = 'rgba(255,214,120,.55)';
+      c.fillRect(0, barH - 1.5 * S, W, 1.5 * S);
+      c.fillRect(0, H - barH, W, 1.5 * S);
+    }
+
+    /* ⑥ «다음에 보자! WRYYYY!» — 크고 선명한 만화 말풍선 */
+    const talkK = clamp((p - DIO.escTalk) / .08, 0, 1);
+    const yellK = clamp((p - DIO.escYell) / .07, 0, 1);
+    const outK = clamp((p - (DIO.escDash - .03)) / .09, 0, 1);
+    const bA = talkK * (1 - outK) * on;
+    if (bA > .01) {
+      const fs = Math.max(18, Math.min(36, W * .078));
+      const l1 = '다음에 보자!', l2 = 'WRYYYY!';
+      c.save();
+      c.globalAlpha = bA;
+      c.font = '900 ' + Math.round(fs) + 'px system-ui,-apple-system,"Noto Sans KR",sans-serif';
+      const tw = Math.max(c.measureText(l1).width, c.measureText(l2).width * 1.1);
+      const bw = Math.min(W - 16, tw + fs * 1.7);
+      const bh = fs * 2.45;
+      const bx2 = clamp(ax - bw / 2, 8, Math.max(8, W - bw - 8));
+      /* DIO «머리 위» 에 띄운다 — 발밑의 플레이어들을 가리지 않게 */
+      const by2 = clamp(ay - dr * 1.18 - bh, barH + 10 * S, H - barH - bh - 10 * S);
+      /* 톡 튀는 등장 — 외칠수록 한 번씩 커진다 */
+      const pop = 1 + .16 * Math.max(0, 1 - talkK * 2.6) + .10 * Math.max(0, 1 - Math.abs(yellK - .5) * 2.4) * (yellK > 0 ? 1 : 0);
+      c.translate(bx2 + bw / 2, by2 + bh / 2);
+      c.scale(pop, pop);
+      c.translate(-(bx2 + bw / 2), -(by2 + bh / 2));
+      /* 꼬리 — 아래(DIO 머리)를 가리킨다 */
+      const tx = clamp(ax, bx2 + 20 * S, bx2 + bw - 20 * S);
+      c.beginPath();
+      c.moveTo(tx - 12 * S, by2 + bh - 2);
+      c.lineTo(tx, by2 + bh + 17 * S);
+      c.lineTo(tx + 12 * S, by2 + bh - 2);
+      c.closePath();
+      c.fillStyle = 'rgba(255,251,242,.98)'; c.fill();
+      c.strokeStyle = '#1a0810'; c.lineWidth = 2.4 * S; c.stroke();
+      /* 말풍선 본체 */
+      c.fillStyle = 'rgba(255,251,242,.98)';
+      roundRect(c, bx2, by2, bw, bh, 12 * S); c.fill();
+      c.strokeStyle = '#1a0810'; c.lineWidth = 3 * S;
+      roundRect(c, bx2, by2, bw, bh, 12 * S); c.stroke();
+      /* 대사 */
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#1a0810';
+      c.fillText(l1, bx2 + bw / 2, by2 + fs * .82);
+      if (yellK > 0) {
+        const k2 = 1 + .22 * Math.max(0, 1 - yellK * 2.2);
+        c.save();
+        c.translate(bx2 + bw / 2, by2 + fs * 1.86);
+        c.scale(k2, k2);
+        c.fillStyle = '#c01028';
+        c.fillText(l2, 0, 0);
+        c.restore();
+      }
+      c.restore();
+    }
+
     c.restore();
   }
 
@@ -6684,7 +7076,9 @@ const VSURV = (function () {
         d.b.dioGuard ? 1 : 0,
         +(d.esc || 0).toFixed(2),
         (A2 && A2.k === 'rush' && A2.tgt) ? Math.round(A2.tgt.x) : 0,
-        (A2 && A2.k === 'rush' && A2.tgt) ? Math.round(A2.tgt.y) : 0];
+        (A2 && A2.k === 'rush' && A2.tgt) ? Math.round(A2.tgt.y) : 0,
+        /* 🎬 도망 컷신 (#11436) — [컷신인가, 달리는 방향, 컷신 경과(초×100)] */
+        d.cut ? 1 : 0, d.dir | 0, Math.round((d.cutT || 0) * 100)];
     }
     return s;
   }
@@ -6808,7 +7202,18 @@ const VSURV = (function () {
         d.tot = a[3] | 0;
         d.killed = Math.max(0, (a[3] | 0) - (a[2] | 0));
         d.esc = a[8] || 0;
-        d.quote = d.ph >= 5 ? Math.max(d.quote || 0, .5) : 0;
+        /* 🎬 도망 컷신 (#11436) — 손님 화면도 같은 막·같은 방향으로 달려나간다.
+           손님 화면은 스냅샷 사이를 «스스로» 흘려보내므로(remoteTick),
+           방장 값이 뒤처져 와도 «되돌리지» 않는다 (시계가 거꾸로 가면 막이 튄다). */
+        d.cut = a[11] ? 1 : 0;
+        if (d.cut) {
+          if (typeof a[13] === 'number' && a[13] > 0) d.cutT = Math.max(d.cutT || 0, a[13] / 100);
+          if ((a[8] || 0) > (d.esc || 0)) d.esc = a[8] || 0;
+        }
+        if (typeof a[12] === 'number') d.dir = a[12] | 0;
+        if (d.cut) { d.dashed = (d.esc >= DIO.escDash) ? 1 : 0; d.dz = 0; }
+        try { document.body.classList.toggle('dio-esc-cine', !!d.cut); } catch (e) {}
+        d.quote = (d.ph >= 5 && !d.cut) ? Math.max(d.quote || 0, .5) : 0;
         if (d.b) { d.b.dz = dz2; d.b.dioGuard = a[7] ? 1 : 0; }
         const code = a[4] | 0;
         if (code && DIO_NAME[code]) {
@@ -6999,6 +7404,18 @@ const VSURV = (function () {
     B.now += dt;
     B.t = B.t;
     tickCamera(B, dt);
+    /* 🎬 도망 컷신 (#11436) — 방장 스냅샷의 경과를 따라가며 손님 화면에서도
+       같은 순간에 외치고, 같은 방향으로 달려나간다. */
+    if (V.dio && V.dio.cut) {
+      V.dio.cutT = Math.min(DIO.escapeDur, (V.dio.cutT || 0) + dt);
+      V.dio.esc = Math.min(1, V.dio.cutT / DIO.escapeDur);
+      V.dio.dashed = V.dio.esc >= DIO.escDash ? 1 : 0;
+      if (V.dio.b) { V.dio.b.dz = 0; }
+      V.dio.dz = 0;
+      dioCutCam(B, dt);
+    } else if (document.body.classList.contains('dio-esc-cine')) {
+      document.body.classList.remove('dio-esc-cine');
+    }
     updateVisuals(B, dt);
     /* 👊 내 평타 (#8929) — 게스트도 누르고 있으면 쿨마다 계속 친다.
        판정은 방장이 하고(remoteCast → vsi), 여기서는 내 화면 연출만 돈다.
@@ -7569,6 +7986,10 @@ const VSURV = (function () {
     updateHud: updateHud,
     drawWorld: drawWorld,
     drawEntities: drawEntities,
+    /* 🎬 30웨이브 DIO 도망 컷신 막 (#11436) — 50-render 가 세계 위에 한 번 그린다 */
+    drawCine: drawDioEscapeCine,
+    /* 🎬 지금 도망 컷신 중인가 — 미니맵·가장자리 표시를 물리기 위해 (#11436) */
+    inCine: function () { return !!(V && V.dio && V.dio.cut); },
     onKill: onKill,
     foeStep: vsFoeControl,
     allyThink: vsAllyThink,
@@ -7632,6 +8053,9 @@ const VSURV = (function () {
         ph: d.ph, dz: Math.round(d.dz || 0), rise: +(d.rise || 0).toFixed(2), desc: +(d.desc || 0).toFixed(2),
         esc: +(d.esc || 0).toFixed(2), tot: d.tot | 0, spawned: d.spawned | 0, killed: d.killed | 0,
         left: dioLeft(), act: d.act ? d.act.k : null, actT: d.act ? +(d.act.t || 0).toFixed(2) : 0,
+        /* 🎬 도망 컷신 (#11436) — 검증용 */
+        cut: d.cut ? 1 : 0, cutT: +(d.cutT || 0).toFixed(2), dir: d.dir | 0,
+        dashed: d.dashed ? 1 : 0, bdz: Math.round((b.dz || 0)), camZ: +((GS.cam && GS.cam.z) || 0).toFixed(2),
         guard: !!(b.dioGuard), hp: Math.round(b.hp || 0), maxHp: Math.round(b.maxHp || 0),
         x: Math.round(b.x || 0), y: Math.round(b.y || 0), r: Math.round(b.r || 0),
         foes: foeCount(), waveSpawned: V.waveSpawned, waveTotal: V.waveTotal,
