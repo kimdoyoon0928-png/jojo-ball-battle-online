@@ -419,6 +419,13 @@ def main():
     rbook = os.path.join(ASSETS, 'rohan_book.png')
     rbook_js = 'const ROHANBOOK_SRC = "%s";\n' % data_uri(rbook, 'image/png') if os.path.exists(rbook) else 'const ROHANBOOK_SRC = "";\n'
 
+    # 👮 경찰봉 (#11085) — 사용자가 보낸 «경찰봉(톤파)» 사진(500×334)에서 흰 배경을 가장자리부터
+    #   따 내고, 봉이 정확히 가로가 되게 28.2° 돌려 잘라 낸 투명 PNG(441×129).
+    #   손잡이 밑동(가로 67.35% · 세로 10.1%)을 축으로 돌려 쓰므로 «휘두르는 호» 가 자연스럽다.
+    #   뱀서류 경찰 좀비(FOES.ghoul · av vs_ghoul)가 이 봉을 들고 휘두른다.
+    baton = os.path.join(ASSETS, 'vs_baton.png')
+    baton_js = 'const BATON_SRC = "%s";\n' % data_uri(baton, 'image/png') if os.path.exists(baton) else 'const BATON_SRC = "";\n'
+
     # ❄ 렛 잇 고 맵 전용 이벤트 (#7327) — 사용자가 보낸 «눈꽃 12종» 판(356×360)에서
     #   3×4 격자로 하나씩 잘라, 남색 배경을 알파로 빼고 흰 결정만 남긴 PNG 12장.
     snow = []
@@ -576,7 +583,7 @@ def main():
     # ---- JS 합치기 ----
     parts = [read(need(os.path.join(CORE, fn))) for fn in SHARED_JS]
     parts += [read(need(os.path.join(ONLINE, fn))) for fn in ONLINE_JS]
-    js = partlogo_js + map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + snow_js + pile_js + found_js + box_js + zfist_js + cutin_js + p345av_js + '\n'.join(
+    js = partlogo_js + map_js + view_js + marine_js + amb_js + bgm_js + vo_js + dvo_js + zvo_js + bvo_js + swvo_js + swsum_js + swh_js + swawk_js + swbox_js + leafvo_js + dcvo_js + aw2_js + pn_js + bp_js + wc_js + kn_js + a2_js + panel_js + zcine_js + z2cine_js + jwcine_js + lcine_js + dcine_js + d1cine_js + dioaw_js + jonaw_js + zepaw_js + swaw_js + horse_js + rbook_js + baton_js + snow_js + pile_js + found_js + box_js + zfist_js + cutin_js + p345av_js + '\n'.join(
         '/* ==== %s ==== */\n%s' % (fn, body) for fn, body in zip(SHARED_JS + ONLINE_JS, parts))
 
     out = (html.replace('{{CSS}}', css)
