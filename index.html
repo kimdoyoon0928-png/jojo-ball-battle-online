@@ -2015,6 +2015,289 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .lob-toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* ============================================================
+   🏺 유물 · 🌀 포탈 · 🎰 룰렛 · 🔒 잠금 코드창 (#11522 · #11533 · #11604)
+   ------------------------------------------------------------
+   포탈은 전투 위에 뜨는 판이고, 유물·잠금은 로비 하단 4·5번째 탭이다.
+   412px 폰에서도 한 화면에 담기게 여백을 촘촘히 잡았다.
+   ============================================================ */
+
+/* 🎟 토큰 칩 — 코인 옆 */
+.vh-token{border-color:rgba(255,233,138,.55);background:rgba(46,34,6,.78);color:#ffe9a8;flex:0 0 auto}
+.vh-token b{color:#ffe98a}
+
+/* 🏺 유물 버튼 줄 — 가진 유물의 것만 보인다 */
+.vh-relic{flex-wrap:wrap;gap:4px;margin-top:2px}
+.vh-rb{position:relative;display:flex;align-items:center;gap:3px;padding:4px 8px 6px;border-radius:10px;
+  font-family:inherit;font-size:10px;font-weight:900;letter-spacing:-.02em;cursor:pointer;
+  pointer-events:auto;color:#f0e6ff;background:rgba(24,12,40,.86);
+  border:1.5px solid rgba(201,166,255,.45);-webkit-tap-highlight-color:transparent;transition:.12s}
+.vh-rb i{font-style:normal;font-size:11px}
+.vh-rb.awk{border-color:rgba(201,166,255,.6);color:#e8dbff}
+.vh-rb.dash{border-color:rgba(143,233,255,.5);color:#dff4ff}
+.vh-rb.star{border-color:rgba(255,211,77,.55);color:#fff3c4}
+.vh-rb.aja{border-color:rgba(255,233,138,.7);color:#fff6cf;
+  background:linear-gradient(180deg,rgba(90,60,10,.9),rgba(30,16,6,.9))}
+.vh-rb.ready{border-color:#ffe38a;animation:rbPulse 1s ease-in-out infinite alternate}
+.vh-rb.cool{opacity:.5}
+.vh-rb.on{border-color:#7bf5a0;color:#d8ffe8;box-shadow:0 0 12px -4px #7bf5a0}
+.vh-rb:active{transform:scale(.95)}
+.rb-g{position:absolute;left:5px;right:5px;bottom:2px;height:2px;border-radius:2px;
+  background:rgba(255,255,255,.18);overflow:hidden}
+.rb-g i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#8a6bff,#ffe98a);
+  transition:width .1s linear}
+@keyframes rbPulse{from{box-shadow:0 0 6px -2px #ffe38a}to{box-shadow:0 0 18px 0 #ffe38a}}
+
+/* ============ 🌀 유물의 포탈 ============ */
+.vs-portal{position:absolute;inset:0;z-index:34;display:flex;align-items:flex-start;justify-content:center;
+  padding:10px;background:radial-gradient(circle at 50% 28%,rgba(62,22,96,.74),rgba(5,2,10,.94) 72%);
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:auto;
+  -webkit-overflow-scrolling:touch}
+.vs-portal.hidden{display:none}
+.pt-wrap{width:min(430px,100%);margin:auto;display:flex;flex-direction:column;gap:8px;
+  padding:12px 12px 11px;border-radius:20px;
+  background:linear-gradient(170deg,rgba(40,15,64,.97),rgba(12,6,20,.985));
+  border:1.5px solid rgba(201,166,255,.45);box-shadow:0 20px 54px -22px #a86bff,inset 0 0 34px -22px #a86bff}
+.pt-head{display:flex;align-items:center;gap:8px}
+.pt-head>b{font-size:15.5px;font-weight:900;letter-spacing:-.03em;color:#fff6cf;
+  text-shadow:0 2px 0 #4a1e6a,0 0 18px rgba(201,166,255,.75)}
+.pt-res{margin-left:auto;display:flex;align-items:center;gap:2px;font-size:12px;font-weight:900;color:#ffe9a8}
+.pt-res i{font-style:normal;font-size:10.5px;margin:0 2px 0 6px;opacity:.85}
+.pt-res b{font-variant-numeric:tabular-nums}
+.pt-close{flex:0 0 auto;width:26px;height:26px;border-radius:50%;font-family:inherit;font-size:12px;
+  font-weight:900;color:#e6dbff;background:rgba(255,255,255,.08);
+  border:1.5px solid rgba(255,255,255,.18);cursor:pointer}
+.pt-close:active{transform:scale(.94)}
+.pt-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pt-tab{padding:8px 6px;border-radius:12px;font-family:inherit;font-size:11.5px;font-weight:900;
+  cursor:pointer;color:#c9b6dd;background:rgba(255,255,255,.05);
+  border:1.5px solid rgba(255,255,255,.10);transition:.14s;letter-spacing:-.02em}
+.pt-tab.on{color:#1a0d08;background:linear-gradient(180deg,#ffe9a8,#f2c230);border-color:#ffe9a8;
+  box-shadow:0 6px 18px -8px var(--gold)}
+.pt-tab:active{transform:scale(.98)}
+.pt-pane{display:flex;flex-direction:column;gap:8px}
+.pt-pane.hidden{display:none}
+
+/* 확률 줄 */
+.pt-odds{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.pt-odd{display:flex;align-items:center;gap:3px;padding:3px 7px;border-radius:8px;
+  font-size:9.5px;font-weight:900;color:#e6dbff;background:rgba(255,255,255,.05);
+  border:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
+.pt-odd b{color:var(--c);font-size:9.5px}
+.pt-odd i{font-style:normal;color:#a99cbd;font-variant-numeric:tabular-nums}
+
+/* 뽑기 버튼 */
+.pt-buys{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pt-buy{display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 6px;border-radius:14px;
+  font-family:inherit;cursor:pointer;color:#fff6cf;
+  background:linear-gradient(160deg,rgba(120,70,20,.55),rgba(40,18,8,.92));
+  border:1.5px solid rgba(242,194,48,.55);box-shadow:0 8px 22px -14px #000;transition:.13s}
+.pt-buy b{font-size:12.5px;font-weight:900;letter-spacing:-.02em}
+.pt-buy span{font-size:11px;font-weight:900;color:#ffe9a8}
+.pt-buy span i{font-style:normal;margin-right:2px}
+.pt-buy.ten{background:linear-gradient(160deg,rgba(140,60,120,.6),rgba(40,14,40,.94));
+  border-color:rgba(255,150,220,.6);color:#ffe6f6}
+.pt-buy.ten span{color:#ffd0ee}
+.pt-buy.poor{opacity:.5}
+.pt-buy:active{transform:scale(.97)}
+
+/* 뽑은 결과 */
+.pt-result{min-height:0}
+.pt-result.jack{animation:ptJack .6s ease-in-out 2 alternate}
+@keyframes ptJack{from{filter:brightness(1)}to{filter:brightness(1.4)}}
+.pt-cards{display:flex;flex-direction:column;gap:5px}
+/* 10회 뽑기 — 2줄로 접어 412·360 폭에서도 10장이 한 번에 보이게 (설명은 생략) */
+.pt-cards.many{display:grid;grid-template-columns:1fr 1fr;gap:4px;max-height:none;overflow:visible;padding-right:0}
+.pt-cards.many .pt-card{padding:6px 7px;gap:6px}
+.pt-cards.many .pc-tx span{display:none}
+.pt-cards.many .pc-tag{display:none}
+.pt-cards.many .pc-tx b{font-size:10.5px}
+.pt-cards.many .pc-ico{font-size:16px}
+.pt-card{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:11px;
+  background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(10,5,16,.6));
+  border:1.5px solid rgba(255,255,255,.14);
+  animation:ptIn .26s ease-out backwards;animation-delay:calc(var(--i,0) * .05s)}
+@keyframes ptIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+.pt-card .pc-ico{font-size:18px;line-height:1;flex:0 0 auto}
+.pt-card .pc-tx{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.pt-card .pc-tx b{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:900;color:#fff;letter-spacing:-.02em}
+.pt-card .pc-rar{font-size:8.5px;font-weight:900;padding:1px 5px;border-radius:999px;
+  color:#0b0610;background:var(--c,#b9c6d4)}
+.pt-card .pc-tx span{font-size:9.5px;line-height:1.4;color:#c9b6dd}
+.pt-card .pc-tag{flex:0 0 auto;font-size:9px;font-weight:900;padding:2px 6px;border-radius:999px;
+  color:var(--c,#b9c6d4);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);
+  background:rgba(0,0,0,.35);white-space:nowrap}
+.pt-card.r-common{border-color:rgba(185,198,212,.5)}
+.pt-card.r-rare{border-color:rgba(111,194,255,.6);box-shadow:0 0 16px -8px #6fc2ff}
+.pt-card.r-hero{border-color:rgba(185,140,255,.65);box-shadow:0 0 18px -8px #b98cff}
+.pt-card.r-legend{border-color:rgba(255,184,77,.75);box-shadow:0 0 20px -8px #ffb84d;
+  background:linear-gradient(150deg,rgba(255,184,77,.16),rgba(20,10,4,.7))}
+.pt-card.r-myth{border-color:rgba(255,122,168,.8);box-shadow:0 0 22px -8px #ff7aa8;
+  background:linear-gradient(150deg,rgba(255,122,168,.18),rgba(24,6,12,.72))}
+.pt-card.divine{border-color:#ffe98a;box-shadow:0 0 26px -6px #ffe98a;
+  background:linear-gradient(150deg,rgba(255,233,138,.26),rgba(30,20,4,.8))}
+.pt-cost{margin:4px 2px 0;font-size:9.5px;font-weight:800;color:#a99cbd;text-align:center}
+.pt-cost b{color:#ffe9a8}
+.pt-nope{margin:2px;padding:8px;border-radius:10px;text-align:center;font-size:10.5px;font-weight:800;
+  color:#ffd0d8;background:rgba(90,20,36,.5);border:1px dashed rgba(255,138,160,.5)}
+.pt-runlist{display:flex;flex-wrap:wrap;gap:4px}
+.pt-chip{display:inline-flex;align-items:center;gap:3px;padding:3px 7px;border-radius:999px;
+  font-size:9.5px;font-weight:900;color:#fff;background:rgba(0,0,0,.4);
+  border:1px solid color-mix(in srgb,var(--c) 60%,transparent)}
+.pt-chip i{font-style:normal;font-size:8px;color:var(--c);font-weight:900}
+.pt-empty{margin:0;font-size:10px;color:#8d7aa3}
+
+/* 룰렛 */
+.pt-wheelwrap{display:grid;place-items:center;margin-top:2px}
+.pt-wheelwrap canvas{width:min(292px,72vw);height:auto;display:block;
+  filter:drop-shadow(0 10px 22px rgba(0,0,0,.7))}
+.pt-last{min-height:18px;text-align:center;font-size:11px;font-weight:900;color:#e6dbff}
+.pt-last b.win{color:#7bf5a0}
+.pt-last b.lose{color:#ff9aa8}
+.pt-last b.bad{color:#ff9aa8}
+.pt-hist{display:block;margin-top:2px;font-size:9px;font-weight:800;color:#8d7aa3;letter-spacing:.04em}
+.pt-betrow{display:flex;align-items:center;gap:6px}
+.pt-curr{display:grid;grid-template-columns:1fr 1fr;gap:5px;flex:1 1 auto}
+.pt-curr button{padding:7px 4px;border-radius:10px;font-family:inherit;font-size:11px;font-weight:900;
+  cursor:pointer;color:#c9b6dd;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1)}
+.pt-curr button.on{color:#1a0d08;background:linear-gradient(180deg,#ffe9a8,#f2c230);border-color:#ffe9a8}
+.pt-have{flex:0 0 auto;font-size:11px;font-weight:900;color:#ffe9a8;font-variant-numeric:tabular-nums}
+.pt-bets{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+.pt-betb{display:flex;align-items:center;justify-content:center;gap:3px;padding:9px 4px;border-radius:11px;
+  font-family:inherit;font-size:11px;font-weight:900;cursor:pointer;color:#fff;
+  border:1.5px solid transparent;transition:.12s}
+.pt-betb b{font-size:9.5px;opacity:.9}
+.pt-betb.red{background:linear-gradient(180deg,#d63b42,#8c1218);border-color:rgba(255,140,150,.5)}
+.pt-betb.black{background:linear-gradient(180deg,#33343c,#101014);border-color:rgba(200,200,220,.4)}
+.pt-betb.green{background:linear-gradient(180deg,#1f9a52,#0d5a2c);border-color:rgba(140,255,190,.5)}
+.pt-betb.on{box-shadow:0 0 0 2px #ffe98a,0 8px 20px -10px #ffe98a;transform:translateY(-1px)}
+.pt-betb:active{transform:scale(.97)}
+.pt-amt{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.pt-amt button{padding:7px 4px;border-radius:10px;font-family:inherit;font-size:11px;font-weight:900;
+  cursor:pointer;color:#e6dbff;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1)}
+.pt-amt button.on{color:#1a0d08;background:linear-gradient(180deg,#ffe9a8,#f2c230);border-color:#ffe9a8}
+.pt-spin{padding:11px;border-radius:13px;font-family:inherit;font-size:13px;font-weight:900;
+  cursor:pointer;color:#0b0610;letter-spacing:-.02em;
+  background:linear-gradient(100deg,#ffd34d,#f2a12e 60%,#d97b12);
+  border:1.5px solid #ffe9a8;box-shadow:0 10px 24px -14px #ffd34d}
+.pt-spin:disabled{opacity:.55;cursor:default}
+.pt-spin:active:not(:disabled){transform:translateY(1px)}
+.pt-rule{margin:0;text-align:center;font-size:9px;line-height:1.5;color:#8d7aa3}
+.pt-rule b{color:#7bf5a0}
+
+/* 포탈 하단 */
+.pt-foot{display:grid;grid-template-columns:1fr 1.35fr;gap:7px;margin-top:2px}
+.pt-leave{padding:10px;border-radius:12px;font-family:inherit;font-size:11.5px;font-weight:900;
+  cursor:pointer;color:#d8c8ea;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.16)}
+.pt-next{padding:10px;border-radius:12px;font-family:inherit;font-size:12px;font-weight:900;
+  cursor:pointer;color:#0b0610;letter-spacing:-.02em;
+  background:linear-gradient(100deg,#ffe38a,#f2c230 70%,#d9a012);border:1.5px solid #fff3c4;
+  box-shadow:0 10px 24px -14px #ffd34d}
+.pt-leave:active,.pt-next:active{transform:scale(.98)}
+
+/* ============ 🏺 로비 «유물» 탭 ============ */
+.rl-banner{padding:9px 11px;border-radius:12px;font-size:10.5px;font-weight:800;line-height:1.5;
+  color:#fff6cf;background:linear-gradient(120deg,rgba(255,233,138,.18),rgba(120,80,10,.35));
+  border:1.5px solid rgba(255,233,138,.55);box-shadow:0 0 20px -10px #ffe98a}
+.rl-banner.hidden{display:none}
+.rl-banner b{color:#ffe98a}
+.rl-slots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.rl-slotbox{display:flex;flex-direction:column;gap:2px;padding:9px 10px;border-radius:13px;
+  background:rgba(255,255,255,.04);border:1.5px dashed rgba(255,255,255,.16)}
+.rl-slotbox.on{background:linear-gradient(150deg,rgba(255,255,255,.10),rgba(20,10,30,.7));
+  border-style:solid;border-color:color-mix(in srgb,var(--c) 65%,transparent);
+  box-shadow:0 0 18px -10px var(--c)}
+.rl-slotbox:nth-child(3){grid-column:1/-1}
+.rs-lb{font-size:8.5px;font-weight:900;letter-spacing:.1em;color:#8d7aa3}
+.rl-slotbox.on .rs-lb{color:#ffe9a8}
+.rs-nm{font-size:11.5px;font-weight:900;color:#fff;letter-spacing:-.03em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rl-slotbox:not(.on) .rs-nm{color:#7b688f;font-weight:800;font-size:11px}
+.rl-actions{display:flex;flex-direction:column;gap:6px}
+.rl-act{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:13px;
+  background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.10)}
+.rl-act .ra-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.rl-act .ra-tx b{font-size:11.5px;font-weight:900;color:#fff;letter-spacing:-.02em}
+.rl-act .ra-tx span{font-size:9.5px;line-height:1.45;color:#a99cbd}
+.rl-act .ra-tx span b{font-size:9.5px;color:#ffe9a8}
+.rl-btn{flex:0 0 auto;padding:7px 12px;border-radius:10px;font-family:inherit;font-size:11px;font-weight:900;
+  cursor:pointer;color:#0b0610;background:linear-gradient(180deg,#ffe38a,#f2c230);
+  border:1.5px solid #fff3c4}
+.rl-btn:disabled{opacity:.45;cursor:default;background:rgba(255,255,255,.1);color:#a99cbd;border-color:rgba(255,255,255,.15)}
+.rl-btn.on{background:linear-gradient(180deg,#8ff0b6,#3fbf7a);border-color:#b6ffd4}
+.rl-state{flex:0 0 auto;font-size:10px;font-weight:900;color:#c9b6dd}
+.rl-own{display:flex;flex-direction:column;gap:5px}
+.rl-card{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:12px;
+  font-family:inherit;text-align:left;cursor:pointer;color:#e8ddf6;
+  background:linear-gradient(150deg,rgba(255,255,255,.05),rgba(12,6,18,.7));
+  border:1.5px solid rgba(255,255,255,.12);transition:.13s}
+.rl-card.eq{border-color:color-mix(in srgb,var(--c) 70%,transparent);
+  background:linear-gradient(150deg,color-mix(in srgb,var(--c) 18%,transparent),rgba(16,8,24,.8));
+  box-shadow:0 0 18px -10px var(--c)}
+.rl-card:active{transform:scale(.99)}
+.rl-card .rl-ico{font-size:17px;flex:0 0 auto}
+.rl-card .rl-tx{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1 1 auto}
+.rl-card .rl-tx b{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:900;letter-spacing:-.02em;color:#fff}
+.rl-card .rl-tx b em{font-style:normal;font-size:8.5px;padding:1px 5px;border-radius:999px;
+  color:#0b0610;background:var(--c,#b9c6d4)}
+.rl-card .rl-tx span{font-size:9.5px;line-height:1.4;color:#a99cbd}
+.rl-card .rl-slot{flex:0 0 auto;font-size:9.5px;font-weight:900;padding:3px 7px;border-radius:999px;
+  color:#c9b6dd;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16)}
+.rl-card.eq .rl-slot{color:#0f2016;background:linear-gradient(180deg,#8ff0b6,#3fbf7a);border-color:#b6ffd4}
+.rl-card .rl-on{position:absolute;right:10px;top:-7px;font-size:8.5px;font-weight:900;
+  padding:1px 6px;border-radius:999px;color:#3a0000;background:#ffb0b0}
+.rl-card{position:relative}
+.rl-empty{margin:2px;padding:11px;border-radius:12px;text-align:center;font-size:10px;font-weight:800;
+  color:#8d7aa3;border:1.5px dashed rgba(255,255,255,.14)}
+.rl-note{margin:10px 2px 4px;font-size:9.5px;line-height:1.55;color:#8d7aa3}
+.rl-note b{color:#ffe9a8}
+
+/* ============ 🔒 잠금 탭 — 맨 아래 코드창 ============ */
+.lk-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  min-height:52vh;padding:18px 14px;border-radius:18px;text-align:center;
+  background:radial-gradient(circle at 50% 30%,rgba(60,40,90,.5),rgba(10,5,16,.9) 72%);
+  border:1.5px dashed rgba(255,255,255,.14)}
+.lk-ico{font-size:40px;filter:grayscale(.3) drop-shadow(0 6px 16px rgba(0,0,0,.7))}
+.lk-tt{font-size:17px;font-weight:900;color:#c9b6dd;letter-spacing:.02em}
+.lk-sub{margin:0;font-size:11px;font-weight:800;color:#8d7aa3}
+.lk-hold{margin:8px 0 0;font-size:10px;line-height:1.6;color:#7b688f}
+.lk-down{margin-top:auto;padding-top:14px;font-size:9.5px;font-weight:900;color:#ffe9a8;
+  animation:lkNudge 1.4s ease-in-out infinite}
+@keyframes lkNudge{0%,100%{transform:translateY(0);opacity:.7}50%{transform:translateY(4px);opacity:1}}
+.lk-code{margin-top:12px;padding:11px;border-radius:15px;
+  background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.12)}
+.lk-lab{display:block;margin:0 0 5px 2px;font-size:9px;font-weight:900;letter-spacing:.12em;color:#8d7aa3}
+.lk-row{display:flex;gap:6px}
+.lk-in{flex:1 1 auto;min-width:0;padding:9px 11px;border-radius:11px;font-family:inherit;
+  font-size:12px;font-weight:800;color:#fff;background:rgba(8,4,14,.85);
+  border:1.5px solid rgba(255,255,255,.16);outline:none}
+.lk-in::placeholder{color:#6f6083;font-weight:700;font-size:11px}
+.lk-in:focus{border-color:#8fe9ff;box-shadow:0 0 0 2px rgba(143,233,255,.18)}
+.lk-go{flex:0 0 auto;padding:9px 14px;border-radius:11px;font-family:inherit;font-size:12px;
+  font-weight:900;cursor:pointer;color:#0b0610;background:linear-gradient(180deg,#ffe38a,#f2c230);
+  border:1.5px solid #fff3c4}
+.lk-go:active{transform:scale(.96)}
+.lk-msg{margin:7px 2px 0;font-size:10px;font-weight:800;line-height:1.45;color:#8d7aa3}
+.lk-msg.ok{color:#8fe9ff}
+.lk-msg.bad{color:#ff9aa8}
+
+@media (max-width:365px){
+  .pt-head>b{font-size:14px}
+  .pt-tab{font-size:10.5px;padding:7px 4px}
+  .pt-buy b{font-size:11.5px}
+  .pt-betb{font-size:10px;padding:8px 3px}
+  .pt-spin{font-size:12px;padding:10px}
+  .rl-slots{grid-template-columns:1fr}
+  .rl-slotbox:nth-child(3){grid-column:auto}
+}
+@media (max-width:365px){
+  /* 포탈 안 섹션 설명은 좁은 폰에서 숨긴다 (제목만) */
+  .vs-portal .sec-label i{display:none}
+  .vs-portal .sec-label{margin:10px 2px 6px}
+}
+/* 잠금 탭이 «열려 있을 때» 는 흐리지 않게 (잠금 표시는 라벨로만) */
+.ln-btn.lock.on{opacity:1}
+
+/* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
    ============================================================ */
 
@@ -2490,6 +2773,37 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
             </div>
           </div>
         </section>
+
+        <!-- ---------- 4 · 🏺 유물 (#11533) — 전설 2 · 신화 1 장착 ---------- -->
+        <section id="lob-relic" class="lob-pane hidden" aria-label="유물">
+          <div id="rl-banner" class="rl-banner hidden" role="status"></div>
+          <div class="sec-label"><span>장착 칸</span><i>전설 2 · 신화 1 — 장착하면 모든 판에 적용</i></div>
+          <div id="rl-slots" class="rl-slots"></div>
+          <div class="sec-label"><span>특별한 유물</span><i>돌가면은 «사용» 해야 뱀파이어</i></div>
+          <div id="rl-actions" class="rl-actions"></div>
+          <div class="sec-label"><span>보관함</span><i>누르면 장착 / 해제</i></div>
+          <div id="rl-own" class="rl-own"></div>
+          <p id="rl-note" class="rl-note"></p>
+        </section>
+
+        <!-- ---------- 5 · 🔒 잠금 (#11522) — 맨 아래 코드창에 «테스트» ---------- -->
+        <section id="lob-lock" class="lob-pane hidden" aria-label="잠금">
+          <div class="lk-hero">
+            <div class="lk-ico">🔒</div>
+            <b class="lk-tt">잠금</b>
+            <p class="lk-sub">추후 오픈 예정</p>
+            <p class="lk-hold">이 자리는 아직 비어 있다.<br>아래 코드칸에 코드를 넣으면 열린다.</p>
+            <span class="lk-down">↓ 맨 아래에 코드 입력칸이 있다</span>
+          </div>
+          <div class="lk-code">
+            <label class="lk-lab" for="lk-code">코드</label>
+            <div class="lk-row">
+              <input id="lk-code" class="lk-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="코드 입력" aria-label="코드 입력">
+              <button type="button" id="lk-go" class="lk-go">적용</button>
+            </div>
+            <p id="lk-msg" class="lk-msg" role="status"></p>
+          </div>
+        </section>
       </div>
 
       <!-- 옛 선택창(1부 그리드 · 상세 · 상대 목록 · 2:2 편성) — 화면에는 내지 않고
@@ -2544,11 +2858,11 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <button type="button" class="ln-btn ctr on" data-ltab="mode" aria-pressed="true">
         <span class="ln-ico">⚔️</span><span class="ln-lb">모드선택</span>
       </button>
-      <button type="button" class="ln-btn lock" data-ltab="lock1" aria-pressed="false" aria-disabled="true">
-        <span class="ln-ico">🔒</span><span class="ln-lb">잠김</span>
+      <button type="button" class="ln-btn" data-ltab="relic" aria-pressed="false" title="유물 — 전설 2 · 신화 1 장착 (모든 판) (#11533)">
+        <span class="ln-ico">🏺</span><span class="ln-lb">유물</span>
       </button>
-      <button type="button" class="ln-btn lock" data-ltab="lock2" aria-pressed="false" aria-disabled="true">
-        <span class="ln-ico">🔒</span><span class="ln-lb">잠김</span>
+      <button type="button" class="ln-btn lock" data-ltab="lock2" aria-pressed="false" title="잠금 — 맨 아래 코드칸">
+        <span class="ln-ico">🔒</span><span class="ln-lb">잠금</span>
       </button>
     </nav>
     <div id="lob-toast" class="lob-toast" role="status" aria-live="polite"></div>
@@ -2608,10 +2922,20 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
         <span class="vh-chip vh-lv"><i>⭐</i><b id="vs-lv">1</b></span>
         <span class="vh-chip vh-remain" title="이번 웨이브에 남은 적 — 다 잡으면 다음 웨이브"><i>🎯</i><b id="vs-remain">0</b></span>
         <button type="button" id="vs-coin-chip" class="vh-chip vh-coin" title="코인으로 기본 능력치 강화 (상점 열기)"><i>🪙</i><b id="vs-coin">0</b></button>
+        <span class="vh-chip vh-token" title="토큰 — 🌀 포탈에서 유물 뽑기·룰렛에 쓴다"><i>🎟</i><b id="vs-token">0</b></span>
         <button type="button" id="vs-ska" class="vh-chip vh-ska on" aria-pressed="true" title="스킬 자동 시전 켜기/끄기"><i>✦</i><b>스킬자동 ON</b></button>
       </div>
       <div class="vh-xp"><i id="vs-xp"></i><span id="vs-xp-txt">0 / 6</span></div>
       <div class="vh-wavebar" title="이번 웨이브 스폰 진행"><i id="vs-wave-fill"></i><span id="vs-wave-cap">0/0</span></div>
+      <!-- 🏺 유물 버튼 — 가진 유물의 것만 보인다 (#11589) -->
+      <div id="vs-relic-row" class="vh-row vh-relic">
+        <button type="button" id="vs-awkb" class="vh-rb awk hidden" title="각성 — 게이지를 채우면 15초 모든 능력치 상승">
+          <i>⚡</i><b>각성</b><span class="rb-g"><i id="vs-awkfill"></i></span>
+        </button>
+        <button type="button" id="vs-dashb" class="vh-rb dash hidden" title="대시 — 짧게 무적이 되어 빠져나간다"><i>💨</i><b>대시</b></button>
+        <button type="button" id="vs-starb" class="vh-rb star hidden" title="역대 죠죠 소환 — 1판에 한 번"><i>⭐</i><b>소환</b></button>
+        <button type="button" id="vs-ajab" class="vh-rb aja hidden" title="에이자의 적석 — 1회용 완전생물"><i>💎</i><b>100배</b></button>
+      </div>
       <!-- #9721 — 웨이브 시작 10초 뒤에 나타나는 «다음 웨이브» 건너뛰기 -->
       <button type="button" id="vs-skip" class="vs-skip hidden" title="지금 적을 그대로 두고 다음 웨이브 적을 더 부른다">⏭ 다음 웨이브</button>
     </div>
@@ -2885,6 +3209,64 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       </div>
       <div id="vs-chest-list" class="vc-list chest-list"></div>
       <p class="vc-foot">상자를 열었습니다 · 화면을 누르면 이어진다</p>
+    </div>
+  </div>
+
+  <!-- ===== 🌀 유물의 포탈 — 10웨이브 중간보스 뒤 중앙에 열린다 (#11522 · #11604) ===== -->
+  <div id="vs-portal" class="vs-portal hidden" role="dialog" aria-modal="true" aria-label="유물의 포탈">
+    <div class="pt-wrap">
+      <div class="pt-head">
+        <b>🌀 유물의 포탈</b>
+        <span class="pt-res"><i>🎟</i><b id="pt-token">0</b><i>🪙</i><b id="pt-coin">0</b></span>
+        <button type="button" id="pt-close" class="pt-close" aria-label="포탈 나가기">✕</button>
+      </div>
+      <div class="pt-tabs" role="tablist" aria-label="포탈 메뉴">
+        <button type="button" class="pt-tab on" data-pt="draw" role="tab" aria-selected="true">🏺 유물 뽑기</button>
+        <button type="button" class="pt-tab" data-pt="rou" role="tab" aria-selected="false">🎰 룰렛</button>
+      </div>
+
+      <!-- ① 유물 뽑기 -->
+      <div id="pt-draw" class="pt-pane">
+        <div id="pt-odds" class="pt-odds" aria-label="등급별 확률"></div>
+        <div class="pt-buys">
+          <button type="button" id="pt-d1" class="pt-buy"><b>1회 뽑기</b><span><i>🎟</i>1</span></button>
+          <button type="button" id="pt-d10" class="pt-buy ten"><b>10회 뽑기</b><span><i>🎟</i>9</span></button>
+        </div>
+        <div id="pt-result" class="pt-result" aria-live="polite"></div>
+        <div class="sec-label"><span>이번 판에 모은 유물</span><i>일반·희귀·영웅은 이 판에서만</i></div>
+        <div id="pt-runlist" class="pt-runlist"></div>
+      </div>
+
+      <!-- ② 룰렛 -->
+      <div id="pt-rou" class="pt-pane hidden">
+        <div class="pt-wheelwrap"><canvas id="pt-wheel" width="360" height="360" aria-label="룰렛 원판"></canvas></div>
+        <div id="pt-last" class="pt-last" aria-live="polite"></div>
+        <div class="pt-betrow">
+          <div id="pt-curr" class="pt-curr" role="group" aria-label="베팅 재화">
+            <button type="button" data-cur="coin" class="on" aria-pressed="true">🪙 코인</button>
+            <button type="button" data-cur="token" aria-pressed="false">🎟 토큰</button>
+          </div>
+          <span id="pt-have" class="pt-have">🪙 0</span>
+        </div>
+        <div id="pt-bets" class="pt-bets">
+          <button type="button" class="pt-betb red on" data-bet="red" aria-pressed="true">빨강 <b>×2</b></button>
+          <button type="button" class="pt-betb black" data-bet="black" aria-pressed="false">검정 <b>×2</b></button>
+          <button type="button" class="pt-betb green" data-bet="green" aria-pressed="false">초록 <b>×36</b></button>
+        </div>
+        <div id="pt-amt" class="pt-amt" role="group" aria-label="베팅 금액">
+          <button type="button" data-amt="1" class="on">1</button>
+          <button type="button" data-amt="5">5</button>
+          <button type="button" data-amt="10">10</button>
+          <button type="button" data-amt="max">MAX</button>
+        </div>
+        <button type="button" id="pt-spin" class="pt-spin">🎰 걸고 돌리기</button>
+        <p class="pt-rule">표준 37칸 — 빨강 18 · 검정 18 · 초록 <b>0</b> 1칸 · 빨강·검정 ×2 · 초록 ×36</p>
+      </div>
+
+      <div class="pt-foot">
+        <button type="button" id="pt-leave" class="pt-leave">나가기</button>
+        <button type="button" id="pt-next-wave" class="pt-next">다음 웨이브 11 ▶</button>
+      </div>
     </div>
   </div>
 
@@ -29793,6 +30175,14 @@ const VSURV = (function () {
       lv: 1, xp: 0, need: xpNeed(1), queue: 0, cards: null, human: !!human,
       /* 🪙 코인 — 경험치 보석을 먹으면 적에 따라 같이 오르고, 기본 능력치 강화에 쓴다 (#9288) */
       coin: 0, shop: { atk: 0, bas: 0, move: 0, hp: 0, range: 0, multi: 0 },
+      /* 🎟 토큰 (#11604) — 적이 떨어뜨리는 유물 뽑기 재화. 그 판에서만 쓴다 */
+      token: 0,
+      /* 🏺 이번 판 유물 (일반·희귀·영웅은 여기에만 남고 판이 끝나면 사라진다) */
+      relic: {}, relicFx: { atk: 0, as: 0, hp: 0, range: 0, bossAtk: 0, mobAtk: 0 },
+      /* 🏺 유물로 열린 것들 — 각성 · 대시 · 분노 · 소환 · 완전생물 */
+      relicOpen: { awaken: false, dash: false, rage: false, summon: false, creature: false, vampire: false },
+      killStack: 0, dashCd: 0, starUsed: false, ajaT: 0,
+      awkMul: null, awkBuffT: 0,
       /* 🦇 이 모드에는 캐릭터 스킬·각성이 없다 (#9130) — 평타와 방어만 쓴다.
          unlock 은 예전 세이브·온라인 스냅샷 모양을 맞추려고 남겨 둔다(항상 false). */
       noSkill: true,
@@ -29819,7 +30209,9 @@ const VSURV = (function () {
      ② 인원이 많을수록 더 크게 — 2~4인은 같은 경험치를 나눠 받아
         레벨업이 너무 잦았다. 인원당 30%씩 더 든다. */
   function partySize() {
-    return Math.max(1, (V && V.party && V.party.length) || SETUP.n || 1);
+    /* 🏺 역대 죠죠 소환수는 «경험치 몫» 에 넣지 않는다 */
+    const n = V && V.party ? V.party.filter(function (b) { return !b.vsSummon; }).length : 0;
+    return Math.max(1, n || SETUP.n || 1);
   }
   /* 진짜 사람이 조종하는 공인가 — 방장 화면에서 «방장 본인(isPlayer)» 과
      «게스트(vs.remote)» 가 여기 해당한다. 이 공들은 자동 시전이 몸을 끌고 가지 않는다 (#8786). */
@@ -29863,6 +30255,9 @@ const VSURV = (function () {
       /* ☄️ 타커스 «도약 대지강타» 착지 충격파 — 게스트 화면에도 보여 준다 (#10606) */
       shocks: [], shockSeq: 0, shockSeen: 0, hostBounds: null,
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
+      /* 🌀 10웨이브 브루포드가 떨어뜨리는 «중앙 포탈» (#11522) — 적 스폰을 멈추고
+         플레이어가 들어갈 때까지 기다린다. «다음 웨이브» 를 누르면 닫힌다. */
+      portal: null, portalOpen: false, portalDone: false, portalSeq: 0,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
       skipCd: CFG.skipSec, skips: 0,
@@ -29889,6 +30284,8 @@ const VSURV = (function () {
     placeParty(B);
     /* 인원이 정해진 뒤 필요 경험치를 다시 계산한다 (다인일수록 더 든다 · #8764) */
     V.party.forEach(function (b) { b.vs.need = xpNeed(b.vs.lv); });
+    /* 🏺 로비 «유물» 탭에 장착해 둔 전설·신화 — 모든 판에 적용된다 (#11533 · #11604) */
+    applyLobbyRelics();
     snapCamera(B);
     return B;
   }
@@ -29961,6 +30358,8 @@ const VSURV = (function () {
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
     try { closeChest(); } catch (e) {}
+    /* 🌀 포탈 판이 떠 있었으면 닫는다 (#11522) */
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
     const r = $('vs-result'); if (r) r.classList.add('hidden');
     const h = $('vs-hud'); if (h) h.classList.add('hidden');
@@ -30025,7 +30424,7 @@ const VSURV = (function () {
   }
   function foeCount() {
     let n = 0;
-    for (const b of V.B.balls) if (b.vsFoe && !b.dead) n++;
+    for (const b of V.B.balls) if (b.vsFoe && !b.dead && !b.vsCharm) n++;   /* 아군이 된 적은 «남은 적» 이 아니다 */
     return n;
   }
   /* 적이 나오는 자리 (#9026)
@@ -30222,6 +30621,9 @@ const VSURV = (function () {
       knife: !!k.knife, knCd: rnd(.8, 2.4), knWind: 0, knAng: 0,
       snake: !!k.snake, snCd: rnd(1.2, 3.2), snWind: 0
     };
+    /* 🏺 유물 «보스·잡몹에게 주는 피해» — 적이 받는 배율에 얹어 둔다 (#11533) */
+    b.baseTaken = b.takenMul || 1;
+    b.takenMul = b.baseTaken * foeTakenMul(b, V.me || V.party[0]);
     V.foes.push(b);
     B.balls.push(b);
     if (k.midboss) {
@@ -30294,6 +30696,7 @@ const VSURV = (function () {
     if (!V || V.over || V.paused) return false;
     if (V.remote) return false;                    /* 게스트 */
     if (VN.on && !VN.host) return false;           /* 협동 — 방장만 */
+    if (V.portal && !V.portalDone) return false;   /* 🌀 포탈 앞 — 다음 웨이브는 «포탈의 다음 웨이브» 로 (#11522) */
     if (V.wave >= FINAL_WAVE) return false;        /* 30웨이브 — 다음이 없다 */
     if (V.clearT > 0) return false;                /* 이미 CLEAR — 곧 넘어간다 */
     /* 🆕 그 웨이브의 적이 «다 나왔다» 면 10초를 기다리지 않고 바로 (#11379) */
@@ -30407,7 +30810,12 @@ const VSURV = (function () {
       if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
     }
 
-    if (!V.over) {
+    /* 🌀 10웨이브 브루포드 격파 뒤 — «적이 안 나오고 중앙에 포탈» (#11522).
+       포탈을 타고 «다음 웨이브» 를 누를 때까지 웨이브 진행을 통째로 멈춘다.
+       (보물 상자를 먼저 먹든 포탈을 먼저 타든 서로 막지 않는다) */
+    if (V.portal && !V.portalDone) {
+      portalTick(B, dt);
+    } else if (!V.over) {
       /* #9288 — 시간이 아니라 «그 웨이브 적을 다 잡으면» 다음 웨이브.
          배정된 마릿수를 다 스폰하고, 살아 있는 적이 하나도 없으면 클리어. */
       const left = V.waveTotal - V.waveSpawned;
@@ -30476,6 +30884,7 @@ const VSURV = (function () {
     tickElem(B, dt);             /* ⚸🔥☠ 화상·중독 도트 틱 (#11509) */
     updateChest(dt);             /* 🎁 보물 상자 먹기 (#11512) */
     fieldItemTick(dt);           /* 💣🧲 바닥 아이템이 가끔 저절로 생긴다 */
+    relicTick(dt);               /* 🏺 유물로 열린 능력·소환수·아군화된 적의 시계 */
     cleanup();
     sanitizeBalls();             /* 🧱 NaN · 무한 좌표 차단 (#11512) */
     updatePartyUi();
@@ -33429,6 +33838,8 @@ const VSURV = (function () {
 
   function vsFoeControl(B, b, dt) {
     const bx = B.bounds, S = GS.S;
+    /* 🏺 아군이 된 적 (에이자의 적석) — 우리 편을 때리지 않고 다른 적을 쫓아간다 */
+    if (b.vsCharm) { charmControl(B, b, dt); return; }
     /* 🏛 최종보스 DIO (#11281) — 탑 위(0~3)는 제자리·완전 무적, 지상전(4)은 자기 기술,
        도망(5)은 하늘로 날아가는 중 — 이 셋은 엔진의 «쫓아오기·접촉 피해» 를 쓰지 않는다. */
     if (b.kind === 'diofinal' && V.dio && V.dio.b === b) {
@@ -33744,7 +34155,12 @@ const VSURV = (function () {
     const say = function (txt, col) {
       if (B.nums.length < 18) B.nums.push({ x: it.x, y: it.y - 12, vx: 0, vy: -56, life: .95, max: .95, text: txt, color: col, size: 14 });
     };
-    if (it.kind === 'bomb') {
+    if (it.kind === 'token') {
+      /* 🎟 토큰 (#11604) — 유물 뽑기·룰렛에 쓰는 그 판 전용 재화 */
+      addToken(1, it.x, it.y - 10, true);
+      say('🎟 토큰!', '#ffe98a');
+      SFX.play('select');
+    } else if (it.kind === 'bomb') {
       bombBlast(B, p);
       say('💣 폭발!', '#ffb03a');
     } else if (it.kind === 'magnet') {
@@ -33840,6 +34256,10 @@ const VSURV = (function () {
   function elemOnHit(B, target, src, dmg, opt) {
     if (!V || !B || V.remote || B.netGuest) return;
     if (!target || target.dead || !target.vsFoe) return;
+    /* 🎭 뱀파이어 흡혈 (#11533) — 때린 만큼 피가 돌아온다 */
+    if (src && src !== target && !src.dead && src.vs && src.vs.relicOpen && src.vs.relicOpen.vampire) {
+      healBall(B, src, Math.max(1, Math.round(dmg * (src.vs.vamp || .12))));
+    }
     const el = (src && src.vs && src.vs.el) ? src.vs.el : null;
     if (!el) return;
     const LZ = el.zap | 0, LF = el.fire | 0, LP = el.poison | 0;
@@ -34129,7 +34549,8 @@ const VSURV = (function () {
       /* 상자 때문에 멈춘 것이면 다시 흐르게. 레벨업 카드가 떠 있으면 건드리지 않는다 */
       if (V.pausedByChest) {
         V.pausedByChest = false;
-        if (!(V.me && V.me.vs && V.me.vs.cards)) V.paused = false;
+        /* 🌀 포탈 판이 떠 있는 동안에는 상자가 닫혀도 전장을 재개하지 않는다 (#11522) */
+        if (!(V.me && V.me.vs && V.me.vs.cards) && !V.portalOpen) V.paused = false;
       }
     }
   }
@@ -34418,7 +34839,8 @@ const VSURV = (function () {
   function closeCards() {
     const box = $('vs-cards');
     if (box) box.classList.add('hidden');
-    if (V) V.paused = false;
+    /* 🌀 포탈 판이 떠 있으면 카드가 닫혀도 전장은 계속 멈춰 있다 */
+    if (V) V.paused = !!(V.portalOpen || V.pausedByChest);
   }
 
   /* ============================================================
@@ -34536,6 +34958,533 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🏺 유물 · 토큰 · 포탈 (#11604 · #11522 · #11533 · #11589)
+     ------------------------------------------------------------
+     사용자 요청을 그대로 옮긴 것:
+       · 적을 잡으면 «낮은 확률» 로 토큰이 떨어진다 (강적·보스는 높은 확률)
+       · 10웨이브 브루포드를 잡으면 적 스폰이 멈추고 아레나 «중앙» 에 🌀 포탈이 열린다
+       · 포탈에 들어가면 🏺 유물 뽑기(1회 1토큰 · 10회 9토큰)와 🎰 룰렛 도박
+       · 일반·희귀·영웅은 그 판만 / 전설·신화는 로비 «유물» 탭에 남아 모든 판
+       · 신성은 뽑히면 전설~신화를 전부
+     유물 «목록» 은 69b-relics.js 의 RELICS 가 들고 있다 — 여기서는 굴리는 일만 한다.
+     ============================================================ */
+  const RELIC = {
+    tokenDrop: .08,        /* 잡몹이 토큰을 떨어뜨릴 확률 */
+    tokenElite: .34,       /* 강적 */
+    tokenBoss: 1,          /* 중간보스·보스는 반드시 */
+    awkDur: 15,            /* 🏺 각성 — «15초 동안 모든 능력치 상승» (#11589) */
+    ajaDur: 20,            /* 완전생물 지속(초) */
+    charmDur: 18,          /* 아군이 된 적이 버티는 시간(초) */
+    dashCd: 3.2,           /* 대시 쿨(초) */
+    summonN: 6,            /* 역대 죠죠 소환 수 */
+    summonDur: 14,         /* 소환수가 싸우는 시간(초) */
+    cost1: 1, cost10: 9
+  };
+
+  function relicApi() { return (typeof RELICS !== 'undefined' && RELICS) ? RELICS : null; }
+
+  /* 🎟 토큰 — 사람(방장)이 들고 있다. 판이 끝나면 사라진다 */
+  function tokenHold() { return V ? (V.me || V.party[0]) : null; }
+  function addToken(n, x, y, quiet) {
+    const p = tokenHold();
+    if (!p || !p.vs || !n) return 0;
+    p.vs.token = Math.max(0, (p.vs.token | 0) + (n | 0));
+    if (!quiet && V && V.B && V.B.nums.length < 18) {
+      V.B.nums.push({ x: (x == null ? p.x : x), y: (y == null ? p.y - p.r - 10 : y), vx: 0, vy: -52, life: .9, max: .9,
+        text: (n > 0 ? '+' : '') + n + '🎟', color: '#ffe98a', size: 13 });
+    }
+    return p.vs.token;
+  }
+  function tokenNow() { const p = tokenHold(); return (p && p.vs) ? (p.vs.token | 0) : 0; }
+  function spendToken(n) {
+    const p = tokenHold();
+    if (!p || !p.vs || (p.vs.token | 0) < n) return false;
+    p.vs.token = (p.vs.token | 0) - n;
+    return true;
+  }
+
+  /* ---------------- 유물 효과 — 한 곳에서만 해석한다 ----------------
+     RELICS 의 fx 키를 그대로 읽는다. 새 유물은 데이터만 넣으면 여기가 알아서 적용한다. */
+  function applyRelicFx(b, r) {
+    if (!b || !b.vs || !r) return;
+    const fx = r.fx || {}, vs = b.vs;
+    vs.relic[r.id] = (vs.relic[r.id] | 0) + 1;
+    if (fx.atk) { b.atkMul *= 1 + fx.atk; vs.relicFx.atk += fx.atk; }
+    if (fx.as) { vs.cdMul.basic = Math.max(.18, vs.cdMul.basic * (1 - fx.as)); vs.relicFx.as += fx.as; }
+    if (fx.hp) {
+      const add = Math.max(1, Math.round(b.maxHp * fx.hp));
+      b.maxHp += add; b.hp += add; vs.relicFx.hp += fx.hp;
+    }
+    if (fx.range) { vs.reach *= 1 + fx.range; vs.relicFx.range += fx.range; }
+    if (fx.bossAtk) vs.relicFx.bossAtk += fx.bossAtk;
+    if (fx.mobAtk) vs.relicFx.mobAtk += fx.mobAtk;
+    if (fx.token) addToken(fx.token, b.x, b.y - b.r - 8, true);
+    if (fx.awaken) vs.relicOpen.awaken = true;
+    if (fx.killStack) vs.relicOpen.killStack = true;
+    if (fx.dash) vs.relicOpen.dash = true;
+    if (fx.vamp) { vs.relicOpen.vampire = true; vs.vamp = Math.max(vs.vamp || 0, fx.vamp); }
+    if (fx.rage) vs.relicOpen.rage = true;
+    if (fx.summon) vs.relicOpen.summon = true;
+    if (fx.creature) vs.relicOpen.creature = true;
+  }
+
+  /* 보스·잡몹 추가 피해 — 적이 받는 배율에 얹는다 (적이 만든 뒤에 바뀌어도 다시 훑는다) */
+  function foeTakenMul(f, p) {
+    if (!f || !p || !p.vs) return 1;
+    const fx = p.vs.relicFx || {};
+    if ((f.boss || f.midboss) && fx.bossAtk) return 1 + fx.bossAtk;
+    if (!f.boss && !f.midboss && !f.elite && fx.mobAtk) return 1 + fx.mobAtk;
+    return 1;
+  }
+  function refreshFoeMul() {
+    if (!V) return;
+    const p = tokenHold();
+    if (!p || !p.vs) return;
+    for (const f of V.foes) {
+      if (f.dead) continue;
+      f.takenMul = (f.baseTaken || 1) * foeTakenMul(f, p);
+    }
+  }
+
+  /* 로비에서 장착해 둔 전설·신화 — 판이 시작될 때 모든 우리 편에게 */
+  function applyLobbyRelics() {
+    const A = relicApi();
+    if (!V || !A) return;
+    V.keepApplied = V.keepApplied || {};
+    A.equipped().forEach(function (id) {
+      const r = A.get(id);
+      if (!r) return;
+      /* 🎭 돌가면 — «사용» 을 켰을 때만 뱀파이어 효과가 붙는다 */
+      if (id === 'm_mask' && !A.maskOn()) return;
+      V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+      V.keepApplied[id] = 1;
+    });
+    refreshFoeMul();
+  }
+
+  /* ---------------- 뽑기 ---------------- */
+  function grantRelic(r) {
+    if (!r || !V) return null;
+    const A = relicApi();
+    const rr = A.rarityOf(r.id);
+    const keep = A.isKeep(r.id);
+    let applied = false, equippedNow = false;
+    V.keepApplied = V.keepApplied || {};
+    const fresh = !(V.keepApplied[r.id]);
+    if (keep) {
+      A.grant(r.id);
+      /* 자리가 비어 있으면 바로 장착 — 이번 판에도, 앞으로의 판에도 */
+      const slotFree = (r.r === 'legend')
+        ? (A.equippedLegend().length < 2 && A.equippedLegend().indexOf(r.id) < 0)
+        : (r.r === 'myth' && !A.equippedMyth());
+      if (slotFree && !A.clash(A.equippedMyth() || '', r.id)) { A.equip(r.id); equippedNow = true; }
+      if (r.id === 'm_mask' && !A.maskOn()) {
+        /* 돌가면은 «장착만» 으로는 효과가 없다 — 사용(뱀파이어)까지 켜야 붙는다 */
+        applied = false;
+      } else if (fresh) {
+        V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+        V.keepApplied[r.id] = 1;
+        applied = true;
+      }
+    } else {
+      V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+      applied = true;
+    }
+    if (applied) refreshFoeMul();
+    const B = V.B, S = GS.S;
+    const me = tokenHold();
+    if (me) {
+      addFx(B, { t: 'ring', x: me.x, y: me.y, r: me.r * .6, r2: me.r * 4.4, life: .55, dur: .55, color: rr.col, w: 4 * S });
+      sparks(B, me.x, me.y, 18, rr.col, 1.5);
+    }
+    return { id: r.id, r: r.r, rar: rr.nm, col: rr.col, nm: r.nm, ico: r.ico, d: r.d,
+      keep: keep, applied: applied, equipped: equippedNow };
+  }
+
+  /* 신성 — «모든 전설 ~ 신화 유물을 전부 획득» */
+  function divineGrant() {
+    const A = relicApi();
+    if (!A || !V) return { r: 'divine', divine: true, got: [] };
+    A.grantAll();
+    V.keepApplied = V.keepApplied || {};
+    const got = [];
+    A.LIST.forEach(function (r) {
+      if (!A.RARITY[r.r].keep || r.r === 'divine') return;
+      got.push(r.id);
+      if (r.id === 'm_mask') return;               /* 돌가면은 «사용» 해야 뱀파이어 */
+      if (V.keepApplied[r.id]) return;
+      V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+      V.keepApplied[r.id] = 1;
+    });
+    refreshFoeMul();
+    const B = V.B, S = GS.S, me = tokenHold();
+    if (me) {
+      B.flash = Math.max(B.flash, .3); B.flashColor = '#ffe98a';
+      addFx(B, { t: 'ring', x: me.x, y: me.y, r: me.r, r2: me.r * 7, life: .8, dur: .8, color: '#ffe98a', w: 6 * S });
+      sparks(B, me.x, me.y, 40, '#ffe98a', 2.2);
+    }
+    SFX.play('win');
+    UI.banner('✨ 신성 강림 — 전설~신화 전부 획득!', 2200);
+    return { r: 'divine', divine: true, got: got };
+  }
+
+  function relicDraw(n) {
+    if (!V || V.over) return { ok: false, msg: '지금은 뽑을 수 없습니다' };
+    const A = relicApi();
+    if (!A) return { ok: false, msg: '유물 목록을 읽지 못했습니다' };
+    const times = (n | 0) >= 10 ? 10 : Math.max(1, n | 0);
+    const cost = times >= 10 ? RELIC.cost10 : RELIC.cost1 * times;
+    if (tokenNow() < cost) {
+      SFX.play('ui');
+      return { ok: false, msg: '🎟 토큰이 모자랍니다 — ' + cost + '개 필요 (지금 ' + tokenNow() + '개)', need: cost, have: tokenNow() };
+    }
+    spendToken(cost);
+    const list = [];
+    for (let i = 0; i < times; i++) {
+      const roll = A.roll();
+      if (roll.divine) { list.push(divineGrant()); continue; }
+      const r = A.get(roll.id);
+      if (!r) continue;
+      const got = grantRelic(r);
+      if (got) list.push(got);
+    }
+    SFX.play('buff');
+    updateHud();
+    return { ok: true, cost: cost, token: tokenNow(), list: list };
+  }
+
+  /* 이번 판에 모은 유물 목록 — 포탈 UI 가 보여 준다 */
+  function relicRunList() {
+    const A = relicApi();
+    const p = tokenHold();
+    if (!A || !p || !p.vs) return [];
+    const out = [];
+    Object.keys(p.vs.relic).forEach(function (id) {
+      const r = A.get(id);
+      if (!r) return;
+      const rr = A.rarityOf(id);
+      out.push({ id: id, nm: r.nm, ico: r.ico, d: r.d, r: r.r, rar: rr.nm, col: rr.col, n: p.vs.relic[id] | 0 });
+    });
+    out.sort(function (a, b) { return A.ORDER.indexOf(b.r) - A.ORDER.indexOf(a.r); });
+    return out;
+  }
+
+  /* ---------------- 🌀 포탈 ---------------- */
+  function portalOf() { return V ? V.portal : null; }
+  function openPortalGate(B, from) {
+    if (!V || V.over || V.portal) return null;
+    const bx = B.bounds;
+    const c = { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    V.portal = { x: c.x, y: c.y, r: 84 * GS.S, t: 0, from: from ? from.char.name : '', wave: V.wave };
+    V.portalDone = false;
+    V.portalOpen = false;
+    V.clearT = 0;                      /* «WAVE CLEAR → 다음 웨이브» 로 넘어가지 않게 */
+    const S = GS.S;
+    addFx(B, { t: 'ring', x: c.x, y: c.y, r: 10 * S, r2: 150 * S, life: .8, dur: .8, color: '#c9a6ff', w: 6 * S });
+    addFx(B, { t: 'shockwave', x: c.x, y: c.y, r: 190 * S, life: .7, dur: .7, color: '#a86bff' });
+    sparks(B, c.x, c.y, 30, '#d9b3ff', 1.8);
+    B.flash = Math.max(B.flash, .26); B.flashColor = '#c9a6ff';
+    UI.banner('🌀 중앙에 포탈이 열렸다 — 들어가라!', 2200);
+    SFX.play('buff');
+    return V.portal;
+  }
+  function portalTick(B, dt) {
+    const pt = V.portal;
+    if (!pt || V.portalOpen) return;
+    pt.t += dt;
+    if (V.t - (V.portalHintT || -9) > 5) {
+      V.portalHintT = V.t;
+      if (V.party[0] && !V.party[0].dead) UI.banner('🌀 포탈 — 아레나 가운데로', 1100);
+    }
+    /* 🎁 포탈 «바로 앞» 에 아직 안 연 보물 상자가 있으면 상자를 먼저 연다 (#11522).
+       브루포드는 중앙 근처에서 쓰러질 때가 많아, 상자와 포탈이 겹쳐도
+       «상자를 먼저 먹든 포탈을 먼저 타든» 막히지 않게 하는 장치.
+       (멀리 떨어진 상자는 상관없다 — 포탈에 들어가면 그냥 열린다) */
+    const S = GS.S;
+    if (V.chest && !V.chest.got && Math.hypot(V.chest.x - pt.x, V.chest.y - pt.y) < pt.r + 120 * S) return;
+    /* «나가기» 로 닫은 뒤에는 한 번 멀어져야 다시 들어간다 — 서 있는 채로 계속 열리지 않게 */
+    let inside = false, near = false;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+      if (d < pt.r) inside = true;
+      if (d < pt.r + 48 * S) near = true;
+    }
+    if (!near) V.portalArmed = true;
+    if (inside && V.portalArmed !== false) { V.portalArmed = false; enterPortal(); }
+  }
+  function enterPortal() {
+    if (!V || !V.portal || V.portalOpen || V.over) return false;
+    V.portalOpen = true;
+    V.paused = true;
+    V.pausedByPortal = true;
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.open) PORTAL_UI.open(); } catch (e) {}
+    SFX.play('select');
+    return true;
+  }
+  /* 나가기 — 포탈은 그대로 (다시 들어갈 수 있다) / 다음 웨이브 — 11웨이브 재개 */
+  function leavePortal(goNext) {
+    if (!V) return false;
+    V.portalOpen = false;
+    V.portalArmed = false;          /* 한 번 멀어져야 다시 들어간다 */
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    if (V.pausedByPortal) {
+      V.pausedByPortal = false;
+      if (!(V.me && V.me.vs && V.me.vs.cards) && !V.pausedByChest) V.paused = false;
+    }
+    if (goNext) {
+      V.portal = null;
+      V.portalDone = true;
+      if (!V.over) nextWave();
+    }
+    updateHud();
+    return true;
+  }
+
+  /* ---------------- 🏺 판 안에서 쓰는 유물 능력 ---------------- */
+  function relicDash() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || !p.vs.relicOpen.dash || V.over) return false;
+    if (p.vs.dashCd > 0) return false;
+    p.vs.dashCd = RELIC.dashCd;
+    let dx = 0, dy = 0;
+    try { dx = INPUT.x || 0; dy = INPUT.y || 0; } catch (e) {}
+    if (!dx && !dy) { dx = Math.cos(p.face); dy = Math.sin(p.face); }
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l; dy /= l;
+    p.invulnT = Math.max(p.invulnT, .45);
+    pushBall(p, dx, dy, 1180 * GS.S);
+    const B = V.B, S = GS.S;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .5, r2: p.r * 3.2, life: .34, dur: .34, color: '#8fe9ff', w: 3 * S });
+    sparks(B, p.x, p.y, 12, '#dff4ff', 1.4);
+    SFX.play('whiff');
+    return true;
+  }
+  function relicAwaken() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || !p.vs.relicOpen.awaken || V.over) return false;
+    if (p.awkT > 0) return false;
+    if (p.awk < AWK.max - .01) return false;
+    const S = GS.S, B = V.B;
+    p.awk = 0;
+    p.awkT = RELIC.awkDur;                       /* 엔진이 피해 +25% · 이동 +18% 를 얹는다 */
+    p.buffAtkT = RELIC.awkDur;
+    p.buffSpdT = RELIC.awkDur;
+    if (p.vs.awkMul == null) {
+      p.vs.awkMul = p.vs.cdMul.basic;
+      p.vs.cdMul.basic = Math.max(.18, p.vs.cdMul.basic * .55);
+    }
+    /* «모든 능력치» — 사거리까지 조금 늘렸다가 끝나면 되돌린다 */
+    if (p.vs.awkReach == null) {
+      p.vs.awkReach = p.vs.reach;
+      p.vs.reach *= 1.2;
+    }
+    p.vs.awkBuffT = RELIC.awkDur;
+    B.flash = Math.max(B.flash, .22); B.flashColor = '#d9b3ff';
+    B.shake = Math.max(B.shake, 10 * S);
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .7, r2: p.r * 5.4, life: .62, dur: .62, color: '#d9b3ff', w: 5 * S });
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * 1.2, r2: p.r * 3.6, life: .46, dur: .46, color: '#ffe38a', w: 3 * S });
+    sparks(B, p.x, p.y, 30, '#d9b3ff', 1.9);
+    UI.banner('⚡ 각성 — 15초 모든 능력치 상승!', 1500);
+    SFX.play('go');
+    updateHud();
+    return true;
+  }
+  /* ⭐ 역대 죠죠 소환 — 1판에 한 번 */
+  function relicSummon() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || !p.vs.relicOpen.summon || p.vs.starUsed || V.over) return false;
+    p.vs.starUsed = true;
+    const B = V.B, S = GS.S;
+    /* 역대 죠죠 — 1부 죠나단부터 6부 죠린까지 (2부는 joseph2) */
+    const pool = ['jonathan', 'joseph2', 'jotaro', 'josuke', 'giorno', 'jolyne'].filter(function (id) {
+      return typeof CHAR_BY_ID !== 'undefined' && CHAR_BY_ID[id];
+    });
+    let n = 0;
+    pool.slice(0, RELIC.summonN).forEach(function (id, i) {
+      const a = spawnBall(B, id, { team: 0, isPlayer: false });
+      if (!a) return;
+      a.vsAlly = true;
+      a.vsSummon = true;
+      a.summonT = RELIC.summonDur;
+      a.r = a.char.r * S;
+      a.hp = a.maxHp = a.char.hp;
+      vsInit(a, false);
+      a.awkCineSeen = true;
+      const ang = -Math.PI / 2 + (i / Math.max(1, pool.length)) * TAU;
+      a.x = clamp(p.x + Math.cos(ang) * 62 * S, B.bounds.x + a.r, B.bounds.x + B.bounds.w - a.r);
+      a.y = clamp(p.y + Math.sin(ang) * 62 * S, B.bounds.y + a.r, B.bounds.y + B.bounds.h - a.r);
+      a.vx = 0; a.vy = 0;
+      a.invulnT = 1.2;
+      B.balls.push(a);
+      V.party.push(a);
+      addFx(B, { t: 'ring', x: a.x, y: a.y, r: a.r * .5, r2: a.r * 3, life: .5, dur: .5, color: a.char.color, w: 3 * S });
+      n++;
+    });
+    B.flash = Math.max(B.flash, .24); B.flashColor = '#ffe38a';
+    UI.banner('⭐ 역대 죠죠 강림! ' + n + '인', 1700);
+    SFX.play('go');
+    updatePartyUi();
+    return n;
+  }
+  /* 💎 에이자의 적석 — 1회용 완전생물 */
+  function relicCreature() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || V.over) return { ok: false, msg: '' };
+    const A = relicApi();
+    if (!A || !A.own('m_aja')) return { ok: false, msg: '💎 에이자의 적석이 없습니다' };
+    /* 판 안에서 이미 썼는가 */
+    if (p.vs.ajaUsed) return { ok: false, msg: '이번 판에 이미 사용했습니다' };
+    const res = A.useAja();
+    if (!res.ok) return res;
+    p.vs.ajaUsed = true;
+    p.vs.ajaT = RELIC.ajaDur;
+    p.vs.ajaSave = { atk: p.atkMul, hp: p.maxHp, spd: p.spdMul, reach: p.vs.reach, cd: p.vs.cdMul.basic,
+      rage: (p.vs.rageMul || 1), awkMul: p.vs.awkMul, awkReach: p.vs.awkReach };   /* 끝나면 이 배율로 되돌린다 */
+    p.atkMul = p.vs.ajaSave.atk * 100;
+    p.maxHp = Math.max(1, Math.round(p.vs.ajaSave.hp * 100));
+    p.hp = p.maxHp;
+    p.spdMul = p.vs.ajaSave.spd * 1.8;
+    p.vs.reach = p.vs.ajaSave.reach * 2.5;
+    p.vs.cdMul.basic = Math.max(.1, p.vs.ajaSave.cd * .3);
+    p.invulnT = Math.max(p.invulnT, 2.0);
+    const n = charmNear(p, 620 * GS.S);
+    const B = V.B, S = GS.S;
+    B.flash = Math.max(B.flash, .4); B.flashColor = '#ffe98a';
+    B.shake = Math.max(B.shake, 16 * S);
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: 640 * S, life: .9, dur: .9, color: '#ffe98a', w: 8 * S });
+    addFx(B, { t: 'shockwave', x: p.x, y: p.y, r: 680 * S, life: .8, dur: .8, color: '#ffe98a' });
+    sparks(B, p.x, p.y, 40, '#fff6cf', 2.4);
+    UI.banner('💎 완전생물 — 모든 능력치 100배! ' + (n ? '적 ' + n + '명 아군화' : ''), 2200);
+    SFX.play('win');
+    updateHud();
+    return { ok: true, charmed: n, left: res.left };
+  }
+  /* 주변의 적을 아군으로 — 아군이 된 적은 다른 적을 공격한다 */
+  function charmNear(p, radius) {
+    if (!V) return 0;
+    let n = 0;
+    for (const f of V.foes) {
+      if (f.dead || f.vsCharm) continue;
+      if (Math.hypot(f.x - p.x, f.y - p.y) > radius + f.r) continue;
+      f.vsCharm = true;
+      f.charmT = RELIC.charmDur;
+      f.team = 0;
+      f.invulnT = 1e6;              /* 아군이 된 몸은 우리 공격에 맞지 않는다 */
+      f.stun = 0; f.vsBind = null; f.vsChain = null;
+      f.bp = null; f.dashPhase = null; f.swingT = 0; f.tongT = 0; f.jz = 0;
+      f.touchCd = .4;
+      n++;
+      addFx(V.B, { t: 'ring', x: f.x, y: f.y, r: f.r * .5, r2: f.r * 3, life: .5, dur: .5, color: '#ffe98a', w: 3 * GS.S });
+    }
+    if (n) refreshFoeMul();
+    return n;
+  }
+  /* 아군이 된 적 — 다른 적을 쫓아가 때린다 */
+  function charmControl(B, b, dt) {
+    b.touchCd = Math.max(0, (b.touchCd || 0) - dt);
+    let tgt = null, bd = Infinity;
+    for (const f of V.foes) {
+      if (f === b || f.dead || f.vsCharm) continue;
+      const d = dist2(b.x, b.y, f.x, f.y);
+      if (d < bd) { bd = d; tgt = f; }
+    }
+    const S = GS.S;
+    let tx = 0, ty = 0;
+    if (tgt) {
+      const d = Math.sqrt(bd) || 1;
+      tx = (tgt.x - b.x) / d; ty = (tgt.y - b.y) / d;
+      b.face = Math.atan2(ty, tx);
+      if (d < tgt.r + b.r + 4 && b.touchCd <= 0) {
+        b.touchCd = .7;
+        dealDamage(B, tgt, Math.max(3, Math.round(b.dmg * 1.8)), b,
+          { raw: true, noHamon: true, noElem: true, tag: 'charm', silent: true, kill: 1 });
+        sparks(B, tgt.x, tgt.y, 6, '#ffe98a', .9);
+      }
+    } else {
+      const lead = V.party[0];
+      if (lead && !lead.dead) {
+        const d = Math.hypot(lead.x - b.x, lead.y - b.y) || 1;
+        if (d > 90 * S) { tx = (lead.x - b.x) / d; ty = (lead.y - b.y) / d; }
+      }
+    }
+    const spd = b.spd * S * 1.15;
+    const k = Math.min(1, dt * 5);
+    b.vx += (tx * spd - b.vx) * k;
+    b.vy += (ty * spd - b.vy) * k;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const bx = B.bounds, r = b.r;
+    b.x = clamp(b.x, bx.x + r, bx.x + bx.w - r);
+    b.y = clamp(b.y, bx.y + r, bx.y + bx.h - r);
+  }
+
+  /* 유물로 열린 것들의 시계 — 매 프레임 */
+  function relicTick(dt) {
+    if (!V) return;
+    const me = V.me || V.party[0];
+    /* 💨 대시 쿨 */
+    for (const b of V.party) {
+      if (b.vs && b.vs.dashCd > 0) b.vs.dashCd = Math.max(0, b.vs.dashCd - dt);
+    }
+    /* 🏺 각성 — 15초가 끝나면 평타 속도를 원래대로 */
+    if (me && me.vs && me.vs.awkBuffT > 0) {
+      me.vs.awkBuffT = Math.max(0, me.vs.awkBuffT - dt);
+      if (me.vs.awkBuffT <= 0 && me.vs.awkMul != null) {
+        me.vs.cdMul.basic = me.vs.awkMul;
+        me.vs.awkMul = null;
+        if (me.vs.awkReach != null) { me.vs.reach = me.vs.awkReach; me.vs.awkReach = null; }
+      }
+    }
+    /* ⭐ 죠스타 가문의 증표 — «분노»: 체력이 낮을수록 강해진다 (최대 +80%) */
+    if (me && me.vs && me.vs.relicOpen.rage && !me.dead) {
+      const ratio = clamp(me.hp / Math.max(1, me.maxHp), 0, 1);
+      const want = 1 + (1 - ratio) * .8;
+      const cur = me.vs.rageMul || 1;
+      me.atkMul *= want / cur;
+      me.vs.rageMul = want;
+    }
+    /* 💎 완전생물 — 시간이 다 되면 원래 몸으로 */
+    if (me && me.vs && me.vs.ajaT > 0) {
+      me.vs.ajaT = Math.max(0, me.vs.ajaT - dt);
+      if (me.vs.ajaT <= 0 && me.vs.ajaSave) {
+        me.atkMul = me.vs.ajaSave.atk;
+        me.maxHp = me.vs.ajaSave.hp;
+        me.hp = Math.min(me.hp, me.maxHp);
+        me.spdMul = me.vs.ajaSave.spd;
+        me.vs.reach = me.vs.ajaSave.reach;
+        me.vs.cdMul.basic = me.vs.ajaSave.cd;
+        me.vs.rageMul = me.vs.ajaSave.rage || 1;   /* 분노 배율도 같이 되돌린다 */
+        me.vs.ajaSave = null;
+        UI.banner('💎 완전생물 종료', 1100);
+      }
+    }
+    /* ⭐ 소환수 — 시간이 다 되면 돌아간다 */
+    for (let i = V.party.length - 1; i >= 0; i--) {
+      const b = V.party[i];
+      if (!b.vsSummon) continue;
+      b.summonT = (b.summonT || 0) - dt;
+      if (b.summonT > 0 && !b.dead) continue;
+      V.party.splice(i, 1);
+      const k = V.B.balls.indexOf(b);
+      if (k >= 0) V.B.balls.splice(k, 1);
+      addFx(V.B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2, life: .35, dur: .35, color: b.char.color });
+      updatePartyUi();
+    }
+    /* 🌀 아군이 된 적 — 시간이 다 되면 사라진다 */
+    for (let i = V.foes.length - 1; i >= 0; i--) {
+      const f = V.foes[i];
+      if (!f.vsCharm) continue;
+      f.charmT = (f.charmT || 0) - dt;
+      if (f.charmT > 0 && !f.dead) continue;
+      f.dead = true;
+      const k = V.B.balls.indexOf(f);
+      if (k >= 0) V.B.balls.splice(k, 1);
+      V.foes.splice(i, 1);
+      addFx(V.B, { t: 'poof', x: f.x, y: f.y, r: f.r * 2.2, life: .32, dur: .32, color: '#ffe98a' });
+    }
+  }
+
+  /* ============================================================
      HUD
      ============================================================ */
   function fmtTime(t) {
@@ -34552,8 +35501,9 @@ const VSURV = (function () {
     const wEl = $('vs-wave'); if (wEl) wEl.textContent = String(V.wave);
     const kEl = $('vs-kill'); if (kEl) kEl.textContent = String(V.kills);
     const lEl = $('vs-lv'); if (lEl && p) lEl.textContent = String(p.vs.lv);
-    /* 🪙 코인 · 남은 적 (#9288) */
+    /* 🪙 코인 · 🎟 토큰 · 남은 적 (#9288 · #11604) */
     const cEl = $('vs-coin'); if (cEl && p) cEl.textContent = String(p.vs.coin | 0);
+    const tk = $('vs-token'); if (tk && p) tk.textContent = String(p.vs.token | 0);
     const rEl = $('vs-remain');
     if (rEl) {
       /* 🏛 30웨이브 DIO — «이번 군단에 남은 적» 을 그대로 보여 준다 (#11281) */
@@ -34579,6 +35529,54 @@ const VSURV = (function () {
     syncButtons();
     syncSkillToggle();
     syncSpecialBtn();            /* ⚔️ 특수 능력 버튼 — 이름 · 쿨 · 게이지 (#9842) */
+    syncRelicHud();              /* 🏺 유물 버튼 — 각성 · 대시 · 소환 · 완전생물 (#11589) */
+  }
+
+  /* 🏺 유물 HUD — 가진 유물의 버튼만 보인다 */
+  function syncRelicHud() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || !p.vs) return;
+    const ro = p.vs.relicOpen || {};
+    const A = relicApi();
+    const show = function (id, on) {
+      const el = $(id);
+      if (!el) return null;
+      if (el.classList.contains('hidden') !== !on) el.classList.toggle('hidden', !on);
+      return el;
+    };
+    /* ⚡ 각성 — 게이지를 채우면 불이 들어온다 */
+    const aw = show('vs-awkb', !!ro.awaken);
+    if (aw) {
+      const fill = $('vs-awkfill');
+      if (fill) fill.style.width = clamp(p.awkT > 0 ? p.awkT / RELIC.awkDur : p.awk / AWK.max, 0, 1) * 100 + '%';
+      const ready = p.awkT <= 0 && p.awk >= AWK.max - .01;
+      if (aw.classList.contains('ready') !== ready) aw.classList.toggle('ready', ready);
+      const on = p.awkT > 0;
+      if (aw.classList.contains('on') !== on) aw.classList.toggle('on', on);
+    }
+    /* 💨 대시 — 쿨이 돌면 흐려진다 */
+    const db = show('vs-dashb', !!ro.dash);
+    if (db) {
+      const cd = p.vs.dashCd || 0;
+      const cool = cd > 0;
+      if (db.classList.contains('cool') !== cool) db.classList.toggle('cool', cool);
+      const b = db.querySelector('b');
+      if (b) b.textContent = cool ? cd.toFixed(1) + 's' : '대시';
+    }
+    /* ⭐ 역대 죠죠 소환 — 1판에 한 번 */
+    const sb = show('vs-starb', !!ro.summon);
+    if (sb) {
+      const used = !!p.vs.starUsed;
+      if (sb.classList.contains('cool') !== used) sb.classList.toggle('cool', used);
+      const b = sb.querySelector('b');
+      if (b) b.textContent = used ? '사용됨' : '소환';
+    }
+    /* 💎 에이자의 적석 — 1회용 */
+    const ab = show('vs-ajab', !!(A && A.own('m_aja') && !p.vs.ajaUsed));
+    if (ab) {
+      const on = p.vs.ajaT > 0;
+      if (ab.classList.contains('on') !== on) ab.classList.toggle('on', on);
+    }
   }
 
   /* #9721 — «다음 웨이브» 건너뛰기 칩 보이기/숨기기.
@@ -34651,11 +35649,12 @@ const VSURV = (function () {
     if (!V) return;
     const box = $('vs-party');
     if (!box) return;
-    if (V.party.length <= 1) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    const list = V.party.filter(function (b) { return !b.vsSummon; });   /* 소환수는 칩으로 세지 않는다 */
+    if (list.length <= 1) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.classList.remove('hidden');
     /* 처음 한 번만 만든다 */
-    if (box.children.length !== V.party.length) {
-      box.innerHTML = V.party.map(function (b, i) {
+    if (box.children.length !== list.length) {
+      box.innerHTML = list.map(function (b, i) {
         return '<div class="vp-chip" data-i="' + i + '" style="--c:' + b.char.color + '">' +
           '<span class="vp-av"><img alt="" src="' + ((typeof AVATARS !== 'undefined' && AVATARS[b.char.id]) || '') + '"></span>' +
           '<span class="vp-meta"><b>' + (b === (V.me || V.party[0]) ? '나' : (b.char.short || b.char.name)) + '<i class="vp-lv"></i></b>' +
@@ -34663,7 +35662,7 @@ const VSURV = (function () {
       }).join('');
     }
     [...box.children].forEach(function (el, i) {
-      const b = V.party[i];
+      const b = list[i];
       if (!b) return;
       const hp = el.querySelector('.vp-hp i');
       if (hp) hp.style.width = clamp(b.hp / b.maxHp, 0, 1) * 100 + '%';
@@ -34698,6 +35697,9 @@ const VSURV = (function () {
     V.paused = false;
     closeCards();
     closeShop();
+    /* 🌀 포탈 판이 떠 있었으면 함께 닫는다 */
+    V.portalOpen = false;
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
     const B = V.B;
     B.over = true;                    /* 추가 피해·스킬 정지 */
     const p = V.me || V.party[0];
@@ -34792,7 +35794,8 @@ const VSURV = (function () {
       const pulse = .7 + .3 * Math.sin(it.t * 6);
       const fade = it.life < 3 ? .35 + .65 * Math.abs(Math.sin(it.life * 6)) : 1;
       const kind = it.kind || 'heart';
-      const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff' : '#7bf5a0';
+      const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff'
+        : kind === 'token' ? '#ffe98a' : '#7bf5a0';
       const r0 = 14 * S;
       c.save();
       c.globalAlpha = fade;
@@ -34834,6 +35837,31 @@ const VSURV = (function () {
         c.strokeStyle = '#5f8fb5'; c.lineWidth = 2 * S; c.stroke();
         c.strokeStyle = '#1c3d55'; c.lineWidth = 1.8 * S; c.lineCap = 'round';
         c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r0 * .55); c.moveTo(0, 0); c.lineTo(r0 * .42, r0 * .18); c.stroke();
+      } else if (kind === 'token') {
+        /* 🎟 토큰 (#11604) — 금빛 육각 동전 + 별. 유물 뽑기에 쓰는 재화 */
+        const r1 = r0 * .95;
+        c.fillStyle = '#3a2a08';
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + i * TAU / 6;
+          const px = Math.cos(a) * r1, py = Math.sin(a) * r1;
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        c.closePath(); c.fill();
+        const tg = c.createLinearGradient(0, -r1, 0, r1);
+        tg.addColorStop(0, '#ffe98a'); tg.addColorStop(.55, '#f2c230'); tg.addColorStop(1, '#a86b12');
+        c.fillStyle = tg;
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + i * TAU / 6;
+          const px = Math.cos(a) * (r1 - 1.4 * S), py = Math.sin(a) * (r1 - 1.4 * S);
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        c.closePath(); c.fill();
+        c.fillStyle = 'rgba(60,40,0,.72)';
+        c.font = '900 ' + (r0 * .95).toFixed(1) + 'px system-ui,sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('T', 0, r0 * .04);
       } else {
         /* 💖 회복 — 빨간 하트 */
         c.fillStyle = '#ff5d7a';
@@ -34887,6 +35915,71 @@ const VSURV = (function () {
      바닥에 놓인 상자 + 하늘로 솟는 빛기둥. 상자가 «화면 밖» 에 있으면
      화면 가장자리에 🎁 화살표를 띄운다 (놓치지 않게).
      ============================================================ */
+  /* ============================================================
+     🌀 중앙 포탈 그림 (#11522)
+     ------------------------------------------------------------
+     10웨이브 브루포드를 잡으면 아레나 «정중앙» 에 열린다. 들어가면
+     유물 뽑기·룰렛 판(HTML)이 뜨므로, 여기서는 «여기로 오라» 는 빛만 그린다.
+     ============================================================ */
+  function drawPortal(c, B) {
+    const pt = V && V.portal;
+    if (!pt || V.portalOpen) return;
+    const S = GS.S, t = pt.t || 0;
+    const pulse = .78 + .22 * Math.sin(t * 3.4);
+    const x = pt.x, y = pt.y, R = pt.r;
+    c.save();
+    /* 1) 바닥 고리 */
+    c.globalAlpha = .5 * pulse;
+    c.strokeStyle = '#c9a6ff'; c.lineWidth = 3 * S;
+    c.beginPath(); c.ellipse(x, y + R * .34, R * 1.06, R * .42, 0, 0, TAU); c.stroke();
+    /* 2) 위로 솟는 빛기둥 */
+    const h = R * 3.4;
+    const g = c.createLinearGradient(x, y - h, x, y + R * .3);
+    g.addColorStop(0, 'rgba(201,166,255,0)');
+    g.addColorStop(.6, 'rgba(201,166,255,' + (.20 * pulse).toFixed(2) + ')');
+    g.addColorStop(1, 'rgba(255,233,138,' + (.45 * pulse).toFixed(2) + ')');
+    c.globalAlpha = 1; c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(x - R * .52, y + R * .3); c.lineTo(x + R * .52, y + R * .3);
+    c.lineTo(x + R * 1.25, y - h); c.lineTo(x - R * 1.25, y - h);
+    c.closePath(); c.fill();
+    /* 3) 소용돌이 — 서로 반대로 도는 타원 고리 */
+    for (let i = 0; i < 4; i++) {
+      const a = t * (1.1 + i * .35) + i * 1.4;
+      const rr = R * (1 - i * .17);
+      c.globalAlpha = .5 - i * .07;
+      c.strokeStyle = (i % 2) ? '#ffe98a' : '#a86bff';
+      c.lineWidth = Math.max(1, (3 - i * .4)) * S;
+      c.beginPath();
+      c.ellipse(x, y - R * .1 - i * 4 * S, rr, rr * .52, Math.sin(a) * .5, a, a + 4.4);
+      c.stroke();
+    }
+    /* 4) 가운데 빛 */
+    const gg = c.createRadialGradient(x, y - R * .1, 1, x, y - R * .1, R * .9);
+    gg.addColorStop(0, 'rgba(255,246,207,' + (.9 * pulse).toFixed(2) + ')');
+    gg.addColorStop(.45, 'rgba(201,166,255,' + (.5 * pulse).toFixed(2) + ')');
+    gg.addColorStop(1, 'rgba(80,40,140,0)');
+    c.globalAlpha = 1; c.fillStyle = gg;
+    c.beginPath(); c.arc(x, y - R * .1, R * .9, 0, TAU); c.fill();
+    /* 5) «여기다» — 소용돌이 팔과 이름표 */
+    c.strokeStyle = 'rgba(255,246,207,.9)';
+    c.lineWidth = 2.4 * S;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      const a0 = t * 2.2 + i * TAU / 3;
+      c.arc(0 + x, y - R * .1, R * (.34 + i * .16), a0, a0 + 1.5);
+      c.stroke();
+    }
+    c.font = '900 ' + Math.max(9, 12 * S).toFixed(1) + 'px system-ui,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 3 * S; c.strokeStyle = 'rgba(10,4,18,.85)';
+    c.strokeText('🌀 포탈', x, y - R * 1.5);
+    c.fillStyle = '#ffe9a8';
+    c.fillText('🌀 포탈', x, y - R * 1.5);
+    c.restore();
+    c.globalAlpha = 1; c.shadowBlur = 0;
+  }
+
   function drawChest(c, B) {
     const ch = V && V.chest;
     if (!ch || ch.got) return;
@@ -35093,6 +36186,8 @@ const VSURV = (function () {
     drawShots(c, B);
     /* 👁 디오 공열안자경 빔 — 캐릭터 위에 (관통하는 줄기가 잘 보이게) (#10469) */
     drawBeams(c, B);
+    /* 🌀 중앙 포탈 (#11522) — 적·플레이어 위에 그린다 */
+    drawPortal(c, B);
     /* 🎁 보물 상자 (#11512) — 적·플레이어 «위에» 그려야 가려지지 않는다 */
     drawChest(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
@@ -37058,6 +38153,23 @@ const VSURV = (function () {
       }
       /* 경험치 보석 — 적에 따라 코인도 같이 나온다 (#9288) */
       if (src && src.vs) addAwk(B, src, 3.2);
+      /* 🎟 토큰 (#11604) — 잡몹은 낮은 확률, 강적은 자주, 보스는 반드시 */
+      const tChance = (b.boss || b.midboss) ? RELIC.tokenBoss : b.elite ? RELIC.tokenElite : RELIC.tokenDrop;
+      if (Math.random() < tChance) {
+        dropItem(b.x + rnd(-14, 14) * S, b.y + rnd(-10, 10) * S, 'token', 48);
+        if (b.boss || b.midboss) dropItem(b.x + rnd(-26, 26) * S, b.y + rnd(-14, 14) * S, 'token', 48);
+      }
+      /* 🏺 «처치의 쾌감» — 잡을 때마다 공격력·최대 체력이 영구히 오른다 */
+      if (src && src.vs && src.vs.relicOpen && src.vs.relicOpen.killStack) {
+        src.vs.killStack = (src.vs.killStack | 0) + 1;
+        src.atkMul *= 1.015;
+        src.maxHp += Math.max(2, Math.round(src.maxHp * .004));
+        src.hp = Math.min(src.maxHp, src.hp + Math.max(2, Math.round(src.maxHp * .004)));
+      }
+      /* 🎭 뱀파이어 흡혈 — 잡은 만큼 피가 돌아온다 */
+      if (src && src.vs && src.vs.relicOpen && src.vs.relicOpen.vampire && !src.dead) {
+        healBall(B, src, Math.max(2, Math.round(src.maxHp * .02)));
+      }
       const coin = Math.max(1, b.coin || 1);
       if (b.boss || b.midboss) {
         /* 보스·중간보스 — 경험치·코인을 크게 뿌린다 */
@@ -37069,6 +38181,8 @@ const VSURV = (function () {
           /* 🎁 중간보스는 그 자리에 «보물 상자» 를 떨어뜨린다 (#11512) */
           dropChest(b.x, b.y);
           dropItem(b.x, b.y + 26 * S, Math.random() < .5 ? 'bomb' : 'magnet', 30);
+          /* 🌀 첫 번째 중간보스(10웨이브 브루포드) — 적 스폰이 서고 중앙에 포탈이 열린다 (#11522) */
+          if (b.kind === 'bruford' && V.wave === 10) openPortalGate(B, b);
         }
       } else if (b.elite) {
         dropGem(b.x, b.y, 12, 'big', Math.max(1, Math.round(coin * .6)));
@@ -38488,6 +39602,55 @@ const VSURV = (function () {
     testLevelUp: testLevelUp,
     testCoinInf: testCoinInf,
     testState: testState,
+    /* 🏺 유물 · 토큰 · 포탈 (#11604 · #11522) — 포탈 UI 와 검증이 부른다 */
+    token: tokenNow,
+    addToken: function (n) { return addToken(n | 0, null, null, true); },
+    relicDraw: relicDraw,
+    relicRunList: relicRunList,
+    /* 🧪 검증용 — «신성» 을 한 번 뽑은 것과 같은 상태 만들기 */
+    testDivine: function () { return divineGrant(); },
+    /* 🧪 검증용 — 유물 하나를 «뽑은 것처럼» 바로 받기 (사용자 테스트 코드용) */
+    testRelic: function (id) {
+      const A = relicApi();
+      const r = A && A.get(id);
+      if (!r || !V) return null;
+      return grantRelic(r);
+    },
+    relicDash: relicDash,
+    relicAwaken: relicAwaken,
+    relicSummon: relicSummon,
+    relicCreature: relicCreature,
+    charmNear: function (n) {
+      const p = V && (V.me || V.party[0]);
+      return p ? charmNear(p, n == null ? 620 * GS.S : n) : 0;
+    },
+    /* 🌀 포탈 — 검증용(10웨이브를 건너뛰고 바로 열기) + 포탈 UI 연결 */
+    openPortal: function () { return V ? openPortalGate(V.B, null) : null; },
+    enterPortal: enterPortal,
+    leavePortal: leavePortal,
+    portalState: function () {
+      if (!V || !V.portal) return null;
+      return { x: Math.round(V.portal.x), y: Math.round(V.portal.y), r: Math.round(V.portal.r),
+        t: +V.portal.t.toFixed(2), open: !!V.portalOpen, done: !!V.portalDone, paused: !!V.paused };
+    },
+    relicState: function () {
+      const p = V && (V.me || V.party[0]);
+      if (!p || !p.vs) return null;
+      return {
+        token: p.vs.token | 0, coin: p.vs.coin | 0,
+        relic: Object.assign({}, p.vs.relic), open: Object.assign({}, p.vs.relicOpen),
+        fx: Object.assign({}, p.vs.relicFx),
+        atkMul: +p.atkMul.toFixed(2), maxHp: Math.round(p.maxHp), cdBasic: +p.vs.cdMul.basic.toFixed(3),
+        reach: +p.vs.reach.toFixed(2), vamp: +(p.vs.vamp || 0).toFixed(2),
+        awk: Math.round(p.awk), awkT: +p.awkT.toFixed(1), awkPct: Math.round(p.awk / AWK.max * 100),
+        dashCd: +(p.vs.dashCd || 0).toFixed(2), starUsed: !!p.vs.starUsed,
+        ajaT: +(p.vs.ajaT || 0).toFixed(1), ajaUsed: !!p.vs.ajaUsed,
+        keepApplied: Object.assign({}, V.keepApplied || {}),
+        summonN: V.party.filter(function (b) { return b.vsSummon; }).length,
+        charmed: V.foes.filter(function (f) { return f.vsCharm && !f.dead; }).length,
+        paused: !!V.paused
+      };
+    },
     /* 🏛 30웨이브 DIO 탑 페이즈 (#11281 · #11294) — 검증용 */
     testDioArmy: testDioArmy,
     dioState: function () {
@@ -38616,6 +39779,8 @@ const VSURV = (function () {
         clearT: +V.clearT.toFixed(2),
         shop: p && p.vs ? Object.assign({}, p.vs.shop) : null,
         coin: p && p.vs ? (p.vs.coin | 0) : 0,
+        token: p && p.vs ? (p.vs.token | 0) : 0,
+        portal: V.portal ? { x: Math.round(V.portal.x), y: Math.round(V.portal.y), done: !!V.portalDone, open: !!V.portalOpen } : null,
         skillAuto: skillAuto, auto: !!GS.auto,
         /* 🦇 캐릭터 스킬·각성이 없는 모드 (#9130) — 검증용 */
         noSkill: !!(V.party[0] && V.party[0].vs && V.party[0].vs.noSkill),
@@ -39645,7 +40810,9 @@ var VSPICK = (function () {
 var LOBBY = (function () {
   'use strict';
 
-  var TABS = ['shop', 'char', 'mode', 'lock1', 'lock2'];
+  /* ④ 는 2026-12-15 «🏺 유물» 로 열렸다 (#11522 · #11533). ⑤ 는 계속 잠금 —
+     대신 탭 맨 아래에 코드칸이 있어 «테스트» 로 30분 신성 효과를 켤 수 있다. */
+  var TABS = ['shop', 'char', 'mode', 'relic', 'lock2'];
   var PARTS = ['all', '1', '2', '3', '4', '5', '6', 'special'];
 
   var TAB = 'mode';          /* 지금 탭 */
@@ -39757,9 +40924,9 @@ var LOBBY = (function () {
   /* ---------------- 탭 ---------------- */
   function showTab(k, quiet) {
     if (TABS.indexOf(k) < 0) return;
-    if (k === 'lock1' || k === 'lock2') { toast('🔒 추후 오픈 예정'); return; }
     TAB = k;
-    var panes = { shop: $('lob-shop'), char: $('lob-char'), mode: $('lob-mode') };
+    var panes = { shop: $('lob-shop'), char: $('lob-char'), mode: $('lob-mode'),
+      relic: $('lob-relic'), lock2: $('lob-lock') };
     Object.keys(panes).forEach(function (n) {
       if (panes[n]) panes[n].classList.toggle('hidden', n !== k);
     });
@@ -39771,6 +40938,8 @@ var LOBBY = (function () {
     });
     if (k === 'char') { renderCharTab(); }
     if (k === 'mode') { renderDuel(); renderSurvive(); }
+    if (k === 'relic') { try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI.relicTab) PORTAL_UI.relicTab.render(); } catch (e) {} }
+    if (k === 'lock2') { try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI.lockTab) PORTAL_UI.lockTab.bind(); } catch (e) {} }
     if (!quiet) { var s = $('scr-select'); if (s) s.scrollTop = 0; }
   }
 
@@ -40239,7 +41408,6 @@ var LOBBY = (function () {
         var b = ev.target && ev.target.closest ? ev.target.closest('.ln-btn') : null;
         if (!b) return;
         var k = b.getAttribute('data-ltab');
-        if (k === 'lock1' || k === 'lock2') { sfx('ui'); toast('🔒 추후 오픈 예정'); return; }
         sfx('ui');
         showTab(k);
       });
@@ -40456,6 +41624,922 @@ var LOBBY = (function () {
     target: function () { return target; },
     setTarget: function (t) { target = String(t); renderDuel(); },
     isReady: function () { return ready; }
+  };
+})();
+
+/* ==== 69b-relics.js ==== */
+/* ============================================================
+   🏺 RELICS — 유물 레지스트리 · 보관함 (#11604 · #11533 · #11589)
+   ------------------------------------------------------------
+   사용자: «유물은 내가 추가할거고» — 유물을 더할 때는 아래 LIST 에
+   한 줄만 넣으면 등급·확률·효과·로비 표시·뽑기 풀이 전부 따라온다.
+
+   한 줄의 모양
+     { id:'r_boss', r:'rare', nm:'보스 사냥꾼', ico:'💀',
+       d:'보스·중간보스에게 주는 피해 +35%', fx:{ bossAtk:.35 } }
+
+   등급 r — common(일반) · rare(희귀) · hero(영웅)  → 그 판에서만
+             legend(전설) · myth(신화)              → 보관함에 남아 모든 판
+             divine(신성)                           → 뽑히면 전설~신화 전부
+
+   효과 fx — 66-survive.js 의 VSURV.applyRelic 이 해석한다 (한 글자도 안 틀리게)
+     atk       피해 +비율              as      평타 쿨 ×(1-비율)
+     hp        최대 체력 +비율          range   사거리 +비율
+     bossAtk   보스·중간보스에게 +비율   mobAtk  잡몹에게 +비율
+     token     즉시 토큰 +n            awaken  이번 판 각성 해금
+     killStack 처치마다 공격력·체력 누적 상승
+     dash      이번 판 대시 해금        vamp    뱀파이어 — 흡혈 비율
+     rage      분노 — 체력이 낮을수록 강해진다
+     summon    1판 1회 역대 죠죠 소환   creature 1회용 완전생물
+   ============================================================ */
+var RELICS = (function () {
+  'use strict';
+
+  /* 등급 — w 는 뽑기 무게(합 100). UI 에 그대로 % 로 보여 준다. */
+  var RARITY = {
+    common: { k: 'common', nm: '일반', col: '#b9c6d4', w: 50,   keep: false },
+    rare:   { k: 'rare',   nm: '희귀', col: '#6fc2ff', w: 26,   keep: false },
+    hero:   { k: 'hero',   nm: '영웅', col: '#b98cff', w: 13,   keep: false },
+    legend: { k: 'legend', nm: '전설', col: '#ffb84d', w: 8,    keep: true },
+    myth:   { k: 'myth',   nm: '신화', col: '#ff7aa8', w: 2.4,  keep: true },
+    divine: { k: 'divine', nm: '신성', col: '#ffe98a', w: .6,   keep: true }
+  };
+  var ORDER = ['common', 'rare', 'hero', 'legend', 'myth', 'divine'];
+
+  /* ---------------- 유물 목록 ---------------- */
+  var LIST = [
+    /* ── 일반 (그 판만) ── */
+    { id: 'c_atk',   r: 'common', nm: '공격의 부적',   ico: '🔥', d: '공격력 +18%',        fx: { atk: .18 } },
+    { id: 'c_as',    r: 'common', nm: '빠른 손놀림',   ico: '⚡', d: '공격 속도 +12%',      fx: { as: .12 } },
+    { id: 'c_hp',    r: 'common', nm: '강인한 심장',   ico: '❤', d: '최대 체력 +15%',      fx: { hp: .15 } },
+    { id: 'c_range', r: 'common', nm: '긴 팔',         ico: '📏', d: '사거리 +15%',         fx: { range: .15 } },
+
+    /* ── 희귀 (그 판만) ── */
+    { id: 'r_boss',  r: 'rare', nm: '보스 사냥꾼',     ico: '💀', d: '보스·중간보스에게 주는 피해 +35%', fx: { bossAtk: .35 } },
+    { id: 'r_mob',   r: 'rare', nm: '잡몹 청소부',     ico: '🧹', d: '잡몹에게 주는 피해 +25%', fx: { mobAtk: .25 } },
+    { id: 'r_token', r: 'rare', nm: '토큰 주머니',     ico: '🎟', d: '지금 토큰 2개를 받는다', fx: { token: 2 } },
+
+    /* ── 영웅 (그 판만) ── */
+    { id: 'h_awake', r: 'hero', nm: '이번 판 각성',    ico: '⚡', d: '이번 판 한정 각성 해금 — 게이지를 채워 15초 모든 능력치 상승', fx: { awaken: 1 } },
+    { id: 'h_stack', r: 'hero', nm: '처치의 쾌감',     ico: '🩸', d: '적을 처치할 때마다 공격력·최대 체력이 영구히 오른다', fx: { killStack: 1 } },
+    { id: 'h_dash',  r: 'hero', nm: '이번 판 대시',    ico: '💨', d: '이번 판 한정 대시 해금 — 짧게 무적이 되며 빠르게 빠져나간다', fx: { dash: 1 } },
+
+    /* ── 전설 (보관 · 모든 판) ── */
+    { id: 'l_atk',   r: 'legend', nm: '죠스타의 핏줄', ico: '🔥', d: '모든 판 — 데미지가 훨씬 강해진다 (+60%)', fx: { atk: .60 } },
+    { id: 'l_as',    r: 'legend', nm: '파문의 호흡',   ico: '⚡', d: '모든 판 — 공격 속도가 훨씬 빨라진다 (+30%)', fx: { as: .30 } },
+    { id: 'l_hp',    r: 'legend', nm: '불굴의 육체',   ico: '❤', d: '모든 판 — 최대 체력이 훨씬 높아진다 (+50%)', fx: { hp: .50 } },
+    { id: 'l_dash',  r: 'legend', nm: '공간의 틈',     ico: '💨', d: '모든 판 — 대시가 열린다 (무적 회피)', fx: { dash: 1 } },
+    { id: 'l_awake', r: 'legend', nm: '각성의 인자',   ico: '⚡', d: '모든 판 — 각성이 열린다 (게이지를 채워 15초 모든 능력치 상승)', fx: { awaken: 1 } },
+
+    /* ── 신화 (보관 · 모든 판 · 장착 1개) ── */
+    {
+      id: 'm_mask', r: 'myth', nm: '수상한 돌가면', ico: '🎭',
+      d: '사용하면 뱀파이어 — 데미지·공격 속도가 오르고 흡혈이 생긴다. 죠스타 가문의 증표와 함께 쓸 수 없다',
+      fx: { vamp: .12, atk: .25, as: .15 }, tags: ['mask']
+    },
+    {
+      id: 'm_aja', r: 'myth', nm: '에이자의 적석', ico: '💎',
+      d: '돌가면을 얻은 뒤에만 얻을 수 있다 · 1회용 — 사용하면 완전생물이 되어 모든 능력치 100배 + 주변의 적을 아군으로',
+      fx: { creature: 1 }, tags: ['aja'], need: 'm_mask'
+    },
+    {
+      id: 'm_star', r: 'myth', nm: '죠스타 가문의 증표', ico: '⭐',
+      d: '공격력이 오르고 분노가 붙는다 · 1판에 한 번 역대 죠죠들을 소환한다. 돌가면과 함께 쓸 수 없다',
+      fx: { atk: .40, rage: 1, summon: 1 }, tags: ['star']
+    }
+  ];
+
+  var BY_ID = {};
+  LIST.forEach(function (r) { BY_ID[r.id] = r; });
+
+  function get(id) { return BY_ID[id] || null; }
+  function rarityOf(id) { var r = get(id); return (r && RARITY[r.r]) || RARITY.common; }
+  function byRarity(k) { return LIST.filter(function (r) { return r.r === k; }); }
+  function isKeep(id) { var r = get(id); return !!(r && RARITY[r.r] && RARITY[r.r].keep); }
+  /* 신화끼리 함께 쓸 수 없는 짝 (돌가면 ↔ 죠스타 증표) */
+  function clash(a, b) {
+    var A = get(a), B = get(b);
+    if (!A || !B) return false;
+    var ta = A.tags || [], tb = B.tags || [];
+    var pair = function (x, y) { return x.indexOf('mask') >= 0 && y.indexOf('star') >= 0; };
+    return pair(ta, tb) || pair(tb, ta);
+  }
+
+  /* ---------------- 보관함 (localStorage) ----------------
+     { own:{id:개수}, eq:{legend:[id,id], myth:id}, maskUse:false, aja:1 }
+     · 신성(divine) 효과 중에는 own() 이 전설~신화를 전부 «가진 것» 으로 본다.
+       (실제로 저장하지는 않는다 — 30분이 지나면 원래대로) */
+  var KEY = 'jojo_relics';
+  var DKEY = 'jojo_divine_until';
+
+  function blank() { return { own: {}, eq: { legend: [], myth: null }, maskUse: false, aja: 1 }; }
+  function load() {
+    try {
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!o || typeof o !== 'object') return blank();
+      var s = blank();
+      s.own = (o.own && typeof o.own === 'object') ? o.own : {};
+      if (o.eq && typeof o.eq === 'object') {
+        s.eq.legend = Array.isArray(o.eq.legend) ? o.eq.legend.filter(function (id) { return !!get(id); }).slice(0, 2) : [];
+        s.eq.myth = get(o.eq.myth) ? o.eq.myth : null;
+      }
+      s.maskUse = !!o.maskUse;
+      s.aja = (typeof o.aja === 'number') ? Math.max(0, o.aja | 0) : 1;
+      return s;
+    } catch (e) { return blank(); }
+  }
+  var S = load();
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+  /* 신성 30분 — «테스트» 코드로도, 신성 뽑기로도 켜진다.
+     뽑기로 켜진 신성은 «영구 획득» 이라 저장까지 하지만, 코드로 켠 것은
+     시간만 남긴다 (만료되면 원상 복구). */
+  function divineUntil() { try { return +(localStorage.getItem(DKEY) || 0) || 0; } catch (e) { return 0; } }
+  function divineLeft() { return Math.max(0, divineUntil() - Date.now()); }
+  function divineOn() { return divineLeft() > 0; }
+  function setDivine(ms) {
+    try { localStorage.setItem(DKEY, String(Date.now() + Math.max(0, ms | 0))); } catch (e) {}
+  }
+
+  function own(id) {
+    if (!get(id)) return false;
+    if (S.own[id]) return true;
+    return divineOn() && isKeep(id);
+  }
+  function ownCount(id) { return S.own[id] | 0; }
+  function grant(id, n) {
+    if (!get(id)) return false;
+    var had = own(id);
+    S.own[id] = (S.own[id] | 0) + (n == null ? 1 : Math.max(1, n | 0));
+    if (id === 'm_aja' && !had) S.aja = Math.max(1, S.aja | 0);
+    save();
+    return true;
+  }
+  /* 뽑기 풀 — «에이자의 적석» 은 돌가면을 가진 뒤에만 나온다 */
+  function canAppear(id) {
+    var r = get(id);
+    if (!r) return false;
+    if (r.need && !own(r.need)) return false;
+    return true;
+  }
+  function poolOf(k) { return byRarity(k).filter(function (r) { return canAppear(r.id); }); }
+
+  function equippedLegend() { return S.eq.legend.filter(function (id) { return own(id) && get(id) && get(id).r === 'legend'; }); }
+  function equippedMyth() {
+    var id = S.eq.myth;
+    if (!id || !own(id) || !get(id) || get(id).r !== 'myth') return null;
+    return id;
+  }
+  /* 돌가면 «사용» — 장착된 신화가 돌가면일 때만 켤 수 있다. 증표와 동시 사용 금지. */
+  function maskOn() {
+    if (equippedMyth() !== 'm_mask') return false;
+    return !!S.maskUse;
+  }
+  function setMaskUse(on) {
+    if (on) {
+      if (equippedMyth() !== 'm_mask') return { ok: false, msg: '돌가면을 신화 칸에 장착해야 사용할 수 있습니다' };
+      if (equippedMyth() === 'm_star' || S.eq.myth === 'm_star') return { ok: false, msg: '죠스타 가문의 증표와는 함께 쓸 수 없습니다' };
+    }
+    S.maskUse = !!on;
+    save();
+    return { ok: true };
+  }
+  /* 1회용 — 판 안에서 한 번 쓰면 사라진다 */
+  function ajaCharges() { return own('m_aja') ? Math.max(0, (S.own.m_aja ? (S.aja | 0) : 1)) : 0; }
+  function useAja() {
+    if (!own('m_aja')) return { ok: false, msg: '에이자의 적석이 없습니다' };
+    if (ajaCharges() <= 0) return { ok: false, msg: '에이자의 적석은 1회용 — 이미 사용했습니다' };
+    if (!S.own.m_aja) { S.own.m_aja = 1; S.aja = 1; }   /* 신성 효과로 빌려 쓰는 중 — 한 번 쓰면 소모 */
+    S.aja = Math.max(0, (S.aja | 0) - 1);
+    save();
+    return { ok: true, left: S.aja };
+  }
+  /* 장착 — 전설 2칸 · 신화 1칸. 자리가 없으면 바꿀지 물어보지 않고 거절한다(로비가 안내). */
+  function equip(id) {
+    var r = get(id);
+    if (!r) return { ok: false, msg: '없는 유물입니다' };
+    if (!own(id)) return { ok: false, msg: '아직 가지지 못한 유물입니다' };
+    if (r.r === 'legend') {
+      var L = S.eq.legend.filter(function (x) { return x !== id; });
+      if (S.eq.legend.indexOf(id) >= 0) { S.eq.legend = L; save(); return { ok: true, off: true }; }
+      if (L.length >= 2) return { ok: false, msg: '전설은 2개까지 장착할 수 있습니다 — 하나를 해제하세요' };
+      S.eq.legend = L.concat([id]);
+      save();
+      return { ok: true };
+    }
+    if (r.r === 'myth') {
+      var cur = S.eq.myth;
+      if (cur === id) { S.eq.myth = null; S.maskUse = false; save(); return { ok: true, off: true }; }
+      if (cur && clash(cur, id)) {
+        return { ok: false, msg: '🎭 돌가면과 ⭐ 죠스타 가문의 증표는 함께 쓸 수 없습니다' };
+      }
+      if (maskOn() && id === 'm_star') return { ok: false, msg: '돌가면 사용 중 — 증표와는 함께 쓸 수 없습니다' };
+      S.eq.myth = id;
+      if (id !== 'm_mask') S.maskUse = false;
+      save();
+      return { ok: true };
+    }
+    return { ok: false, msg: '일반·희귀·영웅 유물은 그 판에서만 쓰는 유물입니다' };
+  }
+  function unequip(id) {
+    var r = get(id);
+    if (!r) return null;
+    if (r.r === 'legend') S.eq.legend = S.eq.legend.filter(function (x) { return x !== id; });
+    else if (r.r === 'myth' && S.eq.myth === id) { S.eq.myth = null; S.maskUse = false; }
+    save();
+    return equipped();
+  }
+  /* 로비·판이 함께 보는 «지금 장착» 목록 */
+  function equipped() {
+    var out = equippedLegend().slice();
+    var m = equippedMyth();
+    if (m) out.push(m);
+    return out;
+  }
+  /* 신성 효과 — «모든 전설~신화를 가진 것» 으로 만든다 (저장은 안 함) */
+  function grantAll() {
+    var got = [];
+    LIST.forEach(function (r) {
+      if (!RARITY[r.r].keep || r.r === 'divine') return;
+      if (S.own[r.id]) return;
+      S.own[r.id] = 1;
+      if (r.id === 'm_aja') S.aja = Math.max(1, S.aja | 0);
+      got.push(r.id);
+    });
+    save();
+    return got;
+  }
+  function reset() { S = blank(); save(); try { localStorage.removeItem(DKEY); } catch (e) {} }
+  function raw() { return S; }
+  function odds() {
+    var out = [], sum = 0;
+    ORDER.forEach(function (k) { sum += RARITY[k].w; });
+    ORDER.forEach(function (k) {
+      out.push({ k: k, nm: RARITY[k].nm, col: RARITY[k].col, pct: +(RARITY[k].w / sum * 100).toFixed(1) });
+    });
+    return out;
+  }
+  /* 한 번 뽑기 — 등급을 뽑고 그 등급의 유물 하나 (신성은 목록 대신 «전부») */
+  function roll() {
+    var sum = 0, i;
+    for (i = 0; i < ORDER.length; i++) sum += RARITY[ORDER[i]].w;
+    var x = Math.random() * sum, pick = ORDER[0];
+    for (i = 0; i < ORDER.length; i++) {
+      x -= RARITY[ORDER[i]].w;
+      if (x <= 0) { pick = ORDER[i]; break; }
+    }
+    if (pick === 'divine') return { r: 'divine', divine: true };
+    var pool = poolOf(pick);
+    if (!pool.length) {
+      /* 그 등급에서 나올 게 없다 (에이자의 적석 잠김 등) — 영웅 → 희귀 → 일반 순으로 내려간다 */
+      var fallback = ['hero', 'rare', 'common'];
+      for (var j = 0; j < fallback.length && !pool.length; j++) pool = poolOf(fallback[j]);
+      if (!pool.length) pool = LIST.slice();
+    }
+    var r = pool[(Math.random() * pool.length) | 0];
+    return { r: r.r, id: r.id };
+  }
+
+  return {
+    RARITY: RARITY, ORDER: ORDER, LIST: LIST,
+    get: get, rarityOf: rarityOf, byRarity: byRarity, isKeep: isKeep, canAppear: canAppear, poolOf: poolOf,
+    own: own, ownCount: ownCount, grant: grant, grantAll: grantAll,
+    equipped: equipped, equippedLegend: equippedLegend, equippedMyth: equippedMyth,
+    equip: equip, unequip: unequip,
+    maskOn: maskOn, setMaskUse: setMaskUse, ajaCharges: ajaCharges, useAja: useAja,
+    divineOn: divineOn, divineLeft: divineLeft, divineUntil: divineUntil, setDivine: setDivine,
+    odds: odds, roll: roll, reset: reset, raw: raw, clash: clash
+  };
+})();
+
+/* ==== 69c-portal.js ==== */
+/* ============================================================
+   🌀 유물의 포탈 · 🏺 로비 «유물» 탭 · 🔒 잠금 코드창
+   ------------------------------------------------------------
+   사용자 요청 (#11522 · #11550 · #11559 · #11568 · #11577 · #11582 · #11604):
+     · 10웨이브 중간보스를 잡으면 아레나 중앙에 포탈이 열리고, 들어가면
+       ① 🏺 유물 뽑기 (1회 1토큰 · 10회 9토큰)  ② 🎰 룰렛 도박 (코인/토큰 선택)
+     · 로비 하단 4번째 «잠금» 을 🏺 유물 로 열어 전설 2 + 신화 1 장착
+     · 5번째 잠금 탭 맨 아래 코드창에 «테스트» → 30분간 신성의 효과
+
+   이 파일은 «화면» 만 맡는다 — 유물 목록·확률·보관은 69b-relics.js(RELICS),
+   판 안의 효과·토큰·포탈 판정은 66-survive.js(VSURV) 가 들고 있다.
+   ============================================================ */
+var PORTAL_UI = (function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------------- 표준 37칸 룰렛 ----------------
+     0 하나 + 1~36. 유럽식 표준 배치(빨강·검정이 번갈아)를 그대로 쓴다.
+     빨강 18 · 검정 18 · 초록(0) 1 = 37칸. */
+  var WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5,
+    24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+  var RED = { 1: 1, 3: 1, 5: 1, 7: 1, 9: 1, 12: 1, 14: 1, 16: 1, 18: 1, 19: 1, 21: 1, 23: 1, 25: 1, 27: 1, 30: 1, 32: 1, 34: 1, 36: 1 };
+  var STEP = Math.PI * 2 / 37;
+  var PAY = { red: 2, black: 2, green: 36 };
+
+  function colorOf(n) { return n === 0 ? 'green' : (RED[n] ? 'red' : 'black'); }
+
+  var bet = { cur: 'coin', color: 'red', amt: 1 };
+  /* ballR 은 «지금 구슬이 도는 반지름». 처음에는 테두리 위에 올려 둔다 */
+  var spin = { on: false, rot: 0, ballA: -Math.PI / 2, ballR: 150, t: 0, dur: 0,
+    fromRot: 0, toRot: 0, fromR: 150, toR: 118, win: -1, landed: false, msg: '', betColor: 'red', amt: 1, cur: 'coin' };
+  var raf = 0, lastWin = [], history = [];
+  var open = false;
+  var TAB = 'draw';
+
+  function p() {
+    try { return (typeof VSURV !== 'undefined' && VSURV._V()) ? (VSURV._V().me || VSURV._V().party[0]) : null; } catch (e) { return null; }
+  }
+  function coins() { var b = p(); return b && b.vs ? (b.vs.coin | 0) : 0; }
+  function tokens() { try { return VSURV.token(); } catch (e) { return 0; } }
+  function sfx(k) { try { if (typeof SFX !== 'undefined' && SFX.play) SFX.play(k); } catch (e) {} }
+  function money(cur) { return cur === 'token' ? tokens() : coins(); }
+  function pay(cur, n) {
+    var b = p();
+    if (!b || !b.vs) return false;
+    if (cur === 'token') {
+      if ((b.vs.token | 0) < n) return false;
+      b.vs.token = (b.vs.token | 0) - n;
+      return true;
+    }
+    if ((b.vs.coin | 0) < n) return false;
+    b.vs.coin = (b.vs.coin | 0) - n;
+    return true;
+  }
+  function gain(cur, n) {
+    var b = p();
+    if (!b || !b.vs) return;
+    if (cur === 'token') b.vs.token = (b.vs.token | 0) + n;
+    else b.vs.coin = (b.vs.coin | 0) + n;
+  }
+
+  /* ---------------- 포탈 열기 / 닫기 ---------------- */
+  function openPortal() {
+    var box = $('vs-portal');
+    if (!box) return false;
+    open = true;
+    box.classList.remove('hidden');
+    setTab('draw');
+    refreshRes();
+    renderRunList();
+    drawWheel();
+    sfx('select');
+    return true;
+  }
+  function closePortal() {
+    var box = $('vs-portal');
+    open = false;
+    if (box) box.classList.add('hidden');
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    spin.on = false;
+    spin.landed = false;
+  }
+  function refreshRes() {
+    var t = $('pt-token'); if (t) t.textContent = String(tokens());
+    var c = $('pt-coin'); if (c) c.textContent = String(coins());
+    var d1 = $('pt-d1'), d10 = $('pt-d10');
+    if (d1) d1.classList.toggle('poor', tokens() < 1);
+    if (d10) d10.classList.toggle('poor', tokens() < 9);
+    var next = $('pt-next-wave');
+    if (next) {
+      var w = 11;
+      try { w = (VSURV._V().wave | 0) + 1; } catch (e) {}
+      next.textContent = '다음 웨이브 ' + w + ' ▶';
+    }
+  }
+  function setTab(k) {
+    TAB = k;
+    var d = $('pt-draw'), r = $('pt-rou');
+    if (d) d.classList.toggle('hidden', k !== 'draw');
+    if (r) r.classList.toggle('hidden', k !== 'rou');
+    document.querySelectorAll('#vs-portal .pt-tab').forEach(function (b) {
+      var on = b.getAttribute('data-pt') === k;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (k === 'rou') { drawWheel(); syncBetUi(); }
+    else refreshRes();
+  }
+
+  /* ---------------- 유물 뽑기 ---------------- */
+  function rarityHtml(list) {
+    return list.map(function (g, i) {
+      if (g.divine) {
+        return '<div class="pt-card divine" style="--i:' + i + '">' +
+          '<span class="pc-ico">✨</span>' +
+          '<span class="pc-tx"><b>신성 — 전설~신화 전부<span class="pc-rar">신성</span></b>' +
+          '<span>' + (g.got || []).map(function (id) {
+            var r = RELICS.get(id);
+            return r ? (r.ico + ' ' + r.nm) : id;
+          }).join(' · ') + '</span></span></div>';
+      }
+      var tag = g.keep ? (g.equipped ? '보관 · 장착' : '보관함') : '이번 판';
+      return '<div class="pt-card r-' + g.r + '" style="--i:' + i + '" data-id="' + g.id + '">' +
+        '<span class="pc-ico">' + g.ico + '</span>' +
+        '<span class="pc-tx"><b>' + g.nm + '<span class="pc-rar" style="--c:' + g.col + '">' + g.rar + '</span></b>' +
+        '<span>' + g.d + '</span></span>' +
+        '<span class="pc-tag" style="--c:' + g.col + '">' + tag + '</span></div>';
+    }).join('');
+  }
+  function renderDrawResult(res) {
+    var box = $('pt-result');
+    if (!box) return;
+    if (!res || !res.ok) {
+      box.innerHTML = '<p class="pt-nope">' + ((res && res.msg) || '뽑을 수 없습니다') + '</p>';
+      return;
+    }
+    box.innerHTML = '<div class="pt-cards' + (res.list.length > 1 ? ' many' : '') + '">' + rarityHtml(res.list) + '</div>' +
+      '<p class="pt-cost">🎟 ' + res.cost + ' 사용 · 남은 토큰 <b>' + res.token + '</b></p>';
+  }
+  function doDraw(n) {
+    if (spin.on) return;
+    if (typeof VSURV === 'undefined' || !VSURV.relicDraw) return;
+    var res = VSURV.relicDraw(n);
+    renderDrawResult(res);
+    refreshRes();
+    renderRunList();
+    if (res && res.ok) {
+      var jack = res.list.some(function (g) { return g.r === 'divine' || g.r === 'myth'; });
+      sfx(jack ? 'win' : 'buff');
+      var box = $('pt-result');
+      if (box && jack) { box.classList.remove('jack'); void box.offsetWidth; box.classList.add('jack'); }
+    } else sfx('ui');
+  }
+  function renderRunList() {
+    var box = $('pt-runlist');
+    if (!box) return;
+    var list = (typeof VSURV !== 'undefined' && VSURV.relicRunList) ? VSURV.relicRunList() : [];
+    if (!list.length) { box.innerHTML = '<p class="pt-empty">아직 이번 판에 모은 유물이 없다</p>'; return; }
+    box.innerHTML = list.map(function (r) {
+      return '<span class="pt-chip" style="--c:' + r.col + '" title="' + r.d + '">' +
+        r.ico + ' ' + r.nm + (r.n > 1 ? ' ×' + r.n : '') + '<i>' + r.rar + '</i></span>';
+    }).join('');
+  }
+  function renderOdds() {
+    var box = $('pt-odds');
+    if (!box || typeof RELICS === 'undefined') return;
+    box.innerHTML = RELICS.odds().map(function (o) {
+      return '<span class="pt-odd" style="--c:' + o.col + '"><b>' + o.nm + '</b><i>' + o.pct + '%</i></span>';
+    }).join('');
+  }
+
+  /* ---------------- 룰렛 ---------------- */
+  function syncBetUi() {
+    var t = $('pt-token'); if (t) t.textContent = String(tokens());
+    var c = $('pt-coin'); if (c) c.textContent = String(coins());
+    document.querySelectorAll('#pt-curr button').forEach(function (b) {
+      var on = b.getAttribute('data-cur') === bet.cur;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('#pt-bets .pt-betb').forEach(function (b) {
+      var on = b.getAttribute('data-bet') === bet.color;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var have = money(bet.cur);
+    var amt = Math.min(bet.amt === 'max' ? have : bet.amt, Math.max(1, have)) || 1;
+    var sp = $('pt-spin');
+    if (sp) {
+      sp.disabled = spin.on || have < 1;
+      sp.textContent = spin.on ? '돌아가는 중…' : ('🎰 ' + (bet.cur === 'token' ? '🎟' : '🪙') + amt + ' 걸고 돌리기');
+    }
+    var h = $('pt-have');
+    if (h) h.textContent = (bet.cur === 'token' ? '🎟 ' : '🪙 ') + have;
+  }
+  function drawWheel() {
+    var cv = $('pt-wheel');
+    if (!cv || !cv.getContext) return;
+    var c = cv.getContext('2d');
+    var W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+    var R = Math.min(W, H) * .5 - 6;
+    c.clearRect(0, 0, W, H);
+    /* 바깥 테 : 목재 느낌 */
+    c.save();
+    c.translate(cx, cy);
+    var wood = c.createRadialGradient(0, 0, R * .55, 0, 0, R + 5);
+    wood.addColorStop(0, '#3a2412'); wood.addColorStop(1, '#170d06');
+    c.fillStyle = wood;
+    c.beginPath(); c.arc(0, 0, R + 6, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#8a6a2a'; c.lineWidth = 2.4;
+    c.beginPath(); c.arc(0, 0, R + 4.5, 0, Math.PI * 2); c.stroke();
+    /* 칸 */
+    for (var i = 0; i < 37; i++) {
+      var n = WHEEL[i];
+      var a0 = spin.rot + i * STEP - Math.PI / 2;
+      var a1 = a0 + STEP;
+      var col = colorOf(n);
+      var lit = spin.landed && i === spin.win;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, R, a0, a1);
+      c.closePath();
+      c.fillStyle = col === 'red' ? (lit ? '#ff6b72' : '#c1272d')
+        : col === 'black' ? (lit ? '#5a5a66' : '#1a1a20')
+        : (lit ? '#68ffa0' : '#1f8a4c');
+      c.fill();
+      c.strokeStyle = 'rgba(255,226,150,.55)'; c.lineWidth = 1;
+      c.stroke();
+      /* 숫자 */
+      var am = a0 + STEP * .5;
+      c.save();
+      c.rotate(am + Math.PI / 2);
+      c.fillStyle = '#fff6cf';
+      c.font = '700 ' + (W > 300 ? 11 : 9) + 'px system-ui,sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(String(n), 0, -R * .86);
+      c.restore();
+    }
+    /* 가운데 축 */
+    var hub = c.createRadialGradient(0, -2, 2, 0, 0, R * .3);
+    hub.addColorStop(0, '#ffe9a8'); hub.addColorStop(.6, '#8a5a18'); hub.addColorStop(1, '#2a1808');
+    c.fillStyle = hub;
+    c.beginPath(); c.arc(0, 0, R * .28, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6;
+    c.beginPath(); c.arc(0, 0, R * .28, 0, Math.PI * 2); c.stroke();
+    /* 구슬 — 회전하는 동안 테두리를 돌고, 멈추면 당첨 칸 안에 앉는다 */
+    var bx = Math.cos(spin.ballA) * spin.ballR, by = Math.sin(spin.ballA) * spin.ballR;
+    c.shadowColor = '#fff6cf'; c.shadowBlur = 12;
+    var bg = c.createRadialGradient(bx - 2, by - 2, 1, bx, by, 8);
+    bg.addColorStop(0, '#ffffff'); bg.addColorStop(.55, '#f4f4f4'); bg.addColorStop(1, '#b9c2cc');
+    c.fillStyle = bg;
+    c.beginPath(); c.arc(bx, by, 7.5, 0, Math.PI * 2); c.fill();
+    c.shadowBlur = 0;
+    c.restore();
+    /* 위쪽 포인터 — 원판 테 안쪽에 두어 잘리지 않게 */
+    c.save();
+    c.translate(cx, cy - R + 1);
+    c.fillStyle = '#ffd23f';
+    c.shadowColor = '#ffe98a'; c.shadowBlur = 10;
+    c.beginPath(); c.moveTo(0, 13); c.lineTo(-7, -1); c.lineTo(7, -1); c.closePath(); c.fill();
+    c.shadowBlur = 0;
+    c.strokeStyle = '#6a4a08'; c.lineWidth = 1.4; c.stroke();
+    c.restore();
+    /* 결과 문구 */
+    var lb = $('pt-last');
+    if (lb && !spin.on) lb.innerHTML = spin.msg;
+  }
+
+  function pickWin() {
+    /* 공정한 37칸 추첨 */
+    return (Math.random() * 37) | 0;
+  }
+  function doSpin(durMs) {
+    if (spin.on) return;
+    var have = money(bet.cur);
+    var amt = bet.amt === 'max' ? have : Math.min(bet.amt, have);
+    if (amt < 1 || have < 1) { sfx('ui'); spin.msg = '<b class="bad">걸 재화가 모자랍니다</b>'; drawWheel(); return; }
+    if (!pay(bet.cur, amt)) { sfx('ui'); return; }
+    spin.on = true;
+    spin.landed = false;
+    spin.win = pickWin();
+    var winSlot = WHEEL[spin.win];
+    var winCol = colorOf(winSlot);
+    /* 목표 회전 — 당첨 칸 한가운데가 위(포인터)에 오게, 6바퀴 더 돈다 */
+    var want = -Math.PI / 2 - (spin.win + .5) * STEP;
+    var base = spin.rot;
+    var diff = want - base;
+    diff = ((diff % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) + Math.PI * 2 * 6;
+    spin.fromRot = base;
+    spin.toRot = base + diff;
+    spin.t = 0;
+    spin.dur = (durMs > 0) ? (durMs / 1000) : 4.6;
+    spin.fromR = 150; spin.toR = 118;
+    spin.amt = amt; spin.cur = bet.cur; spin.winSlot = winSlot; spin.winCol = winCol;
+    spin.betColor = bet.color;
+    spin.msg = '';
+    sfx('lever');
+    refreshRes();
+    syncBetUi();
+    var t0 = performance.now();
+    function frame(now) {
+      var k = Math.min(1, (now - t0) / (spin.dur * 1000));
+      var e = 1 - Math.pow(1 - k, 4);          /* easeOutQuart — 빙글빙글 돌다 «딱» */
+      spin.rot = spin.fromRot + (spin.toRot - spin.fromRot) * e;
+      spin.ballR = spin.fromR + (spin.toR - spin.fromR) * e;
+      /* 구슬은 원판을 거꾸로 몇 바퀴 돌다가 당첨 칸에 앉는다 */
+      var finalA = spin.toRot + (spin.win + .5) * STEP - Math.PI / 2;
+      spin.ballA = finalA - (1 - e) * Math.PI * 2 * 5;
+      if (k >= 1) {
+        spin.rot = spin.toRot;
+        spin.ballR = spin.toR;
+        spin.ballA = finalA;
+        spin.on = false;
+        spin.landed = true;
+        settle();
+        drawWheel();
+        syncBetUi();
+        return;
+      }
+      drawWheel();
+      raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  function settle() {
+    /* 걸었던 색은 spin 에 기억해 둔다 (돌리는 동안 바뀌어도 결과는 그때 기준) */
+    var hit = spin.winCol === spin.betColor;
+    var back = hit ? spin.amt * PAY[spin.winCol] : 0;
+    if (hit) gain(spin.cur, back);
+    history.unshift(spin.winSlot);
+    if (history.length > 8) history.pop();
+    var colName = spin.winCol === 'red' ? '빨강' : spin.winCol === 'black' ? '검정' : '초록';
+    var unit = spin.cur === 'token' ? '🎟' : '🪙';
+    spin.msg = '<b class="' + (hit ? 'win' : 'lose') + '">' + spin.winSlot + ' · ' + colName + '</b> ' +
+      (hit ? ('적중! ' + unit + back + ' 획득') : (unit + spin.amt + ' 잃음')) +
+      (history.length > 1 ? '<span class="pt-hist">최근 ' + history.slice(0, 6).join(' · ') + '</span>' : '');
+    if (hit) sfx(spin.winCol === 'green' ? 'win' : 'buff');
+    else sfx('ui');
+    var lb = $('pt-last');
+    if (lb) lb.innerHTML = spin.msg;
+    refreshRes();
+  }
+
+  /* ---------------- 연결 ---------------- */
+  var bound = false;
+  function bind() {
+    if (bound) return;
+    bound = true;
+    var box = $('vs-portal');
+    if (!box) return;
+    box.addEventListener('click', function (ev) {
+      var t = ev.target;
+      var tab = t.closest ? t.closest('.pt-tab') : null;
+      if (tab) { sfx('ui'); setTab(tab.getAttribute('data-pt')); return; }
+      if (t.closest && t.closest('#pt-d1')) { doDraw(1); return; }
+      if (t.closest && t.closest('#pt-d10')) { doDraw(10); return; }
+      if (t.closest && t.closest('#pt-close')) { closeAndLeave(false); return; }
+      if (t.closest && t.closest('#pt-leave')) { closeAndLeave(false); return; }
+      if (t.closest && t.closest('#pt-next-wave')) { closeAndLeave(true); return; }
+      var cur = t.closest ? t.closest('#pt-curr button') : null;
+      if (cur) { sfx('ui'); bet.cur = cur.getAttribute('data-cur'); syncBetUi(); return; }
+      var bb = t.closest ? t.closest('#pt-bets .pt-betb') : null;
+      if (bb) { sfx('ui'); bet.color = bb.getAttribute('data-bet'); syncBetUi(); return; }
+      var am = t.closest ? t.closest('#pt-amt button') : null;
+      if (am) {
+        sfx('ui');
+        var v = am.getAttribute('data-amt');
+        bet.amt = v === 'max' ? 'max' : (+v | 0);
+        document.querySelectorAll('#pt-amt button').forEach(function (b) {
+          b.classList.toggle('on', b.getAttribute('data-amt') === v);
+        });
+        syncBetUi();
+        return;
+      }
+      if (t.closest && t.closest('#pt-spin')) {
+        spin.betColor = bet.color;
+        doSpin();
+      }
+    });
+    renderOdds();
+    drawWheel();
+  }
+  function closeAndLeave(next) {
+    try { if (typeof VSURV !== 'undefined' && VSURV.leavePortal) VSURV.leavePortal(!!next); } catch (e) {}
+    closePortal();
+  }
+
+  /* 포탈 밖에서도 «유물 HUD» 버튼을 쓸 수 있게 */
+  function bindHud() {
+    var ids = [['vs-awkb', function () { VSURV.relicAwaken(); updateHudSoon(); }],
+      ['vs-dashb', function () { VSURV.relicDash(); updateHudSoon(); }],
+      ['vs-starb', function () { VSURV.relicSummon(); updateHudSoon(); }],
+      ['vs-ajab', function () {
+        var r = VSURV.relicCreature();
+        if (r && !r.ok && r.msg) { try { UI.banner(r.msg, 1200); } catch (e) {} }
+        updateHudSoon();
+      }]];
+    ids.forEach(function (spec) {
+      var el = $(spec[0]);
+      if (!el || el.__ptHooked) return;
+      el.__ptHooked = true;
+      el.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); spec[1](); });
+    });
+  }
+  function updateHudSoon() { try { VSURV.updateHud(); } catch (e) {} }
+
+  /* ============================================================
+     🏺 로비 «유물» 탭
+     ============================================================ */
+  var RELICTAB = (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    function sfx(k) { try { if (typeof SFX !== 'undefined' && SFX.play) SFX.play(k); } catch (e) {} }
+    function toast(msg) {
+      var el = $('lob-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('on');
+      clearTimeout(toast.__t);
+      toast.__t = setTimeout(function () { el.classList.remove('on'); }, 2200);
+    }
+    function leftText(ms) {
+      var s = Math.ceil(ms / 1000), m = Math.floor(s / 60);
+      return m + ':' + String(s % 60).padStart(2, '0');
+    }
+    function card(id) {
+      var r = RELICS.get(id);
+      if (!r) return '';
+      var rr = RELICS.rarityOf(id);
+      var eq = RELICS.equipped().indexOf(id) >= 0;
+      var on = (id === 'm_mask') ? RELICS.maskOn() : eq;
+      return '<button type="button" class="rl-card' + (eq ? ' eq' : '') + '" data-rid="' + id + '"' +
+        ' style="--c:' + rr.col + '" aria-pressed="' + (eq ? 'true' : 'false') + '">' +
+        '<span class="rl-ico">' + r.ico + '</span>' +
+        '<span class="rl-tx"><b>' + r.nm + '<em>' + rr.nm + '</em></b><span>' + r.d + '</span></span>' +
+        '<span class="rl-slot">' + (eq ? '장착 중' : '장착') + '</span>' +
+        (on && id === 'm_mask' ? '<span class="rl-on">사용 중</span>' : '') +
+        '</button>';
+    }
+    function render() {
+      var box = $('lob-relic');
+      if (!box || typeof RELICS === 'undefined') return;
+      var div = RELICS.divineLeft();
+      var bnr = $('rl-banner');
+      if (bnr) {
+        if (div > 0) {
+          bnr.classList.remove('hidden');
+          bnr.innerHTML = '✨ <b>신성의 효과</b> — 모든 전설·신화 사용 가능 · 남은 시간 <b>' + leftText(div) + '</b>';
+        } else bnr.classList.add('hidden');
+      }
+      /* 장착 칸 */
+      var sl = $('rl-slots');
+      if (sl) {
+        var L = RELICS.equippedLegend(), M = RELICS.equippedMyth();
+        var one = function (id, lab) {
+          var r = id ? RELICS.get(id) : null;
+          return '<div class="rl-slotbox' + (r ? ' on' : '') + '" style="--c:' + (r ? RELICS.rarityOf(id).col : '#666') + '">' +
+            '<span class="rs-lb">' + lab + '</span>' +
+            '<span class="rs-nm">' + (r ? (r.ico + ' ' + r.nm) : '비어 있음') + '</span></div>';
+        };
+        sl.innerHTML = one(L[0], '전설 1') + one(L[1], '전설 2') + one(M, '신화 1');
+      }
+      /* 돌가면 사용 / 에이자의 적석 */
+      var act = $('rl-actions');
+      if (act) {
+        var mask = RELICS.own('m_mask');
+        var aja = RELICS.own('m_aja');
+        var maskEq = RELICS.equippedMyth() === 'm_mask';
+        var ajaN = RELICS.ajaCharges();
+        act.innerHTML =
+          '<div class="rl-act">' +
+            '<div class="ra-tx"><b>🎭 수상한 돌가면</b><span>장착한 뒤 <b>사용</b>하면 뱀파이어 — 데미지·공격 속도 상승 + 흡혈. ⭐ 증표와 함께 쓸 수 없다</span></div>' +
+            '<button type="button" id="rl-mask" class="rl-btn' + (RELICS.maskOn() ? ' on' : '') + '"' +
+              (maskEq ? '' : ' disabled') + '>' + (RELICS.maskOn() ? '사용 중 — 끄기' : '사용') + '</button>' +
+          '</div>' +
+          '<div class="rl-act">' +
+            '<div class="ra-tx"><b>💎 에이자의 적석</b><span>' +
+              (aja ? ('1회용 · 남은 횟수 <b>' + ajaN + '</b> — 판 안의 💎 버튼으로 사용') : '돌가면을 얻은 뒤에만 얻을 수 있다') +
+            '</span></div>' +
+            '<span class="rl-state">' + (aja ? (ajaN > 0 ? '보유' : '사용 완료') : '🔒 미획득') + '</span>' +
+          '</div>';
+        var mb = $('rl-mask');
+        if (mb && !mb.__hooked) {
+          mb.__hooked = true;
+          mb.addEventListener('click', function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            var r = RELICS.setMaskUse(!RELICS.maskOn());
+            sfx(r.ok ? 'buff' : 'ui');
+            if (!r.ok) toast(r.msg);
+            render();
+          });
+        }
+      }
+      /* 보관함 */
+      var own = $('rl-own');
+      if (own) {
+        var ids = RELICS.LIST.filter(function (r) { return RELICS.RARITY[r.r].keep && r.r !== 'divine'; })
+          .filter(function (r) { return RELICS.own(r.id); })
+          .map(function (r) { return r.id; });
+        own.innerHTML = ids.length
+          ? ids.map(card).join('')
+          : '<p class="rl-empty">아직 보관한 전설·신화가 없다 — 🌀 포탈에서 뽑아라</p>';
+        own.querySelectorAll('.rl-card').forEach(function (el) {
+          el.addEventListener('click', function (ev) {
+            ev.preventDefault(); ev.stopPropagation();
+            var id = el.getAttribute('data-rid');
+            var r = RELICS.equip(id);
+            sfx(r.ok ? 'buff' : 'ui');
+            if (!r.ok) toast(r.msg);
+            render();
+          });
+        });
+      }
+      var note = $('rl-note');
+      if (note) {
+        note.innerHTML = '전설 <b>2칸</b> · 신화 <b>1칸</b> — 장착한 유물은 <b>모든 판</b>에 적용된다 · ' +
+          '일반·희귀·영웅은 포탈에서 얻은 그 판에서만 쓰인다';
+      }
+    }
+    return { render: render };
+  })();
+
+  /* ============================================================
+     🔒 5번째 잠금 탭 — 맨 아래 코드창
+     ============================================================ */
+  var LOCKTAB = (function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    function sfx(k) { try { if (typeof SFX !== 'undefined' && SFX.play) SFX.play(k); } catch (e) {} }
+    function msg(txt, ok) {
+      var el = $('lk-msg');
+      if (!el) return;
+      el.textContent = txt;
+      el.classList.toggle('ok', !!ok);
+      el.classList.toggle('bad', !ok);
+    }
+    function apply() {
+      var inp = $('lk-code');
+      if (!inp || typeof RELICS === 'undefined') return false;
+      var raw = (inp.value || '').trim().toLowerCase();
+      if (raw === '테스트' || raw === 'test') {
+        RELICS.setDivine(30 * 60 * 1000);         /* 30분 */
+        msg('✨ 신성의 효과 — 30분 동안 모든 전설·신화를 쓸 수 있다', true);
+        inp.value = '';
+        sfx('win');
+        try { RELICTAB.render(); } catch (e) {}
+        return true;
+      }
+      msg('코드가 맞지 않습니다', false);
+      sfx('ui');
+      return false;
+    }
+    function bind() {
+      var go = $('lk-go');
+      if (go && !go.__hooked) {
+        go.__hooked = true;
+        go.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); apply(); });
+      }
+      var inp = $('lk-code');
+      if (inp && !inp.__hooked) {
+        inp.__hooked = true;
+        inp.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); apply(); }
+        });
+        inp.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      }
+    }
+    return { bind: bind, apply: apply };
+  })();
+
+  /* ---------------- 부팅 ---------------- */
+  function boot() {
+    bind();
+    bindHud();
+    LOCKTAB.bind();
+    try { RELICTAB.render(); } catch (e) {}
+    /* 로비 «유물» 탭을 열 때마다 새로 그린다 (다른 탭을 다녀와도) */
+    var nav = $('lob-nav');
+    if (nav && !nav.__ptHooked) {
+      nav.__ptHooked = true;
+      nav.addEventListener('click', function (ev) {
+        var b = ev.target && ev.target.closest ? ev.target.closest('.ln-btn') : null;
+        if (!b) return;
+        var k = b.getAttribute('data-ltab');
+        setTimeout(function () {
+          if (k === 'relic') { try { RELICTAB.render(); } catch (e) {} }
+          if (k === 'lock2') LOCKTAB.bind();
+        }, 0);
+      });
+    }
+    /* 신성 남은 시간 배너 — 1초에 한 번만 */
+    setInterval(function () {
+      var bnr = $('rl-banner');
+      if (!bnr || document.hidden) return;
+      var d = RELICS.divineLeft();
+      if (d > 0) {
+        bnr.classList.remove('hidden');
+        bnr.innerHTML = '✨ <b>신성의 효과</b> — 모든 전설·신화 사용 가능 · 남은 시간 <b>' +
+          (function (ms) { var s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); })(d) + '</b>';
+      } else bnr.classList.add('hidden');
+    }, 1000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 40); });
+  else setTimeout(boot, 40);
+
+  return {
+    open: openPortal,
+    close: closePortal,
+    isOpen: function () { return open; },
+    tab: function () { return TAB; },
+    setTab: setTab,
+    draw: doDraw,
+    /* durMs — 검증용으로 빨리 돌리기 (생략하면 4.6초) */
+    spin: function (color, durMs) { if (color) bet.color = color; spin.betColor = bet.color; doSpin(durMs); },
+    bet: function () { return JSON.parse(JSON.stringify(bet)); },
+    setBet: function (o) { if (o) { if (o.cur) bet.cur = o.cur; if (o.color) bet.color = o.color; if (o.amt != null) bet.amt = o.amt; } syncBetUi(); },
+    wheel: function () { return { rot: +spin.rot.toFixed(3), win: spin.win, landed: spin.landed, on: spin.on, slot: spin.landed ? WHEEL[spin.win] : -1 }; },
+    /* 🧪 검증용 — 37칸 구성(빨강 18 · 검정 18 · 초록 1)과 배당 */
+    wheelInfo: function () {
+      var n = { red: 0, black: 0, green: 0 };
+      WHEEL.forEach(function (v) { n[colorOf(v)]++; });
+      return { slots: WHEEL.length, colors: n, pay: PAY, order: WHEEL.slice() };
+    },
+    relicTab: RELICTAB,
+    lockTab: LOCKTAB,
+    code: function (v) { var i = $('lk-code'); if (i) i.value = v; return LOCKTAB.apply(); }
   };
 })();
 

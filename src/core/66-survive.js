@@ -430,6 +430,14 @@ const VSURV = (function () {
       lv: 1, xp: 0, need: xpNeed(1), queue: 0, cards: null, human: !!human,
       /* 🪙 코인 — 경험치 보석을 먹으면 적에 따라 같이 오르고, 기본 능력치 강화에 쓴다 (#9288) */
       coin: 0, shop: { atk: 0, bas: 0, move: 0, hp: 0, range: 0, multi: 0 },
+      /* 🎟 토큰 (#11604) — 적이 떨어뜨리는 유물 뽑기 재화. 그 판에서만 쓴다 */
+      token: 0,
+      /* 🏺 이번 판 유물 (일반·희귀·영웅은 여기에만 남고 판이 끝나면 사라진다) */
+      relic: {}, relicFx: { atk: 0, as: 0, hp: 0, range: 0, bossAtk: 0, mobAtk: 0 },
+      /* 🏺 유물로 열린 것들 — 각성 · 대시 · 분노 · 소환 · 완전생물 */
+      relicOpen: { awaken: false, dash: false, rage: false, summon: false, creature: false, vampire: false },
+      killStack: 0, dashCd: 0, starUsed: false, ajaT: 0,
+      awkMul: null, awkBuffT: 0,
       /* 🦇 이 모드에는 캐릭터 스킬·각성이 없다 (#9130) — 평타와 방어만 쓴다.
          unlock 은 예전 세이브·온라인 스냅샷 모양을 맞추려고 남겨 둔다(항상 false). */
       noSkill: true,
@@ -456,7 +464,9 @@ const VSURV = (function () {
      ② 인원이 많을수록 더 크게 — 2~4인은 같은 경험치를 나눠 받아
         레벨업이 너무 잦았다. 인원당 30%씩 더 든다. */
   function partySize() {
-    return Math.max(1, (V && V.party && V.party.length) || SETUP.n || 1);
+    /* 🏺 역대 죠죠 소환수는 «경험치 몫» 에 넣지 않는다 */
+    const n = V && V.party ? V.party.filter(function (b) { return !b.vsSummon; }).length : 0;
+    return Math.max(1, n || SETUP.n || 1);
   }
   /* 진짜 사람이 조종하는 공인가 — 방장 화면에서 «방장 본인(isPlayer)» 과
      «게스트(vs.remote)» 가 여기 해당한다. 이 공들은 자동 시전이 몸을 끌고 가지 않는다 (#8786). */
@@ -500,6 +510,9 @@ const VSURV = (function () {
       /* ☄️ 타커스 «도약 대지강타» 착지 충격파 — 게스트 화면에도 보여 준다 (#10606) */
       shocks: [], shockSeq: 0, shockSeen: 0, hostBounds: null,
       wave: 1, kills: 0, t: 0, spawnAcc: 0, eliteT: CFG.eliteSec, bossT: CFG.bossSec,
+      /* 🌀 10웨이브 브루포드가 떨어뜨리는 «중앙 포탈» (#11522) — 적 스폰을 멈추고
+         플레이어가 들어갈 때까지 기다린다. «다음 웨이브» 를 누르면 닫힌다. */
+      portal: null, portalOpen: false, portalDone: false, portalSeq: 0,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
       skipCd: CFG.skipSec, skips: 0,
@@ -526,6 +539,8 @@ const VSURV = (function () {
     placeParty(B);
     /* 인원이 정해진 뒤 필요 경험치를 다시 계산한다 (다인일수록 더 든다 · #8764) */
     V.party.forEach(function (b) { b.vs.need = xpNeed(b.vs.lv); });
+    /* 🏺 로비 «유물» 탭에 장착해 둔 전설·신화 — 모든 판에 적용된다 (#11533 · #11604) */
+    applyLobbyRelics();
     snapCamera(B);
     return B;
   }
@@ -598,6 +613,8 @@ const VSURV = (function () {
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
     try { closeChest(); } catch (e) {}
+    /* 🌀 포탈 판이 떠 있었으면 닫는다 (#11522) */
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
     const r = $('vs-result'); if (r) r.classList.add('hidden');
     const h = $('vs-hud'); if (h) h.classList.add('hidden');
@@ -662,7 +679,7 @@ const VSURV = (function () {
   }
   function foeCount() {
     let n = 0;
-    for (const b of V.B.balls) if (b.vsFoe && !b.dead) n++;
+    for (const b of V.B.balls) if (b.vsFoe && !b.dead && !b.vsCharm) n++;   /* 아군이 된 적은 «남은 적» 이 아니다 */
     return n;
   }
   /* 적이 나오는 자리 (#9026)
@@ -859,6 +876,9 @@ const VSURV = (function () {
       knife: !!k.knife, knCd: rnd(.8, 2.4), knWind: 0, knAng: 0,
       snake: !!k.snake, snCd: rnd(1.2, 3.2), snWind: 0
     };
+    /* 🏺 유물 «보스·잡몹에게 주는 피해» — 적이 받는 배율에 얹어 둔다 (#11533) */
+    b.baseTaken = b.takenMul || 1;
+    b.takenMul = b.baseTaken * foeTakenMul(b, V.me || V.party[0]);
     V.foes.push(b);
     B.balls.push(b);
     if (k.midboss) {
@@ -931,6 +951,7 @@ const VSURV = (function () {
     if (!V || V.over || V.paused) return false;
     if (V.remote) return false;                    /* 게스트 */
     if (VN.on && !VN.host) return false;           /* 협동 — 방장만 */
+    if (V.portal && !V.portalDone) return false;   /* 🌀 포탈 앞 — 다음 웨이브는 «포탈의 다음 웨이브» 로 (#11522) */
     if (V.wave >= FINAL_WAVE) return false;        /* 30웨이브 — 다음이 없다 */
     if (V.clearT > 0) return false;                /* 이미 CLEAR — 곧 넘어간다 */
     /* 🆕 그 웨이브의 적이 «다 나왔다» 면 10초를 기다리지 않고 바로 (#11379) */
@@ -1044,7 +1065,12 @@ const VSURV = (function () {
       if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
     }
 
-    if (!V.over) {
+    /* 🌀 10웨이브 브루포드 격파 뒤 — «적이 안 나오고 중앙에 포탈» (#11522).
+       포탈을 타고 «다음 웨이브» 를 누를 때까지 웨이브 진행을 통째로 멈춘다.
+       (보물 상자를 먼저 먹든 포탈을 먼저 타든 서로 막지 않는다) */
+    if (V.portal && !V.portalDone) {
+      portalTick(B, dt);
+    } else if (!V.over) {
       /* #9288 — 시간이 아니라 «그 웨이브 적을 다 잡으면» 다음 웨이브.
          배정된 마릿수를 다 스폰하고, 살아 있는 적이 하나도 없으면 클리어. */
       const left = V.waveTotal - V.waveSpawned;
@@ -1113,6 +1139,7 @@ const VSURV = (function () {
     tickElem(B, dt);             /* ⚸🔥☠ 화상·중독 도트 틱 (#11509) */
     updateChest(dt);             /* 🎁 보물 상자 먹기 (#11512) */
     fieldItemTick(dt);           /* 💣🧲 바닥 아이템이 가끔 저절로 생긴다 */
+    relicTick(dt);               /* 🏺 유물로 열린 능력·소환수·아군화된 적의 시계 */
     cleanup();
     sanitizeBalls();             /* 🧱 NaN · 무한 좌표 차단 (#11512) */
     updatePartyUi();
@@ -4066,6 +4093,8 @@ const VSURV = (function () {
 
   function vsFoeControl(B, b, dt) {
     const bx = B.bounds, S = GS.S;
+    /* 🏺 아군이 된 적 (에이자의 적석) — 우리 편을 때리지 않고 다른 적을 쫓아간다 */
+    if (b.vsCharm) { charmControl(B, b, dt); return; }
     /* 🏛 최종보스 DIO (#11281) — 탑 위(0~3)는 제자리·완전 무적, 지상전(4)은 자기 기술,
        도망(5)은 하늘로 날아가는 중 — 이 셋은 엔진의 «쫓아오기·접촉 피해» 를 쓰지 않는다. */
     if (b.kind === 'diofinal' && V.dio && V.dio.b === b) {
@@ -4381,7 +4410,12 @@ const VSURV = (function () {
     const say = function (txt, col) {
       if (B.nums.length < 18) B.nums.push({ x: it.x, y: it.y - 12, vx: 0, vy: -56, life: .95, max: .95, text: txt, color: col, size: 14 });
     };
-    if (it.kind === 'bomb') {
+    if (it.kind === 'token') {
+      /* 🎟 토큰 (#11604) — 유물 뽑기·룰렛에 쓰는 그 판 전용 재화 */
+      addToken(1, it.x, it.y - 10, true);
+      say('🎟 토큰!', '#ffe98a');
+      SFX.play('select');
+    } else if (it.kind === 'bomb') {
       bombBlast(B, p);
       say('💣 폭발!', '#ffb03a');
     } else if (it.kind === 'magnet') {
@@ -4477,6 +4511,10 @@ const VSURV = (function () {
   function elemOnHit(B, target, src, dmg, opt) {
     if (!V || !B || V.remote || B.netGuest) return;
     if (!target || target.dead || !target.vsFoe) return;
+    /* 🎭 뱀파이어 흡혈 (#11533) — 때린 만큼 피가 돌아온다 */
+    if (src && src !== target && !src.dead && src.vs && src.vs.relicOpen && src.vs.relicOpen.vampire) {
+      healBall(B, src, Math.max(1, Math.round(dmg * (src.vs.vamp || .12))));
+    }
     const el = (src && src.vs && src.vs.el) ? src.vs.el : null;
     if (!el) return;
     const LZ = el.zap | 0, LF = el.fire | 0, LP = el.poison | 0;
@@ -4766,7 +4804,8 @@ const VSURV = (function () {
       /* 상자 때문에 멈춘 것이면 다시 흐르게. 레벨업 카드가 떠 있으면 건드리지 않는다 */
       if (V.pausedByChest) {
         V.pausedByChest = false;
-        if (!(V.me && V.me.vs && V.me.vs.cards)) V.paused = false;
+        /* 🌀 포탈 판이 떠 있는 동안에는 상자가 닫혀도 전장을 재개하지 않는다 (#11522) */
+        if (!(V.me && V.me.vs && V.me.vs.cards) && !V.portalOpen) V.paused = false;
       }
     }
   }
@@ -5055,7 +5094,8 @@ const VSURV = (function () {
   function closeCards() {
     const box = $('vs-cards');
     if (box) box.classList.add('hidden');
-    if (V) V.paused = false;
+    /* 🌀 포탈 판이 떠 있으면 카드가 닫혀도 전장은 계속 멈춰 있다 */
+    if (V) V.paused = !!(V.portalOpen || V.pausedByChest);
   }
 
   /* ============================================================
@@ -5173,6 +5213,533 @@ const VSURV = (function () {
   }
 
   /* ============================================================
+     🏺 유물 · 토큰 · 포탈 (#11604 · #11522 · #11533 · #11589)
+     ------------------------------------------------------------
+     사용자 요청을 그대로 옮긴 것:
+       · 적을 잡으면 «낮은 확률» 로 토큰이 떨어진다 (강적·보스는 높은 확률)
+       · 10웨이브 브루포드를 잡으면 적 스폰이 멈추고 아레나 «중앙» 에 🌀 포탈이 열린다
+       · 포탈에 들어가면 🏺 유물 뽑기(1회 1토큰 · 10회 9토큰)와 🎰 룰렛 도박
+       · 일반·희귀·영웅은 그 판만 / 전설·신화는 로비 «유물» 탭에 남아 모든 판
+       · 신성은 뽑히면 전설~신화를 전부
+     유물 «목록» 은 69b-relics.js 의 RELICS 가 들고 있다 — 여기서는 굴리는 일만 한다.
+     ============================================================ */
+  const RELIC = {
+    tokenDrop: .08,        /* 잡몹이 토큰을 떨어뜨릴 확률 */
+    tokenElite: .34,       /* 강적 */
+    tokenBoss: 1,          /* 중간보스·보스는 반드시 */
+    awkDur: 15,            /* 🏺 각성 — «15초 동안 모든 능력치 상승» (#11589) */
+    ajaDur: 20,            /* 완전생물 지속(초) */
+    charmDur: 18,          /* 아군이 된 적이 버티는 시간(초) */
+    dashCd: 3.2,           /* 대시 쿨(초) */
+    summonN: 6,            /* 역대 죠죠 소환 수 */
+    summonDur: 14,         /* 소환수가 싸우는 시간(초) */
+    cost1: 1, cost10: 9
+  };
+
+  function relicApi() { return (typeof RELICS !== 'undefined' && RELICS) ? RELICS : null; }
+
+  /* 🎟 토큰 — 사람(방장)이 들고 있다. 판이 끝나면 사라진다 */
+  function tokenHold() { return V ? (V.me || V.party[0]) : null; }
+  function addToken(n, x, y, quiet) {
+    const p = tokenHold();
+    if (!p || !p.vs || !n) return 0;
+    p.vs.token = Math.max(0, (p.vs.token | 0) + (n | 0));
+    if (!quiet && V && V.B && V.B.nums.length < 18) {
+      V.B.nums.push({ x: (x == null ? p.x : x), y: (y == null ? p.y - p.r - 10 : y), vx: 0, vy: -52, life: .9, max: .9,
+        text: (n > 0 ? '+' : '') + n + '🎟', color: '#ffe98a', size: 13 });
+    }
+    return p.vs.token;
+  }
+  function tokenNow() { const p = tokenHold(); return (p && p.vs) ? (p.vs.token | 0) : 0; }
+  function spendToken(n) {
+    const p = tokenHold();
+    if (!p || !p.vs || (p.vs.token | 0) < n) return false;
+    p.vs.token = (p.vs.token | 0) - n;
+    return true;
+  }
+
+  /* ---------------- 유물 효과 — 한 곳에서만 해석한다 ----------------
+     RELICS 의 fx 키를 그대로 읽는다. 새 유물은 데이터만 넣으면 여기가 알아서 적용한다. */
+  function applyRelicFx(b, r) {
+    if (!b || !b.vs || !r) return;
+    const fx = r.fx || {}, vs = b.vs;
+    vs.relic[r.id] = (vs.relic[r.id] | 0) + 1;
+    if (fx.atk) { b.atkMul *= 1 + fx.atk; vs.relicFx.atk += fx.atk; }
+    if (fx.as) { vs.cdMul.basic = Math.max(.18, vs.cdMul.basic * (1 - fx.as)); vs.relicFx.as += fx.as; }
+    if (fx.hp) {
+      const add = Math.max(1, Math.round(b.maxHp * fx.hp));
+      b.maxHp += add; b.hp += add; vs.relicFx.hp += fx.hp;
+    }
+    if (fx.range) { vs.reach *= 1 + fx.range; vs.relicFx.range += fx.range; }
+    if (fx.bossAtk) vs.relicFx.bossAtk += fx.bossAtk;
+    if (fx.mobAtk) vs.relicFx.mobAtk += fx.mobAtk;
+    if (fx.token) addToken(fx.token, b.x, b.y - b.r - 8, true);
+    if (fx.awaken) vs.relicOpen.awaken = true;
+    if (fx.killStack) vs.relicOpen.killStack = true;
+    if (fx.dash) vs.relicOpen.dash = true;
+    if (fx.vamp) { vs.relicOpen.vampire = true; vs.vamp = Math.max(vs.vamp || 0, fx.vamp); }
+    if (fx.rage) vs.relicOpen.rage = true;
+    if (fx.summon) vs.relicOpen.summon = true;
+    if (fx.creature) vs.relicOpen.creature = true;
+  }
+
+  /* 보스·잡몹 추가 피해 — 적이 받는 배율에 얹는다 (적이 만든 뒤에 바뀌어도 다시 훑는다) */
+  function foeTakenMul(f, p) {
+    if (!f || !p || !p.vs) return 1;
+    const fx = p.vs.relicFx || {};
+    if ((f.boss || f.midboss) && fx.bossAtk) return 1 + fx.bossAtk;
+    if (!f.boss && !f.midboss && !f.elite && fx.mobAtk) return 1 + fx.mobAtk;
+    return 1;
+  }
+  function refreshFoeMul() {
+    if (!V) return;
+    const p = tokenHold();
+    if (!p || !p.vs) return;
+    for (const f of V.foes) {
+      if (f.dead) continue;
+      f.takenMul = (f.baseTaken || 1) * foeTakenMul(f, p);
+    }
+  }
+
+  /* 로비에서 장착해 둔 전설·신화 — 판이 시작될 때 모든 우리 편에게 */
+  function applyLobbyRelics() {
+    const A = relicApi();
+    if (!V || !A) return;
+    V.keepApplied = V.keepApplied || {};
+    A.equipped().forEach(function (id) {
+      const r = A.get(id);
+      if (!r) return;
+      /* 🎭 돌가면 — «사용» 을 켰을 때만 뱀파이어 효과가 붙는다 */
+      if (id === 'm_mask' && !A.maskOn()) return;
+      V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+      V.keepApplied[id] = 1;
+    });
+    refreshFoeMul();
+  }
+
+  /* ---------------- 뽑기 ---------------- */
+  function grantRelic(r) {
+    if (!r || !V) return null;
+    const A = relicApi();
+    const rr = A.rarityOf(r.id);
+    const keep = A.isKeep(r.id);
+    let applied = false, equippedNow = false;
+    V.keepApplied = V.keepApplied || {};
+    const fresh = !(V.keepApplied[r.id]);
+    if (keep) {
+      A.grant(r.id);
+      /* 자리가 비어 있으면 바로 장착 — 이번 판에도, 앞으로의 판에도 */
+      const slotFree = (r.r === 'legend')
+        ? (A.equippedLegend().length < 2 && A.equippedLegend().indexOf(r.id) < 0)
+        : (r.r === 'myth' && !A.equippedMyth());
+      if (slotFree && !A.clash(A.equippedMyth() || '', r.id)) { A.equip(r.id); equippedNow = true; }
+      if (r.id === 'm_mask' && !A.maskOn()) {
+        /* 돌가면은 «장착만» 으로는 효과가 없다 — 사용(뱀파이어)까지 켜야 붙는다 */
+        applied = false;
+      } else if (fresh) {
+        V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+        V.keepApplied[r.id] = 1;
+        applied = true;
+      }
+    } else {
+      V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+      applied = true;
+    }
+    if (applied) refreshFoeMul();
+    const B = V.B, S = GS.S;
+    const me = tokenHold();
+    if (me) {
+      addFx(B, { t: 'ring', x: me.x, y: me.y, r: me.r * .6, r2: me.r * 4.4, life: .55, dur: .55, color: rr.col, w: 4 * S });
+      sparks(B, me.x, me.y, 18, rr.col, 1.5);
+    }
+    return { id: r.id, r: r.r, rar: rr.nm, col: rr.col, nm: r.nm, ico: r.ico, d: r.d,
+      keep: keep, applied: applied, equipped: equippedNow };
+  }
+
+  /* 신성 — «모든 전설 ~ 신화 유물을 전부 획득» */
+  function divineGrant() {
+    const A = relicApi();
+    if (!A || !V) return { r: 'divine', divine: true, got: [] };
+    A.grantAll();
+    V.keepApplied = V.keepApplied || {};
+    const got = [];
+    A.LIST.forEach(function (r) {
+      if (!A.RARITY[r.r].keep || r.r === 'divine') return;
+      got.push(r.id);
+      if (r.id === 'm_mask') return;               /* 돌가면은 «사용» 해야 뱀파이어 */
+      if (V.keepApplied[r.id]) return;
+      V.party.forEach(function (b) { if (b.vs) applyRelicFx(b, r); });
+      V.keepApplied[r.id] = 1;
+    });
+    refreshFoeMul();
+    const B = V.B, S = GS.S, me = tokenHold();
+    if (me) {
+      B.flash = Math.max(B.flash, .3); B.flashColor = '#ffe98a';
+      addFx(B, { t: 'ring', x: me.x, y: me.y, r: me.r, r2: me.r * 7, life: .8, dur: .8, color: '#ffe98a', w: 6 * S });
+      sparks(B, me.x, me.y, 40, '#ffe98a', 2.2);
+    }
+    SFX.play('win');
+    UI.banner('✨ 신성 강림 — 전설~신화 전부 획득!', 2200);
+    return { r: 'divine', divine: true, got: got };
+  }
+
+  function relicDraw(n) {
+    if (!V || V.over) return { ok: false, msg: '지금은 뽑을 수 없습니다' };
+    const A = relicApi();
+    if (!A) return { ok: false, msg: '유물 목록을 읽지 못했습니다' };
+    const times = (n | 0) >= 10 ? 10 : Math.max(1, n | 0);
+    const cost = times >= 10 ? RELIC.cost10 : RELIC.cost1 * times;
+    if (tokenNow() < cost) {
+      SFX.play('ui');
+      return { ok: false, msg: '🎟 토큰이 모자랍니다 — ' + cost + '개 필요 (지금 ' + tokenNow() + '개)', need: cost, have: tokenNow() };
+    }
+    spendToken(cost);
+    const list = [];
+    for (let i = 0; i < times; i++) {
+      const roll = A.roll();
+      if (roll.divine) { list.push(divineGrant()); continue; }
+      const r = A.get(roll.id);
+      if (!r) continue;
+      const got = grantRelic(r);
+      if (got) list.push(got);
+    }
+    SFX.play('buff');
+    updateHud();
+    return { ok: true, cost: cost, token: tokenNow(), list: list };
+  }
+
+  /* 이번 판에 모은 유물 목록 — 포탈 UI 가 보여 준다 */
+  function relicRunList() {
+    const A = relicApi();
+    const p = tokenHold();
+    if (!A || !p || !p.vs) return [];
+    const out = [];
+    Object.keys(p.vs.relic).forEach(function (id) {
+      const r = A.get(id);
+      if (!r) return;
+      const rr = A.rarityOf(id);
+      out.push({ id: id, nm: r.nm, ico: r.ico, d: r.d, r: r.r, rar: rr.nm, col: rr.col, n: p.vs.relic[id] | 0 });
+    });
+    out.sort(function (a, b) { return A.ORDER.indexOf(b.r) - A.ORDER.indexOf(a.r); });
+    return out;
+  }
+
+  /* ---------------- 🌀 포탈 ---------------- */
+  function portalOf() { return V ? V.portal : null; }
+  function openPortalGate(B, from) {
+    if (!V || V.over || V.portal) return null;
+    const bx = B.bounds;
+    const c = { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    V.portal = { x: c.x, y: c.y, r: 84 * GS.S, t: 0, from: from ? from.char.name : '', wave: V.wave };
+    V.portalDone = false;
+    V.portalOpen = false;
+    V.clearT = 0;                      /* «WAVE CLEAR → 다음 웨이브» 로 넘어가지 않게 */
+    const S = GS.S;
+    addFx(B, { t: 'ring', x: c.x, y: c.y, r: 10 * S, r2: 150 * S, life: .8, dur: .8, color: '#c9a6ff', w: 6 * S });
+    addFx(B, { t: 'shockwave', x: c.x, y: c.y, r: 190 * S, life: .7, dur: .7, color: '#a86bff' });
+    sparks(B, c.x, c.y, 30, '#d9b3ff', 1.8);
+    B.flash = Math.max(B.flash, .26); B.flashColor = '#c9a6ff';
+    UI.banner('🌀 중앙에 포탈이 열렸다 — 들어가라!', 2200);
+    SFX.play('buff');
+    return V.portal;
+  }
+  function portalTick(B, dt) {
+    const pt = V.portal;
+    if (!pt || V.portalOpen) return;
+    pt.t += dt;
+    if (V.t - (V.portalHintT || -9) > 5) {
+      V.portalHintT = V.t;
+      if (V.party[0] && !V.party[0].dead) UI.banner('🌀 포탈 — 아레나 가운데로', 1100);
+    }
+    /* 🎁 포탈 «바로 앞» 에 아직 안 연 보물 상자가 있으면 상자를 먼저 연다 (#11522).
+       브루포드는 중앙 근처에서 쓰러질 때가 많아, 상자와 포탈이 겹쳐도
+       «상자를 먼저 먹든 포탈을 먼저 타든» 막히지 않게 하는 장치.
+       (멀리 떨어진 상자는 상관없다 — 포탈에 들어가면 그냥 열린다) */
+    const S = GS.S;
+    if (V.chest && !V.chest.got && Math.hypot(V.chest.x - pt.x, V.chest.y - pt.y) < pt.r + 120 * S) return;
+    /* «나가기» 로 닫은 뒤에는 한 번 멀어져야 다시 들어간다 — 서 있는 채로 계속 열리지 않게 */
+    let inside = false, near = false;
+    for (const p of V.party) {
+      if (p.dead) continue;
+      const d = Math.hypot(p.x - pt.x, p.y - pt.y);
+      if (d < pt.r) inside = true;
+      if (d < pt.r + 48 * S) near = true;
+    }
+    if (!near) V.portalArmed = true;
+    if (inside && V.portalArmed !== false) { V.portalArmed = false; enterPortal(); }
+  }
+  function enterPortal() {
+    if (!V || !V.portal || V.portalOpen || V.over) return false;
+    V.portalOpen = true;
+    V.paused = true;
+    V.pausedByPortal = true;
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.open) PORTAL_UI.open(); } catch (e) {}
+    SFX.play('select');
+    return true;
+  }
+  /* 나가기 — 포탈은 그대로 (다시 들어갈 수 있다) / 다음 웨이브 — 11웨이브 재개 */
+  function leavePortal(goNext) {
+    if (!V) return false;
+    V.portalOpen = false;
+    V.portalArmed = false;          /* 한 번 멀어져야 다시 들어간다 */
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    if (V.pausedByPortal) {
+      V.pausedByPortal = false;
+      if (!(V.me && V.me.vs && V.me.vs.cards) && !V.pausedByChest) V.paused = false;
+    }
+    if (goNext) {
+      V.portal = null;
+      V.portalDone = true;
+      if (!V.over) nextWave();
+    }
+    updateHud();
+    return true;
+  }
+
+  /* ---------------- 🏺 판 안에서 쓰는 유물 능력 ---------------- */
+  function relicDash() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || !p.vs.relicOpen.dash || V.over) return false;
+    if (p.vs.dashCd > 0) return false;
+    p.vs.dashCd = RELIC.dashCd;
+    let dx = 0, dy = 0;
+    try { dx = INPUT.x || 0; dy = INPUT.y || 0; } catch (e) {}
+    if (!dx && !dy) { dx = Math.cos(p.face); dy = Math.sin(p.face); }
+    const l = Math.hypot(dx, dy) || 1;
+    dx /= l; dy /= l;
+    p.invulnT = Math.max(p.invulnT, .45);
+    pushBall(p, dx, dy, 1180 * GS.S);
+    const B = V.B, S = GS.S;
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .5, r2: p.r * 3.2, life: .34, dur: .34, color: '#8fe9ff', w: 3 * S });
+    sparks(B, p.x, p.y, 12, '#dff4ff', 1.4);
+    SFX.play('whiff');
+    return true;
+  }
+  function relicAwaken() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || !p.vs.relicOpen.awaken || V.over) return false;
+    if (p.awkT > 0) return false;
+    if (p.awk < AWK.max - .01) return false;
+    const S = GS.S, B = V.B;
+    p.awk = 0;
+    p.awkT = RELIC.awkDur;                       /* 엔진이 피해 +25% · 이동 +18% 를 얹는다 */
+    p.buffAtkT = RELIC.awkDur;
+    p.buffSpdT = RELIC.awkDur;
+    if (p.vs.awkMul == null) {
+      p.vs.awkMul = p.vs.cdMul.basic;
+      p.vs.cdMul.basic = Math.max(.18, p.vs.cdMul.basic * .55);
+    }
+    /* «모든 능력치» — 사거리까지 조금 늘렸다가 끝나면 되돌린다 */
+    if (p.vs.awkReach == null) {
+      p.vs.awkReach = p.vs.reach;
+      p.vs.reach *= 1.2;
+    }
+    p.vs.awkBuffT = RELIC.awkDur;
+    B.flash = Math.max(B.flash, .22); B.flashColor = '#d9b3ff';
+    B.shake = Math.max(B.shake, 10 * S);
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * .7, r2: p.r * 5.4, life: .62, dur: .62, color: '#d9b3ff', w: 5 * S });
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r * 1.2, r2: p.r * 3.6, life: .46, dur: .46, color: '#ffe38a', w: 3 * S });
+    sparks(B, p.x, p.y, 30, '#d9b3ff', 1.9);
+    UI.banner('⚡ 각성 — 15초 모든 능력치 상승!', 1500);
+    SFX.play('go');
+    updateHud();
+    return true;
+  }
+  /* ⭐ 역대 죠죠 소환 — 1판에 한 번 */
+  function relicSummon() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || !p.vs.relicOpen.summon || p.vs.starUsed || V.over) return false;
+    p.vs.starUsed = true;
+    const B = V.B, S = GS.S;
+    /* 역대 죠죠 — 1부 죠나단부터 6부 죠린까지 (2부는 joseph2) */
+    const pool = ['jonathan', 'joseph2', 'jotaro', 'josuke', 'giorno', 'jolyne'].filter(function (id) {
+      return typeof CHAR_BY_ID !== 'undefined' && CHAR_BY_ID[id];
+    });
+    let n = 0;
+    pool.slice(0, RELIC.summonN).forEach(function (id, i) {
+      const a = spawnBall(B, id, { team: 0, isPlayer: false });
+      if (!a) return;
+      a.vsAlly = true;
+      a.vsSummon = true;
+      a.summonT = RELIC.summonDur;
+      a.r = a.char.r * S;
+      a.hp = a.maxHp = a.char.hp;
+      vsInit(a, false);
+      a.awkCineSeen = true;
+      const ang = -Math.PI / 2 + (i / Math.max(1, pool.length)) * TAU;
+      a.x = clamp(p.x + Math.cos(ang) * 62 * S, B.bounds.x + a.r, B.bounds.x + B.bounds.w - a.r);
+      a.y = clamp(p.y + Math.sin(ang) * 62 * S, B.bounds.y + a.r, B.bounds.y + B.bounds.h - a.r);
+      a.vx = 0; a.vy = 0;
+      a.invulnT = 1.2;
+      B.balls.push(a);
+      V.party.push(a);
+      addFx(B, { t: 'ring', x: a.x, y: a.y, r: a.r * .5, r2: a.r * 3, life: .5, dur: .5, color: a.char.color, w: 3 * S });
+      n++;
+    });
+    B.flash = Math.max(B.flash, .24); B.flashColor = '#ffe38a';
+    UI.banner('⭐ 역대 죠죠 강림! ' + n + '인', 1700);
+    SFX.play('go');
+    updatePartyUi();
+    return n;
+  }
+  /* 💎 에이자의 적석 — 1회용 완전생물 */
+  function relicCreature() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || p.dead || !p.vs || V.over) return { ok: false, msg: '' };
+    const A = relicApi();
+    if (!A || !A.own('m_aja')) return { ok: false, msg: '💎 에이자의 적석이 없습니다' };
+    /* 판 안에서 이미 썼는가 */
+    if (p.vs.ajaUsed) return { ok: false, msg: '이번 판에 이미 사용했습니다' };
+    const res = A.useAja();
+    if (!res.ok) return res;
+    p.vs.ajaUsed = true;
+    p.vs.ajaT = RELIC.ajaDur;
+    p.vs.ajaSave = { atk: p.atkMul, hp: p.maxHp, spd: p.spdMul, reach: p.vs.reach, cd: p.vs.cdMul.basic,
+      rage: (p.vs.rageMul || 1), awkMul: p.vs.awkMul, awkReach: p.vs.awkReach };   /* 끝나면 이 배율로 되돌린다 */
+    p.atkMul = p.vs.ajaSave.atk * 100;
+    p.maxHp = Math.max(1, Math.round(p.vs.ajaSave.hp * 100));
+    p.hp = p.maxHp;
+    p.spdMul = p.vs.ajaSave.spd * 1.8;
+    p.vs.reach = p.vs.ajaSave.reach * 2.5;
+    p.vs.cdMul.basic = Math.max(.1, p.vs.ajaSave.cd * .3);
+    p.invulnT = Math.max(p.invulnT, 2.0);
+    const n = charmNear(p, 620 * GS.S);
+    const B = V.B, S = GS.S;
+    B.flash = Math.max(B.flash, .4); B.flashColor = '#ffe98a';
+    B.shake = Math.max(B.shake, 16 * S);
+    addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: 640 * S, life: .9, dur: .9, color: '#ffe98a', w: 8 * S });
+    addFx(B, { t: 'shockwave', x: p.x, y: p.y, r: 680 * S, life: .8, dur: .8, color: '#ffe98a' });
+    sparks(B, p.x, p.y, 40, '#fff6cf', 2.4);
+    UI.banner('💎 완전생물 — 모든 능력치 100배! ' + (n ? '적 ' + n + '명 아군화' : ''), 2200);
+    SFX.play('win');
+    updateHud();
+    return { ok: true, charmed: n, left: res.left };
+  }
+  /* 주변의 적을 아군으로 — 아군이 된 적은 다른 적을 공격한다 */
+  function charmNear(p, radius) {
+    if (!V) return 0;
+    let n = 0;
+    for (const f of V.foes) {
+      if (f.dead || f.vsCharm) continue;
+      if (Math.hypot(f.x - p.x, f.y - p.y) > radius + f.r) continue;
+      f.vsCharm = true;
+      f.charmT = RELIC.charmDur;
+      f.team = 0;
+      f.invulnT = 1e6;              /* 아군이 된 몸은 우리 공격에 맞지 않는다 */
+      f.stun = 0; f.vsBind = null; f.vsChain = null;
+      f.bp = null; f.dashPhase = null; f.swingT = 0; f.tongT = 0; f.jz = 0;
+      f.touchCd = .4;
+      n++;
+      addFx(V.B, { t: 'ring', x: f.x, y: f.y, r: f.r * .5, r2: f.r * 3, life: .5, dur: .5, color: '#ffe98a', w: 3 * GS.S });
+    }
+    if (n) refreshFoeMul();
+    return n;
+  }
+  /* 아군이 된 적 — 다른 적을 쫓아가 때린다 */
+  function charmControl(B, b, dt) {
+    b.touchCd = Math.max(0, (b.touchCd || 0) - dt);
+    let tgt = null, bd = Infinity;
+    for (const f of V.foes) {
+      if (f === b || f.dead || f.vsCharm) continue;
+      const d = dist2(b.x, b.y, f.x, f.y);
+      if (d < bd) { bd = d; tgt = f; }
+    }
+    const S = GS.S;
+    let tx = 0, ty = 0;
+    if (tgt) {
+      const d = Math.sqrt(bd) || 1;
+      tx = (tgt.x - b.x) / d; ty = (tgt.y - b.y) / d;
+      b.face = Math.atan2(ty, tx);
+      if (d < tgt.r + b.r + 4 && b.touchCd <= 0) {
+        b.touchCd = .7;
+        dealDamage(B, tgt, Math.max(3, Math.round(b.dmg * 1.8)), b,
+          { raw: true, noHamon: true, noElem: true, tag: 'charm', silent: true, kill: 1 });
+        sparks(B, tgt.x, tgt.y, 6, '#ffe98a', .9);
+      }
+    } else {
+      const lead = V.party[0];
+      if (lead && !lead.dead) {
+        const d = Math.hypot(lead.x - b.x, lead.y - b.y) || 1;
+        if (d > 90 * S) { tx = (lead.x - b.x) / d; ty = (lead.y - b.y) / d; }
+      }
+    }
+    const spd = b.spd * S * 1.15;
+    const k = Math.min(1, dt * 5);
+    b.vx += (tx * spd - b.vx) * k;
+    b.vy += (ty * spd - b.vy) * k;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    const bx = B.bounds, r = b.r;
+    b.x = clamp(b.x, bx.x + r, bx.x + bx.w - r);
+    b.y = clamp(b.y, bx.y + r, bx.y + bx.h - r);
+  }
+
+  /* 유물로 열린 것들의 시계 — 매 프레임 */
+  function relicTick(dt) {
+    if (!V) return;
+    const me = V.me || V.party[0];
+    /* 💨 대시 쿨 */
+    for (const b of V.party) {
+      if (b.vs && b.vs.dashCd > 0) b.vs.dashCd = Math.max(0, b.vs.dashCd - dt);
+    }
+    /* 🏺 각성 — 15초가 끝나면 평타 속도를 원래대로 */
+    if (me && me.vs && me.vs.awkBuffT > 0) {
+      me.vs.awkBuffT = Math.max(0, me.vs.awkBuffT - dt);
+      if (me.vs.awkBuffT <= 0 && me.vs.awkMul != null) {
+        me.vs.cdMul.basic = me.vs.awkMul;
+        me.vs.awkMul = null;
+        if (me.vs.awkReach != null) { me.vs.reach = me.vs.awkReach; me.vs.awkReach = null; }
+      }
+    }
+    /* ⭐ 죠스타 가문의 증표 — «분노»: 체력이 낮을수록 강해진다 (최대 +80%) */
+    if (me && me.vs && me.vs.relicOpen.rage && !me.dead) {
+      const ratio = clamp(me.hp / Math.max(1, me.maxHp), 0, 1);
+      const want = 1 + (1 - ratio) * .8;
+      const cur = me.vs.rageMul || 1;
+      me.atkMul *= want / cur;
+      me.vs.rageMul = want;
+    }
+    /* 💎 완전생물 — 시간이 다 되면 원래 몸으로 */
+    if (me && me.vs && me.vs.ajaT > 0) {
+      me.vs.ajaT = Math.max(0, me.vs.ajaT - dt);
+      if (me.vs.ajaT <= 0 && me.vs.ajaSave) {
+        me.atkMul = me.vs.ajaSave.atk;
+        me.maxHp = me.vs.ajaSave.hp;
+        me.hp = Math.min(me.hp, me.maxHp);
+        me.spdMul = me.vs.ajaSave.spd;
+        me.vs.reach = me.vs.ajaSave.reach;
+        me.vs.cdMul.basic = me.vs.ajaSave.cd;
+        me.vs.rageMul = me.vs.ajaSave.rage || 1;   /* 분노 배율도 같이 되돌린다 */
+        me.vs.ajaSave = null;
+        UI.banner('💎 완전생물 종료', 1100);
+      }
+    }
+    /* ⭐ 소환수 — 시간이 다 되면 돌아간다 */
+    for (let i = V.party.length - 1; i >= 0; i--) {
+      const b = V.party[i];
+      if (!b.vsSummon) continue;
+      b.summonT = (b.summonT || 0) - dt;
+      if (b.summonT > 0 && !b.dead) continue;
+      V.party.splice(i, 1);
+      const k = V.B.balls.indexOf(b);
+      if (k >= 0) V.B.balls.splice(k, 1);
+      addFx(V.B, { t: 'poof', x: b.x, y: b.y, r: b.r * 2, life: .35, dur: .35, color: b.char.color });
+      updatePartyUi();
+    }
+    /* 🌀 아군이 된 적 — 시간이 다 되면 사라진다 */
+    for (let i = V.foes.length - 1; i >= 0; i--) {
+      const f = V.foes[i];
+      if (!f.vsCharm) continue;
+      f.charmT = (f.charmT || 0) - dt;
+      if (f.charmT > 0 && !f.dead) continue;
+      f.dead = true;
+      const k = V.B.balls.indexOf(f);
+      if (k >= 0) V.B.balls.splice(k, 1);
+      V.foes.splice(i, 1);
+      addFx(V.B, { t: 'poof', x: f.x, y: f.y, r: f.r * 2.2, life: .32, dur: .32, color: '#ffe98a' });
+    }
+  }
+
+  /* ============================================================
      HUD
      ============================================================ */
   function fmtTime(t) {
@@ -5189,8 +5756,9 @@ const VSURV = (function () {
     const wEl = $('vs-wave'); if (wEl) wEl.textContent = String(V.wave);
     const kEl = $('vs-kill'); if (kEl) kEl.textContent = String(V.kills);
     const lEl = $('vs-lv'); if (lEl && p) lEl.textContent = String(p.vs.lv);
-    /* 🪙 코인 · 남은 적 (#9288) */
+    /* 🪙 코인 · 🎟 토큰 · 남은 적 (#9288 · #11604) */
     const cEl = $('vs-coin'); if (cEl && p) cEl.textContent = String(p.vs.coin | 0);
+    const tk = $('vs-token'); if (tk && p) tk.textContent = String(p.vs.token | 0);
     const rEl = $('vs-remain');
     if (rEl) {
       /* 🏛 30웨이브 DIO — «이번 군단에 남은 적» 을 그대로 보여 준다 (#11281) */
@@ -5216,6 +5784,54 @@ const VSURV = (function () {
     syncButtons();
     syncSkillToggle();
     syncSpecialBtn();            /* ⚔️ 특수 능력 버튼 — 이름 · 쿨 · 게이지 (#9842) */
+    syncRelicHud();              /* 🏺 유물 버튼 — 각성 · 대시 · 소환 · 완전생물 (#11589) */
+  }
+
+  /* 🏺 유물 HUD — 가진 유물의 버튼만 보인다 */
+  function syncRelicHud() {
+    const p = V && (V.me || V.party[0]);
+    if (!p || !p.vs) return;
+    const ro = p.vs.relicOpen || {};
+    const A = relicApi();
+    const show = function (id, on) {
+      const el = $(id);
+      if (!el) return null;
+      if (el.classList.contains('hidden') !== !on) el.classList.toggle('hidden', !on);
+      return el;
+    };
+    /* ⚡ 각성 — 게이지를 채우면 불이 들어온다 */
+    const aw = show('vs-awkb', !!ro.awaken);
+    if (aw) {
+      const fill = $('vs-awkfill');
+      if (fill) fill.style.width = clamp(p.awkT > 0 ? p.awkT / RELIC.awkDur : p.awk / AWK.max, 0, 1) * 100 + '%';
+      const ready = p.awkT <= 0 && p.awk >= AWK.max - .01;
+      if (aw.classList.contains('ready') !== ready) aw.classList.toggle('ready', ready);
+      const on = p.awkT > 0;
+      if (aw.classList.contains('on') !== on) aw.classList.toggle('on', on);
+    }
+    /* 💨 대시 — 쿨이 돌면 흐려진다 */
+    const db = show('vs-dashb', !!ro.dash);
+    if (db) {
+      const cd = p.vs.dashCd || 0;
+      const cool = cd > 0;
+      if (db.classList.contains('cool') !== cool) db.classList.toggle('cool', cool);
+      const b = db.querySelector('b');
+      if (b) b.textContent = cool ? cd.toFixed(1) + 's' : '대시';
+    }
+    /* ⭐ 역대 죠죠 소환 — 1판에 한 번 */
+    const sb = show('vs-starb', !!ro.summon);
+    if (sb) {
+      const used = !!p.vs.starUsed;
+      if (sb.classList.contains('cool') !== used) sb.classList.toggle('cool', used);
+      const b = sb.querySelector('b');
+      if (b) b.textContent = used ? '사용됨' : '소환';
+    }
+    /* 💎 에이자의 적석 — 1회용 */
+    const ab = show('vs-ajab', !!(A && A.own('m_aja') && !p.vs.ajaUsed));
+    if (ab) {
+      const on = p.vs.ajaT > 0;
+      if (ab.classList.contains('on') !== on) ab.classList.toggle('on', on);
+    }
   }
 
   /* #9721 — «다음 웨이브» 건너뛰기 칩 보이기/숨기기.
@@ -5288,11 +5904,12 @@ const VSURV = (function () {
     if (!V) return;
     const box = $('vs-party');
     if (!box) return;
-    if (V.party.length <= 1) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    const list = V.party.filter(function (b) { return !b.vsSummon; });   /* 소환수는 칩으로 세지 않는다 */
+    if (list.length <= 1) { box.classList.add('hidden'); box.innerHTML = ''; return; }
     box.classList.remove('hidden');
     /* 처음 한 번만 만든다 */
-    if (box.children.length !== V.party.length) {
-      box.innerHTML = V.party.map(function (b, i) {
+    if (box.children.length !== list.length) {
+      box.innerHTML = list.map(function (b, i) {
         return '<div class="vp-chip" data-i="' + i + '" style="--c:' + b.char.color + '">' +
           '<span class="vp-av"><img alt="" src="' + ((typeof AVATARS !== 'undefined' && AVATARS[b.char.id]) || '') + '"></span>' +
           '<span class="vp-meta"><b>' + (b === (V.me || V.party[0]) ? '나' : (b.char.short || b.char.name)) + '<i class="vp-lv"></i></b>' +
@@ -5300,7 +5917,7 @@ const VSURV = (function () {
       }).join('');
     }
     [...box.children].forEach(function (el, i) {
-      const b = V.party[i];
+      const b = list[i];
       if (!b) return;
       const hp = el.querySelector('.vp-hp i');
       if (hp) hp.style.width = clamp(b.hp / b.maxHp, 0, 1) * 100 + '%';
@@ -5335,6 +5952,9 @@ const VSURV = (function () {
     V.paused = false;
     closeCards();
     closeShop();
+    /* 🌀 포탈 판이 떠 있었으면 함께 닫는다 */
+    V.portalOpen = false;
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
     const B = V.B;
     B.over = true;                    /* 추가 피해·스킬 정지 */
     const p = V.me || V.party[0];
@@ -5429,7 +6049,8 @@ const VSURV = (function () {
       const pulse = .7 + .3 * Math.sin(it.t * 6);
       const fade = it.life < 3 ? .35 + .65 * Math.abs(Math.sin(it.life * 6)) : 1;
       const kind = it.kind || 'heart';
-      const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff' : '#7bf5a0';
+      const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff'
+        : kind === 'token' ? '#ffe98a' : '#7bf5a0';
       const r0 = 14 * S;
       c.save();
       c.globalAlpha = fade;
@@ -5471,6 +6092,31 @@ const VSURV = (function () {
         c.strokeStyle = '#5f8fb5'; c.lineWidth = 2 * S; c.stroke();
         c.strokeStyle = '#1c3d55'; c.lineWidth = 1.8 * S; c.lineCap = 'round';
         c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r0 * .55); c.moveTo(0, 0); c.lineTo(r0 * .42, r0 * .18); c.stroke();
+      } else if (kind === 'token') {
+        /* 🎟 토큰 (#11604) — 금빛 육각 동전 + 별. 유물 뽑기에 쓰는 재화 */
+        const r1 = r0 * .95;
+        c.fillStyle = '#3a2a08';
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + i * TAU / 6;
+          const px = Math.cos(a) * r1, py = Math.sin(a) * r1;
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        c.closePath(); c.fill();
+        const tg = c.createLinearGradient(0, -r1, 0, r1);
+        tg.addColorStop(0, '#ffe98a'); tg.addColorStop(.55, '#f2c230'); tg.addColorStop(1, '#a86b12');
+        c.fillStyle = tg;
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = -Math.PI / 2 + i * TAU / 6;
+          const px = Math.cos(a) * (r1 - 1.4 * S), py = Math.sin(a) * (r1 - 1.4 * S);
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        c.closePath(); c.fill();
+        c.fillStyle = 'rgba(60,40,0,.72)';
+        c.font = '900 ' + (r0 * .95).toFixed(1) + 'px system-ui,sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('T', 0, r0 * .04);
       } else {
         /* 💖 회복 — 빨간 하트 */
         c.fillStyle = '#ff5d7a';
@@ -5524,6 +6170,71 @@ const VSURV = (function () {
      바닥에 놓인 상자 + 하늘로 솟는 빛기둥. 상자가 «화면 밖» 에 있으면
      화면 가장자리에 🎁 화살표를 띄운다 (놓치지 않게).
      ============================================================ */
+  /* ============================================================
+     🌀 중앙 포탈 그림 (#11522)
+     ------------------------------------------------------------
+     10웨이브 브루포드를 잡으면 아레나 «정중앙» 에 열린다. 들어가면
+     유물 뽑기·룰렛 판(HTML)이 뜨므로, 여기서는 «여기로 오라» 는 빛만 그린다.
+     ============================================================ */
+  function drawPortal(c, B) {
+    const pt = V && V.portal;
+    if (!pt || V.portalOpen) return;
+    const S = GS.S, t = pt.t || 0;
+    const pulse = .78 + .22 * Math.sin(t * 3.4);
+    const x = pt.x, y = pt.y, R = pt.r;
+    c.save();
+    /* 1) 바닥 고리 */
+    c.globalAlpha = .5 * pulse;
+    c.strokeStyle = '#c9a6ff'; c.lineWidth = 3 * S;
+    c.beginPath(); c.ellipse(x, y + R * .34, R * 1.06, R * .42, 0, 0, TAU); c.stroke();
+    /* 2) 위로 솟는 빛기둥 */
+    const h = R * 3.4;
+    const g = c.createLinearGradient(x, y - h, x, y + R * .3);
+    g.addColorStop(0, 'rgba(201,166,255,0)');
+    g.addColorStop(.6, 'rgba(201,166,255,' + (.20 * pulse).toFixed(2) + ')');
+    g.addColorStop(1, 'rgba(255,233,138,' + (.45 * pulse).toFixed(2) + ')');
+    c.globalAlpha = 1; c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(x - R * .52, y + R * .3); c.lineTo(x + R * .52, y + R * .3);
+    c.lineTo(x + R * 1.25, y - h); c.lineTo(x - R * 1.25, y - h);
+    c.closePath(); c.fill();
+    /* 3) 소용돌이 — 서로 반대로 도는 타원 고리 */
+    for (let i = 0; i < 4; i++) {
+      const a = t * (1.1 + i * .35) + i * 1.4;
+      const rr = R * (1 - i * .17);
+      c.globalAlpha = .5 - i * .07;
+      c.strokeStyle = (i % 2) ? '#ffe98a' : '#a86bff';
+      c.lineWidth = Math.max(1, (3 - i * .4)) * S;
+      c.beginPath();
+      c.ellipse(x, y - R * .1 - i * 4 * S, rr, rr * .52, Math.sin(a) * .5, a, a + 4.4);
+      c.stroke();
+    }
+    /* 4) 가운데 빛 */
+    const gg = c.createRadialGradient(x, y - R * .1, 1, x, y - R * .1, R * .9);
+    gg.addColorStop(0, 'rgba(255,246,207,' + (.9 * pulse).toFixed(2) + ')');
+    gg.addColorStop(.45, 'rgba(201,166,255,' + (.5 * pulse).toFixed(2) + ')');
+    gg.addColorStop(1, 'rgba(80,40,140,0)');
+    c.globalAlpha = 1; c.fillStyle = gg;
+    c.beginPath(); c.arc(x, y - R * .1, R * .9, 0, TAU); c.fill();
+    /* 5) «여기다» — 소용돌이 팔과 이름표 */
+    c.strokeStyle = 'rgba(255,246,207,.9)';
+    c.lineWidth = 2.4 * S;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath();
+      const a0 = t * 2.2 + i * TAU / 3;
+      c.arc(0 + x, y - R * .1, R * (.34 + i * .16), a0, a0 + 1.5);
+      c.stroke();
+    }
+    c.font = '900 ' + Math.max(9, 12 * S).toFixed(1) + 'px system-ui,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 3 * S; c.strokeStyle = 'rgba(10,4,18,.85)';
+    c.strokeText('🌀 포탈', x, y - R * 1.5);
+    c.fillStyle = '#ffe9a8';
+    c.fillText('🌀 포탈', x, y - R * 1.5);
+    c.restore();
+    c.globalAlpha = 1; c.shadowBlur = 0;
+  }
+
   function drawChest(c, B) {
     const ch = V && V.chest;
     if (!ch || ch.got) return;
@@ -5730,6 +6441,8 @@ const VSURV = (function () {
     drawShots(c, B);
     /* 👁 디오 공열안자경 빔 — 캐릭터 위에 (관통하는 줄기가 잘 보이게) (#10469) */
     drawBeams(c, B);
+    /* 🌀 중앙 포탈 (#11522) — 적·플레이어 위에 그린다 */
+    drawPortal(c, B);
     /* 🎁 보물 상자 (#11512) — 적·플레이어 «위에» 그려야 가려지지 않는다 */
     drawChest(c, B);
     /* 보스 체력 바 — 적 위에 (가려지지 않게) */
@@ -7695,6 +8408,23 @@ const VSURV = (function () {
       }
       /* 경험치 보석 — 적에 따라 코인도 같이 나온다 (#9288) */
       if (src && src.vs) addAwk(B, src, 3.2);
+      /* 🎟 토큰 (#11604) — 잡몹은 낮은 확률, 강적은 자주, 보스는 반드시 */
+      const tChance = (b.boss || b.midboss) ? RELIC.tokenBoss : b.elite ? RELIC.tokenElite : RELIC.tokenDrop;
+      if (Math.random() < tChance) {
+        dropItem(b.x + rnd(-14, 14) * S, b.y + rnd(-10, 10) * S, 'token', 48);
+        if (b.boss || b.midboss) dropItem(b.x + rnd(-26, 26) * S, b.y + rnd(-14, 14) * S, 'token', 48);
+      }
+      /* 🏺 «처치의 쾌감» — 잡을 때마다 공격력·최대 체력이 영구히 오른다 */
+      if (src && src.vs && src.vs.relicOpen && src.vs.relicOpen.killStack) {
+        src.vs.killStack = (src.vs.killStack | 0) + 1;
+        src.atkMul *= 1.015;
+        src.maxHp += Math.max(2, Math.round(src.maxHp * .004));
+        src.hp = Math.min(src.maxHp, src.hp + Math.max(2, Math.round(src.maxHp * .004)));
+      }
+      /* 🎭 뱀파이어 흡혈 — 잡은 만큼 피가 돌아온다 */
+      if (src && src.vs && src.vs.relicOpen && src.vs.relicOpen.vampire && !src.dead) {
+        healBall(B, src, Math.max(2, Math.round(src.maxHp * .02)));
+      }
       const coin = Math.max(1, b.coin || 1);
       if (b.boss || b.midboss) {
         /* 보스·중간보스 — 경험치·코인을 크게 뿌린다 */
@@ -7706,6 +8436,8 @@ const VSURV = (function () {
           /* 🎁 중간보스는 그 자리에 «보물 상자» 를 떨어뜨린다 (#11512) */
           dropChest(b.x, b.y);
           dropItem(b.x, b.y + 26 * S, Math.random() < .5 ? 'bomb' : 'magnet', 30);
+          /* 🌀 첫 번째 중간보스(10웨이브 브루포드) — 적 스폰이 서고 중앙에 포탈이 열린다 (#11522) */
+          if (b.kind === 'bruford' && V.wave === 10) openPortalGate(B, b);
         }
       } else if (b.elite) {
         dropGem(b.x, b.y, 12, 'big', Math.max(1, Math.round(coin * .6)));
@@ -9125,6 +9857,55 @@ const VSURV = (function () {
     testLevelUp: testLevelUp,
     testCoinInf: testCoinInf,
     testState: testState,
+    /* 🏺 유물 · 토큰 · 포탈 (#11604 · #11522) — 포탈 UI 와 검증이 부른다 */
+    token: tokenNow,
+    addToken: function (n) { return addToken(n | 0, null, null, true); },
+    relicDraw: relicDraw,
+    relicRunList: relicRunList,
+    /* 🧪 검증용 — «신성» 을 한 번 뽑은 것과 같은 상태 만들기 */
+    testDivine: function () { return divineGrant(); },
+    /* 🧪 검증용 — 유물 하나를 «뽑은 것처럼» 바로 받기 (사용자 테스트 코드용) */
+    testRelic: function (id) {
+      const A = relicApi();
+      const r = A && A.get(id);
+      if (!r || !V) return null;
+      return grantRelic(r);
+    },
+    relicDash: relicDash,
+    relicAwaken: relicAwaken,
+    relicSummon: relicSummon,
+    relicCreature: relicCreature,
+    charmNear: function (n) {
+      const p = V && (V.me || V.party[0]);
+      return p ? charmNear(p, n == null ? 620 * GS.S : n) : 0;
+    },
+    /* 🌀 포탈 — 검증용(10웨이브를 건너뛰고 바로 열기) + 포탈 UI 연결 */
+    openPortal: function () { return V ? openPortalGate(V.B, null) : null; },
+    enterPortal: enterPortal,
+    leavePortal: leavePortal,
+    portalState: function () {
+      if (!V || !V.portal) return null;
+      return { x: Math.round(V.portal.x), y: Math.round(V.portal.y), r: Math.round(V.portal.r),
+        t: +V.portal.t.toFixed(2), open: !!V.portalOpen, done: !!V.portalDone, paused: !!V.paused };
+    },
+    relicState: function () {
+      const p = V && (V.me || V.party[0]);
+      if (!p || !p.vs) return null;
+      return {
+        token: p.vs.token | 0, coin: p.vs.coin | 0,
+        relic: Object.assign({}, p.vs.relic), open: Object.assign({}, p.vs.relicOpen),
+        fx: Object.assign({}, p.vs.relicFx),
+        atkMul: +p.atkMul.toFixed(2), maxHp: Math.round(p.maxHp), cdBasic: +p.vs.cdMul.basic.toFixed(3),
+        reach: +p.vs.reach.toFixed(2), vamp: +(p.vs.vamp || 0).toFixed(2),
+        awk: Math.round(p.awk), awkT: +p.awkT.toFixed(1), awkPct: Math.round(p.awk / AWK.max * 100),
+        dashCd: +(p.vs.dashCd || 0).toFixed(2), starUsed: !!p.vs.starUsed,
+        ajaT: +(p.vs.ajaT || 0).toFixed(1), ajaUsed: !!p.vs.ajaUsed,
+        keepApplied: Object.assign({}, V.keepApplied || {}),
+        summonN: V.party.filter(function (b) { return b.vsSummon; }).length,
+        charmed: V.foes.filter(function (f) { return f.vsCharm && !f.dead; }).length,
+        paused: !!V.paused
+      };
+    },
     /* 🏛 30웨이브 DIO 탑 페이즈 (#11281 · #11294) — 검증용 */
     testDioArmy: testDioArmy,
     dioState: function () {
@@ -9253,6 +10034,8 @@ const VSURV = (function () {
         clearT: +V.clearT.toFixed(2),
         shop: p && p.vs ? Object.assign({}, p.vs.shop) : null,
         coin: p && p.vs ? (p.vs.coin | 0) : 0,
+        token: p && p.vs ? (p.vs.token | 0) : 0,
+        portal: V.portal ? { x: Math.round(V.portal.x), y: Math.round(V.portal.y), done: !!V.portalDone, open: !!V.portalOpen } : null,
         skillAuto: skillAuto, auto: !!GS.auto,
         /* 🦇 캐릭터 스킬·각성이 없는 모드 (#9130) — 검증용 */
         noSkill: !!(V.party[0] && V.party[0].vs && V.party[0].vs.noSkill),
