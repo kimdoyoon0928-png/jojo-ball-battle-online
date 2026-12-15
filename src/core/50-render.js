@@ -512,10 +512,17 @@ function render() {
   drawAwkCine(c, B);
   drawTimeStop(c, B);
 
-  /* 🧭 무대가 화면보다 넓은 판 — 화면 밖 아군·보스·상대를 가장자리 표시로 알린다 (#9001) */
-  drawOffscreenMarks(c, B);
-  /* 🗺 오른쪽 위 미니맵 — 전체 맵 · 카메라 시야 · 나/동료/적/소환수 (#9026) */
-  drawMinimap(c, B);
+  /* 🧭 무대가 화면보다 넓은 판 — 화면 밖 아군·보스·상대를 가장자리 표시로 알린다 (#9001)
+     🎬 30웨이브 DIO 도망 컷신 동안에는 가장자리 표시·미니맵을 걷는다 (#11436) */
+  const _inCine = (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn() && VSURV.inCine && VSURV.inCine());
+  if (!_inCine) {
+    drawOffscreenMarks(c, B);
+    /* 🗺 오른쪽 위 미니맵 — 전체 맵 · 카메라 시야 · 나/동료/적/소환수 (#9026) */
+    drawMinimap(c, B);
+  }
+  /* 🎬 30웨이브 DIO «도망 컷신» 막 — 어둡힌 배경·레터박스·집중선·대사 (#11424 · #11436).
+     미니맵·가장자리 표시보다 «위» 에 그려야 막이 제대로 화면을 덮는다. */
+  if (typeof VSURV !== 'undefined' && VSURV.isOn && VSURV.isOn() && VSURV.drawCine) VSURV.drawCine(c, B);
 
   if (B.flash > 0) {
     c.globalAlpha = Math.min(.55, B.flash);
