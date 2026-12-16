@@ -26,9 +26,11 @@ var PORTAL_UI = (function () {
   function colorOf(n) { return n === 0 ? 'green' : (RED[n] ? 'red' : 'black'); }
 
   var bet = { cur: 'coin', color: 'red', amt: 1 };
-  /* ballR 은 «지금 구슬이 도는 반지름». 처음에는 테두리 위에 올려 둔다 */
-  var spin = { on: false, rot: 0, ballA: -Math.PI / 2, ballR: 150, t: 0, dur: 0,
-    fromRot: 0, toRot: 0, fromR: 150, toR: 118, win: -1, landed: false, msg: '', betColor: 'red', amt: 1, cur: 'coin' };
+  /* 🎰 #11773(사용자 #11728) — 룰렛 «판» 은 절대 돌지 않는다. 공(구슬)만 외곽 트랙을 돌다가
+     점점 느려지며 당첨 번호 칸으로 떨어져 안착한다. ballR 은 판 반지름에 대한 비율. */
+  var spin = { on: false, rot: 0, ballA: -Math.PI / 2, ballR: .76, t: 0, dur: 0,
+    fromA: 0, toA: 0, dir: -1, win: -1, landed: false, msg: '', betColor: 'red', amt: 1, cur: 'coin',
+    winSlot: 0, winCol: 'red' };
   var raf = 0, lastWin = [], history = [];
   var open = false;
   var TAB = 'draw';
@@ -40,38 +42,48 @@ var PORTAL_UI = (function () {
   function tokens() { try { return VSURV.token(); } catch (e) { return 0; } }
   function sfx(k) { try { if (typeof SFX !== 'undefined' && SFX.play) SFX.play(k); } catch (e) {} }
   function money(cur) { return cur === 'token' ? tokens() : coins(); }
+  function guestOnly() {
+    try { return (typeof VSURV !== 'undefined' && VSURV.coopOn && VSURV.coopOn() && !VSURV.coopHost()); } catch (e) { return false; }
+  }
   function pay(cur, n) {
+    if (cur === 'token') {
+      /* 🎟 토큰은 VSURV 가 영구 저장(#11731)까지 함께 한다 */
+      try { return !!(typeof VSURV !== 'undefined' && VSURV.spendToken && VSURV.spendToken(n)); } catch (e) { return false; }
+    }
     var b = p();
     if (!b || !b.vs) return false;
-    if (cur === 'token') {
-      if ((b.vs.token | 0) < n) return false;
-      b.vs.token = (b.vs.token | 0) - n;
-      return true;
-    }
     if ((b.vs.coin | 0) < n) return false;
     b.vs.coin = (b.vs.coin | 0) - n;
     return true;
   }
   function gain(cur, n) {
+    if (cur === 'token') {
+      try { if (typeof VSURV !== 'undefined' && VSURV.addToken) VSURV.addToken(n); } catch (e) {}
+      return;
+    }
     var b = p();
     if (!b || !b.vs) return;
-    if (cur === 'token') b.vs.token = (b.vs.token | 0) + n;
-    else b.vs.coin = (b.vs.coin | 0) + n;
+    b.vs.coin = (b.vs.coin | 0) + n;
   }
 
-  /* ---------------- 포탈 열기 / 닫기 ---------------- */
-  function openPortal() {
+  /* ---------------- 포탈 / 시설 패널 열기 / 닫기 ---------------- */
+  /* openStation('draw'|'rou') — 유물의 방(#11728)의 뽑기대·룰렛 테이블에 올라가면 열린다 */
+  function openStation(kind) {
     var box = $('vs-portal');
     if (!box) return false;
     open = true;
     box.classList.remove('hidden');
-    setTab('draw');
+    setTab(kind === 'rou' ? 'rou' : 'draw');
     refreshRes();
     renderRunList();
     drawWheel();
     sfx('select');
+    try { RELIC_SLOT.resize(); } catch (e) {}
+    var lb = $('pt-last');
+    if (lb && !spin.on) lb.innerHTML = spin.msg || '';
     return true;
   }
+  function openPortal() { return openStation('draw'); }
   function closePortal() {
     var box = $('vs-portal');
     open = false;
@@ -79,19 +91,25 @@ var PORTAL_UI = (function () {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     spin.on = false;
     spin.landed = false;
+    try { RELIC_SLOT.cancel(); } catch (e) {}
   }
   function refreshRes() {
     var t = $('pt-token'); if (t) t.textContent = String(tokens());
     var c = $('pt-coin'); if (c) c.textContent = String(coins());
     var d1 = $('pt-d1'), d10 = $('pt-d10');
-    if (d1) d1.classList.toggle('poor', tokens() < 1);
-    if (d10) d10.classList.toggle('poor', tokens() < 9);
+    var busy = spin.on || (typeof RELIC_SLOT !== 'undefined' && RELIC_SLOT.busy && RELIC_SLOT.busy());
+    if (d1) d1.classList.toggle('poor', tokens() < 1 || busy);
+    if (d10) d10.classList.toggle('poor', tokens() < 9 || busy);
     var next = $('pt-next-wave');
     if (next) {
       var w = 11;
       try { w = (VSURV._V().wave | 0) + 1; } catch (e) {}
-      next.textContent = '다음 웨이브 ' + w + ' ▶';
+      next.textContent = '나가는 포탈 → ' + w + '웨이브 ▶';
     }
+  }
+  function syncTitle() {
+    var t = $('pt-title');
+    if (t) t.textContent = TAB === 'rou' ? '🎰 룰렛 테이블' : '🏺 유물 뽑기대';
   }
   function setTab(k) {
     TAB = k;
@@ -103,8 +121,9 @@ var PORTAL_UI = (function () {
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    syncTitle();
     if (k === 'rou') { drawWheel(); syncBetUi(); }
-    else refreshRes();
+    else { refreshRes(); try { RELIC_SLOT.resize(); } catch (e) {} }
   }
 
   /* ---------------- 유물 뽑기 ---------------- */
@@ -137,19 +156,191 @@ var PORTAL_UI = (function () {
     box.innerHTML = '<div class="pt-cards' + (res.list.length > 1 ? ' many' : '') + '">' + rarityHtml(res.list) + '</div>' +
       '<p class="pt-cost">🎟 ' + res.cost + ' 사용 · 남은 토큰 <b>' + res.token + '</b></p>';
   }
+  /* ============================================================
+     🎰 유물 슬롯 릴 (#11728) — 맵 룰렛(MAPSLOT)과 같은 방식의 슬롯머신
+     ------------------------------------------------------------
+     · 가운데 릴 창이 유물 아이콘·이름을 위아래로 돌다가 당첨 유물에 «딱»
+       멈춘다. 레버가 툭 당겨지고, 멈출 때 틱-틱-틱-띵 + 플래시 + 등급 색 글로우.
+     · 1회 뽑기: 당첨 유물 1개에 정지 → 결과 카드 1장.
+     · 10회 뽑기: 10개 결과를 릴에 담아 돌다가 가장 높은 등급에 정지 → 카드 10장.
+     ============================================================ */
+  var RELIC_SLOT = (function () {
+    var root = null, cv = null, nameEl = null, flashEl = null;
+    var busy = false, raf = 0, timers = [], cx = null, w = 0, h = 0, dpr = 1;
+    var items = [], lastIdx = -1, state = 'idle';
+
+    function init() {
+      root = $('pt-slot'); cv = $('pt-reel'); nameEl = $('pt-reel-name'); flashEl = $('pt-reel-flash');
+      var arr = (typeof RELICS !== 'undefined' && RELICS.LIST) ? RELICS.LIST : [];
+      items = arr.map(function (g) {
+        var rr = RELICS.rarityOf(g.id);
+        return { id: g.id, ico: g.ico, nm: g.nm, rar: rr.nm, col: rr.col };
+      });
+    }
+    function after(ms, fn) { var id = setTimeout(fn, ms); timers.push(id); return id; }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+    function size() {
+      if (!cv) return;
+      var cw = cv.clientWidth || 240, ch = cv.clientHeight || 96;
+      var dd = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(cw * dd); cv.height = Math.round(ch * dd);
+      cx = cv.getContext('2d'); w = cw; h = ch; dpr = dd;
+      if (!busy) { paint(items.length ? 0 : 0); }
+    }
+    function drawItem(g, y) {
+      if (!cx || !g) return;
+      var H = h, W = w;
+      cx.save();
+      cx.beginPath(); cx.rect(0, y, W, H); cx.clip();
+      var bg = cx.createLinearGradient(0, y, 0, y + H);
+      bg.addColorStop(0, '#1c1230'); bg.addColorStop(.5, '#2a1740'); bg.addColorStop(1, '#120a1c');
+      cx.fillStyle = bg; cx.fillRect(0, y, W, H);
+      var gl = cx.createRadialGradient(W / 2, y + H * .42, 2, W / 2, y + H * .42, H * .95);
+      gl.addColorStop(0, g.col); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      cx.globalAlpha = .38; cx.fillStyle = gl; cx.fillRect(0, y, W, H); cx.globalAlpha = 1;
+      cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.font = Math.round(H * .40) + 'px system-ui,"Apple Color Emoji","Noto Color Emoji",sans-serif';
+      cx.shadowColor = g.col; cx.shadowBlur = 10; cx.fillStyle = '#fff';
+      cx.fillText(g.ico || '🏺', W / 2, y + H * .40);
+      cx.shadowBlur = 0;
+      cx.font = '900 ' + Math.round(H * .15) + 'px "Pretendard","Apple SD Gothic Neo",system-ui,sans-serif';
+      cx.fillStyle = '#fff6cf';
+      cx.fillText(g.nm, W / 2, y + H * .75);
+      cx.font = '900 ' + Math.round(H * .10) + 'px system-ui,sans-serif';
+      cx.fillStyle = g.col;
+      cx.fillText(g.rar || '', W / 2, y + H * .90);
+      cx.restore();
+      cx.save();
+      cx.strokeStyle = 'rgba(242,194,48,.28)'; cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(0, y + H - .5); cx.lineTo(W, y + H - .5); cx.stroke();
+      cx.restore();
+    }
+    /* p = 지금 몇 번째 칸인가(소수) — 가운데 칸이 창에 꼭 앉는다 */
+    function paint(p) {
+      if (!cx || !items.length) return;
+      var H = h, W = w, n = items.length;
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx.clearRect(0, 0, W, H);
+      var fl = Math.floor(p), frac = p - fl;
+      for (var j = -1; j <= 1; j++) {
+        var idx = ((fl + j) % n + n) % n;
+        drawItem(items[idx], (j - frac) * H);
+      }
+    }
+    function resize() { if (root && !root.classList.contains('hidden')) { size(); if (!busy) paint(0); } }
+    /* spin(arr, targetIdx, opts, done) */
+    function spin(arr, targetIdx, opts, done) {
+      opts = opts || {};
+      if (!root || busy) { done && done(); return; }
+      if (arr && arr.length) items = arr;
+      var n = items.length; if (!n) { done && done(); return; }
+      var tid = Math.max(0, Math.min(n - 1, targetIdx | 0));
+      var dur = Math.max(.5, +opts.dur || 2.0);
+      var F = n * 2 + tid;
+      busy = true; state = 'spinning';
+      if (nameEl) nameEl.textContent = '? ? ?';
+      if (root) { root.classList.remove('win'); void root.offsetWidth; }
+      size(); paint(0);
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        if (root) root.classList.add('pull');
+        after(420, function () { if (root) root.classList.remove('pull'); });
+        sfx('lever');
+      }); });
+      var t0 = performance.now();
+      lastIdx = 0;
+      var step = function (now) {
+        var t = Math.min(1, (now - t0) / 1000 / dur);
+        var e = 1 - Math.pow(1 - t, 3.8);          /* 슬롯 감속 — 빠르게 돌다 또각또각 */
+        var p = F * e;
+        var k = Math.floor(p);
+        if (k !== lastIdx) { lastIdx = k; sfx('slotTick'); }
+        paint(p);
+        if (t < 1) { raf = requestAnimationFrame(step); return; }
+        land();
+      };
+      raf = requestAnimationFrame(step);
+      function land() {
+        state = 'landing';
+        var b0 = performance.now();
+        var bounce = function (now) {
+          var u = Math.min(1, (now - b0) / 170);
+          if (cv) cv.style.transform = u < 1 ? 'translateY(' + (Math.sin(Math.PI * u) * 6).toFixed(2) + 'px)' : '';
+          if (u < 1) { raf = requestAnimationFrame(bounce); return; }
+          state = 'landed';
+          var target = items[tid];
+          if (root) root.classList.add('win');
+          if (nameEl) nameEl.textContent = target ? target.nm : '';
+          if (flashEl) { flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); }
+          sfx('slotStop');
+          after(Math.max(280, +opts.hold || 620), function () {
+            if (root) root.classList.remove('win');
+            busy = false; state = 'idle';
+            done && done(target);
+          });
+        };
+        raf = requestAnimationFrame(bounce);
+      }
+    }
+    function cancel() {
+      clearTimers();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (cv) cv.style.transform = '';
+      if (root) root.classList.remove('pull', 'win');
+      busy = false; state = 'idle';
+    }
+    return {
+      init: init, resize: resize, spin: spin, cancel: cancel,
+      busy: function () { return busy; },
+      state: function () { return { busy: busy, phase: state, n: items.length }; },
+      items: function () { return items.length; }
+    };
+  })();
+
+  /* 뽑기 결과 → 슬롯 릴에 그릴 모양으로 */
+  function slotInfo(g) {
+    if (!g) return null;
+    if (g.divine) return { id: 'divine', ico: '✨', nm: '신성 강림', rar: '신성', col: '#ffe98a' };
+    var r = (typeof RELICS !== 'undefined' && RELICS.get(g.id)) || null;
+    var rr = (typeof RELICS !== 'undefined' && RELICS.rarityOf) ? RELICS.rarityOf(g.id) : { nm: g.rar || '', col: g.col || '#b9c6d4' };
+    return { id: g.id, ico: g.ico || (r && r.ico) || '🏺', nm: g.nm || (r && r.nm) || '유물', rar: rr.nm, col: rr.col };
+  }
+  function drawRank(g) {
+    if (!g) return -1;
+    if (g.divine) return 99;
+    var r = g.r || (typeof RELICS !== 'undefined' && RELICS.get(g.id) ? RELICS.get(g.id).r : 'common');
+    return (typeof RELICS !== 'undefined' && RELICS.ORDER) ? RELICS.ORDER.indexOf(r) : 0;
+  }
   function doDraw(n) {
     if (spin.on) return;
+    if (RELIC_SLOT.busy()) return;
+    if (guestOnly()) { renderDrawResult({ ok: false, msg: '🌀 온라인 협동에서는 방장이 뽑습니다' }); sfx('ui'); return; }
     if (typeof VSURV === 'undefined' || !VSURV.relicDraw) return;
     var res = VSURV.relicDraw(n);
-    renderDrawResult(res);
+    if (!res || !res.ok) {
+      renderDrawResult(res);
+      refreshRes();
+      sfx('ui');
+      return;
+    }
     refreshRes();
     renderRunList();
-    if (res && res.ok) {
-      var jack = res.list.some(function (g) { return g.r === 'divine' || g.r === 'myth'; });
-      sfx(jack ? 'win' : 'buff');
-      var box = $('pt-result');
+    /* 결과 추첨·적용은 이미 끝났다 — 이제 슬롯 릴을 돌려 당첨 칸에 멈춘다 */
+    var infos = (res.list || []).map(slotInfo).filter(Boolean);
+    var best = 0;
+    for (var i = 1; i < (res.list || []).length; i++) {
+      if (drawRank(res.list[i]) > drawRank(res.list[best])) best = i;
+    }
+    var box = $('pt-result');
+    if (box) { box.innerHTML = ''; box.classList.remove('jack'); }
+    var jack = (res.list || []).some(function (g) { return g.r === 'divine' || g.r === 'myth'; });
+    RELIC_SLOT.spin(infos, Math.min(best, Math.max(0, infos.length - 1)), { dur: (n >= 10 ? 2.5 : 2.0), hold: 640 }, function () {
+      renderDrawResult(res);
+      refreshRes();
+      renderRunList();
       if (box && jack) { box.classList.remove('jack'); void box.offsetWidth; box.classList.add('jack'); }
-    } else sfx('ui');
+      sfx(jack ? 'win' : 'buff');
+      try { VSURV.updateHud(); } catch (e) {}
+    });
   }
   function renderRunList() {
     var box = $('pt-runlist');
@@ -187,8 +378,8 @@ var PORTAL_UI = (function () {
     var amt = Math.min(bet.amt === 'max' ? have : bet.amt, Math.max(1, have)) || 1;
     var sp = $('pt-spin');
     if (sp) {
-      sp.disabled = spin.on || have < 1;
-      sp.textContent = spin.on ? '돌아가는 중…' : ('🎰 ' + (bet.cur === 'token' ? '🎟' : '🪙') + amt + ' 걸고 돌리기');
+      sp.disabled = spin.on || have < 1 || guestOnly();
+      sp.textContent = spin.on ? '공이 도는 중…' : (guestOnly() ? '방장만 돌릴 수 있습니다' : ('🎰 ' + (bet.cur === 'token' ? '🎟' : '🪙') + amt + ' 걸고 돌리기'));
     }
     var h = $('pt-have');
     if (h) h.textContent = (bet.cur === 'token' ? '🎟 ' : '🪙 ') + have;
@@ -209,10 +400,14 @@ var PORTAL_UI = (function () {
     c.beginPath(); c.arc(0, 0, R + 6, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#8a6a2a'; c.lineWidth = 2.4;
     c.beginPath(); c.arc(0, 0, R + 4.5, 0, Math.PI * 2); c.stroke();
-    /* 칸 */
+    /* 공이 도는 바깥 트랙 홈 */
+    c.strokeStyle = 'rgba(255,233,170,.22)'; c.lineWidth = 2.2;
+    c.beginPath(); c.arc(0, 0, R * .965, 0, Math.PI * 2); c.stroke();
+    /* 칸 — 판은 절대 돌지 않는다 (#11773 / 사용자 #11728: 판 고정 · 공만 회전) */
+    spin.rot = 0;
     for (var i = 0; i < 37; i++) {
       var n = WHEEL[i];
-      var a0 = spin.rot + i * STEP - Math.PI / 2;
+      var a0 = i * STEP - Math.PI / 2;
       var a1 = a0 + STEP;
       var col = colorOf(n);
       var lit = spin.landed && i === spin.win;
@@ -243,24 +438,30 @@ var PORTAL_UI = (function () {
     c.beginPath(); c.arc(0, 0, R * .28, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6;
     c.beginPath(); c.arc(0, 0, R * .28, 0, Math.PI * 2); c.stroke();
-    /* 구슬 — 회전하는 동안 테두리를 돌고, 멈추면 당첨 칸 안에 앉는다 */
-    var bx = Math.cos(spin.ballA) * spin.ballR, by = Math.sin(spin.ballA) * spin.ballR;
-    c.shadowColor = '#fff6cf'; c.shadowBlur = 12;
-    var bg = c.createRadialGradient(bx - 2, by - 2, 1, bx, by, 8);
-    bg.addColorStop(0, '#ffffff'); bg.addColorStop(.55, '#f4f4f4'); bg.addColorStop(1, '#b9c2cc');
-    c.fillStyle = bg;
-    c.beginPath(); c.arc(bx, by, 7.5, 0, Math.PI * 2); c.fill();
-    c.shadowBlur = 0;
+    /* 공(구슬) — 외곽 트랙을 돌다가 점점 느려지며 안쪽 당첨 칸으로 떨어져 안착 */
+    var br = spin.ballR * R;
+    var ballRpx = Math.max(5.5, 7.4 * (W / 360));
+    var ballAt = function (a, rr, alpha, rad) {
+      var bx = Math.cos(a) * rr, by = Math.sin(a) * rr;
+      c.save();
+      c.globalAlpha = alpha;
+      c.shadowColor = '#fff6cf'; c.shadowBlur = 12;
+      var bg = c.createRadialGradient(bx - 2, by - 2, 1, bx, by, rad + 1);
+      bg.addColorStop(0, '#ffffff'); bg.addColorStop(.55, '#f4f4f4'); bg.addColorStop(1, '#b9c2cc');
+      c.fillStyle = bg;
+      c.beginPath(); c.arc(bx, by, rad, 0, Math.PI * 2); c.fill();
+      c.restore();
+    };
+    if (spin.on) {
+      /* 빠르게 도는 동안 남는 은은한 꼬리 */
+      for (var j = 4; j >= 1; j--) {
+        var ta = spin.ballA - spin.dir * j * .05;
+        ballAt(ta, br, .08 + (4 - j) * .07, ballRpx * (1 - j * .07));
+      }
+    }
+    ballAt(spin.ballA, br, 1, ballRpx);
     c.restore();
-    /* 위쪽 포인터 — 원판 테 안쪽에 두어 잘리지 않게 */
-    c.save();
-    c.translate(cx, cy - R + 1);
-    c.fillStyle = '#ffd23f';
-    c.shadowColor = '#ffe98a'; c.shadowBlur = 10;
-    c.beginPath(); c.moveTo(0, 13); c.lineTo(-7, -1); c.lineTo(7, -1); c.closePath(); c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = '#6a4a08'; c.lineWidth = 1.4; c.stroke();
-    c.restore();
+    /* 위쪽 노란 화살표(포인터) — 사용자 요청으로 완전히 제거 */
     /* 결과 문구 */
     var lb = $('pt-last');
     if (lb && !spin.on) lb.innerHTML = spin.msg;
@@ -272,25 +473,29 @@ var PORTAL_UI = (function () {
   }
   function doSpin(durMs) {
     if (spin.on) return;
+    if (guestOnly()) { spin.msg = '<b class="bad">🌀 온라인 협동에서는 방장이 돌립니다</b>'; drawWheel(); sfx('ui'); return; }
     var have = money(bet.cur);
     var amt = bet.amt === 'max' ? have : Math.min(bet.amt, have);
     if (amt < 1 || have < 1) { sfx('ui'); spin.msg = '<b class="bad">걸 재화가 모자랍니다</b>'; drawWheel(); return; }
     if (!pay(bet.cur, amt)) { sfx('ui'); return; }
     spin.on = true;
     spin.landed = false;
+    spin.rot = 0;                          /* 판은 절대 돌지 않는다 */
     spin.win = pickWin();
     var winSlot = WHEEL[spin.win];
     var winCol = colorOf(winSlot);
-    /* 목표 회전 — 당첨 칸 한가운데가 위(포인터)에 오게, 6바퀴 더 돈다 */
-    var want = -Math.PI / 2 - (spin.win + .5) * STEP;
-    var base = spin.rot;
-    var diff = want - base;
-    diff = ((diff % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) + Math.PI * 2 * 6;
-    spin.fromRot = base;
-    spin.toRot = base + diff;
+    /* 당첨 칸 한가운데 각도 — 판이 고정이므로 공이 이 자리로 떨어져 앉는다 */
+    var slotA = -Math.PI / 2 + (spin.win + .5) * STEP;
+    var dir = Math.random() < .5 ? 1 : -1;
+    var two = Math.PI * 2;
+    var fromA = spin.ballA;
+    var base = fromA + dir * two * 7;      /* 외곽 트랙을 일곱 바퀴 */
+    var diff = ((slotA - base) % two + two) % two;
+    var toA = dir > 0 ? base + diff : base - ((two - diff) % two);
+    spin.fromA = fromA; spin.toA = toA; spin.dir = dir;
+    spin.fromR = spin.ballR || .76;
     spin.t = 0;
-    spin.dur = (durMs > 0) ? (durMs / 1000) : 4.6;
-    spin.fromR = 150; spin.toR = 118;
+    spin.dur = (durMs > 0) ? (durMs / 1000) : 4.4;
     spin.amt = amt; spin.cur = bet.cur; spin.winSlot = winSlot; spin.winCol = winCol;
     spin.betColor = bet.color;
     spin.msg = '';
@@ -300,16 +505,22 @@ var PORTAL_UI = (function () {
     var t0 = performance.now();
     function frame(now) {
       var k = Math.min(1, (now - t0) / (spin.dur * 1000));
-      var e = 1 - Math.pow(1 - k, 4);          /* easeOutQuart — 빙글빙글 돌다 «딱» */
-      spin.rot = spin.fromRot + (spin.toRot - spin.fromRot) * e;
-      spin.ballR = spin.fromR + (spin.toR - spin.fromR) * e;
-      /* 구슬은 원판을 거꾸로 몇 바퀴 돌다가 당첨 칸에 앉는다 */
-      var finalA = spin.toRot + (spin.win + .5) * STEP - Math.PI / 2;
-      spin.ballA = finalA - (1 - e) * Math.PI * 2 * 5;
+      /* 처음엔 빠르게 — 점점 감속 (easeOut) */
+      var e = 1 - Math.pow(1 - k, 3.4);
+      spin.ballA = spin.fromA + (spin.toA - spin.fromA) * e;
+      if (k < .10) {
+        /* 출발 — 안착 자리에서 바깥 트랙으로 튀어 올라간다 */
+        spin.ballR = spin.fromR + (1 - spin.fromR) * (k / .10);
+      } else {
+        /* 안쪽으로 떨어지는 낙하 — 뒤쪽 42% 구간에서 트랙(1.0)에서 칸(.74)으로, 살짝 튕기며 안착 */
+        var dp = Math.max(0, Math.min(1, (k - .58) / .42));
+        var sm = dp * dp * (3 - 2 * dp);
+        var bounce = (dp > 0 && dp < 1) ? Math.abs(Math.sin(dp * Math.PI * 3)) * (1 - dp) * .075 : 0;
+        spin.ballR = 1.0 - (1.0 - .74) * sm + bounce;
+      }
       if (k >= 1) {
-        spin.rot = spin.toRot;
-        spin.ballR = spin.toR;
-        spin.ballA = finalA;
+        spin.ballA = slotA;
+        spin.ballR = .74;
         spin.on = false;
         spin.landed = true;
         settle();
@@ -381,6 +592,7 @@ var PORTAL_UI = (function () {
     drawWheel();
   }
   function closeAndLeave(next) {
+    sfx('ui');
     try { if (typeof VSURV !== 'undefined' && VSURV.leavePortal) VSURV.leavePortal(!!next); } catch (e) {}
     closePortal();
   }
@@ -570,6 +782,7 @@ var PORTAL_UI = (function () {
 
   /* ---------------- 부팅 ---------------- */
   function boot() {
+    try { RELIC_SLOT.init(); } catch (e) {}
     bind();
     bindHud();
     LOCKTAB.bind();
@@ -605,16 +818,21 @@ var PORTAL_UI = (function () {
 
   return {
     open: openPortal,
+    openStation: openStation,
     close: closePortal,
     isOpen: function () { return open; },
     tab: function () { return TAB; },
     setTab: setTab,
     draw: doDraw,
-    /* durMs — 검증용으로 빨리 돌리기 (생략하면 4.6초) */
+    /* durMs — 검증용으로 빨리 돌리기 (생략하면 4.4초) */
     spin: function (color, durMs) { if (color) bet.color = color; spin.betColor = bet.color; doSpin(durMs); },
     bet: function () { return JSON.parse(JSON.stringify(bet)); },
     setBet: function (o) { if (o) { if (o.cur) bet.cur = o.cur; if (o.color) bet.color = o.color; if (o.amt != null) bet.amt = o.amt; } syncBetUi(); },
-    wheel: function () { return { rot: +spin.rot.toFixed(3), win: spin.win, landed: spin.landed, on: spin.on, slot: spin.landed ? WHEEL[spin.win] : -1 }; },
+    /* rot 은 항상 0 — 판은 고정. 공만 ballA·ballR 로 돈다 (#11773 / #11728) */
+    wheel: function () { return { rot: +spin.rot.toFixed(3), win: spin.win, landed: spin.landed, on: spin.on, slot: spin.landed ? WHEEL[spin.win] : -1,
+      ballA: +spin.ballA.toFixed(3), ballR: +spin.ballR.toFixed(3), dir: spin.dir }; },
+    /* 🧪 검증용 — 슬롯 릴 상태 */
+    slot: function () { return RELIC_SLOT.state(); },
     /* 🧪 검증용 — 37칸 구성(빨강 18 · 검정 18 · 초록 1)과 배당 */
     wheelInfo: function () {
       var n = { red: 0, black: 0, green: 0 };

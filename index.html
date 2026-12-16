@@ -2298,6 +2298,130 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 .ln-btn.lock.on{opacity:1}
 
 /* ============================================================
+   🌀 유물의 방 (#11728) — 포탈 전용 공간 · 복귀 칩
+   ============================================================ */
+.vs-room-exit{position:absolute;left:50%;transform:translateX(-50%);
+  top:calc(env(safe-area-inset-top,0px) + 138px);z-index:6;pointer-events:auto;
+  padding:6px 13px;border-radius:999px;font-family:inherit;font-size:11px;font-weight:900;letter-spacing:-.02em;
+  color:#0b0610;background:linear-gradient(100deg,#ffe38a,#f2c230 70%,#d9a012);
+  border:1.5px solid #fff3c4;box-shadow:0 8px 20px -12px #ffd34d;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;white-space:nowrap}
+.vs-room-exit.hidden{display:none}
+.vs-room-exit:active{transform:translateX(-50%) scale(.96)}
+
+/* ============================================================
+   🎰 유물 슬롯 릴 (#11728) — 맵 룰렛과 같은 슬롯머신 연출
+   ============================================================ */
+.pt-slot{position:relative;border-radius:16px;padding:8px 8px 7px;
+  background:linear-gradient(158deg,#5d5d6b 0%,#3a3a45 18%,#1b1b23 58%,#33333d 88%,#4a4a56 100%);
+  border:2px solid #80808c;--ps-h:clamp(88px,25vw,124px);
+  box-shadow:0 14px 30px -18px #000,inset 0 1px 0 rgba(255,255,255,.28),
+             inset 0 -2px 8px rgba(0,0,0,.75),0 0 26px -8px rgba(214,52,58,.45);
+  transition:box-shadow .2s ease}
+.pt-slot.win{box-shadow:0 14px 30px -18px #000,inset 0 1px 0 rgba(255,255,255,.28),
+  inset 0 -2px 8px rgba(0,0,0,.75),0 0 30px -4px rgba(242,194,48,.7)}
+.ps-top{display:flex;align-items:baseline;gap:6px;padding:0 3px 5px}
+.ps-top b{font-size:9.5px;letter-spacing:.2em;color:#ffd9a0;text-shadow:0 0 10px rgba(242,194,48,.6)}
+.ps-top i{margin-left:auto;font-style:normal;font-size:8.5px;letter-spacing:.12em;color:#b9a6c9}
+.ps-frame{position:relative;display:flex;align-items:center;gap:4px;padding:6px 26px 6px 6px;border-radius:12px;
+  background:linear-gradient(#262631,#0e0e15 60%,#181820);border:2px solid #4b4b57;
+  box-shadow:inset 0 0 18px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.12)}
+.ps-arrow{flex:0 0 auto;font-size:13px;font-weight:900;line-height:1;color:var(--gold);
+  text-shadow:0 0 8px rgba(242,194,48,.85);opacity:.9}
+.ps-arrow.l{animation:ms-arrowL .9s ease-in-out infinite alternate}
+.ps-arrow.r{animation:ms-arrowR .9s ease-in-out infinite alternate}
+.ps-window{position:relative;flex:1 1 auto;height:var(--ps-h);overflow:hidden;border-radius:8px;
+  background:#090206;border:2px solid #6e1a24;
+  box-shadow:inset 0 0 22px rgba(214,52,58,.42),inset 0 0 4px rgba(255,120,120,.4);
+  transition:border-color .18s ease,box-shadow .18s ease}
+.pt-slot.win .ps-window{border-color:var(--gold);
+  box-shadow:inset 0 0 22px rgba(242,194,48,.42),0 0 18px rgba(242,194,48,.68)}
+.ps-cv{position:absolute;inset:0;width:100%;height:100%;display:block;
+  transition:transform .12s cubic-bezier(.3,1.6,.5,1)}
+.ps-glass{position:absolute;inset:0;pointer-events:none;border-radius:6px;
+  background:linear-gradient(186deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.02) 26%,rgba(0,0,0,.10) 55%,rgba(0,0,0,.36) 100%)}
+.ps-pay{position:absolute;left:0;right:0;top:50%;height:1px;transform:translateY(-.5px);pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(242,194,48,.8),transparent);opacity:.45}
+.ps-window::before,.ps-window::after{content:'';position:absolute;left:0;right:0;height:16px;pointer-events:none;z-index:2}
+.ps-window::before{top:0;background:linear-gradient(#07010a,rgba(7,1,10,0))}
+.ps-window::after{bottom:0;background:linear-gradient(rgba(7,1,10,0),#07010a)}
+.ps-lever{position:absolute;right:3px;top:5px;bottom:5px;width:20px;display:flex;align-items:flex-end;
+  justify-content:center;pointer-events:none}
+.ps-lever .arm{position:relative;display:flex;flex-direction:column;align-items:center;
+  transform-origin:50% 100%;transition:transform .14s cubic-bezier(.4,0,.55,1);margin-bottom:5px}
+.ps-lever .knob{width:14px;height:14px;border-radius:50%;margin-bottom:-2px;
+  background:radial-gradient(circle at 34% 30%,#ffb4b4,#e0353d 52%,#7c0b12);
+  box-shadow:0 0 10px rgba(230,60,66,.85),inset -1px -2px 4px rgba(0,0,0,.5)}
+.ps-lever .rod{width:5px;height:46px;border-radius:3px;
+  background:linear-gradient(90deg,#ff9a9a,#e0333b 42%,#8c1018);
+  box-shadow:0 0 8px rgba(214,52,58,.55),inset 0 0 3px rgba(0,0,0,.45)}
+.ps-lever .hub{position:absolute;bottom:0;width:17px;height:8px;border-radius:4px;
+  background:linear-gradient(#6e6e79,#2a2a33);border:1px solid #8a8a95}
+.pt-slot.pull .ps-lever .arm{transform:translateY(12px) rotate(15deg)}
+.ps-plate{margin-top:6px;display:flex;align-items:center;gap:6px;justify-content:center;padding:5px 8px;border-radius:10px;
+  background:linear-gradient(#241033,#12081c);border:1.5px solid rgba(242,194,48,.35);
+  box-shadow:inset 0 0 12px rgba(0,0,0,.7)}
+.ps-tag{font-size:8px;font-weight:900;letter-spacing:.12em;color:#12081c;background:var(--gold);
+  padding:2px 5px;border-radius:5px;opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s}
+.pt-slot.win .ps-tag{opacity:1;transform:none}
+.ps-plate b{font-size:13.5px;font-weight:900;letter-spacing:.01em;color:#f6ecd8;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.pt-slot.win .ps-plate b{color:var(--gold2);text-shadow:0 0 14px rgba(242,194,48,.9);
+  animation:ms-pop .42s cubic-bezier(.2,1.5,.4,1) both}
+.ps-flash{position:absolute;inset:0;pointer-events:none;opacity:0;border-radius:16px;
+  background:radial-gradient(46% 44% at 50% 45%,rgba(255,246,214,.92),rgba(242,194,48,.26) 46%,transparent 73%)}
+.ps-flash.on{animation:ms-flash .52s ease-out both}
+@media (max-height:640px){.pt-slot{--ps-h:78px}.ps-lever .rod{height:34px}.ps-top{display:none}}
+
+/* ============================================================
+   🔐 보물 상자 — 황금 열쇠로 여는 연출 (#11728)
+   ============================================================ */
+.chest-stage{display:none;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px 0 2px}
+.vs-chest.opening .chest-stage{display:flex}
+.vs-chest.opened .chest-stage{display:none}
+.vs-chest.opening .chest-head,.vs-chest.opening .chest-list,.vs-chest.opening .vc-foot{display:none}
+.cs-rays{position:absolute;left:50%;top:45%;width:min(320px,78vw);aspect-ratio:1;transform:translate(-50%,-50%) scale(.35);
+  background:radial-gradient(circle,rgba(255,246,207,.9) 0%,rgba(255,211,77,.42) 36%,transparent 68%);
+  pointer-events:none;opacity:0}
+.cs-scene{position:relative;width:min(236px,64vw);height:auto;display:block;overflow:visible;
+  filter:drop-shadow(0 14px 26px rgba(0,0,0,.7))}
+.cs-lid,.cs-key,.cs-burst,.cs-sparks,.cs-lock{transform-box:fill-box;transform-origin:center}
+.cs-burst{opacity:0}
+.cs-sparks{opacity:0}
+.cs-key{transform:translate(0,0) rotate(0deg)}
+.cs-flash{position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 45%,rgba(255,246,207,.95),rgba(255,211,77,.3) 42%,transparent 70%)}
+.cs-hint{margin:0;font-size:10.5px;font-weight:800;color:#ffe9b8;text-align:center}
+.cs-hint span{color:#b9a6c9;font-weight:700;margin-left:4px}
+.vs-chest.opening .cs-key{animation:csKeyIn .72s cubic-bezier(.2,.85,.3,1) both,csKeyTurn .34s ease-in-out .74s forwards}
+.vs-chest.opening .cs-lock{animation:csLockShake .2s ease-in-out 1.02s 2}
+.vs-chest.opening .cs-lid{transform-origin:50% 100%;animation:csLidOpen .56s cubic-bezier(.25,1.35,.45,1) 1.16s forwards}
+.vs-chest.opening .cs-burst{animation:csBurst .55s ease-out 1.30s forwards}
+.vs-chest.opening .cs-sparks{animation:csSparks .95s ease-out 1.30s forwards}
+.vs-chest.opening .cs-flash{animation:csFlash .5s ease-out 1.32s forwards}
+.vs-chest.opening .cs-rays{animation:csRays .7s ease-out 1.30s forwards}
+@keyframes csKeyIn{
+  0%{transform:translate(150px,-78px) rotate(50deg);opacity:0}
+  20%{opacity:1}
+  68%{transform:translate(14px,-14px) rotate(-6deg);opacity:1}
+  100%{transform:translate(0,0) rotate(0deg);opacity:1}
+}
+@keyframes csKeyTurn{
+  0%{transform:translate(0,0) rotate(0deg)}
+  72%{transform:translate(0,0) rotate(98deg)}
+  100%{transform:translate(0,0) rotate(90deg)}
+}
+@keyframes csLockShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2.5px) rotate(-2deg)}75%{transform:translateX(2.5px) rotate(2deg)}}
+@keyframes csLidOpen{
+  0%{transform:translateY(0) rotate(0deg) scaleY(1)}
+  55%{transform:translateY(-22px) rotate(-12deg) scaleY(.72)}
+  100%{transform:translateY(-34px) rotate(-18deg) scaleY(.6)}
+}
+@keyframes csBurst{0%{opacity:0;transform:scale(.25)}45%{opacity:1;transform:scale(1.08)}100%{opacity:.92;transform:scale(1)}}
+@keyframes csSparks{0%{opacity:0;transform:scale(.35)}35%{opacity:1}100%{opacity:.85;transform:scale(1.25)}}
+@keyframes csFlash{0%{opacity:.95}100%{opacity:0}}
+@keyframes csRays{0%{opacity:0;transform:translate(-50%,-50%) scale(.35)}50%{opacity:1}100%{opacity:.8;transform:translate(-50%,-50%) scale(1)}}
+
+/* ============================================================
    ONLINE — 로그인 · 로비 · 방 (Supabase Auth + Realtime)
    ============================================================ */
 
@@ -2940,6 +3064,9 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       <button type="button" id="vs-skip" class="vs-skip hidden" title="지금 적을 그대로 두고 다음 웨이브 적을 더 부른다">⏭ 다음 웨이브</button>
     </div>
 
+    <!-- 🌀 유물의 방 (#11728) — 방 안에서만 보이는 복귀 칩 -->
+    <button type="button" id="vs-room-exit" class="vs-room-exit hidden" title="아레나로 돌아가 11웨이브를 시작한다">🌀 유물의 방 · 다음 웨이브 11 ▶</button>
+
     <!-- 🪙 뱀서류 코인 상점 — 게임을 멈추지 않는 작은 판 (#9288) -->
     <div id="vs-shop" class="vs-shop hidden" role="dialog" aria-label="코인 상점">
       <div class="shop-head">
@@ -3200,9 +3327,79 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
     </div>
   </div>
 
-  <!-- ===== 🎁 보물 상자 팝업 — 중간보스 처치 보상 (#11512) ===== -->
+  <!-- ===== 🎁 보물 상자 팝업 — 중간보스 처치 보상 (#11512 · #11728 열쇠 꽂아 여는 연출) ===== -->
   <div id="vs-chest" class="vs-chest hidden" role="dialog" aria-modal="true" aria-label="보물 상자">
     <div class="vc-wrap chest-wrap">
+      <!-- 🔐 열쇠 꽂기 → 90도 돌리기 → 찰칵 → 뚜껑 열림 (#11728) -->
+      <div id="vs-chest-stage" class="chest-stage" aria-hidden="true">
+        <div class="cs-rays"></div>
+        <svg class="cs-scene" viewBox="0 0 260 210" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="csWood" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#a86a2a"/><stop offset=".55" stop-color="#6e3f14"/><stop offset="1" stop-color="#3e220a"/>
+            </linearGradient>
+            <linearGradient id="csWoodLid" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#c98a3e"/><stop offset=".6" stop-color="#7a4818"/><stop offset="1" stop-color="#4a280c"/>
+            </linearGradient>
+            <linearGradient id="csGold" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#f2c230"/><stop offset="1" stop-color="#8a5a10"/>
+            </linearGradient>
+            <radialGradient id="csGlow" cx=".5" cy=".45" r=".6">
+              <stop offset="0" stop-color="#fff6cf" stop-opacity=".95"/><stop offset=".5" stop-color="#ffd34d" stop-opacity=".45"/><stop offset="1" stop-color="#ffd34d" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <!-- 뚜껑 뒤로 터지는 빛줄기 -->
+          <g class="cs-burst">
+            <circle cx="130" cy="100" r="98" fill="url(#csGlow)"/>
+            <g stroke="#ffe98a" stroke-width="4" stroke-linecap="round" opacity=".9">
+              <line x1="130" y1="96" x2="130" y2="16"/>
+              <line x1="130" y1="96" x2="74" y2="30"/>
+              <line x1="130" y1="96" x2="186" y2="30"/>
+              <line x1="130" y1="96" x2="40" y2="74"/>
+              <line x1="130" y1="96" x2="220" y2="74"/>
+              <line x1="130" y1="96" x2="54" y2="118"/>
+              <line x1="130" y1="96" x2="206" y2="118"/>
+            </g>
+          </g>
+          <!-- 상자 뚜껑 (열리면 젖혀진다) -->
+          <g class="cs-lid">
+            <rect x="55" y="66" width="150" height="46" rx="14" fill="url(#csWoodLid)" stroke="#f2c230" stroke-width="3"/>
+            <rect x="86" y="66" width="12" height="46" fill="url(#csGold)" opacity=".9"/>
+            <rect x="162" y="66" width="12" height="46" fill="url(#csGold)" opacity=".9"/>
+            <rect x="55" y="102" width="150" height="10" rx="4" fill="url(#csGold)"/>
+          </g>
+          <!-- 상자 몸통 -->
+          <g class="cs-box">
+            <rect x="55" y="108" width="150" height="76" rx="10" fill="url(#csWood)" stroke="#f2c230" stroke-width="3"/>
+            <rect x="86" y="108" width="12" height="76" fill="url(#csGold)" opacity=".9"/>
+            <rect x="162" y="108" width="12" height="76" fill="url(#csGold)" opacity=".9"/>
+            <rect x="50" y="172" width="160" height="14" rx="5" fill="url(#csGold)"/>
+          </g>
+          <!-- 자물쇠 판 + 열쇠 구멍 -->
+          <g class="cs-lock">
+            <rect x="111" y="116" width="38" height="44" rx="7" fill="url(#csGold)" stroke="#6a4308" stroke-width="2.4"/>
+            <circle cx="130" cy="134" r="6" fill="#2a1404"/>
+            <path d="M130 136 L134.5 150 L125.5 150 Z" fill="#2a1404"/>
+          </g>
+          <!-- 황금 열쇠 — 오른쪽에서 날아와 구멍에 꽂혀 90도 돈다 -->
+          <g class="cs-key">
+            <circle cx="130" cy="86" r="10" fill="none" stroke="url(#csGold)" stroke-width="5"/>
+            <rect x="127" y="94" width="6" height="44" rx="2" fill="url(#csGold)"/>
+            <rect x="133" y="124" width="12" height="6" rx="1.5" fill="url(#csGold)"/>
+            <rect x="133" y="134" width="9" height="6" rx="1.5" fill="url(#csGold)"/>
+          </g>
+          <!-- 열릴 때 터지는 불꽃 -->
+          <g class="cs-sparks">
+            <circle cx="84" cy="60" r="3.5" fill="#fff6cf"/><circle cx="178" cy="52" r="4" fill="#ffe98a"/>
+            <circle cx="106" cy="34" r="3" fill="#ffd34d"/><circle cx="156" cy="28" r="3.5" fill="#fff6cf"/>
+            <circle cx="66" cy="88" r="3" fill="#ffe98a"/><circle cx="196" cy="86" r="3" fill="#ffd34d"/>
+            <circle cx="130" cy="22" r="4" fill="#fff6cf"/><circle cx="92" cy="48" r="2.6" fill="#ffd34d"/>
+            <circle cx="170" cy="72" r="2.6" fill="#fff6cf"/>
+          </g>
+        </svg>
+        <div class="cs-flash"></div>
+        <p class="cs-hint">🔑 황금 열쇠로 상자를 여는 중… <span>화면을 누르면 건너뛴다</span></p>
+      </div>
       <div class="vc-head chest-head">
         <b id="vs-chest-title">TREASURE!</b>
         <span id="vs-chest-sub">상자에서 능력 3개 획득!</span>
@@ -3212,22 +3409,37 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
     </div>
   </div>
 
-  <!-- ===== 🌀 유물의 포탈 — 10웨이브 중간보스 뒤 중앙에 열린다 (#11522 · #11604) ===== -->
+  <!-- ===== 🌀 유물의 포탈 — 유물의 방 안 시설(뽑기대 · 룰렛)을 열면 뜨는 판 (#11522 · #11604 · #11728) ===== -->
   <div id="vs-portal" class="vs-portal hidden" role="dialog" aria-modal="true" aria-label="유물의 포탈">
     <div class="pt-wrap">
       <div class="pt-head">
-        <b>🌀 유물의 포탈</b>
+        <b id="pt-title">🏺 유물 뽑기대</b>
         <span class="pt-res"><i>🎟</i><b id="pt-token">0</b><i>🪙</i><b id="pt-coin">0</b></span>
-        <button type="button" id="pt-close" class="pt-close" aria-label="포탈 나가기">✕</button>
+        <button type="button" id="pt-close" class="pt-close" aria-label="닫고 방으로 돌아가기">✕</button>
       </div>
       <div class="pt-tabs" role="tablist" aria-label="포탈 메뉴">
         <button type="button" class="pt-tab on" data-pt="draw" role="tab" aria-selected="true">🏺 유물 뽑기</button>
         <button type="button" class="pt-tab" data-pt="rou" role="tab" aria-selected="false">🎰 룰렛</button>
       </div>
 
-      <!-- ① 유물 뽑기 -->
+      <!-- ① 유물 뽑기 — 맵 슬롯머신처럼 릴이 빙글 돌다 당첨 유물에 멈춘다 (#11728) -->
       <div id="pt-draw" class="pt-pane">
         <div id="pt-odds" class="pt-odds" aria-label="등급별 확률"></div>
+        <div id="pt-slot" class="pt-slot" aria-label="유물 슬롯 릴">
+          <div class="ps-top"><b>RELIC ROULETTE</b><i>유물 뽑기</i></div>
+          <div class="ps-frame">
+            <span class="ps-arrow l">＞</span>
+            <div class="ps-window">
+              <canvas id="pt-reel" class="ps-cv" aria-hidden="true"></canvas>
+              <div class="ps-glass"></div>
+              <div class="ps-pay"></div>
+            </div>
+            <span class="ps-arrow r">＜</span>
+            <div class="ps-lever" aria-hidden="true"><span class="arm"><span class="knob"></span><span class="rod"></span></span><span class="hub"></span></div>
+          </div>
+          <div class="ps-plate"><span class="ps-tag">당첨</span><b id="pt-reel-name">? ? ?</b></div>
+          <div class="ps-flash" id="pt-reel-flash"></div>
+        </div>
         <div class="pt-buys">
           <button type="button" id="pt-d1" class="pt-buy"><b>1회 뽑기</b><span><i>🎟</i>1</span></button>
           <button type="button" id="pt-d10" class="pt-buy ten"><b>10회 뽑기</b><span><i>🎟</i>9</span></button>
@@ -3264,8 +3476,8 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
       </div>
 
       <div class="pt-foot">
-        <button type="button" id="pt-leave" class="pt-leave">나가기</button>
-        <button type="button" id="pt-next-wave" class="pt-next">다음 웨이브 11 ▶</button>
+        <button type="button" id="pt-leave" class="pt-leave">방으로 돌아가기</button>
+        <button type="button" id="pt-next-wave" class="pt-next">나가는 포탈 → 11웨이브 ▶</button>
       </div>
     </div>
   </div>
@@ -7087,6 +7299,8 @@ function vsWaveOf(B) {
   if (!V) return 0;
   /* 지난 뱀서류 판이 남아 있어도 «이번 판» 이 아니면 안 건드린다 (1:1 · 2:2 무영향) */
   if (B && V.B && V.B !== B) return 0;
+  /* 🌀 유물의 방 (#11728) — 방 안에서는 카메라를 1:1 (줌 없음) 로 둔다 */
+  if (V.room === 'relic') return 0;
   return V.wave | 0;
 }
 /* 지금 화면에 적용할 배율 — 다른 모드는 언제나 1 */
@@ -30175,8 +30389,9 @@ const VSURV = (function () {
       lv: 1, xp: 0, need: xpNeed(1), queue: 0, cards: null, human: !!human,
       /* 🪙 코인 — 경험치 보석을 먹으면 적에 따라 같이 오르고, 기본 능력치 강화에 쓴다 (#9288) */
       coin: 0, shop: { atk: 0, bas: 0, move: 0, hp: 0, range: 0, multi: 0 },
-      /* 🎟 토큰 (#11604) — 적이 떨어뜨리는 유물 뽑기 재화. 그 판에서만 쓴다 */
-      token: 0,
+      /* 🎟 토큰 (#11604 · #11731) — 적이 떨어뜨리는 유물 뽑기 재화.
+         이제 판이 끝나도 사라지지 않고 localStorage 에 영구 저장된다 */
+      token: loadTokens(),
       /* 🏺 이번 판 유물 (일반·희귀·영웅은 여기에만 남고 판이 끝나면 사라진다) */
       relic: {}, relicFx: { atk: 0, as: 0, hp: 0, range: 0, bossAtk: 0, mobAtk: 0 },
       /* 🏺 유물로 열린 것들 — 각성 · 대시 · 분노 · 소환 · 완전생물 */
@@ -30258,6 +30473,9 @@ const VSURV = (function () {
       /* 🌀 10웨이브 브루포드가 떨어뜨리는 «중앙 포탈» (#11522) — 적 스폰을 멈추고
          플레이어가 들어갈 때까지 기다린다. «다음 웨이브» 를 누르면 닫힌다. */
       portal: null, portalOpen: false, portalDone: false, portalSeq: 0,
+      /* 🌀 유물의 방 (#11728) — 포탈을 타면 모달 대신 «다른 공간» 으로 이동한다.
+         room: 'arena' | 'relic', arenaBounds: 방에 들어가기 전 아레나 무대(복귀용) */
+      room: 'arena', arenaBounds: null, roomSt: null, portalRoomT: 0, tokenSaveT: 0,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
       skipCd: CFG.skipSec, skips: 0,
@@ -30358,8 +30576,9 @@ const VSURV = (function () {
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
     try { closeChest(); } catch (e) {}
-    /* 🌀 포탈 판이 떠 있었으면 닫는다 (#11522) */
+    /* 🌀 포탈 판·유물의 방이 떠 있었으면 닫는다 (#11522 · #11728) */
     try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    syncRoomHud(false);
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
     const r = $('vs-result'); if (r) r.classList.add('hidden');
     const h = $('vs-hud'); if (h) h.classList.add('hidden');
@@ -30781,6 +31000,15 @@ const VSURV = (function () {
       return;
     }
     const B = V.B;
+    /* 🌀 유물의 방 (#11728) — 적 없이 자유롭게 걸어 다니며 뽑기대·룰렛·나가는 포탈을 쓴다 */
+    if (V.room === 'relic') {
+      if (VN.on && VN.host) {
+        VN.sendT -= dt;
+        if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
+      }
+      relicRoomTick(B, dt);
+      return;
+    }
     /* 🎬 30웨이브 DIO «도망 컷신» (#11424 · #11436) — 전투를 멈추고 컷신만 흐른다.
        그 사이에는 아무도 맞지 않고, 스폰·기술· 입력도 돌지 않는다.
        (각성 시계처럼 «멈추면 안 되는 것» 도 없으니 통째로 쉬게 한다) */
@@ -34039,13 +34267,12 @@ const VSURV = (function () {
     V.items.push(it);
     return it;
   }
-  /* 무작위 필드 아이템 — 회복 62% · 폭탄 16% · 자석 14% · 시계 8% */
+  /* 무작위 필드 아이템 — 회복 68% · 폭탄 17% · 자석 15%. (#11773 시계 제거) */
   function rollItemKind() {
     const r = Math.random();
-    if (r < .62) return 'heart';
-    if (r < .78) return 'bomb';
-    if (r < .92) return 'magnet';
-    return 'clock';
+    if (r < .68) return 'heart';
+    if (r < .85) return 'bomb';
+    return 'magnet';
   }
 
   function updateGems(dt) {
@@ -34053,26 +34280,42 @@ const VSURV = (function () {
     for (let i = V.gems.length - 1; i >= 0; i--) {
       const g = V.gems[i];
       g.t += dt; g.life -= dt;
+      /* 🧲 자석으로 빨려오는 중 — 멀리 있어도 사라지지 않게 수명을 붙여 준다 (#11773) */
+      if (g.mag) g.life = Math.max(g.life, 2);
       if (g.life <= 0) { V.gems.splice(i, 1); continue; }
       let best = null, bd = Infinity;
-      for (const p of V.party) {
-        if (p.dead) continue;
-        const d = dist2(g.x, g.y, p.x, p.y);
-        if (d < bd) { bd = d; best = p; }
+      /* 🧲 자석은 «먹은 사람» 한테로 전부— 멀어도 무시하고 끌어온다 */
+      if (g.mag && g.magT && !g.magT.dead) { best = g.magT; bd = dist2(g.x, g.y, best.x, best.y); }
+      else {
+        for (const p of V.party) {
+          if (p.dead) continue;
+          const d = dist2(g.x, g.y, p.x, p.y);
+          if (d < bd) { bd = d; best = p; }
+        }
       }
       if (!best) continue;
       const d = Math.sqrt(bd);
       const magnet = best.vs ? best.vs.magnet * S : CFG.magnetBase * S;
-      if (g.pull || d < magnet) {
+      const pickR = best.r + 10 * S;
+      if (g.pull || g.mag || d < magnet) {
         g.pull = true;
-        const sp = CH_MAG(g.t) * S * (g.fast || 1);
+        let sp = CH_MAG(g.t) * S * (g.fast || 1);
+        if (g.mag) sp = Math.max(sp, 1500 * S);       /* 맵 끝에서도 금방 — 한꺼번에 흡수 */
         const nx = (best.x - g.x) / (d || 1), ny = (best.y - g.y) / (d || 1);
-        g.x += nx * sp * dt; g.y += ny * sp * dt;
+        const nx2 = g.x + nx * sp * dt, ny2 = g.y + ny * sp * dt;
+        /* 빠른 속도로 건너뛰어도 놓치지 않게 — 이번 프레임에 닿는가로 판정 */
+        if (d <= sp * dt + pickR || dist2(nx2, ny2, best.x, best.y) < pickR * pickR) {
+          g.x = best.x; g.y = best.y;
+          collectGem(g, best);
+          V.gems.splice(i, 1);
+          continue;
+        }
+        g.x = nx2; g.y = ny2;
       } else {
         g.vx *= .9; g.vy *= .9;
         g.x += g.vx * dt; g.y += g.vy * dt;
       }
-      if (d < best.r + 10 * S) {
+      if (dist2(g.x, g.y, best.x, best.y) < pickR * pickR) {
         collectGem(g, best);
         V.gems.splice(i, 1);
       }
@@ -34132,7 +34375,7 @@ const VSURV = (function () {
         it.x += (best.x - it.x) / d * sp * dt;
         it.y += (best.y - it.y) / d * sp * dt;
       }
-      if (d < best.r + 20 * S) {
+      if (d < best.r + (it.kind === 'heart' ? 12 : 20) * S) {
         takeItem(it, best);
         V.items.splice(i, 1);
       }
@@ -34215,12 +34458,14 @@ const VSURV = (function () {
     if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 26 * S, vx: 0, vy: -46, life: 1.1, max: 1.1, text: '💣 ' + n + '마리!', color: '#ffd23f', size: 16 });
   }
 
-  /* 🧲 자석 — 맵 전체의 보석·코인을 한꺼번에 끌어온다 */
+  /* 🧲 자석 — 맵 «전체»의 경험치 보석과 코인(보석에 딸린 것)을 먹은 사람에게로 한꺼번에 끌어온다 (#11773) */
   function magnetSweep(B, p) {
     const S = GS.S;
     addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: Math.max(GS.W, GS.H) * .8, life: .6, dur: .6, color: '#8fe9ff', w: 4 * S });
     SFX.play('buff');
-    for (const g of V.gems) { g.pull = true; g.fast = 2.3; g.life = Math.max(g.life, 4); }
+    for (const g of V.gems) {
+      g.pull = true; g.mag = true; g.magT = p; g.fast = 4.2; g.life = Math.max(g.life, 12);
+    }
     /* 잠깐 빨아들이는 동안 나도 끌려가는 느낌 — 화면 테두리에서 빛줄기가 모인다 */
     for (let i = 0; i < 10; i++) {
       const a = rnd(0, TAU), rr = rnd(60, 200) * S;
@@ -34504,20 +34749,16 @@ const VSURV = (function () {
     return got;
   }
 
-  /* 상자 팝업 — 2.9초 뒤 또는 화면을 누르면 닫히고 전장이 다시 흐른다 */
+  /* 상자 팝업 — #11728: 닫힌 상자에 황금 열쇠가 꽂혀 90도 돌고 → 뚜껑이 열리며 빛·스파크 → 그 뒤 결과 카드 */
   const CHEST_OPEN_FOR = 2.9;
+  const CHEST_ANIM_FOR = 2.5;        /* 열쇠 꽂기 → 돌리기 → 찰칵 → 뚜껑 열림 */
+  const CHEST_RESULT_FOR = 3.6;      /* 결과 카드를 보여 주는 시간 */
   function renderChest(got) {
     const box = $('vs-chest');
     if (!box) return;
     hookChestTap();
     const list = $('vs-chest-list');
     const n = got.length;
-    const jack = n >= 4;
-    box.classList.toggle('jack', jack);
-    const ttl = $('vs-chest-title');
-    if (ttl) ttl.textContent = jack ? 'JACKPOT!!' : 'TREASURE!';
-    const sub = $('vs-chest-sub');
-    if (sub) sub.textContent = jack ? ('상자에서 능력 ' + n + '개가 한꺼번에!') : ('상자에서 능력 ' + n + '개 획득!');
     if (list) {
       list.innerHTML = got.map(function (g, i) {
         const pips = (g.max > 1 && g.max <= 8) ? '<span class="vc-pips">' + Array.from({ length: g.max }, function (_, k) {
@@ -34531,31 +34772,58 @@ const VSURV = (function () {
           '</div>';
       }).join('');
     }
-    box.classList.remove('hidden');
-    /* 다시 열 때 이전 타이머가 새 팝업을 닫지 않게 번호를 붙인다 */
-    const my = (V.chestSeq = (V.chestSeq | 0) + 1);
+    /* 연출을 처음부터 — 클래스를 비웠다 다시 붙인다 */
+    box.classList.remove('hidden', 'jack', 'opened', 'opening');
+    void box.offsetWidth;
+    box.classList.add('opening');
+    if (V) V.chestAnim = { phase: 'opening', at: performance.now(), got: got };
+    const my = V ? (V.chestSeq = (V.chestSeq | 0) + 1) : 0;
+    if (V && V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
+    if (V) V.chestTimer = setTimeout(function () {
+      if (!V || V.chestSeq !== my) return;
+      chestShowResult(my);
+    }, CHEST_ANIM_FOR * 1000);
+  }
+  /* 연출이 끝(또는 터치로 건너뜄 을 때) 결과 카드를 보여 준다 */
+  function chestShowResult(my) {
+    const box = $('vs-chest');
+    if (!box || !V) return;
+    if (my == null) my = V.chestSeq;
+    const got = (V.chestAnim && V.chestAnim.got) || (V.chestOpen && V.chestOpen.list) || [];
+    const n = got.length;
+    const jack = n >= 4;
+    box.classList.remove('opening');
+    box.classList.add('opened');
+    box.classList.toggle('jack', jack);
+    const ttl = $('vs-chest-title');
+    if (ttl) ttl.textContent = jack ? 'JACKPOT!!' : 'TREASURE!';
+    const sub = $('vs-chest-sub');
+    if (sub) sub.textContent = jack ? ('상자에서 능력 ' + n + '개가 한꺼번에!') : ('상자에서 능력 ' + n + '개 획득!');
+    if (V.chestAnim) V.chestAnim.phase = 'result';
     if (V.chestTimer) clearTimeout(V.chestTimer);
     V.chestTimer = setTimeout(function () {
       if (!V || V.chestSeq !== my) return;
       closeChest();
-    }, CHEST_OPEN_FOR * 1000);
+    }, CHEST_RESULT_FOR * 1000);
   }
   function closeChest() {
     const box = $('vs-chest');
-    if (box) box.classList.add('hidden');
+    if (box) { box.classList.add('hidden'); box.classList.remove('opening', 'opened', 'jack'); }
     if (V) {
       if (V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
       V.chestOpen = null;
+      V.chestAnim = null;
       /* 상자 때문에 멈춘 것이면 다시 흐르게. 레벨업 카드가 떠 있으면 건드리지 않는다 */
       if (V.pausedByChest) {
         V.pausedByChest = false;
-        /* 🌀 포탈 판이 떠 있는 동안에는 상자가 닫혀도 전장을 재개하지 않는다 (#11522) */
+        /* 🌀 포탈 방에 있는 동안에는 상자가 닫혀도 전장을 재개하지 않는다 (#11522) */
         if (!(V.me && V.me.vs && V.me.vs.cards) && !V.portalOpen) V.paused = false;
       }
     }
   }
-  /* 상자 팝업 — 화면을 누르면 바로 닫힌다 (한 번만 건다) */
+  /* 상자 팝업 — 연출 중 누르면 결과로 건너뛴다 · 결과에서 누르면 닫힌다 */
   let CHEST_TAP = false;
+  let CHEST_TAP_AT = 0;
   function hookChestTap() {
     if (CHEST_TAP) return;
     const box = $('vs-chest');
@@ -34563,6 +34831,17 @@ const VSURV = (function () {
     CHEST_TAP = true;
     const go = function (ev) {
       if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      /* 한 번 누를 때 pointerdown → click 이 연달아 온다 — 두 번째는 같은 누름으로 본다 */
+      const now = performance.now();
+      if (ev && ev.type === 'click' && now - CHEST_TAP_AT < 550) return;
+      CHEST_TAP_AT = now;
+      const b2 = $('vs-chest');
+      if (!b2) return;
+      if (b2.classList.contains('opening') && V) {
+        if (V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
+        chestShowResult(V.chestSeq);
+        return;
+      }
       closeChest();
     };
     box.addEventListener('pointerdown', go);
@@ -34969,8 +35248,9 @@ const VSURV = (function () {
      유물 «목록» 은 69b-relics.js 의 RELICS 가 들고 있다 — 여기서는 굴리는 일만 한다.
      ============================================================ */
   const RELIC = {
-    tokenDrop: .08,        /* 잡몹이 토큰을 떨어뜨릴 확률 */
-    tokenElite: .34,       /* 강적 */
+    /* #11793 — 토큰이 영구 저장(#11731)이 되면서 드롭 확률을 낮췄다: 잡몹 2% · 강적 12% · 보스 100% */
+    tokenDrop: .02,        /* 잡몹이 토큰을 떨어뜨릴 확률 */
+    tokenElite: .12,       /* 강적 */
     tokenBoss: 1,          /* 중간보스·보스는 반드시 */
     awkDur: 15,            /* 🏺 각성 — «15초 동안 모든 능력치 상승» (#11589) */
     ajaDur: 20,            /* 완전생물 지속(초) */
@@ -34983,12 +35263,23 @@ const VSURV = (function () {
 
   function relicApi() { return (typeof RELICS !== 'undefined' && RELICS) ? RELICS : null; }
 
-  /* 🎟 토큰 — 사람(방장)이 들고 있다. 판이 끝나면 사라진다 */
+  /* 🎟 토큰 — 사람(방장)이 들고 있다. #11731 부터 한 판이 끝나도 localStorage 에 남는다 */
+  const TOKEN_KEY = 'jojo_tokens';
+  function loadTokens() {
+    try {
+      const v = parseInt(localStorage.getItem(TOKEN_KEY) || '0', 10);
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) { return 0; }
+  }
+  function saveTokens(n) {
+    try { localStorage.setItem(TOKEN_KEY, String(Math.max(0, n | 0))); } catch (e) {}
+  }
   function tokenHold() { return V ? (V.me || V.party[0]) : null; }
   function addToken(n, x, y, quiet) {
     const p = tokenHold();
     if (!p || !p.vs || !n) return 0;
     p.vs.token = Math.max(0, (p.vs.token | 0) + (n | 0));
+    saveTokens(p.vs.token);
     if (!quiet && V && V.B && V.B.nums.length < 18) {
       V.B.nums.push({ x: (x == null ? p.x : x), y: (y == null ? p.y - p.r - 10 : y), vx: 0, vy: -52, life: .9, max: .9,
         text: (n > 0 ? '+' : '') + n + '🎟', color: '#ffe98a', size: 13 });
@@ -35000,6 +35291,7 @@ const VSURV = (function () {
     const p = tokenHold();
     if (!p || !p.vs || (p.vs.token | 0) < n) return false;
     p.vs.token = (p.vs.token | 0) - n;
+    saveTokens(p.vs.token);
     return true;
   }
 
@@ -35213,29 +35505,179 @@ const VSURV = (function () {
     if (!near) V.portalArmed = true;
     if (inside && V.portalArmed !== false) { V.portalArmed = false; enterPortal(); }
   }
+  /* ============================================================
+     🌀 유물의 방 (#11728) — 포탈을 타면 모달이 아니라 «다른 공간» 으로 이동한다
+     ------------------------------------------------------------
+     · 10웨이브 브루포드 격파 뒤 중앙 포탈에 들어가면 아레나를 잠시 떠나
+       포탈 전용 공간(유물의 방)으로 넘어간다. 적은 나오지 않는다.
+     · 방 안 3곳: 🏺 유물 뽑기대 · 🎰 룰렛 테이블 · 🌀 나가는 포탈(11웨이브)
+     · 아레나의 HP·레벨·유물·코인·토큰·10w 진행 상태는 그대로 보존된다.
+     · 온라인 협동 — 방장이 방을 열고 닫으며, 손님 화면도 같은 방을 따라온다.
+       (시설 이용은 방장 몫 — 손님이 닿으면 안내만 띄운다)
+     ============================================================ */
+  function inRelicRoom() { return !!(V && V.room === 'relic'); }
+  function relicRoomBounds() {
+    const W = GS.W, H = GS.H;
+    let top = 112;
+    try {
+      const hud = $('vs-hud');
+      if (hud && !hud.classList.contains('hidden')) { const r = hud.getBoundingClientRect(); if (r.height > 0) top = Math.max(top, Math.ceil(r.bottom) + 4); }
+      const pp = $('vs-party');
+      if (pp && !pp.classList.contains('hidden')) { const r2 = pp.getBoundingClientRect(); if (r2.height > 0) top = Math.max(top, Math.ceil(r2.bottom) + 4); }
+    } catch (e) {}
+    const bot = 104;
+    const x = 8, y = top, w = Math.max(120, W - 16), h = Math.max(160, H - top - bot);
+    /* ww/wh 를 화면 크기와 같게 두어 카메라가 1:1 로 방 전체를 비춘다 */
+    return { x: x, y: y, w: w, h: h, ww: W, wh: H, k: 1, n: V.party.length, room: true };
+  }
+  function relicRoomStations(bx) {
+    const r = Math.max(44, 58 * GS.S);
+    return [
+      { id: 'draw', x: bx.x + bx.w * .25, y: bx.y + bx.h * .30, r: r, ico: '🏺', nm: '유물 뽑기대', sub: '1회 🎟1 · 10회 🎟9' },
+      { id: 'rou',  x: bx.x + bx.w * .75, y: bx.y + bx.h * .30, r: r, ico: '🎰', nm: '룰렛 테이블', sub: '빨강·검정 ×2 · 초록 ×36' },
+      { id: 'exit', x: bx.x + bx.w * .50, y: bx.y + bx.h * .80, r: r * 1.06, ico: '🌀', nm: '나가는 포탈', sub: '다음 웨이브 11 ▶' }
+    ];
+  }
+  function roomSpawnPos(bx) { return { x: bx.x + bx.w * .5, y: bx.y + bx.h * .53 }; }
+
   function enterPortal() {
-    if (!V || !V.portal || V.portalOpen || V.over) return false;
-    V.portalOpen = true;
-    V.paused = true;
-    V.pausedByPortal = true;
-    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.open) PORTAL_UI.open(); } catch (e) {}
-    SFX.play('select');
+    if (!V || !V.portal || V.room === 'relic' || V.over) return false;
+    enterRelicRoom();
     return true;
   }
-  /* 나가기 — 포탈은 그대로 (다시 들어갈 수 있다) / 다음 웨이브 — 11웨이브 재개 */
+  function enterRelicRoom(quiet) {
+    if (!V || V.room === 'relic') return false;
+    const B = V.B;
+    if (!V.arenaBounds) V.arenaBounds = B.bounds;
+    V.room = 'relic';
+    V.portalOpen = true;
+    V.portalRoomT = 0;
+    V.portalArmed = false;
+    V.paused = false;
+    V.pausedByPortal = false;
+    V.roomSt = { armed: {}, hintT: 0 };
+    B.bounds = relicRoomBounds();
+    const bx = B.bounds, sp = roomSpawnPos(bx);
+    const n = V.party.length;
+    V.party.forEach(function (p, i) {
+      const a = -Math.PI / 2 + (n <= 1 ? 0 : (i / n) * TAU);
+      const rr = n <= 1 ? 0 : 44 * GS.S;
+      p.x = clamp(sp.x + Math.cos(a) * rr, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(sp.y + Math.sin(a) * rr, bx.x + p.r, bx.x + bx.h - p.r);
+      p.vx = 0; p.vy = 0; p.move.x = 0; p.move.y = 0;
+    });
+    B.camZ = 1;
+    snapCamera(B);
+    if (!quiet) {
+      SFX.play('select');
+      UI.banner('🌀 유물의 방', 1400);
+    }
+    syncRoomHud(true);
+    updateHud();
+    return true;
+  }
+  function exitRelicRoom() {
+    if (!V || V.room !== 'relic') return false;
+    const B = V.B;
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    V.room = 'arena';
+    V.portalOpen = false;
+    V.portalRoomT = 0;
+    V.roomSt = null;
+    V.portal = null;
+    V.portalDone = true;
+    V.portalArmed = false;
+    if (V.arenaBounds) { B.bounds = V.arenaBounds; V.arenaBounds = null; }
+    else B.bounds = computeBounds(V.party.length, { survive: true, partyN: V.party.length });
+    const bx = B.bounds;
+    const c = { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    const n = V.party.length;
+    V.party.forEach(function (p, i) {
+      const a = -Math.PI / 2 + (n <= 1 ? 0 : (i / n) * TAU);
+      p.x = clamp(c.x + Math.cos(a) * 36 * GS.S, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(c.y + Math.sin(a) * 22 * GS.S, bx.x + p.r, bx.x + bx.h - p.r);
+      p.vx = 0; p.vy = 0; p.move.x = 0; p.move.y = 0;
+    });
+    B.camZ = 1;
+    snapCamera(B);
+    syncRoomHud(false);
+    if (!V.over) nextWave();          /* 🌀 나가는 포탈 → 본래 아레나에서 11웨이브 즉시 시작 */
+    updateHud();
+    return true;
+  }
+  function syncRoomHud(on) {
+    const el = $('vs-room-exit');
+    if (el) el.classList.toggle('hidden', !on);
+    const w = $('vs-room-title');
+    if (w) w.classList.toggle('hidden', !on);
+  }
+  function relicRoomTick(B, dt) {
+    const S = GS.S;
+    V.t += dt;
+    V.portalRoomT = (V.portalRoomT || 0) + dt;
+    B.now += dt; B.t += dt;
+    tickCamera(B, dt);
+    const st = V.roomSt || (V.roomSt = { armed: {}, hintT: 0 });
+    const bx = B.bounds;
+    const panelOpen = !!(typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.isOpen && PORTAL_UI.isOpen());
+    const me = V.me || V.party[0];
+    for (const p of V.party) {
+      if (p.dead) { p.vx = 0; p.vy = 0; continue; }
+      let mx = 0, my = 0;
+      if (p === V.me && !GS.auto) { mx = INPUT.x || 0; my = INPUT.y || 0; }
+      else if (p.netCtl) { mx = p.netCtl.x || 0; my = p.netCtl.y || 0; }
+      else if (p.vsAlly && me && p !== me && !me.dead) {
+        /* AI 동료 — 방 안에서도 나를 졸졸 따라온다 */
+        const dx = me.x - p.x, dy = me.y - p.y, dd = Math.hypot(dx, dy);
+        if (dd > 48 * S) { mx = dx / dd; my = dy / dd; }
+      }
+      if (panelOpen) { mx = 0; my = 0; }
+      const spd = p.spdMul || 1;
+      p.vx += mx * ACC * S * spd * 1.5 * dt;
+      p.vy += my * ACC * S * spd * 1.5 * dt;
+      const damp = Math.exp(-DRAG * dt);
+      p.vx *= damp; p.vy *= damp;
+      const v = Math.hypot(p.vx, p.vy), vmax = MAXV * S * spd * 1.4;
+      if (v > vmax) { p.vx *= vmax / v; p.vy *= vmax / v; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (Math.abs(mx) + Math.abs(my) > .25) p.face = Math.atan2(my, mx);
+      p.x = clamp(p.x, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(p.y, bx.x + p.r, bx.x + bx.h - p.r);
+    }
+    if (!panelOpen) relicRoomStationsTick(bx);
+    /* 방 안에서도 반짝임·링 효과가 사라지게 (유물 뽑기 효과 등) */
+    try { updateVisuals(B, dt); } catch (e) {}
+  }
+  function relicRoomStationsTick(bx) {
+    const st = V.roomSt;
+    if (!st) return;
+    const me = V.me || V.party[0];
+    if (!me || me.dead) return;
+    const stations = relicRoomStations(bx);
+    for (const s of stations) {
+      const d = Math.hypot(me.x - s.x, me.y - s.y);
+      const inside = d < s.r + me.r * .3;
+      if (!inside) { st.armed[s.id] = true; continue; }
+      if (!st.armed[s.id]) continue;
+      st.armed[s.id] = false;
+      if (s.id === 'exit') { exitRelicRoom(); return; }
+      if (V.remote || (VN.on && !VN.host)) { UI.banner('🌀 온라인 협동에서는 방장이 이용한다', 1300); continue; }
+      if (s.id === 'draw' || s.id === 'rou') {
+        if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.openStation) PORTAL_UI.openStation(s.id);
+        SFX.play('select');
+      }
+    }
+  }
+  /* 나가기 — goNext=true 면 방을 떠나 11웨이브 시작 / false 면 패널만 닫고 방에 남는다 */
   function leavePortal(goNext) {
     if (!V) return false;
-    V.portalOpen = false;
-    V.portalArmed = false;          /* 한 번 멀어져야 다시 들어간다 */
     try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
-    if (V.pausedByPortal) {
-      V.pausedByPortal = false;
-      if (!(V.me && V.me.vs && V.me.vs.cards) && !V.pausedByChest) V.paused = false;
-    }
     if (goNext) {
-      V.portal = null;
-      V.portalDone = true;
-      if (!V.over) nextWave();
+      if (V.room === 'relic') exitRelicRoom();
+      else if (V.portal) {
+        V.portal = null; V.portalDone = true; V.portalOpen = false;
+        if (!V.over) nextWave();
+      }
     }
     updateHud();
     return true;
@@ -35697,9 +36139,12 @@ const VSURV = (function () {
     V.paused = false;
     closeCards();
     closeShop();
-    /* 🌀 포탈 판이 떠 있었으면 함께 닫는다 */
+    /* 🌀 포탈 판·유물의 방이 떠 있었으면 함께 닫는다 */
     V.portalOpen = false;
+    V.room = 'arena';
+    V.roomSt = null;
     try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    syncRoomHud(false);
     const B = V.B;
     B.over = true;                    /* 추가 피해·스킬 정지 */
     const p = V.me || V.party[0];
@@ -35755,6 +36200,7 @@ const VSURV = (function () {
      ============================================================ */
   function drawWorld(c, B) {
     if (!V) return;
+    if (V.room === 'relic') { drawRelicRoomFloor(c, B); return; }
     const S = GS.S, bx = B.bounds;
 
     /* 아레나 테두리 — 어디까지가 무대인지 */
@@ -35796,17 +36242,19 @@ const VSURV = (function () {
       const kind = it.kind || 'heart';
       const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff'
         : kind === 'token' ? '#ffe98a' : '#7bf5a0';
-      const r0 = 14 * S;
+      /* #11784 — 회복(하트) 아이템은 다른 아이템보다 작게 그린다 (표시 크기 축소) */
+      const r0 = (kind === 'heart' ? 8.5 : 14) * S;
+      const glowR = (kind === 'heart' ? 15 : 24) * S;
       c.save();
       c.globalAlpha = fade;
       /* 발밑 빛 — 어두운 바닥에서도 «아이템이 거기 있다» 는 게 보인다 */
-      const gy = it.y + 11 * S;
-      const gg = c.createRadialGradient(it.x, gy, 1, it.x, gy, 24 * S * pulse);
+      const gy = it.y + (kind === 'heart' ? 7 : 11) * S;
+      const gg = c.createRadialGradient(it.x, gy, 1, it.x, gy, glowR * pulse);
       gg.addColorStop(0, col);
       gg.addColorStop(1, 'rgba(0,0,0,0)');
       c.globalAlpha = fade * .45;
       c.fillStyle = gg;
-      c.beginPath(); c.ellipse(it.x, gy, 24 * S * pulse, 9 * S * pulse, 0, 0, TAU); c.fill();
+      c.beginPath(); c.ellipse(it.x, gy, glowR * pulse, glowR * .375 * pulse, 0, 0, TAU); c.fill();
       c.globalAlpha = fade;
       c.translate(it.x, it.y + Math.sin(it.t * 4) * 2 * S);
       c.shadowColor = col; c.shadowBlur = 14 * S * pulse;
@@ -35907,6 +36355,105 @@ const VSURV = (function () {
     /* 🏛 최종보스 DIO 의 고대 석탑 — 바닥과 공 «사이» 에 (§11281) */
     drawDioTower(c, B);
 
+  }
+
+  /* ============================================================
+     🌀 유물의 방 그리기 (#11728)
+     ============================================================ */
+  function drawRelicRoomFloor(c, B) {
+    const bx = B.bounds, t = (V.portalRoomT || 0), S = GS.S;
+    c.save();
+    const g = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
+    g.addColorStop(0, '#1b1030'); g.addColorStop(.55, '#150b26'); g.addColorStop(1, '#0d0618');
+    c.fillStyle = g;
+    roundRect(c, bx.x, bx.y, bx.w, bx.h, 22); c.fill();
+    c.save();
+    c.lineWidth = 5; c.strokeStyle = 'rgba(201,166,255,.45)';
+    c.shadowColor = '#a86bff'; c.shadowBlur = 18;
+    roundRect(c, bx.x + 2.5, bx.y + 2.5, bx.w - 5, bx.h - 5, 20); c.stroke();
+    c.restore();
+    c.save();
+    roundRect(c, bx.x + 6, bx.y + 6, bx.w - 12, bx.h - 12, 18); c.clip();
+    c.strokeStyle = 'rgba(201,166,255,.08)'; c.lineWidth = 1;
+    const step = Math.max(34, 44 * S);
+    for (let x = bx.x + step; x < bx.x + bx.w; x += step) { c.beginPath(); c.moveTo(x, bx.y); c.lineTo(x, bx.y + bx.h); c.stroke(); }
+    for (let y = bx.y + step; y < bx.y + bx.h; y += step) { c.beginPath(); c.moveTo(bx.x, y); c.lineTo(bx.x + bx.w, y); c.stroke(); }
+    const cx = bx.x + bx.w * .5, cy = bx.y + bx.h * .53;
+    const rg = c.createRadialGradient(cx, cy, 4, cx, cy, Math.max(bx.w, bx.h) * .46);
+    rg.addColorStop(0, 'rgba(168,107,255,.20)'); rg.addColorStop(.55, 'rgba(120,60,200,.10)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = rg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
+    for (let i = 0; i < 16; i++) {
+      const px = bx.x + ((i * 97) % 100) / 100 * bx.w;
+      const py = bx.y + ((i * 53) % 100) / 100 * bx.h;
+      c.globalAlpha = .18 + .22 * Math.sin(t * 1.8 + i * 1.3);
+      c.fillStyle = i % 3 ? '#c9a6ff' : '#ffe98a';
+      c.beginPath(); c.arc(px, py + Math.sin(t + i) * 3, 1.6, 0, TAU); c.fill();
+    }
+    c.restore();
+    const st = relicRoomStations(bx);
+    for (const s of st) {
+      const pulse = .72 + .28 * Math.sin(t * 2.6 + (s.id === 'exit' ? 1.4 : 0));
+      const col = s.id === 'exit' ? '#ffd76a' : s.id === 'draw' ? '#c9a6ff' : '#8fe9ff';
+      c.save();
+      c.globalAlpha = .35 + .3 * pulse;
+      const gg = c.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r * 1.55);
+      gg.addColorStop(0, col); gg.addColorStop(.6, 'rgba(0,0,0,0)');
+      c.fillStyle = gg; c.beginPath(); c.arc(s.x, s.y, s.r * 1.55, 0, TAU); c.fill();
+      c.globalAlpha = .85;
+      c.strokeStyle = col; c.lineWidth = 2.5;
+      c.setLineDash(s.id === 'exit' ? [] : [7, 5]);
+      c.beginPath(); c.arc(s.x, s.y, s.r * pulse, 0, TAU); c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+    c.restore();
+  }
+  function drawRelicRoomEntities(c, B) {
+    const S = GS.S, t = V.portalRoomT || 0;
+    const list = V.party.slice().sort(function (a, b) { return a.y - b.y; });
+    for (const b of list) { if (!b.dead) drawBall(c, B, b); }
+    for (let i = 1; i < V.party.length; i++) {
+      const a = V.party[i];
+      if (a.dead) continue;
+      const lbl = a.char.short || a.char.name;
+      c.save();
+      c.font = '900 ' + Math.round(8.5 * S) + 'px system-ui,-apple-system,sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'bottom';
+      c.lineWidth = 2.6 * S; c.strokeStyle = 'rgba(0,0,0,.85)';
+      c.strokeText(lbl, a.x, a.y - a.r - 5 * S);
+      c.fillStyle = a.char.color;
+      c.fillText(lbl, a.x, a.y - a.r - 5 * S);
+      c.restore();
+    }
+    const st = relicRoomStations(B.bounds);
+    const me = V.me || V.party[0];
+    for (const s of st) {
+      const pulse = .78 + .22 * Math.sin(t * 2.8 + (s.id === 'exit' ? 1.2 : 0));
+      const col = s.id === 'exit' ? '#ffd76a' : s.id === 'draw' ? '#c9a6ff' : '#8fe9ff';
+      c.save();
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = Math.round(s.r * 1.05) + 'px system-ui,"Apple Color Emoji","Noto Color Emoji",sans-serif';
+      c.shadowColor = col; c.shadowBlur = 14 * pulse;
+      c.fillText(s.ico, s.x, s.y - s.r * .1);
+      c.shadowBlur = 0;
+      c.font = '900 12px "Pretendard","Apple SD Gothic Neo",system-ui,sans-serif';
+      const nmW = c.measureText(s.nm).width + 16;
+      const ny = s.y + s.r * .72;
+      c.fillStyle = 'rgba(8,4,14,.82)';
+      roundRect(c, s.x - nmW / 2, ny - 10, nmW, 20, 10); c.fill();
+      c.strokeStyle = col; c.lineWidth = 1.4; c.stroke();
+      c.fillStyle = '#fff6cf';
+      c.fillText(s.nm, s.x, ny + 1);
+      c.font = '800 9.5px "Pretendard",system-ui,sans-serif';
+      c.fillStyle = 'rgba(230,219,255,.85)';
+      c.fillText(s.sub, s.x, ny + 20);
+      if (me && !me.dead && Math.hypot(me.x - s.x, me.y - s.y) < s.r + me.r * 1.6) {
+        c.font = '900 10px "Pretendard",system-ui,sans-serif';
+        c.fillStyle = '#ffe98a';
+        c.fillText(s.id === 'exit' ? '들어가면 11웨이브 시작!' : '올라가면 열린다!', s.x, s.y - s.r * 1.05);
+      }
+      c.restore();
+    }
   }
 
   /* ============================================================
@@ -36131,6 +36678,7 @@ const VSURV = (function () {
 
   function drawEntities(c, B) {
     if (!V) return;
+    if (V.room === 'relic') { drawRelicRoomEntities(c, B); return; }
     const S = GS.S;
     /* ORA 맵의 해양생물 · 앰뷸런스는 공보다 먼저(아래) — drawBalls 와 같은 순서 (#9026) */
     drawMarines(c, B);
@@ -38385,6 +38933,8 @@ const VSURV = (function () {
     const s = {
       t: +B.t.toFixed(2), w: V.wave, k: V.kills, ov: V.over ? 1 : 0, pz: V.paused ? 1 : 0,
       lq: V.lp ? Object.keys(V.lp.wait).length : 0,
+      /* 🌀 유물의 방 (#11728) — 손님 화면도 같은 방을 따라온다 · 토큰(#11731)도 같이 보여 준다 */
+      rm: V.room === 'relic' ? 1 : 0, tk: tokenNow(),
       /* 호스트 무대 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그린다 (#9001) */
       bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
       p: [], f: [], g: [], it: []
@@ -38539,6 +39089,21 @@ const VSURV = (function () {
   function vsApply(s) {
     if (!V || !s || !V.remote) return;      /* 방장은 자기 스냅샷을 적용하지 않는다 */
     const B = V.B;
+    /* 🌀 유물의 방 (#11728) — 방장 스냅샷의 rm 에 맞춰 손님도 같은 방/아레나로 전환 */
+    const wantRoom = !!s.rm;
+    if (wantRoom && V.room !== 'relic') {
+      if (!V.arenaBounds) V.arenaBounds = B.bounds;
+      V.room = 'relic'; V.portalOpen = true; V.portalRoomT = 0;
+      try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+      B.bounds = relicRoomBounds(); B.camZ = 1; snapCamera(B); syncRoomHud(true);
+      UI.banner('🌀 유물의 방', 1500);
+    } else if (!wantRoom && V.room === 'relic') {
+      V.room = 'arena'; V.portalOpen = false; V.portalRoomT = 0;
+      if (V.arenaBounds) { B.bounds = V.arenaBounds; V.arenaBounds = null; }
+      else B.bounds = computeBounds(V.party.length, { survive: true, partyN: V.party.length });
+      B.camZ = 1; snapCamera(B); syncRoomHud(false);
+    }
+    if (typeof s.tk === 'number') V.party.forEach(function (b) { if (b.vs) b.vs.token = Math.max(0, s.tk | 0); });
     /* 좌표 변환 — 호스트 무대 → 내 화면 무대. 두 화면의 크기가 달라도 같은 자리를 가리킨다 */
     const gb = B.bounds, hb = s.bx || gb;
     const kx = hb.w > 10 ? gb.w / hb.w : 1;
@@ -39505,6 +40070,8 @@ const VSURV = (function () {
       const it = dropItem(p.x + 12, p.y, kind || 'bomb', 60);
       return it ? it.kind : null;
     },
+    testItemKind: rollItemKind,
+    relicCfg: function () { return { tokenDrop: RELIC.tokenDrop, tokenElite: RELIC.tokenElite, tokenBoss: RELIC.tokenBoss }; },
     testTakeItem: function (kind) {
       const p = V && (V.me || V.party[0]);
       if (!p) return null;
@@ -39545,8 +40112,11 @@ const VSURV = (function () {
       return {
         chest: V.chest ? { x: Math.round(V.chest.x), y: Math.round(V.chest.y), life: Math.round(V.chest.life) } : null,
         open: V.chestOpen ? { n: V.chestOpen.n, list: V.chestOpen.list.map(function (g) { return g.ico + g.name; }) } : null,
+        anim: V.chestAnim ? V.chestAnim.phase : null,
         paused: !!V.paused,
-        box: (function () { const el = document.getElementById('vs-chest'); return el ? !el.classList.contains('hidden') : null; })()
+        box: (function () { const el = document.getElementById('vs-chest'); return el ? !el.classList.contains('hidden') : null; })(),
+        opening: (function () { const el = document.getElementById('vs-chest'); return el ? el.classList.contains('opening') : null; })(),
+        opened: (function () { const el = document.getElementById('vs-chest'); return el ? el.classList.contains('opened') : null; })()
       };
     },
     itemState: function () { return V ? V.items.map(function (it) { return { k: it.kind, x: Math.round(it.x), y: Math.round(it.y), life: Math.round(it.life) }; }) : null; },
@@ -39605,6 +40175,8 @@ const VSURV = (function () {
     /* 🏺 유물 · 토큰 · 포탈 (#11604 · #11522) — 포탈 UI 와 검증이 부른다 */
     token: tokenNow,
     addToken: function (n) { return addToken(n | 0, null, null, true); },
+    spendToken: spendToken,
+    loadTokens: loadTokens,
     relicDraw: relicDraw,
     relicRunList: relicRunList,
     /* 🧪 검증용 — «신성» 을 한 번 뽑은 것과 같은 상태 만들기 */
@@ -39624,14 +40196,43 @@ const VSURV = (function () {
       const p = V && (V.me || V.party[0]);
       return p ? charmNear(p, n == null ? 620 * GS.S : n) : 0;
     },
-    /* 🌀 포탈 — 검증용(10웨이브를 건너뛰고 바로 열기) + 포탈 UI 연결 */
+    /* 🌀 포탈 — 검증용(10웨이브를 건너뛰고 바로 열기) + 유물의 방 연결 (#11728) */
     openPortal: function () { return V ? openPortalGate(V.B, null) : null; },
     enterPortal: enterPortal,
     leavePortal: leavePortal,
+    enterRelicRoom: function () { return enterRelicRoom(); },
+    exitRelicRoom: exitRelicRoom,
+    roomState: function () {
+      if (!V) return null;
+      const st = V.room === 'relic' ? relicRoomStations(V.B.bounds) : [];
+      return {
+        room: V.room, inRoom: V.room === 'relic', t: +(V.portalRoomT || 0).toFixed(2),
+        bounds: V.B && V.B.bounds ? { x: Math.round(V.B.bounds.x), y: Math.round(V.B.bounds.y), w: Math.round(V.B.bounds.w), h: Math.round(V.B.bounds.h) } : null,
+        cam: V.B && V.B.cam ? { x: Math.round(V.B.cam.x), y: Math.round(V.B.cam.y), z: +(V.B.camZ || 1).toFixed(2) } : null,
+        stations: st.map(function (s) { return { id: s.id, x: Math.round(s.x), y: Math.round(s.y), r: Math.round(s.r), nm: s.nm }; }),
+        me: (function () { const p = V.me || V.party[0]; return p ? { x: Math.round(p.x), y: Math.round(p.y) } : null; })(),
+        panel: !!(typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.isOpen && PORTAL_UI.isOpen()),
+        wave: V.wave, paused: !!V.paused, portalDone: !!V.portalDone, portalOpen: !!V.portalOpen
+      };
+    },
+    /* 🧪 검증용 — 방 안에서 플레이어를 지정한 자리로 옮긴다 */
+    roomWarp: function (x, y) {
+      const p = V && (V.me || V.party[0]);
+      if (!p || V.room !== 'relic') return false;
+      const bx = V.B.bounds;
+      p.x = clamp(+x, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(+y, bx.y + p.r, bx.y + bx.h - p.r);
+      p.vx = 0; p.vy = 0;
+      return true;
+    },
+    roomStation: function (id) {
+      if (!V || V.room !== 'relic') return null;
+      return relicRoomStations(V.B.bounds).find(function (s) { return s.id === id; }) || null;
+    },
     portalState: function () {
-      if (!V || !V.portal) return null;
+      if (!V || !V.portal) return { room: V ? V.room : null, done: V ? !!V.portalDone : false, open: V ? !!V.portalOpen : false, paused: V ? !!V.paused : false };
       return { x: Math.round(V.portal.x), y: Math.round(V.portal.y), r: Math.round(V.portal.r),
-        t: +V.portal.t.toFixed(2), open: !!V.portalOpen, done: !!V.portalDone, paused: !!V.paused };
+        t: +V.portal.t.toFixed(2), open: !!V.portalOpen, done: !!V.portalDone, paused: !!V.paused, room: V.room };
     },
     relicState: function () {
       const p = V && (V.me || V.party[0]);
@@ -40051,6 +40652,23 @@ const VSURV = (function () {
       skipEl.addEventListener('click', function (ev) {
         ev.preventDefault(); ev.stopPropagation();
         if (VSURV.skipWave()) SFX.play('ui');
+      });
+    }
+
+    /* 🌀 유물의 방 — 위쪽 «11웨이브로 돌아가기» 칩 (#11728) */
+    const roomExit = document.getElementById('vs-room-exit');
+    if (roomExit && !roomExit.__vsHooked) {
+      roomExit.__vsHooked = true;
+      roomExit.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        const st = VSURV.roomState();
+        if (!st || st.room !== 'relic') return;
+        if (VSURV.coopOn && VSURV.coopOn() && !VSURV.coopHost()) {
+          try { UI.banner('🌀 온라인 협동에서는 방장이 나간다', 1300); } catch (e) {}
+          return;
+        }
+        VSURV.exitRelicRoom();
+        SFX.play('select');
       });
     }
 
@@ -41655,14 +42273,15 @@ var LOBBY = (function () {
 var RELICS = (function () {
   'use strict';
 
-  /* 등급 — w 는 뽑기 무게(합 100). UI 에 그대로 % 로 보여 준다. */
+  /* 등급 — w 는 뽑기 무게(합 100). UI 에 그대로 % 로 보여 준다.
+     #11762 — 확률 변경: 일반 60 · 희귀 20 · 영웅 16 · 전설 3.5 · 신화 0.49 · 신성 0.01 */
   var RARITY = {
-    common: { k: 'common', nm: '일반', col: '#b9c6d4', w: 50,   keep: false },
-    rare:   { k: 'rare',   nm: '희귀', col: '#6fc2ff', w: 26,   keep: false },
-    hero:   { k: 'hero',   nm: '영웅', col: '#b98cff', w: 13,   keep: false },
-    legend: { k: 'legend', nm: '전설', col: '#ffb84d', w: 8,    keep: true },
-    myth:   { k: 'myth',   nm: '신화', col: '#ff7aa8', w: 2.4,  keep: true },
-    divine: { k: 'divine', nm: '신성', col: '#ffe98a', w: .6,   keep: true }
+    common: { k: 'common', nm: '일반', col: '#b9c6d4', w: 60,    keep: false },
+    rare:   { k: 'rare',   nm: '희귀', col: '#6fc2ff', w: 20,    keep: false },
+    hero:   { k: 'hero',   nm: '영웅', col: '#b98cff', w: 16,    keep: false },
+    legend: { k: 'legend', nm: '전설', col: '#ffb84d', w: 3.5,   keep: true },
+    myth:   { k: 'myth',   nm: '신화', col: '#ff7aa8', w: .49,   keep: true },
+    divine: { k: 'divine', nm: '신성', col: '#ffe98a', w: .01,   keep: true }
   };
   var ORDER = ['common', 'rare', 'hero', 'legend', 'myth', 'divine'];
 
@@ -41876,7 +42495,9 @@ var RELICS = (function () {
     var out = [], sum = 0;
     ORDER.forEach(function (k) { sum += RARITY[k].w; });
     ORDER.forEach(function (k) {
-      out.push({ k: k, nm: RARITY[k].nm, col: RARITY[k].col, pct: +(RARITY[k].w / sum * 100).toFixed(1) });
+      /* 작은 확률(신화 0.49 · 신성 0.01)도 잘리지 않게 소수 둘째 자리까지 — 값은 가중치 그대로 */
+      var pct = +(RARITY[k].w / sum * 100).toFixed(2);
+      out.push({ k: k, nm: RARITY[k].nm, col: RARITY[k].col, pct: pct, w: RARITY[k].w });
     });
     return out;
   }
@@ -41942,9 +42563,11 @@ var PORTAL_UI = (function () {
   function colorOf(n) { return n === 0 ? 'green' : (RED[n] ? 'red' : 'black'); }
 
   var bet = { cur: 'coin', color: 'red', amt: 1 };
-  /* ballR 은 «지금 구슬이 도는 반지름». 처음에는 테두리 위에 올려 둔다 */
-  var spin = { on: false, rot: 0, ballA: -Math.PI / 2, ballR: 150, t: 0, dur: 0,
-    fromRot: 0, toRot: 0, fromR: 150, toR: 118, win: -1, landed: false, msg: '', betColor: 'red', amt: 1, cur: 'coin' };
+  /* 🎰 #11773(사용자 #11728) — 룰렛 «판» 은 절대 돌지 않는다. 공(구슬)만 외곽 트랙을 돌다가
+     점점 느려지며 당첨 번호 칸으로 떨어져 안착한다. ballR 은 판 반지름에 대한 비율. */
+  var spin = { on: false, rot: 0, ballA: -Math.PI / 2, ballR: .76, t: 0, dur: 0,
+    fromA: 0, toA: 0, dir: -1, win: -1, landed: false, msg: '', betColor: 'red', amt: 1, cur: 'coin',
+    winSlot: 0, winCol: 'red' };
   var raf = 0, lastWin = [], history = [];
   var open = false;
   var TAB = 'draw';
@@ -41956,38 +42579,48 @@ var PORTAL_UI = (function () {
   function tokens() { try { return VSURV.token(); } catch (e) { return 0; } }
   function sfx(k) { try { if (typeof SFX !== 'undefined' && SFX.play) SFX.play(k); } catch (e) {} }
   function money(cur) { return cur === 'token' ? tokens() : coins(); }
+  function guestOnly() {
+    try { return (typeof VSURV !== 'undefined' && VSURV.coopOn && VSURV.coopOn() && !VSURV.coopHost()); } catch (e) { return false; }
+  }
   function pay(cur, n) {
+    if (cur === 'token') {
+      /* 🎟 토큰은 VSURV 가 영구 저장(#11731)까지 함께 한다 */
+      try { return !!(typeof VSURV !== 'undefined' && VSURV.spendToken && VSURV.spendToken(n)); } catch (e) { return false; }
+    }
     var b = p();
     if (!b || !b.vs) return false;
-    if (cur === 'token') {
-      if ((b.vs.token | 0) < n) return false;
-      b.vs.token = (b.vs.token | 0) - n;
-      return true;
-    }
     if ((b.vs.coin | 0) < n) return false;
     b.vs.coin = (b.vs.coin | 0) - n;
     return true;
   }
   function gain(cur, n) {
+    if (cur === 'token') {
+      try { if (typeof VSURV !== 'undefined' && VSURV.addToken) VSURV.addToken(n); } catch (e) {}
+      return;
+    }
     var b = p();
     if (!b || !b.vs) return;
-    if (cur === 'token') b.vs.token = (b.vs.token | 0) + n;
-    else b.vs.coin = (b.vs.coin | 0) + n;
+    b.vs.coin = (b.vs.coin | 0) + n;
   }
 
-  /* ---------------- 포탈 열기 / 닫기 ---------------- */
-  function openPortal() {
+  /* ---------------- 포탈 / 시설 패널 열기 / 닫기 ---------------- */
+  /* openStation('draw'|'rou') — 유물의 방(#11728)의 뽑기대·룰렛 테이블에 올라가면 열린다 */
+  function openStation(kind) {
     var box = $('vs-portal');
     if (!box) return false;
     open = true;
     box.classList.remove('hidden');
-    setTab('draw');
+    setTab(kind === 'rou' ? 'rou' : 'draw');
     refreshRes();
     renderRunList();
     drawWheel();
     sfx('select');
+    try { RELIC_SLOT.resize(); } catch (e) {}
+    var lb = $('pt-last');
+    if (lb && !spin.on) lb.innerHTML = spin.msg || '';
     return true;
   }
+  function openPortal() { return openStation('draw'); }
   function closePortal() {
     var box = $('vs-portal');
     open = false;
@@ -41995,19 +42628,25 @@ var PORTAL_UI = (function () {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     spin.on = false;
     spin.landed = false;
+    try { RELIC_SLOT.cancel(); } catch (e) {}
   }
   function refreshRes() {
     var t = $('pt-token'); if (t) t.textContent = String(tokens());
     var c = $('pt-coin'); if (c) c.textContent = String(coins());
     var d1 = $('pt-d1'), d10 = $('pt-d10');
-    if (d1) d1.classList.toggle('poor', tokens() < 1);
-    if (d10) d10.classList.toggle('poor', tokens() < 9);
+    var busy = spin.on || (typeof RELIC_SLOT !== 'undefined' && RELIC_SLOT.busy && RELIC_SLOT.busy());
+    if (d1) d1.classList.toggle('poor', tokens() < 1 || busy);
+    if (d10) d10.classList.toggle('poor', tokens() < 9 || busy);
     var next = $('pt-next-wave');
     if (next) {
       var w = 11;
       try { w = (VSURV._V().wave | 0) + 1; } catch (e) {}
-      next.textContent = '다음 웨이브 ' + w + ' ▶';
+      next.textContent = '나가는 포탈 → ' + w + '웨이브 ▶';
     }
+  }
+  function syncTitle() {
+    var t = $('pt-title');
+    if (t) t.textContent = TAB === 'rou' ? '🎰 룰렛 테이블' : '🏺 유물 뽑기대';
   }
   function setTab(k) {
     TAB = k;
@@ -42019,8 +42658,9 @@ var PORTAL_UI = (function () {
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    syncTitle();
     if (k === 'rou') { drawWheel(); syncBetUi(); }
-    else refreshRes();
+    else { refreshRes(); try { RELIC_SLOT.resize(); } catch (e) {} }
   }
 
   /* ---------------- 유물 뽑기 ---------------- */
@@ -42053,19 +42693,191 @@ var PORTAL_UI = (function () {
     box.innerHTML = '<div class="pt-cards' + (res.list.length > 1 ? ' many' : '') + '">' + rarityHtml(res.list) + '</div>' +
       '<p class="pt-cost">🎟 ' + res.cost + ' 사용 · 남은 토큰 <b>' + res.token + '</b></p>';
   }
+  /* ============================================================
+     🎰 유물 슬롯 릴 (#11728) — 맵 룰렛(MAPSLOT)과 같은 방식의 슬롯머신
+     ------------------------------------------------------------
+     · 가운데 릴 창이 유물 아이콘·이름을 위아래로 돌다가 당첨 유물에 «딱»
+       멈춘다. 레버가 툭 당겨지고, 멈출 때 틱-틱-틱-띵 + 플래시 + 등급 색 글로우.
+     · 1회 뽑기: 당첨 유물 1개에 정지 → 결과 카드 1장.
+     · 10회 뽑기: 10개 결과를 릴에 담아 돌다가 가장 높은 등급에 정지 → 카드 10장.
+     ============================================================ */
+  var RELIC_SLOT = (function () {
+    var root = null, cv = null, nameEl = null, flashEl = null;
+    var busy = false, raf = 0, timers = [], cx = null, w = 0, h = 0, dpr = 1;
+    var items = [], lastIdx = -1, state = 'idle';
+
+    function init() {
+      root = $('pt-slot'); cv = $('pt-reel'); nameEl = $('pt-reel-name'); flashEl = $('pt-reel-flash');
+      var arr = (typeof RELICS !== 'undefined' && RELICS.LIST) ? RELICS.LIST : [];
+      items = arr.map(function (g) {
+        var rr = RELICS.rarityOf(g.id);
+        return { id: g.id, ico: g.ico, nm: g.nm, rar: rr.nm, col: rr.col };
+      });
+    }
+    function after(ms, fn) { var id = setTimeout(fn, ms); timers.push(id); return id; }
+    function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+    function size() {
+      if (!cv) return;
+      var cw = cv.clientWidth || 240, ch = cv.clientHeight || 96;
+      var dd = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(cw * dd); cv.height = Math.round(ch * dd);
+      cx = cv.getContext('2d'); w = cw; h = ch; dpr = dd;
+      if (!busy) { paint(items.length ? 0 : 0); }
+    }
+    function drawItem(g, y) {
+      if (!cx || !g) return;
+      var H = h, W = w;
+      cx.save();
+      cx.beginPath(); cx.rect(0, y, W, H); cx.clip();
+      var bg = cx.createLinearGradient(0, y, 0, y + H);
+      bg.addColorStop(0, '#1c1230'); bg.addColorStop(.5, '#2a1740'); bg.addColorStop(1, '#120a1c');
+      cx.fillStyle = bg; cx.fillRect(0, y, W, H);
+      var gl = cx.createRadialGradient(W / 2, y + H * .42, 2, W / 2, y + H * .42, H * .95);
+      gl.addColorStop(0, g.col); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      cx.globalAlpha = .38; cx.fillStyle = gl; cx.fillRect(0, y, W, H); cx.globalAlpha = 1;
+      cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.font = Math.round(H * .40) + 'px system-ui,"Apple Color Emoji","Noto Color Emoji",sans-serif';
+      cx.shadowColor = g.col; cx.shadowBlur = 10; cx.fillStyle = '#fff';
+      cx.fillText(g.ico || '🏺', W / 2, y + H * .40);
+      cx.shadowBlur = 0;
+      cx.font = '900 ' + Math.round(H * .15) + 'px "Pretendard","Apple SD Gothic Neo",system-ui,sans-serif';
+      cx.fillStyle = '#fff6cf';
+      cx.fillText(g.nm, W / 2, y + H * .75);
+      cx.font = '900 ' + Math.round(H * .10) + 'px system-ui,sans-serif';
+      cx.fillStyle = g.col;
+      cx.fillText(g.rar || '', W / 2, y + H * .90);
+      cx.restore();
+      cx.save();
+      cx.strokeStyle = 'rgba(242,194,48,.28)'; cx.lineWidth = 1;
+      cx.beginPath(); cx.moveTo(0, y + H - .5); cx.lineTo(W, y + H - .5); cx.stroke();
+      cx.restore();
+    }
+    /* p = 지금 몇 번째 칸인가(소수) — 가운데 칸이 창에 꼭 앉는다 */
+    function paint(p) {
+      if (!cx || !items.length) return;
+      var H = h, W = w, n = items.length;
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cx.clearRect(0, 0, W, H);
+      var fl = Math.floor(p), frac = p - fl;
+      for (var j = -1; j <= 1; j++) {
+        var idx = ((fl + j) % n + n) % n;
+        drawItem(items[idx], (j - frac) * H);
+      }
+    }
+    function resize() { if (root && !root.classList.contains('hidden')) { size(); if (!busy) paint(0); } }
+    /* spin(arr, targetIdx, opts, done) */
+    function spin(arr, targetIdx, opts, done) {
+      opts = opts || {};
+      if (!root || busy) { done && done(); return; }
+      if (arr && arr.length) items = arr;
+      var n = items.length; if (!n) { done && done(); return; }
+      var tid = Math.max(0, Math.min(n - 1, targetIdx | 0));
+      var dur = Math.max(.5, +opts.dur || 2.0);
+      var F = n * 2 + tid;
+      busy = true; state = 'spinning';
+      if (nameEl) nameEl.textContent = '? ? ?';
+      if (root) { root.classList.remove('win'); void root.offsetWidth; }
+      size(); paint(0);
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        if (root) root.classList.add('pull');
+        after(420, function () { if (root) root.classList.remove('pull'); });
+        sfx('lever');
+      }); });
+      var t0 = performance.now();
+      lastIdx = 0;
+      var step = function (now) {
+        var t = Math.min(1, (now - t0) / 1000 / dur);
+        var e = 1 - Math.pow(1 - t, 3.8);          /* 슬롯 감속 — 빠르게 돌다 또각또각 */
+        var p = F * e;
+        var k = Math.floor(p);
+        if (k !== lastIdx) { lastIdx = k; sfx('slotTick'); }
+        paint(p);
+        if (t < 1) { raf = requestAnimationFrame(step); return; }
+        land();
+      };
+      raf = requestAnimationFrame(step);
+      function land() {
+        state = 'landing';
+        var b0 = performance.now();
+        var bounce = function (now) {
+          var u = Math.min(1, (now - b0) / 170);
+          if (cv) cv.style.transform = u < 1 ? 'translateY(' + (Math.sin(Math.PI * u) * 6).toFixed(2) + 'px)' : '';
+          if (u < 1) { raf = requestAnimationFrame(bounce); return; }
+          state = 'landed';
+          var target = items[tid];
+          if (root) root.classList.add('win');
+          if (nameEl) nameEl.textContent = target ? target.nm : '';
+          if (flashEl) { flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on'); }
+          sfx('slotStop');
+          after(Math.max(280, +opts.hold || 620), function () {
+            if (root) root.classList.remove('win');
+            busy = false; state = 'idle';
+            done && done(target);
+          });
+        };
+        raf = requestAnimationFrame(bounce);
+      }
+    }
+    function cancel() {
+      clearTimers();
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (cv) cv.style.transform = '';
+      if (root) root.classList.remove('pull', 'win');
+      busy = false; state = 'idle';
+    }
+    return {
+      init: init, resize: resize, spin: spin, cancel: cancel,
+      busy: function () { return busy; },
+      state: function () { return { busy: busy, phase: state, n: items.length }; },
+      items: function () { return items.length; }
+    };
+  })();
+
+  /* 뽑기 결과 → 슬롯 릴에 그릴 모양으로 */
+  function slotInfo(g) {
+    if (!g) return null;
+    if (g.divine) return { id: 'divine', ico: '✨', nm: '신성 강림', rar: '신성', col: '#ffe98a' };
+    var r = (typeof RELICS !== 'undefined' && RELICS.get(g.id)) || null;
+    var rr = (typeof RELICS !== 'undefined' && RELICS.rarityOf) ? RELICS.rarityOf(g.id) : { nm: g.rar || '', col: g.col || '#b9c6d4' };
+    return { id: g.id, ico: g.ico || (r && r.ico) || '🏺', nm: g.nm || (r && r.nm) || '유물', rar: rr.nm, col: rr.col };
+  }
+  function drawRank(g) {
+    if (!g) return -1;
+    if (g.divine) return 99;
+    var r = g.r || (typeof RELICS !== 'undefined' && RELICS.get(g.id) ? RELICS.get(g.id).r : 'common');
+    return (typeof RELICS !== 'undefined' && RELICS.ORDER) ? RELICS.ORDER.indexOf(r) : 0;
+  }
   function doDraw(n) {
     if (spin.on) return;
+    if (RELIC_SLOT.busy()) return;
+    if (guestOnly()) { renderDrawResult({ ok: false, msg: '🌀 온라인 협동에서는 방장이 뽑습니다' }); sfx('ui'); return; }
     if (typeof VSURV === 'undefined' || !VSURV.relicDraw) return;
     var res = VSURV.relicDraw(n);
-    renderDrawResult(res);
+    if (!res || !res.ok) {
+      renderDrawResult(res);
+      refreshRes();
+      sfx('ui');
+      return;
+    }
     refreshRes();
     renderRunList();
-    if (res && res.ok) {
-      var jack = res.list.some(function (g) { return g.r === 'divine' || g.r === 'myth'; });
-      sfx(jack ? 'win' : 'buff');
-      var box = $('pt-result');
+    /* 결과 추첨·적용은 이미 끝났다 — 이제 슬롯 릴을 돌려 당첨 칸에 멈춘다 */
+    var infos = (res.list || []).map(slotInfo).filter(Boolean);
+    var best = 0;
+    for (var i = 1; i < (res.list || []).length; i++) {
+      if (drawRank(res.list[i]) > drawRank(res.list[best])) best = i;
+    }
+    var box = $('pt-result');
+    if (box) { box.innerHTML = ''; box.classList.remove('jack'); }
+    var jack = (res.list || []).some(function (g) { return g.r === 'divine' || g.r === 'myth'; });
+    RELIC_SLOT.spin(infos, Math.min(best, Math.max(0, infos.length - 1)), { dur: (n >= 10 ? 2.5 : 2.0), hold: 640 }, function () {
+      renderDrawResult(res);
+      refreshRes();
+      renderRunList();
       if (box && jack) { box.classList.remove('jack'); void box.offsetWidth; box.classList.add('jack'); }
-    } else sfx('ui');
+      sfx(jack ? 'win' : 'buff');
+      try { VSURV.updateHud(); } catch (e) {}
+    });
   }
   function renderRunList() {
     var box = $('pt-runlist');
@@ -42103,8 +42915,8 @@ var PORTAL_UI = (function () {
     var amt = Math.min(bet.amt === 'max' ? have : bet.amt, Math.max(1, have)) || 1;
     var sp = $('pt-spin');
     if (sp) {
-      sp.disabled = spin.on || have < 1;
-      sp.textContent = spin.on ? '돌아가는 중…' : ('🎰 ' + (bet.cur === 'token' ? '🎟' : '🪙') + amt + ' 걸고 돌리기');
+      sp.disabled = spin.on || have < 1 || guestOnly();
+      sp.textContent = spin.on ? '공이 도는 중…' : (guestOnly() ? '방장만 돌릴 수 있습니다' : ('🎰 ' + (bet.cur === 'token' ? '🎟' : '🪙') + amt + ' 걸고 돌리기'));
     }
     var h = $('pt-have');
     if (h) h.textContent = (bet.cur === 'token' ? '🎟 ' : '🪙 ') + have;
@@ -42125,10 +42937,14 @@ var PORTAL_UI = (function () {
     c.beginPath(); c.arc(0, 0, R + 6, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#8a6a2a'; c.lineWidth = 2.4;
     c.beginPath(); c.arc(0, 0, R + 4.5, 0, Math.PI * 2); c.stroke();
-    /* 칸 */
+    /* 공이 도는 바깥 트랙 홈 */
+    c.strokeStyle = 'rgba(255,233,170,.22)'; c.lineWidth = 2.2;
+    c.beginPath(); c.arc(0, 0, R * .965, 0, Math.PI * 2); c.stroke();
+    /* 칸 — 판은 절대 돌지 않는다 (#11773 / 사용자 #11728: 판 고정 · 공만 회전) */
+    spin.rot = 0;
     for (var i = 0; i < 37; i++) {
       var n = WHEEL[i];
-      var a0 = spin.rot + i * STEP - Math.PI / 2;
+      var a0 = i * STEP - Math.PI / 2;
       var a1 = a0 + STEP;
       var col = colorOf(n);
       var lit = spin.landed && i === spin.win;
@@ -42159,24 +42975,30 @@ var PORTAL_UI = (function () {
     c.beginPath(); c.arc(0, 0, R * .28, 0, Math.PI * 2); c.fill();
     c.strokeStyle = '#ffd23f'; c.lineWidth = 1.6;
     c.beginPath(); c.arc(0, 0, R * .28, 0, Math.PI * 2); c.stroke();
-    /* 구슬 — 회전하는 동안 테두리를 돌고, 멈추면 당첨 칸 안에 앉는다 */
-    var bx = Math.cos(spin.ballA) * spin.ballR, by = Math.sin(spin.ballA) * spin.ballR;
-    c.shadowColor = '#fff6cf'; c.shadowBlur = 12;
-    var bg = c.createRadialGradient(bx - 2, by - 2, 1, bx, by, 8);
-    bg.addColorStop(0, '#ffffff'); bg.addColorStop(.55, '#f4f4f4'); bg.addColorStop(1, '#b9c2cc');
-    c.fillStyle = bg;
-    c.beginPath(); c.arc(bx, by, 7.5, 0, Math.PI * 2); c.fill();
-    c.shadowBlur = 0;
+    /* 공(구슬) — 외곽 트랙을 돌다가 점점 느려지며 안쪽 당첨 칸으로 떨어져 안착 */
+    var br = spin.ballR * R;
+    var ballRpx = Math.max(5.5, 7.4 * (W / 360));
+    var ballAt = function (a, rr, alpha, rad) {
+      var bx = Math.cos(a) * rr, by = Math.sin(a) * rr;
+      c.save();
+      c.globalAlpha = alpha;
+      c.shadowColor = '#fff6cf'; c.shadowBlur = 12;
+      var bg = c.createRadialGradient(bx - 2, by - 2, 1, bx, by, rad + 1);
+      bg.addColorStop(0, '#ffffff'); bg.addColorStop(.55, '#f4f4f4'); bg.addColorStop(1, '#b9c2cc');
+      c.fillStyle = bg;
+      c.beginPath(); c.arc(bx, by, rad, 0, Math.PI * 2); c.fill();
+      c.restore();
+    };
+    if (spin.on) {
+      /* 빠르게 도는 동안 남는 은은한 꼬리 */
+      for (var j = 4; j >= 1; j--) {
+        var ta = spin.ballA - spin.dir * j * .05;
+        ballAt(ta, br, .08 + (4 - j) * .07, ballRpx * (1 - j * .07));
+      }
+    }
+    ballAt(spin.ballA, br, 1, ballRpx);
     c.restore();
-    /* 위쪽 포인터 — 원판 테 안쪽에 두어 잘리지 않게 */
-    c.save();
-    c.translate(cx, cy - R + 1);
-    c.fillStyle = '#ffd23f';
-    c.shadowColor = '#ffe98a'; c.shadowBlur = 10;
-    c.beginPath(); c.moveTo(0, 13); c.lineTo(-7, -1); c.lineTo(7, -1); c.closePath(); c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = '#6a4a08'; c.lineWidth = 1.4; c.stroke();
-    c.restore();
+    /* 위쪽 노란 화살표(포인터) — 사용자 요청으로 완전히 제거 */
     /* 결과 문구 */
     var lb = $('pt-last');
     if (lb && !spin.on) lb.innerHTML = spin.msg;
@@ -42188,25 +43010,29 @@ var PORTAL_UI = (function () {
   }
   function doSpin(durMs) {
     if (spin.on) return;
+    if (guestOnly()) { spin.msg = '<b class="bad">🌀 온라인 협동에서는 방장이 돌립니다</b>'; drawWheel(); sfx('ui'); return; }
     var have = money(bet.cur);
     var amt = bet.amt === 'max' ? have : Math.min(bet.amt, have);
     if (amt < 1 || have < 1) { sfx('ui'); spin.msg = '<b class="bad">걸 재화가 모자랍니다</b>'; drawWheel(); return; }
     if (!pay(bet.cur, amt)) { sfx('ui'); return; }
     spin.on = true;
     spin.landed = false;
+    spin.rot = 0;                          /* 판은 절대 돌지 않는다 */
     spin.win = pickWin();
     var winSlot = WHEEL[spin.win];
     var winCol = colorOf(winSlot);
-    /* 목표 회전 — 당첨 칸 한가운데가 위(포인터)에 오게, 6바퀴 더 돈다 */
-    var want = -Math.PI / 2 - (spin.win + .5) * STEP;
-    var base = spin.rot;
-    var diff = want - base;
-    diff = ((diff % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) + Math.PI * 2 * 6;
-    spin.fromRot = base;
-    spin.toRot = base + diff;
+    /* 당첨 칸 한가운데 각도 — 판이 고정이므로 공이 이 자리로 떨어져 앉는다 */
+    var slotA = -Math.PI / 2 + (spin.win + .5) * STEP;
+    var dir = Math.random() < .5 ? 1 : -1;
+    var two = Math.PI * 2;
+    var fromA = spin.ballA;
+    var base = fromA + dir * two * 7;      /* 외곽 트랙을 일곱 바퀴 */
+    var diff = ((slotA - base) % two + two) % two;
+    var toA = dir > 0 ? base + diff : base - ((two - diff) % two);
+    spin.fromA = fromA; spin.toA = toA; spin.dir = dir;
+    spin.fromR = spin.ballR || .76;
     spin.t = 0;
-    spin.dur = (durMs > 0) ? (durMs / 1000) : 4.6;
-    spin.fromR = 150; spin.toR = 118;
+    spin.dur = (durMs > 0) ? (durMs / 1000) : 4.4;
     spin.amt = amt; spin.cur = bet.cur; spin.winSlot = winSlot; spin.winCol = winCol;
     spin.betColor = bet.color;
     spin.msg = '';
@@ -42216,16 +43042,22 @@ var PORTAL_UI = (function () {
     var t0 = performance.now();
     function frame(now) {
       var k = Math.min(1, (now - t0) / (spin.dur * 1000));
-      var e = 1 - Math.pow(1 - k, 4);          /* easeOutQuart — 빙글빙글 돌다 «딱» */
-      spin.rot = spin.fromRot + (spin.toRot - spin.fromRot) * e;
-      spin.ballR = spin.fromR + (spin.toR - spin.fromR) * e;
-      /* 구슬은 원판을 거꾸로 몇 바퀴 돌다가 당첨 칸에 앉는다 */
-      var finalA = spin.toRot + (spin.win + .5) * STEP - Math.PI / 2;
-      spin.ballA = finalA - (1 - e) * Math.PI * 2 * 5;
+      /* 처음엔 빠르게 — 점점 감속 (easeOut) */
+      var e = 1 - Math.pow(1 - k, 3.4);
+      spin.ballA = spin.fromA + (spin.toA - spin.fromA) * e;
+      if (k < .10) {
+        /* 출발 — 안착 자리에서 바깥 트랙으로 튀어 올라간다 */
+        spin.ballR = spin.fromR + (1 - spin.fromR) * (k / .10);
+      } else {
+        /* 안쪽으로 떨어지는 낙하 — 뒤쪽 42% 구간에서 트랙(1.0)에서 칸(.74)으로, 살짝 튕기며 안착 */
+        var dp = Math.max(0, Math.min(1, (k - .58) / .42));
+        var sm = dp * dp * (3 - 2 * dp);
+        var bounce = (dp > 0 && dp < 1) ? Math.abs(Math.sin(dp * Math.PI * 3)) * (1 - dp) * .075 : 0;
+        spin.ballR = 1.0 - (1.0 - .74) * sm + bounce;
+      }
       if (k >= 1) {
-        spin.rot = spin.toRot;
-        spin.ballR = spin.toR;
-        spin.ballA = finalA;
+        spin.ballA = slotA;
+        spin.ballR = .74;
         spin.on = false;
         spin.landed = true;
         settle();
@@ -42297,6 +43129,7 @@ var PORTAL_UI = (function () {
     drawWheel();
   }
   function closeAndLeave(next) {
+    sfx('ui');
     try { if (typeof VSURV !== 'undefined' && VSURV.leavePortal) VSURV.leavePortal(!!next); } catch (e) {}
     closePortal();
   }
@@ -42486,6 +43319,7 @@ var PORTAL_UI = (function () {
 
   /* ---------------- 부팅 ---------------- */
   function boot() {
+    try { RELIC_SLOT.init(); } catch (e) {}
     bind();
     bindHud();
     LOCKTAB.bind();
@@ -42521,16 +43355,21 @@ var PORTAL_UI = (function () {
 
   return {
     open: openPortal,
+    openStation: openStation,
     close: closePortal,
     isOpen: function () { return open; },
     tab: function () { return TAB; },
     setTab: setTab,
     draw: doDraw,
-    /* durMs — 검증용으로 빨리 돌리기 (생략하면 4.6초) */
+    /* durMs — 검증용으로 빨리 돌리기 (생략하면 4.4초) */
     spin: function (color, durMs) { if (color) bet.color = color; spin.betColor = bet.color; doSpin(durMs); },
     bet: function () { return JSON.parse(JSON.stringify(bet)); },
     setBet: function (o) { if (o) { if (o.cur) bet.cur = o.cur; if (o.color) bet.color = o.color; if (o.amt != null) bet.amt = o.amt; } syncBetUi(); },
-    wheel: function () { return { rot: +spin.rot.toFixed(3), win: spin.win, landed: spin.landed, on: spin.on, slot: spin.landed ? WHEEL[spin.win] : -1 }; },
+    /* rot 은 항상 0 — 판은 고정. 공만 ballA·ballR 로 돈다 (#11773 / #11728) */
+    wheel: function () { return { rot: +spin.rot.toFixed(3), win: spin.win, landed: spin.landed, on: spin.on, slot: spin.landed ? WHEEL[spin.win] : -1,
+      ballA: +spin.ballA.toFixed(3), ballR: +spin.ballR.toFixed(3), dir: spin.dir }; },
+    /* 🧪 검증용 — 슬롯 릴 상태 */
+    slot: function () { return RELIC_SLOT.state(); },
     /* 🧪 검증용 — 37칸 구성(빨강 18 · 검정 18 · 초록 1)과 배당 */
     wheelInfo: function () {
       var n = { red: 0, black: 0, green: 0 };

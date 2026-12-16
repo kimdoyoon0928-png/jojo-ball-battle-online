@@ -361,6 +361,9 @@
       <button type="button" id="vs-skip" class="vs-skip hidden" title="지금 적을 그대로 두고 다음 웨이브 적을 더 부른다">⏭ 다음 웨이브</button>
     </div>
 
+    <!-- 🌀 유물의 방 (#11728) — 방 안에서만 보이는 복귀 칩 -->
+    <button type="button" id="vs-room-exit" class="vs-room-exit hidden" title="아레나로 돌아가 11웨이브를 시작한다">🌀 유물의 방 · 다음 웨이브 11 ▶</button>
+
     <!-- 🪙 뱀서류 코인 상점 — 게임을 멈추지 않는 작은 판 (#9288) -->
     <div id="vs-shop" class="vs-shop hidden" role="dialog" aria-label="코인 상점">
       <div class="shop-head">
@@ -621,9 +624,79 @@
     </div>
   </div>
 
-  <!-- ===== 🎁 보물 상자 팝업 — 중간보스 처치 보상 (#11512) ===== -->
+  <!-- ===== 🎁 보물 상자 팝업 — 중간보스 처치 보상 (#11512 · #11728 열쇠 꽂아 여는 연출) ===== -->
   <div id="vs-chest" class="vs-chest hidden" role="dialog" aria-modal="true" aria-label="보물 상자">
     <div class="vc-wrap chest-wrap">
+      <!-- 🔐 열쇠 꽂기 → 90도 돌리기 → 찰칵 → 뚜껑 열림 (#11728) -->
+      <div id="vs-chest-stage" class="chest-stage" aria-hidden="true">
+        <div class="cs-rays"></div>
+        <svg class="cs-scene" viewBox="0 0 260 210" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="csWood" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#a86a2a"/><stop offset=".55" stop-color="#6e3f14"/><stop offset="1" stop-color="#3e220a"/>
+            </linearGradient>
+            <linearGradient id="csWoodLid" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#c98a3e"/><stop offset=".6" stop-color="#7a4818"/><stop offset="1" stop-color="#4a280c"/>
+            </linearGradient>
+            <linearGradient id="csGold" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#f2c230"/><stop offset="1" stop-color="#8a5a10"/>
+            </linearGradient>
+            <radialGradient id="csGlow" cx=".5" cy=".45" r=".6">
+              <stop offset="0" stop-color="#fff6cf" stop-opacity=".95"/><stop offset=".5" stop-color="#ffd34d" stop-opacity=".45"/><stop offset="1" stop-color="#ffd34d" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <!-- 뚜껑 뒤로 터지는 빛줄기 -->
+          <g class="cs-burst">
+            <circle cx="130" cy="100" r="98" fill="url(#csGlow)"/>
+            <g stroke="#ffe98a" stroke-width="4" stroke-linecap="round" opacity=".9">
+              <line x1="130" y1="96" x2="130" y2="16"/>
+              <line x1="130" y1="96" x2="74" y2="30"/>
+              <line x1="130" y1="96" x2="186" y2="30"/>
+              <line x1="130" y1="96" x2="40" y2="74"/>
+              <line x1="130" y1="96" x2="220" y2="74"/>
+              <line x1="130" y1="96" x2="54" y2="118"/>
+              <line x1="130" y1="96" x2="206" y2="118"/>
+            </g>
+          </g>
+          <!-- 상자 뚜껑 (열리면 젖혀진다) -->
+          <g class="cs-lid">
+            <rect x="55" y="66" width="150" height="46" rx="14" fill="url(#csWoodLid)" stroke="#f2c230" stroke-width="3"/>
+            <rect x="86" y="66" width="12" height="46" fill="url(#csGold)" opacity=".9"/>
+            <rect x="162" y="66" width="12" height="46" fill="url(#csGold)" opacity=".9"/>
+            <rect x="55" y="102" width="150" height="10" rx="4" fill="url(#csGold)"/>
+          </g>
+          <!-- 상자 몸통 -->
+          <g class="cs-box">
+            <rect x="55" y="108" width="150" height="76" rx="10" fill="url(#csWood)" stroke="#f2c230" stroke-width="3"/>
+            <rect x="86" y="108" width="12" height="76" fill="url(#csGold)" opacity=".9"/>
+            <rect x="162" y="108" width="12" height="76" fill="url(#csGold)" opacity=".9"/>
+            <rect x="50" y="172" width="160" height="14" rx="5" fill="url(#csGold)"/>
+          </g>
+          <!-- 자물쇠 판 + 열쇠 구멍 -->
+          <g class="cs-lock">
+            <rect x="111" y="116" width="38" height="44" rx="7" fill="url(#csGold)" stroke="#6a4308" stroke-width="2.4"/>
+            <circle cx="130" cy="134" r="6" fill="#2a1404"/>
+            <path d="M130 136 L134.5 150 L125.5 150 Z" fill="#2a1404"/>
+          </g>
+          <!-- 황금 열쇠 — 오른쪽에서 날아와 구멍에 꽂혀 90도 돈다 -->
+          <g class="cs-key">
+            <circle cx="130" cy="86" r="10" fill="none" stroke="url(#csGold)" stroke-width="5"/>
+            <rect x="127" y="94" width="6" height="44" rx="2" fill="url(#csGold)"/>
+            <rect x="133" y="124" width="12" height="6" rx="1.5" fill="url(#csGold)"/>
+            <rect x="133" y="134" width="9" height="6" rx="1.5" fill="url(#csGold)"/>
+          </g>
+          <!-- 열릴 때 터지는 불꽃 -->
+          <g class="cs-sparks">
+            <circle cx="84" cy="60" r="3.5" fill="#fff6cf"/><circle cx="178" cy="52" r="4" fill="#ffe98a"/>
+            <circle cx="106" cy="34" r="3" fill="#ffd34d"/><circle cx="156" cy="28" r="3.5" fill="#fff6cf"/>
+            <circle cx="66" cy="88" r="3" fill="#ffe98a"/><circle cx="196" cy="86" r="3" fill="#ffd34d"/>
+            <circle cx="130" cy="22" r="4" fill="#fff6cf"/><circle cx="92" cy="48" r="2.6" fill="#ffd34d"/>
+            <circle cx="170" cy="72" r="2.6" fill="#fff6cf"/>
+          </g>
+        </svg>
+        <div class="cs-flash"></div>
+        <p class="cs-hint">🔑 황금 열쇠로 상자를 여는 중… <span>화면을 누르면 건너뛴다</span></p>
+      </div>
       <div class="vc-head chest-head">
         <b id="vs-chest-title">TREASURE!</b>
         <span id="vs-chest-sub">상자에서 능력 3개 획득!</span>
@@ -633,22 +706,37 @@
     </div>
   </div>
 
-  <!-- ===== 🌀 유물의 포탈 — 10웨이브 중간보스 뒤 중앙에 열린다 (#11522 · #11604) ===== -->
+  <!-- ===== 🌀 유물의 포탈 — 유물의 방 안 시설(뽑기대 · 룰렛)을 열면 뜨는 판 (#11522 · #11604 · #11728) ===== -->
   <div id="vs-portal" class="vs-portal hidden" role="dialog" aria-modal="true" aria-label="유물의 포탈">
     <div class="pt-wrap">
       <div class="pt-head">
-        <b>🌀 유물의 포탈</b>
+        <b id="pt-title">🏺 유물 뽑기대</b>
         <span class="pt-res"><i>🎟</i><b id="pt-token">0</b><i>🪙</i><b id="pt-coin">0</b></span>
-        <button type="button" id="pt-close" class="pt-close" aria-label="포탈 나가기">✕</button>
+        <button type="button" id="pt-close" class="pt-close" aria-label="닫고 방으로 돌아가기">✕</button>
       </div>
       <div class="pt-tabs" role="tablist" aria-label="포탈 메뉴">
         <button type="button" class="pt-tab on" data-pt="draw" role="tab" aria-selected="true">🏺 유물 뽑기</button>
         <button type="button" class="pt-tab" data-pt="rou" role="tab" aria-selected="false">🎰 룰렛</button>
       </div>
 
-      <!-- ① 유물 뽑기 -->
+      <!-- ① 유물 뽑기 — 맵 슬롯머신처럼 릴이 빙글 돌다 당첨 유물에 멈춘다 (#11728) -->
       <div id="pt-draw" class="pt-pane">
         <div id="pt-odds" class="pt-odds" aria-label="등급별 확률"></div>
+        <div id="pt-slot" class="pt-slot" aria-label="유물 슬롯 릴">
+          <div class="ps-top"><b>RELIC ROULETTE</b><i>유물 뽑기</i></div>
+          <div class="ps-frame">
+            <span class="ps-arrow l">＞</span>
+            <div class="ps-window">
+              <canvas id="pt-reel" class="ps-cv" aria-hidden="true"></canvas>
+              <div class="ps-glass"></div>
+              <div class="ps-pay"></div>
+            </div>
+            <span class="ps-arrow r">＜</span>
+            <div class="ps-lever" aria-hidden="true"><span class="arm"><span class="knob"></span><span class="rod"></span></span><span class="hub"></span></div>
+          </div>
+          <div class="ps-plate"><span class="ps-tag">당첨</span><b id="pt-reel-name">? ? ?</b></div>
+          <div class="ps-flash" id="pt-reel-flash"></div>
+        </div>
         <div class="pt-buys">
           <button type="button" id="pt-d1" class="pt-buy"><b>1회 뽑기</b><span><i>🎟</i>1</span></button>
           <button type="button" id="pt-d10" class="pt-buy ten"><b>10회 뽑기</b><span><i>🎟</i>9</span></button>
@@ -685,8 +773,8 @@
       </div>
 
       <div class="pt-foot">
-        <button type="button" id="pt-leave" class="pt-leave">나가기</button>
-        <button type="button" id="pt-next-wave" class="pt-next">다음 웨이브 11 ▶</button>
+        <button type="button" id="pt-leave" class="pt-leave">방으로 돌아가기</button>
+        <button type="button" id="pt-next-wave" class="pt-next">나가는 포탈 → 11웨이브 ▶</button>
       </div>
     </div>
   </div>

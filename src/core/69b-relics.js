@@ -25,14 +25,15 @@
 var RELICS = (function () {
   'use strict';
 
-  /* 등급 — w 는 뽑기 무게(합 100). UI 에 그대로 % 로 보여 준다. */
+  /* 등급 — w 는 뽑기 무게(합 100). UI 에 그대로 % 로 보여 준다.
+     #11762 — 확률 변경: 일반 60 · 희귀 20 · 영웅 16 · 전설 3.5 · 신화 0.49 · 신성 0.01 */
   var RARITY = {
-    common: { k: 'common', nm: '일반', col: '#b9c6d4', w: 50,   keep: false },
-    rare:   { k: 'rare',   nm: '희귀', col: '#6fc2ff', w: 26,   keep: false },
-    hero:   { k: 'hero',   nm: '영웅', col: '#b98cff', w: 13,   keep: false },
-    legend: { k: 'legend', nm: '전설', col: '#ffb84d', w: 8,    keep: true },
-    myth:   { k: 'myth',   nm: '신화', col: '#ff7aa8', w: 2.4,  keep: true },
-    divine: { k: 'divine', nm: '신성', col: '#ffe98a', w: .6,   keep: true }
+    common: { k: 'common', nm: '일반', col: '#b9c6d4', w: 60,    keep: false },
+    rare:   { k: 'rare',   nm: '희귀', col: '#6fc2ff', w: 20,    keep: false },
+    hero:   { k: 'hero',   nm: '영웅', col: '#b98cff', w: 16,    keep: false },
+    legend: { k: 'legend', nm: '전설', col: '#ffb84d', w: 3.5,   keep: true },
+    myth:   { k: 'myth',   nm: '신화', col: '#ff7aa8', w: .49,   keep: true },
+    divine: { k: 'divine', nm: '신성', col: '#ffe98a', w: .01,   keep: true }
   };
   var ORDER = ['common', 'rare', 'hero', 'legend', 'myth', 'divine'];
 
@@ -246,7 +247,9 @@ var RELICS = (function () {
     var out = [], sum = 0;
     ORDER.forEach(function (k) { sum += RARITY[k].w; });
     ORDER.forEach(function (k) {
-      out.push({ k: k, nm: RARITY[k].nm, col: RARITY[k].col, pct: +(RARITY[k].w / sum * 100).toFixed(1) });
+      /* 작은 확률(신화 0.49 · 신성 0.01)도 잘리지 않게 소수 둘째 자리까지 — 값은 가중치 그대로 */
+      var pct = +(RARITY[k].w / sum * 100).toFixed(2);
+      out.push({ k: k, nm: RARITY[k].nm, col: RARITY[k].col, pct: pct, w: RARITY[k].w });
     });
     return out;
   }

@@ -2286,3 +2286,127 @@ body.zep-s2-cine #hud .hint{ opacity:0; }
 }
 /* 잠금 탭이 «열려 있을 때» 는 흐리지 않게 (잠금 표시는 라벨로만) */
 .ln-btn.lock.on{opacity:1}
+
+/* ============================================================
+   🌀 유물의 방 (#11728) — 포탈 전용 공간 · 복귀 칩
+   ============================================================ */
+.vs-room-exit{position:absolute;left:50%;transform:translateX(-50%);
+  top:calc(env(safe-area-inset-top,0px) + 138px);z-index:6;pointer-events:auto;
+  padding:6px 13px;border-radius:999px;font-family:inherit;font-size:11px;font-weight:900;letter-spacing:-.02em;
+  color:#0b0610;background:linear-gradient(100deg,#ffe38a,#f2c230 70%,#d9a012);
+  border:1.5px solid #fff3c4;box-shadow:0 8px 20px -12px #ffd34d;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;white-space:nowrap}
+.vs-room-exit.hidden{display:none}
+.vs-room-exit:active{transform:translateX(-50%) scale(.96)}
+
+/* ============================================================
+   🎰 유물 슬롯 릴 (#11728) — 맵 룰렛과 같은 슬롯머신 연출
+   ============================================================ */
+.pt-slot{position:relative;border-radius:16px;padding:8px 8px 7px;
+  background:linear-gradient(158deg,#5d5d6b 0%,#3a3a45 18%,#1b1b23 58%,#33333d 88%,#4a4a56 100%);
+  border:2px solid #80808c;--ps-h:clamp(88px,25vw,124px);
+  box-shadow:0 14px 30px -18px #000,inset 0 1px 0 rgba(255,255,255,.28),
+             inset 0 -2px 8px rgba(0,0,0,.75),0 0 26px -8px rgba(214,52,58,.45);
+  transition:box-shadow .2s ease}
+.pt-slot.win{box-shadow:0 14px 30px -18px #000,inset 0 1px 0 rgba(255,255,255,.28),
+  inset 0 -2px 8px rgba(0,0,0,.75),0 0 30px -4px rgba(242,194,48,.7)}
+.ps-top{display:flex;align-items:baseline;gap:6px;padding:0 3px 5px}
+.ps-top b{font-size:9.5px;letter-spacing:.2em;color:#ffd9a0;text-shadow:0 0 10px rgba(242,194,48,.6)}
+.ps-top i{margin-left:auto;font-style:normal;font-size:8.5px;letter-spacing:.12em;color:#b9a6c9}
+.ps-frame{position:relative;display:flex;align-items:center;gap:4px;padding:6px 26px 6px 6px;border-radius:12px;
+  background:linear-gradient(#262631,#0e0e15 60%,#181820);border:2px solid #4b4b57;
+  box-shadow:inset 0 0 18px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.12)}
+.ps-arrow{flex:0 0 auto;font-size:13px;font-weight:900;line-height:1;color:var(--gold);
+  text-shadow:0 0 8px rgba(242,194,48,.85);opacity:.9}
+.ps-arrow.l{animation:ms-arrowL .9s ease-in-out infinite alternate}
+.ps-arrow.r{animation:ms-arrowR .9s ease-in-out infinite alternate}
+.ps-window{position:relative;flex:1 1 auto;height:var(--ps-h);overflow:hidden;border-radius:8px;
+  background:#090206;border:2px solid #6e1a24;
+  box-shadow:inset 0 0 22px rgba(214,52,58,.42),inset 0 0 4px rgba(255,120,120,.4);
+  transition:border-color .18s ease,box-shadow .18s ease}
+.pt-slot.win .ps-window{border-color:var(--gold);
+  box-shadow:inset 0 0 22px rgba(242,194,48,.42),0 0 18px rgba(242,194,48,.68)}
+.ps-cv{position:absolute;inset:0;width:100%;height:100%;display:block;
+  transition:transform .12s cubic-bezier(.3,1.6,.5,1)}
+.ps-glass{position:absolute;inset:0;pointer-events:none;border-radius:6px;
+  background:linear-gradient(186deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.02) 26%,rgba(0,0,0,.10) 55%,rgba(0,0,0,.36) 100%)}
+.ps-pay{position:absolute;left:0;right:0;top:50%;height:1px;transform:translateY(-.5px);pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(242,194,48,.8),transparent);opacity:.45}
+.ps-window::before,.ps-window::after{content:'';position:absolute;left:0;right:0;height:16px;pointer-events:none;z-index:2}
+.ps-window::before{top:0;background:linear-gradient(#07010a,rgba(7,1,10,0))}
+.ps-window::after{bottom:0;background:linear-gradient(rgba(7,1,10,0),#07010a)}
+.ps-lever{position:absolute;right:3px;top:5px;bottom:5px;width:20px;display:flex;align-items:flex-end;
+  justify-content:center;pointer-events:none}
+.ps-lever .arm{position:relative;display:flex;flex-direction:column;align-items:center;
+  transform-origin:50% 100%;transition:transform .14s cubic-bezier(.4,0,.55,1);margin-bottom:5px}
+.ps-lever .knob{width:14px;height:14px;border-radius:50%;margin-bottom:-2px;
+  background:radial-gradient(circle at 34% 30%,#ffb4b4,#e0353d 52%,#7c0b12);
+  box-shadow:0 0 10px rgba(230,60,66,.85),inset -1px -2px 4px rgba(0,0,0,.5)}
+.ps-lever .rod{width:5px;height:46px;border-radius:3px;
+  background:linear-gradient(90deg,#ff9a9a,#e0333b 42%,#8c1018);
+  box-shadow:0 0 8px rgba(214,52,58,.55),inset 0 0 3px rgba(0,0,0,.45)}
+.ps-lever .hub{position:absolute;bottom:0;width:17px;height:8px;border-radius:4px;
+  background:linear-gradient(#6e6e79,#2a2a33);border:1px solid #8a8a95}
+.pt-slot.pull .ps-lever .arm{transform:translateY(12px) rotate(15deg)}
+.ps-plate{margin-top:6px;display:flex;align-items:center;gap:6px;justify-content:center;padding:5px 8px;border-radius:10px;
+  background:linear-gradient(#241033,#12081c);border:1.5px solid rgba(242,194,48,.35);
+  box-shadow:inset 0 0 12px rgba(0,0,0,.7)}
+.ps-tag{font-size:8px;font-weight:900;letter-spacing:.12em;color:#12081c;background:var(--gold);
+  padding:2px 5px;border-radius:5px;opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s}
+.pt-slot.win .ps-tag{opacity:1;transform:none}
+.ps-plate b{font-size:13.5px;font-weight:900;letter-spacing:.01em;color:#f6ecd8;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.pt-slot.win .ps-plate b{color:var(--gold2);text-shadow:0 0 14px rgba(242,194,48,.9);
+  animation:ms-pop .42s cubic-bezier(.2,1.5,.4,1) both}
+.ps-flash{position:absolute;inset:0;pointer-events:none;opacity:0;border-radius:16px;
+  background:radial-gradient(46% 44% at 50% 45%,rgba(255,246,214,.92),rgba(242,194,48,.26) 46%,transparent 73%)}
+.ps-flash.on{animation:ms-flash .52s ease-out both}
+@media (max-height:640px){.pt-slot{--ps-h:78px}.ps-lever .rod{height:34px}.ps-top{display:none}}
+
+/* ============================================================
+   🔐 보물 상자 — 황금 열쇠로 여는 연출 (#11728)
+   ============================================================ */
+.chest-stage{display:none;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px 0 2px}
+.vs-chest.opening .chest-stage{display:flex}
+.vs-chest.opened .chest-stage{display:none}
+.vs-chest.opening .chest-head,.vs-chest.opening .chest-list,.vs-chest.opening .vc-foot{display:none}
+.cs-rays{position:absolute;left:50%;top:45%;width:min(320px,78vw);aspect-ratio:1;transform:translate(-50%,-50%) scale(.35);
+  background:radial-gradient(circle,rgba(255,246,207,.9) 0%,rgba(255,211,77,.42) 36%,transparent 68%);
+  pointer-events:none;opacity:0}
+.cs-scene{position:relative;width:min(236px,64vw);height:auto;display:block;overflow:visible;
+  filter:drop-shadow(0 14px 26px rgba(0,0,0,.7))}
+.cs-lid,.cs-key,.cs-burst,.cs-sparks,.cs-lock{transform-box:fill-box;transform-origin:center}
+.cs-burst{opacity:0}
+.cs-sparks{opacity:0}
+.cs-key{transform:translate(0,0) rotate(0deg)}
+.cs-flash{position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 45%,rgba(255,246,207,.95),rgba(255,211,77,.3) 42%,transparent 70%)}
+.cs-hint{margin:0;font-size:10.5px;font-weight:800;color:#ffe9b8;text-align:center}
+.cs-hint span{color:#b9a6c9;font-weight:700;margin-left:4px}
+.vs-chest.opening .cs-key{animation:csKeyIn .72s cubic-bezier(.2,.85,.3,1) both,csKeyTurn .34s ease-in-out .74s forwards}
+.vs-chest.opening .cs-lock{animation:csLockShake .2s ease-in-out 1.02s 2}
+.vs-chest.opening .cs-lid{transform-origin:50% 100%;animation:csLidOpen .56s cubic-bezier(.25,1.35,.45,1) 1.16s forwards}
+.vs-chest.opening .cs-burst{animation:csBurst .55s ease-out 1.30s forwards}
+.vs-chest.opening .cs-sparks{animation:csSparks .95s ease-out 1.30s forwards}
+.vs-chest.opening .cs-flash{animation:csFlash .5s ease-out 1.32s forwards}
+.vs-chest.opening .cs-rays{animation:csRays .7s ease-out 1.30s forwards}
+@keyframes csKeyIn{
+  0%{transform:translate(150px,-78px) rotate(50deg);opacity:0}
+  20%{opacity:1}
+  68%{transform:translate(14px,-14px) rotate(-6deg);opacity:1}
+  100%{transform:translate(0,0) rotate(0deg);opacity:1}
+}
+@keyframes csKeyTurn{
+  0%{transform:translate(0,0) rotate(0deg)}
+  72%{transform:translate(0,0) rotate(98deg)}
+  100%{transform:translate(0,0) rotate(90deg)}
+}
+@keyframes csLockShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2.5px) rotate(-2deg)}75%{transform:translateX(2.5px) rotate(2deg)}}
+@keyframes csLidOpen{
+  0%{transform:translateY(0) rotate(0deg) scaleY(1)}
+  55%{transform:translateY(-22px) rotate(-12deg) scaleY(.72)}
+  100%{transform:translateY(-34px) rotate(-18deg) scaleY(.6)}
+}
+@keyframes csBurst{0%{opacity:0;transform:scale(.25)}45%{opacity:1;transform:scale(1.08)}100%{opacity:.92;transform:scale(1)}}
+@keyframes csSparks{0%{opacity:0;transform:scale(.35)}35%{opacity:1}100%{opacity:.85;transform:scale(1.25)}}
+@keyframes csFlash{0%{opacity:.95}100%{opacity:0}}
+@keyframes csRays{0%{opacity:0;transform:translate(-50%,-50%) scale(.35)}50%{opacity:1}100%{opacity:.8;transform:translate(-50%,-50%) scale(1)}}
