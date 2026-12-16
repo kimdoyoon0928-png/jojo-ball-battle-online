@@ -322,6 +322,8 @@ function vsWaveOf(B) {
   if (!V) return 0;
   /* 지난 뱀서류 판이 남아 있어도 «이번 판» 이 아니면 안 건드린다 (1:1 · 2:2 무영향) */
   if (B && V.B && V.B !== B) return 0;
+  /* 🌀 유물의 방 (#11728) — 방 안에서는 카메라를 1:1 (줌 없음) 로 둔다 */
+  if (V.room === 'relic') return 0;
   return V.wave | 0;
 }
 /* 지금 화면에 적용할 배율 — 다른 모드는 언제나 1 */

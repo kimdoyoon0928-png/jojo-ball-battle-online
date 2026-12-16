@@ -430,8 +430,9 @@ const VSURV = (function () {
       lv: 1, xp: 0, need: xpNeed(1), queue: 0, cards: null, human: !!human,
       /* 🪙 코인 — 경험치 보석을 먹으면 적에 따라 같이 오르고, 기본 능력치 강화에 쓴다 (#9288) */
       coin: 0, shop: { atk: 0, bas: 0, move: 0, hp: 0, range: 0, multi: 0 },
-      /* 🎟 토큰 (#11604) — 적이 떨어뜨리는 유물 뽑기 재화. 그 판에서만 쓴다 */
-      token: 0,
+      /* 🎟 토큰 (#11604 · #11731) — 적이 떨어뜨리는 유물 뽑기 재화.
+         이제 판이 끝나도 사라지지 않고 localStorage 에 영구 저장된다 */
+      token: loadTokens(),
       /* 🏺 이번 판 유물 (일반·희귀·영웅은 여기에만 남고 판이 끝나면 사라진다) */
       relic: {}, relicFx: { atk: 0, as: 0, hp: 0, range: 0, bossAtk: 0, mobAtk: 0 },
       /* 🏺 유물로 열린 것들 — 각성 · 대시 · 분노 · 소환 · 완전생물 */
@@ -513,6 +514,9 @@ const VSURV = (function () {
       /* 🌀 10웨이브 브루포드가 떨어뜨리는 «중앙 포탈» (#11522) — 적 스폰을 멈추고
          플레이어가 들어갈 때까지 기다린다. «다음 웨이브» 를 누르면 닫힌다. */
       portal: null, portalOpen: false, portalDone: false, portalSeq: 0,
+      /* 🌀 유물의 방 (#11728) — 포탈을 타면 모달 대신 «다른 공간» 으로 이동한다.
+         room: 'arena' | 'relic', arenaBounds: 방에 들어가기 전 아레나 무대(복귀용) */
+      room: 'arena', arenaBounds: null, roomSt: null, portalRoomT: 0, tokenSaveT: 0,
       /* #9288 — 웨이브는 «시간» 이 아니라 «그 웨이브 적을 다 잡는 것» 으로 넘어간다 */
       waveTotal: waveTotal(1), waveSpawned: 0, clearT: 0,
       skipCd: CFG.skipSec, skips: 0,
@@ -613,8 +617,9 @@ const VSURV = (function () {
     try { closeCards(); } catch (e) {}
     try { closeShop(); } catch (e) {}
     try { closeChest(); } catch (e) {}
-    /* 🌀 포탈 판이 떠 있었으면 닫는다 (#11522) */
+    /* 🌀 포탈 판·유물의 방이 떠 있었으면 닫는다 (#11522 · #11728) */
     try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    syncRoomHud(false);
     try { if (typeof UI !== 'undefined' && UI.el) UI.el.hud.classList.remove('vs'); } catch (e) {}
     const r = $('vs-result'); if (r) r.classList.add('hidden');
     const h = $('vs-hud'); if (h) h.classList.add('hidden');
@@ -1036,6 +1041,15 @@ const VSURV = (function () {
       return;
     }
     const B = V.B;
+    /* 🌀 유물의 방 (#11728) — 적 없이 자유롭게 걸어 다니며 뽑기대·룰렛·나가는 포탈을 쓴다 */
+    if (V.room === 'relic') {
+      if (VN.on && VN.host) {
+        VN.sendT -= dt;
+        if (VN.sendT <= 0) { VN.sendT = 1 / 12; vsNetSend('vss', vsPack()); }
+      }
+      relicRoomTick(B, dt);
+      return;
+    }
     /* 🎬 30웨이브 DIO «도망 컷신» (#11424 · #11436) — 전투를 멈추고 컷신만 흐른다.
        그 사이에는 아무도 맞지 않고, 스폰·기술· 입력도 돌지 않는다.
        (각성 시계처럼 «멈추면 안 되는 것» 도 없으니 통째로 쉬게 한다) */
@@ -4294,13 +4308,12 @@ const VSURV = (function () {
     V.items.push(it);
     return it;
   }
-  /* 무작위 필드 아이템 — 회복 62% · 폭탄 16% · 자석 14% · 시계 8% */
+  /* 무작위 필드 아이템 — 회복 68% · 폭탄 17% · 자석 15%. (#11773 시계 제거) */
   function rollItemKind() {
     const r = Math.random();
-    if (r < .62) return 'heart';
-    if (r < .78) return 'bomb';
-    if (r < .92) return 'magnet';
-    return 'clock';
+    if (r < .68) return 'heart';
+    if (r < .85) return 'bomb';
+    return 'magnet';
   }
 
   function updateGems(dt) {
@@ -4308,26 +4321,42 @@ const VSURV = (function () {
     for (let i = V.gems.length - 1; i >= 0; i--) {
       const g = V.gems[i];
       g.t += dt; g.life -= dt;
+      /* 🧲 자석으로 빨려오는 중 — 멀리 있어도 사라지지 않게 수명을 붙여 준다 (#11773) */
+      if (g.mag) g.life = Math.max(g.life, 2);
       if (g.life <= 0) { V.gems.splice(i, 1); continue; }
       let best = null, bd = Infinity;
-      for (const p of V.party) {
-        if (p.dead) continue;
-        const d = dist2(g.x, g.y, p.x, p.y);
-        if (d < bd) { bd = d; best = p; }
+      /* 🧲 자석은 «먹은 사람» 한테로 전부— 멀어도 무시하고 끌어온다 */
+      if (g.mag && g.magT && !g.magT.dead) { best = g.magT; bd = dist2(g.x, g.y, best.x, best.y); }
+      else {
+        for (const p of V.party) {
+          if (p.dead) continue;
+          const d = dist2(g.x, g.y, p.x, p.y);
+          if (d < bd) { bd = d; best = p; }
+        }
       }
       if (!best) continue;
       const d = Math.sqrt(bd);
       const magnet = best.vs ? best.vs.magnet * S : CFG.magnetBase * S;
-      if (g.pull || d < magnet) {
+      const pickR = best.r + 10 * S;
+      if (g.pull || g.mag || d < magnet) {
         g.pull = true;
-        const sp = CH_MAG(g.t) * S * (g.fast || 1);
+        let sp = CH_MAG(g.t) * S * (g.fast || 1);
+        if (g.mag) sp = Math.max(sp, 1500 * S);       /* 맵 끝에서도 금방 — 한꺼번에 흡수 */
         const nx = (best.x - g.x) / (d || 1), ny = (best.y - g.y) / (d || 1);
-        g.x += nx * sp * dt; g.y += ny * sp * dt;
+        const nx2 = g.x + nx * sp * dt, ny2 = g.y + ny * sp * dt;
+        /* 빠른 속도로 건너뛰어도 놓치지 않게 — 이번 프레임에 닿는가로 판정 */
+        if (d <= sp * dt + pickR || dist2(nx2, ny2, best.x, best.y) < pickR * pickR) {
+          g.x = best.x; g.y = best.y;
+          collectGem(g, best);
+          V.gems.splice(i, 1);
+          continue;
+        }
+        g.x = nx2; g.y = ny2;
       } else {
         g.vx *= .9; g.vy *= .9;
         g.x += g.vx * dt; g.y += g.vy * dt;
       }
-      if (d < best.r + 10 * S) {
+      if (dist2(g.x, g.y, best.x, best.y) < pickR * pickR) {
         collectGem(g, best);
         V.gems.splice(i, 1);
       }
@@ -4387,7 +4416,7 @@ const VSURV = (function () {
         it.x += (best.x - it.x) / d * sp * dt;
         it.y += (best.y - it.y) / d * sp * dt;
       }
-      if (d < best.r + 20 * S) {
+      if (d < best.r + (it.kind === 'heart' ? 12 : 20) * S) {
         takeItem(it, best);
         V.items.splice(i, 1);
       }
@@ -4470,12 +4499,14 @@ const VSURV = (function () {
     if (B.nums.length < 18) B.nums.push({ x: p.x, y: p.y - p.r - 26 * S, vx: 0, vy: -46, life: 1.1, max: 1.1, text: '💣 ' + n + '마리!', color: '#ffd23f', size: 16 });
   }
 
-  /* 🧲 자석 — 맵 전체의 보석·코인을 한꺼번에 끌어온다 */
+  /* 🧲 자석 — 맵 «전체»의 경험치 보석과 코인(보석에 딸린 것)을 먹은 사람에게로 한꺼번에 끌어온다 (#11773) */
   function magnetSweep(B, p) {
     const S = GS.S;
     addFx(B, { t: 'ring', x: p.x, y: p.y, r: p.r, r2: Math.max(GS.W, GS.H) * .8, life: .6, dur: .6, color: '#8fe9ff', w: 4 * S });
     SFX.play('buff');
-    for (const g of V.gems) { g.pull = true; g.fast = 2.3; g.life = Math.max(g.life, 4); }
+    for (const g of V.gems) {
+      g.pull = true; g.mag = true; g.magT = p; g.fast = 4.2; g.life = Math.max(g.life, 12);
+    }
     /* 잠깐 빨아들이는 동안 나도 끌려가는 느낌 — 화면 테두리에서 빛줄기가 모인다 */
     for (let i = 0; i < 10; i++) {
       const a = rnd(0, TAU), rr = rnd(60, 200) * S;
@@ -4759,20 +4790,16 @@ const VSURV = (function () {
     return got;
   }
 
-  /* 상자 팝업 — 2.9초 뒤 또는 화면을 누르면 닫히고 전장이 다시 흐른다 */
+  /* 상자 팝업 — #11728: 닫힌 상자에 황금 열쇠가 꽂혀 90도 돌고 → 뚜껑이 열리며 빛·스파크 → 그 뒤 결과 카드 */
   const CHEST_OPEN_FOR = 2.9;
+  const CHEST_ANIM_FOR = 2.5;        /* 열쇠 꽂기 → 돌리기 → 찰칵 → 뚜껑 열림 */
+  const CHEST_RESULT_FOR = 3.6;      /* 결과 카드를 보여 주는 시간 */
   function renderChest(got) {
     const box = $('vs-chest');
     if (!box) return;
     hookChestTap();
     const list = $('vs-chest-list');
     const n = got.length;
-    const jack = n >= 4;
-    box.classList.toggle('jack', jack);
-    const ttl = $('vs-chest-title');
-    if (ttl) ttl.textContent = jack ? 'JACKPOT!!' : 'TREASURE!';
-    const sub = $('vs-chest-sub');
-    if (sub) sub.textContent = jack ? ('상자에서 능력 ' + n + '개가 한꺼번에!') : ('상자에서 능력 ' + n + '개 획득!');
     if (list) {
       list.innerHTML = got.map(function (g, i) {
         const pips = (g.max > 1 && g.max <= 8) ? '<span class="vc-pips">' + Array.from({ length: g.max }, function (_, k) {
@@ -4786,31 +4813,58 @@ const VSURV = (function () {
           '</div>';
       }).join('');
     }
-    box.classList.remove('hidden');
-    /* 다시 열 때 이전 타이머가 새 팝업을 닫지 않게 번호를 붙인다 */
-    const my = (V.chestSeq = (V.chestSeq | 0) + 1);
+    /* 연출을 처음부터 — 클래스를 비웠다 다시 붙인다 */
+    box.classList.remove('hidden', 'jack', 'opened', 'opening');
+    void box.offsetWidth;
+    box.classList.add('opening');
+    if (V) V.chestAnim = { phase: 'opening', at: performance.now(), got: got };
+    const my = V ? (V.chestSeq = (V.chestSeq | 0) + 1) : 0;
+    if (V && V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
+    if (V) V.chestTimer = setTimeout(function () {
+      if (!V || V.chestSeq !== my) return;
+      chestShowResult(my);
+    }, CHEST_ANIM_FOR * 1000);
+  }
+  /* 연출이 끝(또는 터치로 건너뜄 을 때) 결과 카드를 보여 준다 */
+  function chestShowResult(my) {
+    const box = $('vs-chest');
+    if (!box || !V) return;
+    if (my == null) my = V.chestSeq;
+    const got = (V.chestAnim && V.chestAnim.got) || (V.chestOpen && V.chestOpen.list) || [];
+    const n = got.length;
+    const jack = n >= 4;
+    box.classList.remove('opening');
+    box.classList.add('opened');
+    box.classList.toggle('jack', jack);
+    const ttl = $('vs-chest-title');
+    if (ttl) ttl.textContent = jack ? 'JACKPOT!!' : 'TREASURE!';
+    const sub = $('vs-chest-sub');
+    if (sub) sub.textContent = jack ? ('상자에서 능력 ' + n + '개가 한꺼번에!') : ('상자에서 능력 ' + n + '개 획득!');
+    if (V.chestAnim) V.chestAnim.phase = 'result';
     if (V.chestTimer) clearTimeout(V.chestTimer);
     V.chestTimer = setTimeout(function () {
       if (!V || V.chestSeq !== my) return;
       closeChest();
-    }, CHEST_OPEN_FOR * 1000);
+    }, CHEST_RESULT_FOR * 1000);
   }
   function closeChest() {
     const box = $('vs-chest');
-    if (box) box.classList.add('hidden');
+    if (box) { box.classList.add('hidden'); box.classList.remove('opening', 'opened', 'jack'); }
     if (V) {
       if (V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
       V.chestOpen = null;
+      V.chestAnim = null;
       /* 상자 때문에 멈춘 것이면 다시 흐르게. 레벨업 카드가 떠 있으면 건드리지 않는다 */
       if (V.pausedByChest) {
         V.pausedByChest = false;
-        /* 🌀 포탈 판이 떠 있는 동안에는 상자가 닫혀도 전장을 재개하지 않는다 (#11522) */
+        /* 🌀 포탈 방에 있는 동안에는 상자가 닫혀도 전장을 재개하지 않는다 (#11522) */
         if (!(V.me && V.me.vs && V.me.vs.cards) && !V.portalOpen) V.paused = false;
       }
     }
   }
-  /* 상자 팝업 — 화면을 누르면 바로 닫힌다 (한 번만 건다) */
+  /* 상자 팝업 — 연출 중 누르면 결과로 건너뛴다 · 결과에서 누르면 닫힌다 */
   let CHEST_TAP = false;
+  let CHEST_TAP_AT = 0;
   function hookChestTap() {
     if (CHEST_TAP) return;
     const box = $('vs-chest');
@@ -4818,6 +4872,17 @@ const VSURV = (function () {
     CHEST_TAP = true;
     const go = function (ev) {
       if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+      /* 한 번 누를 때 pointerdown → click 이 연달아 온다 — 두 번째는 같은 누름으로 본다 */
+      const now = performance.now();
+      if (ev && ev.type === 'click' && now - CHEST_TAP_AT < 550) return;
+      CHEST_TAP_AT = now;
+      const b2 = $('vs-chest');
+      if (!b2) return;
+      if (b2.classList.contains('opening') && V) {
+        if (V.chestTimer) { clearTimeout(V.chestTimer); V.chestTimer = null; }
+        chestShowResult(V.chestSeq);
+        return;
+      }
       closeChest();
     };
     box.addEventListener('pointerdown', go);
@@ -5224,8 +5289,9 @@ const VSURV = (function () {
      유물 «목록» 은 69b-relics.js 의 RELICS 가 들고 있다 — 여기서는 굴리는 일만 한다.
      ============================================================ */
   const RELIC = {
-    tokenDrop: .08,        /* 잡몹이 토큰을 떨어뜨릴 확률 */
-    tokenElite: .34,       /* 강적 */
+    /* #11793 — 토큰이 영구 저장(#11731)이 되면서 드롭 확률을 낮췄다: 잡몹 2% · 강적 12% · 보스 100% */
+    tokenDrop: .02,        /* 잡몹이 토큰을 떨어뜨릴 확률 */
+    tokenElite: .12,       /* 강적 */
     tokenBoss: 1,          /* 중간보스·보스는 반드시 */
     awkDur: 15,            /* 🏺 각성 — «15초 동안 모든 능력치 상승» (#11589) */
     ajaDur: 20,            /* 완전생물 지속(초) */
@@ -5238,12 +5304,23 @@ const VSURV = (function () {
 
   function relicApi() { return (typeof RELICS !== 'undefined' && RELICS) ? RELICS : null; }
 
-  /* 🎟 토큰 — 사람(방장)이 들고 있다. 판이 끝나면 사라진다 */
+  /* 🎟 토큰 — 사람(방장)이 들고 있다. #11731 부터 한 판이 끝나도 localStorage 에 남는다 */
+  const TOKEN_KEY = 'jojo_tokens';
+  function loadTokens() {
+    try {
+      const v = parseInt(localStorage.getItem(TOKEN_KEY) || '0', 10);
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) { return 0; }
+  }
+  function saveTokens(n) {
+    try { localStorage.setItem(TOKEN_KEY, String(Math.max(0, n | 0))); } catch (e) {}
+  }
   function tokenHold() { return V ? (V.me || V.party[0]) : null; }
   function addToken(n, x, y, quiet) {
     const p = tokenHold();
     if (!p || !p.vs || !n) return 0;
     p.vs.token = Math.max(0, (p.vs.token | 0) + (n | 0));
+    saveTokens(p.vs.token);
     if (!quiet && V && V.B && V.B.nums.length < 18) {
       V.B.nums.push({ x: (x == null ? p.x : x), y: (y == null ? p.y - p.r - 10 : y), vx: 0, vy: -52, life: .9, max: .9,
         text: (n > 0 ? '+' : '') + n + '🎟', color: '#ffe98a', size: 13 });
@@ -5255,6 +5332,7 @@ const VSURV = (function () {
     const p = tokenHold();
     if (!p || !p.vs || (p.vs.token | 0) < n) return false;
     p.vs.token = (p.vs.token | 0) - n;
+    saveTokens(p.vs.token);
     return true;
   }
 
@@ -5468,29 +5546,179 @@ const VSURV = (function () {
     if (!near) V.portalArmed = true;
     if (inside && V.portalArmed !== false) { V.portalArmed = false; enterPortal(); }
   }
+  /* ============================================================
+     🌀 유물의 방 (#11728) — 포탈을 타면 모달이 아니라 «다른 공간» 으로 이동한다
+     ------------------------------------------------------------
+     · 10웨이브 브루포드 격파 뒤 중앙 포탈에 들어가면 아레나를 잠시 떠나
+       포탈 전용 공간(유물의 방)으로 넘어간다. 적은 나오지 않는다.
+     · 방 안 3곳: 🏺 유물 뽑기대 · 🎰 룰렛 테이블 · 🌀 나가는 포탈(11웨이브)
+     · 아레나의 HP·레벨·유물·코인·토큰·10w 진행 상태는 그대로 보존된다.
+     · 온라인 협동 — 방장이 방을 열고 닫으며, 손님 화면도 같은 방을 따라온다.
+       (시설 이용은 방장 몫 — 손님이 닿으면 안내만 띄운다)
+     ============================================================ */
+  function inRelicRoom() { return !!(V && V.room === 'relic'); }
+  function relicRoomBounds() {
+    const W = GS.W, H = GS.H;
+    let top = 112;
+    try {
+      const hud = $('vs-hud');
+      if (hud && !hud.classList.contains('hidden')) { const r = hud.getBoundingClientRect(); if (r.height > 0) top = Math.max(top, Math.ceil(r.bottom) + 4); }
+      const pp = $('vs-party');
+      if (pp && !pp.classList.contains('hidden')) { const r2 = pp.getBoundingClientRect(); if (r2.height > 0) top = Math.max(top, Math.ceil(r2.bottom) + 4); }
+    } catch (e) {}
+    const bot = 104;
+    const x = 8, y = top, w = Math.max(120, W - 16), h = Math.max(160, H - top - bot);
+    /* ww/wh 를 화면 크기와 같게 두어 카메라가 1:1 로 방 전체를 비춘다 */
+    return { x: x, y: y, w: w, h: h, ww: W, wh: H, k: 1, n: V.party.length, room: true };
+  }
+  function relicRoomStations(bx) {
+    const r = Math.max(44, 58 * GS.S);
+    return [
+      { id: 'draw', x: bx.x + bx.w * .25, y: bx.y + bx.h * .30, r: r, ico: '🏺', nm: '유물 뽑기대', sub: '1회 🎟1 · 10회 🎟9' },
+      { id: 'rou',  x: bx.x + bx.w * .75, y: bx.y + bx.h * .30, r: r, ico: '🎰', nm: '룰렛 테이블', sub: '빨강·검정 ×2 · 초록 ×36' },
+      { id: 'exit', x: bx.x + bx.w * .50, y: bx.y + bx.h * .80, r: r * 1.06, ico: '🌀', nm: '나가는 포탈', sub: '다음 웨이브 11 ▶' }
+    ];
+  }
+  function roomSpawnPos(bx) { return { x: bx.x + bx.w * .5, y: bx.y + bx.h * .53 }; }
+
   function enterPortal() {
-    if (!V || !V.portal || V.portalOpen || V.over) return false;
-    V.portalOpen = true;
-    V.paused = true;
-    V.pausedByPortal = true;
-    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.open) PORTAL_UI.open(); } catch (e) {}
-    SFX.play('select');
+    if (!V || !V.portal || V.room === 'relic' || V.over) return false;
+    enterRelicRoom();
     return true;
   }
-  /* 나가기 — 포탈은 그대로 (다시 들어갈 수 있다) / 다음 웨이브 — 11웨이브 재개 */
+  function enterRelicRoom(quiet) {
+    if (!V || V.room === 'relic') return false;
+    const B = V.B;
+    if (!V.arenaBounds) V.arenaBounds = B.bounds;
+    V.room = 'relic';
+    V.portalOpen = true;
+    V.portalRoomT = 0;
+    V.portalArmed = false;
+    V.paused = false;
+    V.pausedByPortal = false;
+    V.roomSt = { armed: {}, hintT: 0 };
+    B.bounds = relicRoomBounds();
+    const bx = B.bounds, sp = roomSpawnPos(bx);
+    const n = V.party.length;
+    V.party.forEach(function (p, i) {
+      const a = -Math.PI / 2 + (n <= 1 ? 0 : (i / n) * TAU);
+      const rr = n <= 1 ? 0 : 44 * GS.S;
+      p.x = clamp(sp.x + Math.cos(a) * rr, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(sp.y + Math.sin(a) * rr, bx.x + p.r, bx.x + bx.h - p.r);
+      p.vx = 0; p.vy = 0; p.move.x = 0; p.move.y = 0;
+    });
+    B.camZ = 1;
+    snapCamera(B);
+    if (!quiet) {
+      SFX.play('select');
+      UI.banner('🌀 유물의 방', 1400);
+    }
+    syncRoomHud(true);
+    updateHud();
+    return true;
+  }
+  function exitRelicRoom() {
+    if (!V || V.room !== 'relic') return false;
+    const B = V.B;
+    try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    V.room = 'arena';
+    V.portalOpen = false;
+    V.portalRoomT = 0;
+    V.roomSt = null;
+    V.portal = null;
+    V.portalDone = true;
+    V.portalArmed = false;
+    if (V.arenaBounds) { B.bounds = V.arenaBounds; V.arenaBounds = null; }
+    else B.bounds = computeBounds(V.party.length, { survive: true, partyN: V.party.length });
+    const bx = B.bounds;
+    const c = { x: bx.x + bx.w * .5, y: bx.y + bx.h * .5 };
+    const n = V.party.length;
+    V.party.forEach(function (p, i) {
+      const a = -Math.PI / 2 + (n <= 1 ? 0 : (i / n) * TAU);
+      p.x = clamp(c.x + Math.cos(a) * 36 * GS.S, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(c.y + Math.sin(a) * 22 * GS.S, bx.x + p.r, bx.x + bx.h - p.r);
+      p.vx = 0; p.vy = 0; p.move.x = 0; p.move.y = 0;
+    });
+    B.camZ = 1;
+    snapCamera(B);
+    syncRoomHud(false);
+    if (!V.over) nextWave();          /* 🌀 나가는 포탈 → 본래 아레나에서 11웨이브 즉시 시작 */
+    updateHud();
+    return true;
+  }
+  function syncRoomHud(on) {
+    const el = $('vs-room-exit');
+    if (el) el.classList.toggle('hidden', !on);
+    const w = $('vs-room-title');
+    if (w) w.classList.toggle('hidden', !on);
+  }
+  function relicRoomTick(B, dt) {
+    const S = GS.S;
+    V.t += dt;
+    V.portalRoomT = (V.portalRoomT || 0) + dt;
+    B.now += dt; B.t += dt;
+    tickCamera(B, dt);
+    const st = V.roomSt || (V.roomSt = { armed: {}, hintT: 0 });
+    const bx = B.bounds;
+    const panelOpen = !!(typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.isOpen && PORTAL_UI.isOpen());
+    const me = V.me || V.party[0];
+    for (const p of V.party) {
+      if (p.dead) { p.vx = 0; p.vy = 0; continue; }
+      let mx = 0, my = 0;
+      if (p === V.me && !GS.auto) { mx = INPUT.x || 0; my = INPUT.y || 0; }
+      else if (p.netCtl) { mx = p.netCtl.x || 0; my = p.netCtl.y || 0; }
+      else if (p.vsAlly && me && p !== me && !me.dead) {
+        /* AI 동료 — 방 안에서도 나를 졸졸 따라온다 */
+        const dx = me.x - p.x, dy = me.y - p.y, dd = Math.hypot(dx, dy);
+        if (dd > 48 * S) { mx = dx / dd; my = dy / dd; }
+      }
+      if (panelOpen) { mx = 0; my = 0; }
+      const spd = p.spdMul || 1;
+      p.vx += mx * ACC * S * spd * 1.5 * dt;
+      p.vy += my * ACC * S * spd * 1.5 * dt;
+      const damp = Math.exp(-DRAG * dt);
+      p.vx *= damp; p.vy *= damp;
+      const v = Math.hypot(p.vx, p.vy), vmax = MAXV * S * spd * 1.4;
+      if (v > vmax) { p.vx *= vmax / v; p.vy *= vmax / v; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (Math.abs(mx) + Math.abs(my) > .25) p.face = Math.atan2(my, mx);
+      p.x = clamp(p.x, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(p.y, bx.x + p.r, bx.x + bx.h - p.r);
+    }
+    if (!panelOpen) relicRoomStationsTick(bx);
+    /* 방 안에서도 반짝임·링 효과가 사라지게 (유물 뽑기 효과 등) */
+    try { updateVisuals(B, dt); } catch (e) {}
+  }
+  function relicRoomStationsTick(bx) {
+    const st = V.roomSt;
+    if (!st) return;
+    const me = V.me || V.party[0];
+    if (!me || me.dead) return;
+    const stations = relicRoomStations(bx);
+    for (const s of stations) {
+      const d = Math.hypot(me.x - s.x, me.y - s.y);
+      const inside = d < s.r + me.r * .3;
+      if (!inside) { st.armed[s.id] = true; continue; }
+      if (!st.armed[s.id]) continue;
+      st.armed[s.id] = false;
+      if (s.id === 'exit') { exitRelicRoom(); return; }
+      if (V.remote || (VN.on && !VN.host)) { UI.banner('🌀 온라인 협동에서는 방장이 이용한다', 1300); continue; }
+      if (s.id === 'draw' || s.id === 'rou') {
+        if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.openStation) PORTAL_UI.openStation(s.id);
+        SFX.play('select');
+      }
+    }
+  }
+  /* 나가기 — goNext=true 면 방을 떠나 11웨이브 시작 / false 면 패널만 닫고 방에 남는다 */
   function leavePortal(goNext) {
     if (!V) return false;
-    V.portalOpen = false;
-    V.portalArmed = false;          /* 한 번 멀어져야 다시 들어간다 */
     try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
-    if (V.pausedByPortal) {
-      V.pausedByPortal = false;
-      if (!(V.me && V.me.vs && V.me.vs.cards) && !V.pausedByChest) V.paused = false;
-    }
     if (goNext) {
-      V.portal = null;
-      V.portalDone = true;
-      if (!V.over) nextWave();
+      if (V.room === 'relic') exitRelicRoom();
+      else if (V.portal) {
+        V.portal = null; V.portalDone = true; V.portalOpen = false;
+        if (!V.over) nextWave();
+      }
     }
     updateHud();
     return true;
@@ -5952,9 +6180,12 @@ const VSURV = (function () {
     V.paused = false;
     closeCards();
     closeShop();
-    /* 🌀 포탈 판이 떠 있었으면 함께 닫는다 */
+    /* 🌀 포탈 판·유물의 방이 떠 있었으면 함께 닫는다 */
     V.portalOpen = false;
+    V.room = 'arena';
+    V.roomSt = null;
     try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+    syncRoomHud(false);
     const B = V.B;
     B.over = true;                    /* 추가 피해·스킬 정지 */
     const p = V.me || V.party[0];
@@ -6010,6 +6241,7 @@ const VSURV = (function () {
      ============================================================ */
   function drawWorld(c, B) {
     if (!V) return;
+    if (V.room === 'relic') { drawRelicRoomFloor(c, B); return; }
     const S = GS.S, bx = B.bounds;
 
     /* 아레나 테두리 — 어디까지가 무대인지 */
@@ -6051,17 +6283,19 @@ const VSURV = (function () {
       const kind = it.kind || 'heart';
       const col = kind === 'bomb' ? '#ffb03a' : kind === 'magnet' ? '#8fe9ff' : kind === 'clock' ? '#dff4ff'
         : kind === 'token' ? '#ffe98a' : '#7bf5a0';
-      const r0 = 14 * S;
+      /* #11784 — 회복(하트) 아이템은 다른 아이템보다 작게 그린다 (표시 크기 축소) */
+      const r0 = (kind === 'heart' ? 8.5 : 14) * S;
+      const glowR = (kind === 'heart' ? 15 : 24) * S;
       c.save();
       c.globalAlpha = fade;
       /* 발밑 빛 — 어두운 바닥에서도 «아이템이 거기 있다» 는 게 보인다 */
-      const gy = it.y + 11 * S;
-      const gg = c.createRadialGradient(it.x, gy, 1, it.x, gy, 24 * S * pulse);
+      const gy = it.y + (kind === 'heart' ? 7 : 11) * S;
+      const gg = c.createRadialGradient(it.x, gy, 1, it.x, gy, glowR * pulse);
       gg.addColorStop(0, col);
       gg.addColorStop(1, 'rgba(0,0,0,0)');
       c.globalAlpha = fade * .45;
       c.fillStyle = gg;
-      c.beginPath(); c.ellipse(it.x, gy, 24 * S * pulse, 9 * S * pulse, 0, 0, TAU); c.fill();
+      c.beginPath(); c.ellipse(it.x, gy, glowR * pulse, glowR * .375 * pulse, 0, 0, TAU); c.fill();
       c.globalAlpha = fade;
       c.translate(it.x, it.y + Math.sin(it.t * 4) * 2 * S);
       c.shadowColor = col; c.shadowBlur = 14 * S * pulse;
@@ -6162,6 +6396,105 @@ const VSURV = (function () {
     /* 🏛 최종보스 DIO 의 고대 석탑 — 바닥과 공 «사이» 에 (§11281) */
     drawDioTower(c, B);
 
+  }
+
+  /* ============================================================
+     🌀 유물의 방 그리기 (#11728)
+     ============================================================ */
+  function drawRelicRoomFloor(c, B) {
+    const bx = B.bounds, t = (V.portalRoomT || 0), S = GS.S;
+    c.save();
+    const g = c.createLinearGradient(bx.x, bx.y, bx.x, bx.y + bx.h);
+    g.addColorStop(0, '#1b1030'); g.addColorStop(.55, '#150b26'); g.addColorStop(1, '#0d0618');
+    c.fillStyle = g;
+    roundRect(c, bx.x, bx.y, bx.w, bx.h, 22); c.fill();
+    c.save();
+    c.lineWidth = 5; c.strokeStyle = 'rgba(201,166,255,.45)';
+    c.shadowColor = '#a86bff'; c.shadowBlur = 18;
+    roundRect(c, bx.x + 2.5, bx.y + 2.5, bx.w - 5, bx.h - 5, 20); c.stroke();
+    c.restore();
+    c.save();
+    roundRect(c, bx.x + 6, bx.y + 6, bx.w - 12, bx.h - 12, 18); c.clip();
+    c.strokeStyle = 'rgba(201,166,255,.08)'; c.lineWidth = 1;
+    const step = Math.max(34, 44 * S);
+    for (let x = bx.x + step; x < bx.x + bx.w; x += step) { c.beginPath(); c.moveTo(x, bx.y); c.lineTo(x, bx.y + bx.h); c.stroke(); }
+    for (let y = bx.y + step; y < bx.y + bx.h; y += step) { c.beginPath(); c.moveTo(bx.x, y); c.lineTo(bx.x + bx.w, y); c.stroke(); }
+    const cx = bx.x + bx.w * .5, cy = bx.y + bx.h * .53;
+    const rg = c.createRadialGradient(cx, cy, 4, cx, cy, Math.max(bx.w, bx.h) * .46);
+    rg.addColorStop(0, 'rgba(168,107,255,.20)'); rg.addColorStop(.55, 'rgba(120,60,200,.10)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = rg; c.fillRect(bx.x, bx.y, bx.w, bx.h);
+    for (let i = 0; i < 16; i++) {
+      const px = bx.x + ((i * 97) % 100) / 100 * bx.w;
+      const py = bx.y + ((i * 53) % 100) / 100 * bx.h;
+      c.globalAlpha = .18 + .22 * Math.sin(t * 1.8 + i * 1.3);
+      c.fillStyle = i % 3 ? '#c9a6ff' : '#ffe98a';
+      c.beginPath(); c.arc(px, py + Math.sin(t + i) * 3, 1.6, 0, TAU); c.fill();
+    }
+    c.restore();
+    const st = relicRoomStations(bx);
+    for (const s of st) {
+      const pulse = .72 + .28 * Math.sin(t * 2.6 + (s.id === 'exit' ? 1.4 : 0));
+      const col = s.id === 'exit' ? '#ffd76a' : s.id === 'draw' ? '#c9a6ff' : '#8fe9ff';
+      c.save();
+      c.globalAlpha = .35 + .3 * pulse;
+      const gg = c.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r * 1.55);
+      gg.addColorStop(0, col); gg.addColorStop(.6, 'rgba(0,0,0,0)');
+      c.fillStyle = gg; c.beginPath(); c.arc(s.x, s.y, s.r * 1.55, 0, TAU); c.fill();
+      c.globalAlpha = .85;
+      c.strokeStyle = col; c.lineWidth = 2.5;
+      c.setLineDash(s.id === 'exit' ? [] : [7, 5]);
+      c.beginPath(); c.arc(s.x, s.y, s.r * pulse, 0, TAU); c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+    c.restore();
+  }
+  function drawRelicRoomEntities(c, B) {
+    const S = GS.S, t = V.portalRoomT || 0;
+    const list = V.party.slice().sort(function (a, b) { return a.y - b.y; });
+    for (const b of list) { if (!b.dead) drawBall(c, B, b); }
+    for (let i = 1; i < V.party.length; i++) {
+      const a = V.party[i];
+      if (a.dead) continue;
+      const lbl = a.char.short || a.char.name;
+      c.save();
+      c.font = '900 ' + Math.round(8.5 * S) + 'px system-ui,-apple-system,sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'bottom';
+      c.lineWidth = 2.6 * S; c.strokeStyle = 'rgba(0,0,0,.85)';
+      c.strokeText(lbl, a.x, a.y - a.r - 5 * S);
+      c.fillStyle = a.char.color;
+      c.fillText(lbl, a.x, a.y - a.r - 5 * S);
+      c.restore();
+    }
+    const st = relicRoomStations(B.bounds);
+    const me = V.me || V.party[0];
+    for (const s of st) {
+      const pulse = .78 + .22 * Math.sin(t * 2.8 + (s.id === 'exit' ? 1.2 : 0));
+      const col = s.id === 'exit' ? '#ffd76a' : s.id === 'draw' ? '#c9a6ff' : '#8fe9ff';
+      c.save();
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = Math.round(s.r * 1.05) + 'px system-ui,"Apple Color Emoji","Noto Color Emoji",sans-serif';
+      c.shadowColor = col; c.shadowBlur = 14 * pulse;
+      c.fillText(s.ico, s.x, s.y - s.r * .1);
+      c.shadowBlur = 0;
+      c.font = '900 12px "Pretendard","Apple SD Gothic Neo",system-ui,sans-serif';
+      const nmW = c.measureText(s.nm).width + 16;
+      const ny = s.y + s.r * .72;
+      c.fillStyle = 'rgba(8,4,14,.82)';
+      roundRect(c, s.x - nmW / 2, ny - 10, nmW, 20, 10); c.fill();
+      c.strokeStyle = col; c.lineWidth = 1.4; c.stroke();
+      c.fillStyle = '#fff6cf';
+      c.fillText(s.nm, s.x, ny + 1);
+      c.font = '800 9.5px "Pretendard",system-ui,sans-serif';
+      c.fillStyle = 'rgba(230,219,255,.85)';
+      c.fillText(s.sub, s.x, ny + 20);
+      if (me && !me.dead && Math.hypot(me.x - s.x, me.y - s.y) < s.r + me.r * 1.6) {
+        c.font = '900 10px "Pretendard",system-ui,sans-serif';
+        c.fillStyle = '#ffe98a';
+        c.fillText(s.id === 'exit' ? '들어가면 11웨이브 시작!' : '올라가면 열린다!', s.x, s.y - s.r * 1.05);
+      }
+      c.restore();
+    }
   }
 
   /* ============================================================
@@ -6386,6 +6719,7 @@ const VSURV = (function () {
 
   function drawEntities(c, B) {
     if (!V) return;
+    if (V.room === 'relic') { drawRelicRoomEntities(c, B); return; }
     const S = GS.S;
     /* ORA 맵의 해양생물 · 앰뷸런스는 공보다 먼저(아래) — drawBalls 와 같은 순서 (#9026) */
     drawMarines(c, B);
@@ -8640,6 +8974,8 @@ const VSURV = (function () {
     const s = {
       t: +B.t.toFixed(2), w: V.wave, k: V.kills, ov: V.over ? 1 : 0, pz: V.paused ? 1 : 0,
       lq: V.lp ? Object.keys(V.lp.wait).length : 0,
+      /* 🌀 유물의 방 (#11728) — 손님 화면도 같은 방을 따라온다 · 토큰(#11731)도 같이 보여 준다 */
+      rm: V.room === 'relic' ? 1 : 0, tk: tokenNow(),
       /* 호스트 무대 — 게스트 화면 크기가 달라도 같은 비율로 옮겨 그린다 (#9001) */
       bx: { x: Math.round(B.bounds.x), y: Math.round(B.bounds.y), w: Math.round(B.bounds.w), h: Math.round(B.bounds.h) },
       p: [], f: [], g: [], it: []
@@ -8794,6 +9130,21 @@ const VSURV = (function () {
   function vsApply(s) {
     if (!V || !s || !V.remote) return;      /* 방장은 자기 스냅샷을 적용하지 않는다 */
     const B = V.B;
+    /* 🌀 유물의 방 (#11728) — 방장 스냅샷의 rm 에 맞춰 손님도 같은 방/아레나로 전환 */
+    const wantRoom = !!s.rm;
+    if (wantRoom && V.room !== 'relic') {
+      if (!V.arenaBounds) V.arenaBounds = B.bounds;
+      V.room = 'relic'; V.portalOpen = true; V.portalRoomT = 0;
+      try { if (typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.close) PORTAL_UI.close(); } catch (e) {}
+      B.bounds = relicRoomBounds(); B.camZ = 1; snapCamera(B); syncRoomHud(true);
+      UI.banner('🌀 유물의 방', 1500);
+    } else if (!wantRoom && V.room === 'relic') {
+      V.room = 'arena'; V.portalOpen = false; V.portalRoomT = 0;
+      if (V.arenaBounds) { B.bounds = V.arenaBounds; V.arenaBounds = null; }
+      else B.bounds = computeBounds(V.party.length, { survive: true, partyN: V.party.length });
+      B.camZ = 1; snapCamera(B); syncRoomHud(false);
+    }
+    if (typeof s.tk === 'number') V.party.forEach(function (b) { if (b.vs) b.vs.token = Math.max(0, s.tk | 0); });
     /* 좌표 변환 — 호스트 무대 → 내 화면 무대. 두 화면의 크기가 달라도 같은 자리를 가리킨다 */
     const gb = B.bounds, hb = s.bx || gb;
     const kx = hb.w > 10 ? gb.w / hb.w : 1;
@@ -9760,6 +10111,8 @@ const VSURV = (function () {
       const it = dropItem(p.x + 12, p.y, kind || 'bomb', 60);
       return it ? it.kind : null;
     },
+    testItemKind: rollItemKind,
+    relicCfg: function () { return { tokenDrop: RELIC.tokenDrop, tokenElite: RELIC.tokenElite, tokenBoss: RELIC.tokenBoss }; },
     testTakeItem: function (kind) {
       const p = V && (V.me || V.party[0]);
       if (!p) return null;
@@ -9800,8 +10153,11 @@ const VSURV = (function () {
       return {
         chest: V.chest ? { x: Math.round(V.chest.x), y: Math.round(V.chest.y), life: Math.round(V.chest.life) } : null,
         open: V.chestOpen ? { n: V.chestOpen.n, list: V.chestOpen.list.map(function (g) { return g.ico + g.name; }) } : null,
+        anim: V.chestAnim ? V.chestAnim.phase : null,
         paused: !!V.paused,
-        box: (function () { const el = document.getElementById('vs-chest'); return el ? !el.classList.contains('hidden') : null; })()
+        box: (function () { const el = document.getElementById('vs-chest'); return el ? !el.classList.contains('hidden') : null; })(),
+        opening: (function () { const el = document.getElementById('vs-chest'); return el ? el.classList.contains('opening') : null; })(),
+        opened: (function () { const el = document.getElementById('vs-chest'); return el ? el.classList.contains('opened') : null; })()
       };
     },
     itemState: function () { return V ? V.items.map(function (it) { return { k: it.kind, x: Math.round(it.x), y: Math.round(it.y), life: Math.round(it.life) }; }) : null; },
@@ -9860,6 +10216,8 @@ const VSURV = (function () {
     /* 🏺 유물 · 토큰 · 포탈 (#11604 · #11522) — 포탈 UI 와 검증이 부른다 */
     token: tokenNow,
     addToken: function (n) { return addToken(n | 0, null, null, true); },
+    spendToken: spendToken,
+    loadTokens: loadTokens,
     relicDraw: relicDraw,
     relicRunList: relicRunList,
     /* 🧪 검증용 — «신성» 을 한 번 뽑은 것과 같은 상태 만들기 */
@@ -9879,14 +10237,43 @@ const VSURV = (function () {
       const p = V && (V.me || V.party[0]);
       return p ? charmNear(p, n == null ? 620 * GS.S : n) : 0;
     },
-    /* 🌀 포탈 — 검증용(10웨이브를 건너뛰고 바로 열기) + 포탈 UI 연결 */
+    /* 🌀 포탈 — 검증용(10웨이브를 건너뛰고 바로 열기) + 유물의 방 연결 (#11728) */
     openPortal: function () { return V ? openPortalGate(V.B, null) : null; },
     enterPortal: enterPortal,
     leavePortal: leavePortal,
+    enterRelicRoom: function () { return enterRelicRoom(); },
+    exitRelicRoom: exitRelicRoom,
+    roomState: function () {
+      if (!V) return null;
+      const st = V.room === 'relic' ? relicRoomStations(V.B.bounds) : [];
+      return {
+        room: V.room, inRoom: V.room === 'relic', t: +(V.portalRoomT || 0).toFixed(2),
+        bounds: V.B && V.B.bounds ? { x: Math.round(V.B.bounds.x), y: Math.round(V.B.bounds.y), w: Math.round(V.B.bounds.w), h: Math.round(V.B.bounds.h) } : null,
+        cam: V.B && V.B.cam ? { x: Math.round(V.B.cam.x), y: Math.round(V.B.cam.y), z: +(V.B.camZ || 1).toFixed(2) } : null,
+        stations: st.map(function (s) { return { id: s.id, x: Math.round(s.x), y: Math.round(s.y), r: Math.round(s.r), nm: s.nm }; }),
+        me: (function () { const p = V.me || V.party[0]; return p ? { x: Math.round(p.x), y: Math.round(p.y) } : null; })(),
+        panel: !!(typeof PORTAL_UI !== 'undefined' && PORTAL_UI && PORTAL_UI.isOpen && PORTAL_UI.isOpen()),
+        wave: V.wave, paused: !!V.paused, portalDone: !!V.portalDone, portalOpen: !!V.portalOpen
+      };
+    },
+    /* 🧪 검증용 — 방 안에서 플레이어를 지정한 자리로 옮긴다 */
+    roomWarp: function (x, y) {
+      const p = V && (V.me || V.party[0]);
+      if (!p || V.room !== 'relic') return false;
+      const bx = V.B.bounds;
+      p.x = clamp(+x, bx.x + p.r, bx.x + bx.w - p.r);
+      p.y = clamp(+y, bx.y + p.r, bx.y + bx.h - p.r);
+      p.vx = 0; p.vy = 0;
+      return true;
+    },
+    roomStation: function (id) {
+      if (!V || V.room !== 'relic') return null;
+      return relicRoomStations(V.B.bounds).find(function (s) { return s.id === id; }) || null;
+    },
     portalState: function () {
-      if (!V || !V.portal) return null;
+      if (!V || !V.portal) return { room: V ? V.room : null, done: V ? !!V.portalDone : false, open: V ? !!V.portalOpen : false, paused: V ? !!V.paused : false };
       return { x: Math.round(V.portal.x), y: Math.round(V.portal.y), r: Math.round(V.portal.r),
-        t: +V.portal.t.toFixed(2), open: !!V.portalOpen, done: !!V.portalDone, paused: !!V.paused };
+        t: +V.portal.t.toFixed(2), open: !!V.portalOpen, done: !!V.portalDone, paused: !!V.paused, room: V.room };
     },
     relicState: function () {
       const p = V && (V.me || V.party[0]);
@@ -10306,6 +10693,23 @@ const VSURV = (function () {
       skipEl.addEventListener('click', function (ev) {
         ev.preventDefault(); ev.stopPropagation();
         if (VSURV.skipWave()) SFX.play('ui');
+      });
+    }
+
+    /* 🌀 유물의 방 — 위쪽 «11웨이브로 돌아가기» 칩 (#11728) */
+    const roomExit = document.getElementById('vs-room-exit');
+    if (roomExit && !roomExit.__vsHooked) {
+      roomExit.__vsHooked = true;
+      roomExit.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        const st = VSURV.roomState();
+        if (!st || st.room !== 'relic') return;
+        if (VSURV.coopOn && VSURV.coopOn() && !VSURV.coopHost()) {
+          try { UI.banner('🌀 온라인 협동에서는 방장이 나간다', 1300); } catch (e) {}
+          return;
+        }
+        VSURV.exitRelicRoom();
+        SFX.play('select');
       });
     }
 
